@@ -120,7 +120,7 @@ const UNDER: Record<string, Record<string, Cited>> = {
       ['Doc', '§6.2 Full scissors bigrams (FSBs) — the shared concept'],
       ['Doc', '§13.4'],
     ],
-    hsb: [KEYSTROKES, ['Doc', '§6.7'], ['glossary', 'Scissor weights']],
+    hsb: [KEYSTROKES, ['Doc', '§6.7'], ['glossary', 'Scissor weights'], ['glossary', 'HSB ruler']],
     thumb_bigrams: [KEYSTROKES, ['Doc', '§12.2'], ['glossary', 'Thumb bigrams']],
     thumb_double: [KEYSTROKES, ['Doc', '§12.3'], ['glossary', 'Thumb double taps']],
     layer_tap_sfb: [KEYSTROKES, ['glossary', 'Layer tap → same finger'], ['ZMK', 'behaviour']],
@@ -413,6 +413,15 @@ describe('rule references', () => {
     expect(cited(hard)).toEqual([
       ['keyboard_svg.js', expect.stringContaining('"Hard Words" — the name only')],
       ['glossary', expect.stringContaining('per-key effort')],
+    ]);
+  });
+
+  it('cites the glossary’s Bands for each ruler of LayerBench’s own drawing', () => {
+    // The Doc rates none of these; the glossary says where each ruler comes from.
+    const ruler = (id: string) =>
+      ruleReferences(id).filter((r) => r.url === `${GLOSSARY_URL}#bands`);
+    expect(ruler('hsb').map((r) => r.locator)).toEqual([
+      expect.stringMatching(/^HSB ruler — the Doc’s scissors ruler .*LayerBench addition$/),
     ]);
   });
 

@@ -65,6 +65,15 @@ export const BANDS: Record<string, Bands> = {
   },
   sfs: { direction: 'lower_is_better', bounds: [5.3, 5.7, 6.1, 6.5, 6.9, 7.3] },
   scissors: { direction: 'lower_is_better', bounds: [0.1, 0.15, 0.25, 0.35, 0.45, 0.55, 0.7] },
+  /**
+   * LayerBench's own: the Doc defines half scissors (§6.7) and rates none. Its scissors ruler, above,
+   * carried to half scissors by place among layouts: the Doc's bounds fall at the 3.4 · 14.0 · 33.0 ·
+   * 52.4 · 67.2 · 74.8 · 82.9th percentiles of keysolve-web's 346 thirty-key layouts on keysolve's
+   * count (whose full scissors are the Doc's Scissors), and these are `hsb` at the same percentiles
+   * of the same layouts on the Library's settings. Eight categories, *min* to *very high*, as the
+   * scissors ruler has. docs/research/hsb-onehand-layer-taps-bands.md has the measurements.
+   */
+  hsb: { direction: 'lower_is_better', bounds: [2.03, 2.51, 2.9, 3.82, 4.65, 4.98, 5.5] },
   redir: { direction: 'lower_is_better', bounds: [2.8, 3.6, 4.5, 5.4, 6.2, 7.0, 9.0] },
   pinky_off: { direction: 'lower_is_better', bounds: [1.8, 2.7, 3.5, 4.3, 5.2, 5.9, 6.8] },
   lsb: { direction: 'lower_is_better', bounds: [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0] },
@@ -260,6 +269,7 @@ export function bigramRules(): Rule[] {
       where: scissorWhere(1),
       weight: SCISSOR_WEIGHT,
       aggregate: 'percent_of_ngrams',
+      bands: BANDS.hsb,
     }),
     rule('thumb_bigrams', 'Thumb bigrams', 'bigram', {
       description: 'Consecutive presses on the same hand where at least one key is a thumb key.',

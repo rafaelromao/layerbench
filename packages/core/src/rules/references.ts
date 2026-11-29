@@ -98,7 +98,14 @@ export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>>
   repeats: [kld('§3.8 Double letters'), glossary('bigrams', 'Repeated keys')],
   lsb: [LSB_DEFINITION, LSB_STAGGER],
   fsb: [FSB_DEFINITION, SCISSOR_PRIORITY, SCISSOR_WEIGHTS, THRESHOLDS],
-  hsb: [kld('§6.7 Half scissors bigrams (HSBs) — definition'), SCISSOR_WEIGHTS],
+  hsb: [
+    kld('§6.7 Half scissors bigrams (HSBs) — definition'),
+    SCISSOR_WEIGHTS,
+    glossary(
+      'bands',
+      `HSB ruler — the Doc’s scissors ruler carried to half scissors by place among layouts: ${ADDITION}`,
+    ),
+  ],
   thumb_bigrams: [
     kld('§12.2 On what hand should the thumb letter be? — background'),
     glossary('bigrams', `Thumb bigrams — ${ADDITION}`),
