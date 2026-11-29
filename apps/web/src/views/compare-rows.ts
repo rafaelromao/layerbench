@@ -12,6 +12,7 @@ const HIGHER_IS_BETTER = new Set([
   'roll_out',
   'onehand_in',
   'onehand_out',
+  'onehand',
   'in_out_ratio',
   'home_row',
   'adaptive_hit_rate',

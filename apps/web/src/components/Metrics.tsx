@@ -26,7 +26,7 @@ export const SUMMARY_IDS = [
   'hsb',
   'alternation',
   'rolls',
-  'onehand_in',
+  'onehand',
   'redirect',
   'pinky_off',
   'hand_balance',

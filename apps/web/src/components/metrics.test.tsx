@@ -1,8 +1,16 @@
-import { getPreset, type Rule, type RuleResult } from '@layerbench/core';
+import {
+  analyze,
+  getPreset,
+  humanBand,
+  normalizeText,
+  type Rule,
+  type RuleResult,
+} from '@layerbench/core';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { rulerHelp } from '../guide/help.js';
+import { qwertyAsWritten } from '../test/qwerty.js';
 import { MetricCard, SummaryStrip } from './Metrics.js';
 
 const KEYS = 'L1 (Repeat) → L0 (space / Numb) · same finger, LT';
@@ -201,5 +209,19 @@ describe('the badge of Effort and SFB', () => {
     links[1].addEventListener('click', (e) => e.preventDefault());
     await user.click(links[1]);
     expect(onSelect).not.toHaveBeenCalled();
+  });
+});
+
+describe('the summary strip', () => {
+  it('shows Onehand as the one-hand rolls both ways, with its band', () => {
+    const { results } = analyze(
+      qwertyAsWritten(),
+      normalizeText('the quick brown fox jumps over the lazy dog; sad dread', { caseMode: 'fold' }),
+      { caseMode: 'fold', ruleSet: getPreset('layouts_doc') },
+    );
+    const onehand = results.find((r) => r.id === 'onehand')!;
+    render(<SummaryStrip results={results} />);
+    const stat = screen.getByText('Onehand').closest('.lb-stat') as HTMLElement;
+    expect(within(stat).getByText(humanBand(onehand.band.label))).toBeTruthy();
   });
 });
