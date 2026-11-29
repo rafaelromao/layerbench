@@ -3,8 +3,8 @@ import { analyze } from '../analysis/analyze.js';
 import { normalizeText } from '../corpus/normalize.js';
 import { eighteenKeys } from '../fixtures/boards.js';
 import { FIXTURE_EN, FIXTURE_PT } from '../fixtures/index.js';
-import type { Layout } from '../layout/types.js';
 import { importTextLayout } from '../layout/text.js';
+import type { Layout } from '../layout/types.js';
 import { layoutsDoc } from './presets.js';
 
 /**
