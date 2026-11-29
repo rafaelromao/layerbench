@@ -24,8 +24,7 @@ import {
 import { branchWith, communityDoc } from '../test/community.js';
 import { keyNamed } from '../test/keys.js';
 import { showLayer } from '../test/layers.js';
-import { openSettings, renderRoute, testClient } from '../test/render.js';
-import { watchToasts } from '../test/toasts.js';
+import { openSettings, renderRoute, testClient, toastShown } from '../test/render.js';
 
 describe('Edit', () => {
   it('swaps two keys by dragging, estimates while the analysis runs, then settles on it', async () => {
@@ -116,10 +115,9 @@ describe('Edit', () => {
     const field = within(dialog).getByLabelText('Name of the copy');
     await user.clear(field);
     await user.type(field, 'Qwerty swapped');
-    const toasts = watchToasts();
     await user.click(within(dialog).getByRole('button', { name: 'Save copy' }));
 
-    await toasts.told('Saved Qwerty swapped');
+    await toastShown(/^Saved Qwerty swapped$/);
     expect(screen.queryByRole('dialog', { name: 'Save a copy' })).toBeNull();
     expect((await storage.get('layouts', 'qwerty-swapped'))?.doc.name).toBe('Qwerty swapped');
     // The layout in the bar is the copy now, and its link carries it whole, so it can be sent.
@@ -164,9 +162,8 @@ describe('Edit', () => {
     expect(new URLSearchParams(currentSearch()).get('layout')).toBe('community:night-owl');
     expect(screen.getByRole('option', { name: 'Night owl', selected: true })).toBeInTheDocument();
 
-    const toasts = watchToasts();
     await saveCopy(user);
-    await toasts.told('Saved Night owl copy');
+    await toastShown(/^Saved Night owl copy$/);
     expect((await storage.get('layouts', 'night-owl-copy'))?.doc.name).toBe('Night owl copy');
   });
 
@@ -174,9 +171,8 @@ describe('Edit', () => {
     const user = userEvent.setup();
     const storage = freshStorage();
     await openEditOn(storage);
-    const toasts = watchToasts();
     await saveCopy(user);
-    await toasts.told('Saved Qwerty copy');
+    await toastShown(/^Saved Qwerty copy$/);
     expect(within(bar()).getByRole('button', { name: 'Save' })).toHaveAttribute(
       'title',
       'Keep it in the Library',
@@ -201,9 +197,8 @@ describe('Edit', () => {
     useGitHubSession.setState({ status: 'signed-out', login: null });
     await openEdit();
     expect(within(bar()).queryByRole('button', { name: 'Submit' })).toBeNull();
-    const toasts = watchToasts();
     await saveCopy(user);
-    await toasts.told('Saved Qwerty copy');
+    await toastShown(/^Saved Qwerty copy$/);
     // The toast can come before the bar shows the copy, slowly enough under coverage to miss it.
     await user.click(await within(bar()).findByRole('button', { name: 'Submit' }));
     const dialog = screen.getByRole('dialog', { name: 'Submit Qwerty copy' });
@@ -493,9 +488,8 @@ describe('Edit', () => {
     expect(within(choice).getByRole('button', { name: 'Sign in with GitHub' })).toBeVisible();
     expect(within(choice).getByRole('button', { name: 'Propose change' })).toBeDisabled();
     await user.click(within(choice).getByRole('button', { name: 'Save a copy' }));
-    const toasts = watchToasts();
     await user.click(within(copyDialog()).getByRole('button', { name: 'Save copy' }));
-    await toasts.told('Saved Qwerty copy');
+    await toastShown(/^Saved Qwerty copy$/);
     useGitHubSession.setState({ status: 'unknown' });
   });
 
@@ -540,9 +534,8 @@ describe('Edit', () => {
     expect(open).toHaveAttribute('rel', 'noopener noreferrer');
 
     await user.click(within(settings).getByRole('button', { name: 'Done' }));
-    const toasts = watchToasts();
     await saveCopy(user);
-    await toasts.told('Saved Qwerty copy');
+    await toastShown(/^Saved Qwerty copy$/);
     expect((await storage.get('layouts', 'qwerty-copy'))?.doc.link).toBe(
       'https://example.com/mine',
     );
@@ -610,9 +603,8 @@ describe('Edit', () => {
 
     await toCopy(user);
     expect(within(copyDialog()).getByLabelText('Name of the copy')).toHaveValue('Mine');
-    const toasts = watchToasts();
     await user.click(within(copyDialog()).getByRole('button', { name: 'Save copy' }));
-    await toasts.told('Saved Mine');
+    await toastShown(/^Saved Mine$/);
     expect(within(bar()).getByLabelText('Name')).toHaveValue('Mine');
     expect((await storage.list('layouts')).map((e) => e.id)).toEqual(['mine']);
   }, 60_000);
@@ -639,10 +631,9 @@ describe('Edit', () => {
       'A custom layout is already called Mine',
     );
     expect(within(dialog).getByRole('button', { name: 'Save copy' })).toBeDisabled();
-    const toasts = watchToasts();
     await user.click(within(dialog).getByRole('button', { name: 'Overwrite Mine' }));
 
-    await toasts.told('Saved Mine');
+    await toastShown(/^Saved Mine$/);
     expect(within(bar()).getByLabelText('Name')).toHaveValue('Mine');
     expect((await storage.list('layouts')).map((e) => e.id)).toEqual(['mine']);
     expect((await storage.get('layouts', 'mine'))?.doc.description).not.toBe('the old one');
@@ -670,10 +661,9 @@ describe('Edit', () => {
     const field = within(dialog).getByLabelText('Name of the layout');
     await user.clear(field);
     await user.type(field, 'Gale');
-    const toasts = watchToasts();
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    await toasts.told('Saved Gale');
+    await toastShown(/^Saved Gale$/);
     expect(within(bar()).getByLabelText('Name')).toHaveValue('Gale');
     expect((await storage.list('layouts')).map((e) => e.name)).toEqual(['Gale', 'Gust']);
   }, 60_000);
@@ -692,10 +682,9 @@ describe('Edit', () => {
     await user.type(name, 'Gust');
     await user.click(within(bar()).getByRole('button', { name: 'Save' }));
     const dialog = await screen.findByRole('dialog', { name: 'Save under another name' });
-    const toasts = watchToasts();
     await user.click(within(dialog).getByRole('button', { name: 'Overwrite Gust' }));
 
-    await toasts.told('Saved Gust');
+    await toastShown(/^Saved Gust$/);
     expect(screen.queryByText('unsaved')).toBeNull();
     expect((await storage.list('layouts')).map((e) => e.id)).toEqual(['gust']);
   }, 60_000);
