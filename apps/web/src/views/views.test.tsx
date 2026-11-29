@@ -670,7 +670,7 @@ describe('Corpus', () => {
     await user.type(screen.getByLabelText('Corpus text'), 'too short');
     await user.click(screen.getByRole('button', { name: 'Build corpus' }));
 
-    expect(await screen.findByText(/at least 1,000 characters/)).toBeInTheDocument();
+    await toastShown(/^Custom corpus needs at least 1,000 characters$/);
   });
 
   it('saves a text, lists it with the custom texts, and opens it again', async () => {

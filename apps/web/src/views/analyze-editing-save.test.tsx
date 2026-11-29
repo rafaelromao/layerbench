@@ -190,6 +190,9 @@ describe('Edit', () => {
       expect(JSON.stringify((await storage.get('layouts', 'qwerty-copy'))?.doc)).toContain('ç'),
     );
     expect((await storage.list('layouts')).map((e) => e.id)).toEqual(['qwerty-copy']);
+    // Saved once it is no longer marked unsaved, which comes with its toast: a toast pushed later
+    // would be the next test's to read.
+    await waitFor(() => expect(screen.queryByText('unsaved')).toBeNull());
   }, 60_000);
 
   it('offers Submit for a custom layout only', async () => {
