@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { IndexedDbAdapter } from '../storage/indexeddb.js';
 import { renderRoute } from '../test/render.js';
+import { watchToasts } from '../test/toasts.js';
 
 let counter = 0;
 const freshStorage = () => new IndexedDbAdapter(`layerbench-rules-${++counter}`);
@@ -212,9 +213,10 @@ describe('Rules', () => {
     const name = screen.getByLabelText('Rule set name');
     await user.clear(name);
     await user.type(name, 'Mine');
+    const toasts = watchToasts();
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(await screen.findByText('Saved rule set mine')).toBeInTheDocument();
+    await toasts.told('Saved rule set mine');
     const stored = await storage.get('rulesets', 'mine');
     expect(stored?.doc.name).toBe('Mine');
     expect(Array.isArray(stored?.doc.rules)).toBe(true);

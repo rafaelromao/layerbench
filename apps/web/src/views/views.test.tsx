@@ -10,6 +10,7 @@ import { branchWith, communityDoc } from '../test/community.js';
 import { layerCounter, layerNames, openLegend, showLayer, shownLayer } from '../test/layers.js';
 import { RecordingClient } from '../test/recording-client.js';
 import { LIBRARY, openSettings, rankingSays, renderRoute, testClient } from '../test/render.js';
+import { watchToasts } from '../test/toasts.js';
 import { decodeInline, encodeInline } from '../url/inline.js';
 import { type HeatMode, inlineRef } from '../url/params.js';
 
@@ -677,8 +678,9 @@ describe('Corpus', () => {
     await user.click(screen.getByLabelText('Corpus text'));
     await user.paste(FOX);
     await user.click(screen.getByRole('button', { name: 'Build corpus' }));
+    const toasts = watchToasts();
     await user.click(await screen.findByRole('button', { name: 'Save to library' }));
-    expect(await screen.findByText('Saved corpus my-notes')).toBeInTheDocument();
+    await toasts.told('Saved corpus my-notes');
     expect(await storage.get('corpora', 'my-notes')).not.toBeNull();
 
     const heading = await screen.findByRole('heading', { name: 'Custom' });

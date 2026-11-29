@@ -16,6 +16,7 @@ import { keyNamed } from '../test/keys.js';
 import { layerNameEl, openLegend, showLayer, shownLayer } from '../test/layers.js';
 import { openSettings, renderRoute } from '../test/render.js';
 import { setViewportWidth } from '../test/setup.js';
+import { watchToasts } from '../test/toasts.js';
 
 describe('Edit', () => {
   it('switches text and rules without losing edits', async () => {
@@ -158,19 +159,14 @@ describe('Edit', () => {
 
     // Cancel gives the layout back as it was opened, with no question asked.
     const confirm = vi.spyOn(window, 'confirm');
-    const info = vi.spyOn(toast, 'info');
+    const toasts = watchToasts();
     await user.click(cancel() as HTMLElement);
     expect(confirm).not.toHaveBeenCalled();
     confirm.mockRestore();
     expect(await screen.findByLabelText('Name of layer Base')).toHaveValue('Base');
     expect(screen.queryByText('unsaved')).toBeNull();
     expect(cancel()).toBeNull();
-    // The toast lives six seconds of real time, which a loaded runner can outlast between finding
-    // it and looking at it: what it said is what `info` was called with.
-    await waitFor(() =>
-      expect(info).toHaveBeenCalledWith('Discarded the changes — Undo brings them back'),
-    );
-    info.mockRestore();
+    await toasts.told('Discarded the changes — Undo brings them back');
 
     // One Undo brings the change back, as unsaved as it was, and the button with it.
     await user.click(screen.getByRole('button', { name: 'Undo' }));

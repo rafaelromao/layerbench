@@ -12,6 +12,7 @@ import {
 import { keyNamed } from '../test/keys.js';
 import { showLayer, shownLayer } from '../test/layers.js';
 import { renderRoute } from '../test/render.js';
+import { watchToasts } from '../test/toasts.js';
 
 /** The dialog Save as copy opens, asking what to call the copy of `layout`. */
 const duplicateDialog = (layout: string) =>
@@ -34,9 +35,10 @@ describe('Save as copy', () => {
     const dialog = duplicateDialog('Qwerty');
     expect(within(dialog).getByLabelText('Name of the copy')).toHaveValue('Qwerty copy');
     expect(await storage.list('layouts')).toEqual([]);
+    const toasts = watchToasts();
     await user.click(within(dialog).getByRole('button', { name: 'Save copy' }));
 
-    expect(await screen.findByText('Saved Qwerty copy')).toBeInTheDocument();
+    await toasts.told('Saved Qwerty copy');
     expect(screen.queryByRole('dialog', { name: 'Save Qwerty as a copy' })).toBeNull();
     // Analyze is on the duplicate: the bar, the picker and the link, with nothing unsaved.
     await waitFor(() => expect(within(bar()).getByLabelText('Name')).toHaveValue('Qwerty copy'));
@@ -174,8 +176,9 @@ describe('Save as copy', () => {
     await user.type(field, 'Gale');
     expect(within(dialog).getByRole('status')).toHaveTextContent('');
     expect(submit).toBeEnabled();
+    const toasts = watchToasts();
     await user.click(submit);
-    expect(await screen.findByText('Saved Gale')).toBeInTheDocument();
+    await toasts.told('Saved Gale');
     expect((await storage.list('layouts')).map((e) => e.name).sort()).toEqual(['Gale', 'Gust']);
   }, 60_000);
 
@@ -260,8 +263,9 @@ describe('Save as copy', () => {
     expect(within(duplicateDialog('Qwerty')).getByLabelText('Name of the copy')).toHaveValue(
       'Mine',
     );
+    const toasts = watchToasts();
     await user.click(within(duplicateDialog('Qwerty')).getByRole('button', { name: 'Save copy' }));
-    expect(await screen.findByText('Saved Mine')).toBeInTheDocument();
+    await toasts.told('Saved Mine');
     await waitFor(() => expect(within(bar()).getByLabelText('Name')).toHaveValue('Mine'));
     expect((await storage.list('layouts')).map((e) => e.id)).toEqual(['mine']);
   }, 60_000);

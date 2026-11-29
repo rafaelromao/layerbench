@@ -6,6 +6,7 @@ import type { AnalyzeRequest, Progress, RelabelRequest, ReportDTO } from '../eng
 import { MemoryStorage } from '../test/memory-storage.js';
 import { RecordingClient } from '../test/recording-client.js';
 import { openSettings, rankingSays, renderRoute, testClient } from '../test/render.js';
+import { watchToasts } from '../test/toasts.js';
 
 /** Storage holding one custom rule set, Strict, under the id `strict`. */
 async function withStrict(): Promise<MemoryStorage> {
@@ -220,9 +221,10 @@ describe('The Rules page', () => {
     const name = screen.getByLabelText('Rule set name');
     await user.clear(name);
     await user.type(name, 'Mine');
+    const toasts = watchToasts();
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(await screen.findByText('Saved rule set mine')).toBeInTheDocument();
+    await toasts.told('Saved rule set mine');
     await waitFor(() => expect(currentSearch()).toContain('rules=custom%3Amine'));
     expect(screen.getByLabelText('Enable Same finger bigrams')).not.toBeChecked();
     // An edit after saving is not lost to the custom set when it is read back.
@@ -245,8 +247,9 @@ describe('The Rules page', () => {
     const name = screen.getByLabelText('Rule set name');
     await user.clear(name);
     await user.type(name, 'Strict');
+    const toasts = watchToasts();
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('Saved rule set strict')).toBeInTheDocument();
+    await toasts.told('Saved rule set strict');
 
     const picker = screen.getByRole('combobox', { name: 'Rule set' });
     await user.selectOptions(picker, 'cyanophage');
