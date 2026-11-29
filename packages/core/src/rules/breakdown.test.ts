@@ -56,3 +56,36 @@ describe('column usage', () => {
     expect(value).toBeCloseTo(Math.max(...values) - Math.min(...values), 9);
   });
 });
+
+describe('what a result’s breakdown is keyed by', () => {
+  it('is said by the usage rules that break their number down, and by no other', () => {
+    const read = usageOf(eighteenKeys(), FIXTURE_EN);
+    expect(read('row_usage').breakdown_by).toBe('row');
+    expect(read('column_usage').breakdown_by).toBe('col');
+    expect(read('layer_distribution').breakdown_by).toBe('layer');
+    for (const id of [
+      'sfb',
+      'finger_usage',
+      'hand_balance',
+      'layer_taps_per_100',
+      'same_hand_runs',
+    ])
+      expect(read(id).breakdown_by, id).toBeUndefined();
+  });
+
+  it('is said only where the engine keys the breakdown by it: n-gram rules', () => {
+    // A stat rule that declares one keeps its own breakdown, which is not keyed by it.
+    const set = layoutsDoc();
+    const stated = {
+      ...set,
+      rules: set.rules.map((r) =>
+        r.id === 'layer_taps_per_100' ? { ...r, breakdown_by: 'row' as const } : r,
+      ),
+    };
+    const report = analyze(eighteenKeys(), normalizeText(FIXTURE_EN, OPTS), {
+      ...OPTS,
+      ruleSet: stated,
+    });
+    expect(report.results.find((r) => r.id === 'layer_taps_per_100')!.breakdown_by).toBeUndefined();
+  });
+});

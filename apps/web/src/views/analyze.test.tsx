@@ -73,6 +73,19 @@ describe('Analyze', () => {
     expect(screen.getByText('every character in the text can be typed')).toBeInTheDocument();
   });
 
+  it('names the layers on the Keystrokes per layer card as the layout does', async () => {
+    renderRoute('/analyze?layout=magic-romak&corpus=en-general&sample=20000');
+    await screen.findByText('Same finger bigrams');
+    const card = document.getElementById('metric-layer_distribution') as HTMLElement;
+    const bars = within(card).getByRole('img', { name: 'Share by layer' });
+    const names = [...bars.querySelectorAll('.lb-bar-label')].map((b) => b.textContent);
+    expect(names.slice(0, 2)).toEqual(['Alpha 1', 'Alpha 2']);
+    // The rows card draws its rows, not the fingers.
+    const rows = document.getElementById('metric-row_usage') as HTMLElement;
+    expect(within(rows).getByRole('img', { name: 'Share by row' })).toHaveTextContent('Home');
+    expect(within(rows).queryByRole('img', { name: /per finger/i })).toBeNull();
+  });
+
   it('writes the share of the typing on the layer the board shows, turning with it', async () => {
     const user = userEvent.setup();
     renderRoute('/analyze?layout=magic-romak&corpus=en-general&sample=20000');

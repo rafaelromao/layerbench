@@ -213,6 +213,7 @@ interface Extra {
   per_finger?: Partial<Record<Finger, number>>;
   per_hand?: Partial<Record<Hand, number>>;
   breakdown?: Record<string, number>;
+  breakdown_by?: RuleResult['breakdown_by'];
 }
 
 function finish(rule: Rule, value: number | null, extra: Extra): RuleResult {
@@ -230,6 +231,7 @@ function finish(rule: Rule, value: number | null, extra: Extra): RuleResult {
     key_scale: extra.key_scale ?? null,
     per_hand: extra.per_hand ?? {},
     breakdown: extra.breakdown ?? {},
+    ...(extra.breakdown_by ? { breakdown_by: extra.breakdown_by } : {}),
     note: rule.description ?? null,
     enabled: true,
     score_weight: rule.score?.weight ?? 0,
@@ -532,6 +534,7 @@ function evalNgram(rule: Rule, ctx: Ctx): RuleResult {
     per_finger: toRecord(distribute(perFinger, matched)) as Partial<Record<Finger, number>>,
     per_hand: toRecord(handPct) as Partial<Record<Hand, number>>,
     breakdown: toRecord(distribute(breakdown, matched)),
+    breakdown_by: breakdownBy ?? undefined,
   });
 }
 

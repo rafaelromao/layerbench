@@ -191,6 +191,100 @@ export function FingerBars({
   );
 }
 
+/** What a breakdown is keyed by, as the card names it: the bars are "share by row". */
+const BREAKDOWN_NOUN: Record<NonNullable<RuleResult['breakdown_by']>, string> = {
+  row: 'row',
+  col: 'column',
+  layer: 'layer',
+  key_kind: 'key kind',
+  hand: 'hand',
+};
+/** Rows as the board has them, top to thumb. */
+const ROW_NAMES = ['Top', 'Home', 'Bottom', 'Thumb'];
+/** A finger's columns from the outside in; the thumbs' presses after them, apart. */
+const COLUMN_NAMES = ['Outer pinky', 'Pinky', 'Ring', 'Middle', 'Index', 'Inner'];
+const HAND_NAMES: Record<string, string> = { L: 'Left', R: 'Right', both: 'Both' };
+
+interface Bar {
+  key: string;
+  label: string;
+  value: number;
+}
+
+/**
+ * A breakdown as bars, in the order the board puts them: rows top to thumb, columns from the
+ * outside in with the thumbs last, layers by number and named as the layout names them, hands left
+ * to right; key kinds busiest first.
+ */
+function breakdownBars(
+  breakdown: Record<string, number>,
+  by: NonNullable<RuleResult['breakdown_by']>,
+  layerNames?: readonly string[],
+): Bar[] {
+  const entries = Object.entries(breakdown);
+  const place = (key: string): number => {
+    if (by === 'hand') return ['L', 'R', 'both'].indexOf(key);
+    if (by === 'col' && key === 'thumb') return COLUMN_NAMES.length;
+    return Number(key);
+  };
+  const label = (key: string): string => {
+    switch (by) {
+      case 'row':
+        return ROW_NAMES[Number(key)] ?? key;
+      case 'col':
+        return key === 'thumb' ? 'Thumb' : (COLUMN_NAMES[Number(key)] ?? key);
+      case 'layer':
+        return layerNames?.[Number(key)] || key;
+      case 'hand':
+        return HAND_NAMES[key] ?? key;
+      default:
+        return key;
+    }
+  };
+  const sorted =
+    by === 'key_kind'
+      ? entries.sort(([, a], [, b]) => b - a)
+      : entries.sort(([a], [b]) => place(a) - place(b));
+  return sorted.map(([key, value]) => ({ key, label: label(key), value }));
+}
+
+/** The bars of a breakdown, each named and with its share, in place of the fingers'. */
+function BreakdownBars({
+  bars,
+  noun,
+  tall = false,
+}: {
+  bars: Bar[];
+  noun: string;
+  /** Drawn at twice the height, for a card shown enlarged. */
+  tall?: boolean;
+}) {
+  const max = Math.max(0, ...bars.map((b) => b.value));
+  if (!(max > 0)) return null;
+  const small = tall ? 'text-xs' : 'text-[9px]';
+  return (
+    <div
+      className={`flex items-end gap-1 ${tall ? 'min-h-28' : 'min-h-14'}`}
+      role="img"
+      aria-label={`Share by ${noun}`}
+    >
+      {bars.map((b) => (
+        <div key={b.key} className="flex flex-col items-center gap-0.5 flex-1 min-w-0">
+          <span className={`font-mono tabular-nums opacity-70 ${small}`}>
+            {b.value.toFixed(1)}%
+          </span>
+          <div
+            className="w-full rounded-sm bg-primary/70"
+            style={{ height: `${((b.value / max) * (tall ? 96 : 44)).toFixed(1)}px` }}
+            title={`${b.label}: ${b.value.toFixed(2)}%`}
+          />
+          <span className={`lb-bar-label opacity-60 truncate max-w-full ${small}`}>{b.label}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 interface MetricProps {
   result: RuleResult;
   selectedItem?: number | null;
@@ -201,6 +295,8 @@ interface MetricProps {
   ruler?: HelpTopic;
   /** Names the keys of an item, which its label does not: it says what they typed. */
   describeItem?: (item: RuleItem) => string | null;
+  /** The names of the layers of the layout the number was counted on, by index. */
+  layerNames?: readonly string[];
 }
 
 /** A click on a control inside a card is the control's own; anywhere else it enlarges the card. */
@@ -276,11 +372,16 @@ function MetricBody({
   ruleSet,
   ruler,
   describeItem,
+  layerNames,
   large = false,
   titleId,
   onEnlarge,
 }: MetricProps & { large?: boolean; titleId?: string; onEnlarge?: () => void }) {
-  const hasFingers = Object.keys(result.per_finger).length > 0;
+  // A rule that breaks its number down by rows, columns or layers draws that, not its fingers.
+  const bars = result.breakdown_by
+    ? breakdownBars(result.breakdown, result.breakdown_by, layerNames)
+    : null;
+  const hasFingers = !bars && Object.keys(result.per_finger).length > 0;
   const hands = Object.entries(result.per_hand).sort(([a], [b]) => a.localeCompare(b));
   const breakdown = Object.entries(result.breakdown).slice(0, large ? undefined : 12);
   const maxItem = Math.max(0, ...result.items.map((i) => i.percent ?? i.count ?? 0));
@@ -325,6 +426,9 @@ function MetricBody({
         )}
       </header>
 
+      {bars && result.breakdown_by && (
+        <BreakdownBars bars={bars} noun={BREAKDOWN_NOUN[result.breakdown_by]} tall={large} />
+      )}
       {hasFingers && <FingerBars values={result.per_finger} tall={large} />}
 
       {hands.length > 0 && (
@@ -337,7 +441,7 @@ function MetricBody({
         </div>
       )}
 
-      {!hasFingers && breakdown.length > 0 && (
+      {!hasFingers && !bars && breakdown.length > 0 && (
         <div className={`flex flex-wrap gap-x-3 gap-y-1 ${text} font-mono opacity-70`}>
           {breakdown.map(([k, v]) => (
             <span key={k}>
