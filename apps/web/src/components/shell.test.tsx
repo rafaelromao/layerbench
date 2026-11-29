@@ -124,7 +124,7 @@ describe('the page frame', () => {
 
   it('draws each toast with what it says, until it is closed', async () => {
     const user = userEvent.setup();
-    renderRoute('/guide');
+    renderRoute('/guide', { storage: freshStorage() });
     await screen.findByRole('heading', { level: 1, name: 'Guide' });
     // Sticky, so that six seconds of a loaded runner cannot take them away before they are read:
     // that they leave on their own is `toasts.test.ts`'s, and the views wait with `toastShown`.
@@ -132,13 +132,16 @@ describe('the page frame', () => {
       toast.info('Saved Colemak', { sticky: true });
       useToasts.getState().push('error', 'Save failed: offline', true);
     });
-    const saved = screen.getByText('Saved Colemak').closest('[role="alert"]') as HTMLElement;
+    const shown = (text: string) => screen.getByText(text).closest('[role="alert"]') as HTMLElement;
+    const saved = shown('Saved Colemak');
     expect(saved).toBeVisible();
-    expect(screen.getByText('Save failed: offline')).toBeVisible();
+    expect(saved).toHaveClass('alert-info');
+    expect(shown('Save failed: offline')).toBeVisible();
+    expect(shown('Save failed: offline')).toHaveClass('alert-error');
 
     await user.click(within(saved).getByRole('button', { name: 'close' }));
     expect(screen.queryByText('Saved Colemak')).toBeNull();
-    expect(screen.getByText('Save failed: offline')).toBeVisible();
+    expect(shown('Save failed: offline')).toBeVisible();
   });
 
   it('offers a skip link to the content, which leaves the address as it is', async () => {

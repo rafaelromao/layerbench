@@ -356,11 +356,7 @@ describe('Edit', () => {
       await user.keyboard('ç{Enter}');
       await screen.findByRole('button', { name: keyNamed('Key LHM: ç') });
       await user.click(within(bar()).getByRole('button', { name: 'Save' }));
-      expect(
-        await screen.findByText(
-          'Your change to Colemak was declined; this copy stays in your layouts',
-        ),
-      ).toBeInTheDocument();
+      await toastShown(/^Your change to Colemak was declined; this copy stays in your layouts$/);
       expect(sent).toHaveLength(1);
       expect(await storage.list('proposals')).toEqual([]);
     } finally {

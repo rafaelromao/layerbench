@@ -167,7 +167,7 @@ describe('Rules', () => {
     await user.click(within(form).getByRole('button', { name: 'Add rule to set' }));
 
     expect(await screen.findByText('My rule')).toBeInTheDocument();
-    expect(screen.getByText('Rule my-rule added')).toBeInTheDocument();
+    await toastShown(/^Rule my-rule added$/);
   });
 
   it('disables a rule and offers a removed one back', async () => {
