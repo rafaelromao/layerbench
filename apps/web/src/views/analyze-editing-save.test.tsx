@@ -19,12 +19,15 @@ import {
   proposing,
   recording,
   saveCopy,
+  seed,
   toCopy,
 } from '../test/analyze-editing.js';
 import { branchWith, communityDoc } from '../test/community.js';
 import { keyNamed } from '../test/keys.js';
 import { showLayer } from '../test/layers.js';
 import { openSettings, renderRoute, testClient, toastShown } from '../test/render.js';
+import { encodeInline } from '../url/inline.js';
+import { inlineRef } from '../url/params.js';
 
 describe('Edit', () => {
   it('swaps two keys by dragging, estimates while the analysis runs, then settles on it', async () => {
@@ -409,6 +412,102 @@ describe('Edit', () => {
       vi.unstubAllGlobals();
       useGitHubSession.setState({ status: 'unknown', login: null, maintainer: false });
     }
+  }, 60_000);
+
+  // The owner's report (2026-11-29): Save on a saved custom layout asked for a copy's name. The
+  // link was opened before storage could answer (signed out, the account not read yet), so the
+  // layout opened as one of its own; once storage has it, Save is a save of it.
+  it('saves over a custom layout that storage had not yet when it opened, asking for no copy', async () => {
+    const user = userEvent.setup();
+    const storage = freshStorage();
+    const mine = { ...(bundledLayout('colemak') as Layout), id: 'mine', name: 'Mine' };
+    const ref = inlineRef(await encodeInline(mine));
+    const { sent } = await proposing();
+    try {
+      renderRoute(`/analyze?layout=${encodeURIComponent(ref)}&corpus=en-general&sample=1000`, {
+        storage,
+      });
+      await waitFor(() => expect(within(bar()).getByLabelText('Name')).toHaveValue('Mine'));
+      expect(within(bar()).getByRole('button', { name: 'Save' })).toHaveAttribute(
+        'title',
+        'Save a copy in your custom layouts',
+      );
+
+      // Now it is there, with a pull request proposed from it: the account's layouts were read.
+      await seed(storage, mine, 'mine', { description: 'saved elsewhere' });
+      await recordProposal(storage, 'mine', {
+        name: 'Mine',
+        target: { kind: 'bundled', id: 'colemak' },
+        url: PULL,
+      });
+      await user.click(within(bar()).getByRole('button', { name: 'Save' }));
+
+      await toastShown(/^Saved Mine$/);
+      expect(screen.queryByRole('dialog', { name: 'Save a copy' })).toBeNull();
+      expect((await storage.list('layouts')).map((e) => e.id)).toEqual(['mine']);
+      // What the link carried went over what was saved there, as the owner decided (2026-11-13).
+      expect((await storage.get('layouts', 'mine'))?.doc.description).toBe(mine.description);
+      // The proposal is the layout's own and goes on being followed, as for any custom layout.
+      expect(await proposalOf(storage, 'mine')).toMatchObject({ url: PULL });
+      await toastShown(/^Your proposed change to Mine has this version$/);
+      expect(sent).toHaveLength(1);
+      expect(within(bar()).getByRole('button', { name: 'Save' })).toHaveAttribute(
+        'title',
+        'Keep it in the Library',
+      );
+    } finally {
+      vi.unstubAllGlobals();
+      useGitHubSession.setState({ status: 'unknown', login: null, maintainer: false });
+    }
+  }, 60_000);
+
+  it('knows a custom layout for its own once the storage under it has it, before Save is pressed', async () => {
+    const user = userEvent.setup();
+    const before = freshStorage();
+    const after = freshStorage();
+    const mine = { ...(bundledLayout('colemak') as Layout), id: 'mine', name: 'Mine' };
+    await seed(after, mine, 'mine', {});
+    const ref = inlineRef(await encodeInline(mine));
+    const { swapStorage } = renderRoute(
+      `/analyze?layout=${encodeURIComponent(ref)}&corpus=en-general&sample=1000`,
+      { storage: before },
+    );
+    await waitFor(() => expect(within(bar()).getByLabelText('Name')).toHaveValue('Mine'));
+    const save = () => within(bar()).getByRole('button', { name: 'Save' });
+    expect(save()).toHaveAttribute('title', 'Save a copy in your custom layouts');
+
+    // Signing in puts the account's storage under the page: it has the layout.
+    swapStorage(after);
+    await waitFor(() => expect(save()).toHaveAttribute('title', 'Keep it in the Library'));
+
+    await user.click(save());
+    await toastShown(/^Saved Mine$/);
+    expect(screen.queryByRole('dialog', { name: 'Save a copy' })).toBeNull();
+    expect((await after.list('layouts')).map((e) => e.id)).toEqual(['mine']);
+    expect(await before.list('layouts')).toEqual([]);
+  }, 60_000);
+
+  it('closes the dialog asking for a copy when the storage under it turns out to have the layout', async () => {
+    const user = userEvent.setup();
+    const before = freshStorage();
+    const after = freshStorage();
+    const mine = { ...(bundledLayout('colemak') as Layout), id: 'mine', name: 'Mine' };
+    await seed(after, mine, 'mine', {});
+    const ref = inlineRef(await encodeInline(mine));
+    const { swapStorage } = renderRoute(
+      `/analyze?layout=${encodeURIComponent(ref)}&corpus=en-general&sample=1000`,
+      { storage: before },
+    );
+    await waitFor(() => expect(within(bar()).getByLabelText('Name')).toHaveValue('Mine'));
+    await user.click(within(bar()).getByRole('button', { name: 'Save' }));
+    await screen.findByRole('dialog', { name: 'Save a copy' });
+
+    swapStorage(after);
+
+    // Confirming it would now rename the custom layout and move it, not save a copy: it is gone.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await before.list('layouts')).toEqual([]);
+    expect((await after.list('layouts')).map((e) => e.id)).toEqual(['mine']);
   }, 60_000);
 
   it('keeps an open pull request followed when proposing it again from Submit is refused', async () => {

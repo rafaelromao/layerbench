@@ -12,7 +12,8 @@ import { branchWith, communityDoc } from '../test/community.js';
 import { MemoryLink } from '../test/memory-link.js';
 import { memoryMarks } from '../test/memory-marks.js';
 import { MemoryStorage } from '../test/memory-storage.js';
-import { decodeInline } from '../url/inline.js';
+import { decodeInline, encodeInline } from '../url/inline.js';
+import { inlineRef } from '../url/params.js';
 import { type Drafts, webDrafts } from './drafts.js';
 import { createLayoutSession, type LayoutSession, type SessionState } from './session.js';
 
@@ -316,6 +317,266 @@ describe('A custom layout sent by its link', () => {
     expect(JSON.stringify((await theirs.get('layouts', 'mine'))?.doc)).toBe(
       JSON.stringify(toCanonicalJson({ ...state.layout, id: 'mine' })),
     );
+  });
+});
+
+// The owner's report (2026-11-29): Save on a saved custom layout asked for a copy's name. A link
+// opened before storage could answer (signed out, the account not read yet, a new browser) makes
+// the layout one of its own, and nothing looked again once the layout was there.
+describe('A custom layout found after it opened', () => {
+  /** The link of the custom layout `mine`, which a session on storage without it opens as no custom layout. */
+  async function linkOfMine(): Promise<string> {
+    const owners = new MemoryStorage();
+    await seed(owners, 'qwerty', 'mine', { name: 'Mine', author: 'Me' });
+    const owner = session('custom:mine', { storage: owners });
+    await opened(owner.s);
+    return owner.link.current();
+  }
+
+  it('is the layout saved under its id once storage has it, and Save saves over it', async () => {
+    const theirs = new MemoryStorage();
+    const { s } = session(await linkOfMine(), { storage: theirs });
+    const state = await opened(s);
+    expect(state.storedId).toBeNull();
+
+    await seed(theirs, 'qwerty', 'mine', { name: 'Mine', author: 'Me' });
+    expect(await s.recognize()).toBe('mine');
+    expect(s.getState()).toMatchObject({ status: 'open', storedId: 'mine', source: null });
+
+    expect(await s.save(state.layout)).toMatchObject({ ok: true, id: 'mine' });
+    expect(await ids(theirs)).toEqual(['mine']);
+  });
+
+  it('is a layout of its own where storage has nothing under its id, which Save still makes', async () => {
+    const theirs = new MemoryStorage();
+    const { s } = session(await linkOfMine(), { storage: theirs });
+    const state = await opened(s);
+    expect(await s.recognize()).toBeNull();
+    expect(s.getState()).toMatchObject({ storedId: null, source: null });
+    expect(await ids(theirs)).toEqual([]);
+    expect(await s.save(state.layout)).toMatchObject({ ok: true, id: 'mine' });
+    expect(s.getState()).toMatchObject({ storedId: 'mine' });
+  });
+
+  it('says nothing while storage cannot be read, and finds the layout once it can', async () => {
+    const theirs = new MemoryStorage();
+    const { s } = session(await linkOfMine(), { storage: theirs });
+    await opened(s);
+    await seed(theirs, 'qwerty', 'mine', { name: 'Mine', author: 'Me' });
+    const get = theirs.get.bind(theirs);
+    theirs.get = async () => {
+      throw new Error('offline');
+    };
+    expect(await s.recognize()).toBeNull();
+    expect(s.getState()).toMatchObject({ storedId: null });
+    theirs.get = get;
+    expect(await s.recognize()).toBe('mine');
+    expect(s.getState()).toMatchObject({ storedId: 'mine' });
+  });
+
+  it('has its id at once where it is already a custom layout, and reads nothing', async () => {
+    const storage = new MemoryStorage();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    const { s } = session('custom:mine', { storage });
+    await opened(s);
+    const get = vi.spyOn(storage, 'get');
+    expect(await s.recognize()).toBe('mine');
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('is never a bundled layout, though a custom layout has its id', async () => {
+    // A custom layout may go by a bundled layout's id: saving the bundled one is not saving over it.
+    const storage = new MemoryStorage();
+    await seed(storage, 'qwerty', 'qwerty', { name: 'QWERTY!', description: 'mine' });
+    const { s } = session('qwerty', { storage });
+    await opened(s);
+    expect(await s.recognize()).toBeNull();
+    expect(s.getState()).toMatchObject({
+      storedId: null,
+      source: { kind: 'bundled', id: 'qwerty' },
+    });
+  });
+
+  it('leaves a first save that failed to be tried again as it was', async () => {
+    // Its copy may be in the browser already: taking another layout's id now would strand it.
+    const theirs = new MemoryStorage();
+    const { s } = session(await linkOfMine(), { storage: theirs });
+    const state = await opened(s);
+    const put = theirs.put.bind(theirs);
+    theirs.put = async () => {
+      throw new Error('disk full');
+    };
+    expect(await s.save(state.layout)).toMatchObject({ ok: false, reason: 'failed' });
+    theirs.put = put;
+    await seed(theirs, 'colemak', 'mine', { name: 'Mine' });
+    expect(await s.recognize()).toBeNull();
+    expect(s.getState()).toMatchObject({ storedId: null });
+  });
+
+  it('drops what a slow read finds once another layout has opened', async () => {
+    const theirs = new MemoryStorage();
+    const { s, link } = session(await linkOfMine(), { storage: theirs });
+    await opened(s);
+    await seed(theirs, 'qwerty', 'mine', { name: 'Mine', author: 'Me' });
+    let release = () => {};
+    let reading = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const out = new Promise<void>((resolve) => {
+      reading = resolve;
+    });
+    const get = theirs.get.bind(theirs);
+    theirs.get = async (collection, id) => {
+      reading();
+      await gate;
+      return get(collection, id);
+    };
+    const pending = s.recognize();
+    await out;
+    // Back, or a followed link: another layout opens while the read is out.
+    link.visit('colemak');
+    await settled(s);
+    release();
+    expect(await pending).toBeNull();
+    expect(s.getState()).toMatchObject({
+      storedId: null,
+      source: { kind: 'bundled', id: 'colemak' },
+    });
+  });
+
+  it('drops what a slow read finds once the session is gone', async () => {
+    const theirs = new MemoryStorage();
+    const { s } = session(await linkOfMine(), { storage: theirs });
+    await opened(s);
+    await seed(theirs, 'qwerty', 'mine', { name: 'Mine', author: 'Me' });
+    let release = () => {};
+    let reading = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const out = new Promise<void>((resolve) => {
+      reading = resolve;
+    });
+    const get = theirs.get.bind(theirs);
+    theirs.get = async (collection, id) => {
+      reading();
+      await gate;
+      return get(collection, id);
+    };
+    const pending = s.recognize();
+    await out;
+    s.dispose();
+    release();
+    expect(await pending).toBeNull();
+    expect(s.getState()).toMatchObject({ storedId: null });
+  });
+
+  it('says nothing of the layout it was asked about once another has opened while it waited its turn', async () => {
+    // The Workbench decides what Save does from the answer: it is of the layout Save was pressed on.
+    const theirs = new MemoryStorage();
+    await seed(theirs, 'qwerty', 'other', { name: 'Other' });
+    const { s, link } = session(await linkOfMine(), { storage: theirs });
+    const state = await opened(s);
+    let release = () => {};
+    let writing = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      writing = resolve;
+    });
+    const put = theirs.put.bind(theirs);
+    theirs.put = async (collection, id, doc, opts) => {
+      writing();
+      await gate;
+      return put(collection, id, doc, opts);
+    };
+    // A save under way keeps the question waiting its turn.
+    const saving = s.save(state.layout);
+    await started;
+    const pending = s.recognize();
+    link.visit('custom:other');
+    await settled(s);
+    release();
+    await saving;
+    expect(await pending).toBeNull();
+    expect(s.getState()).toMatchObject({ storedId: 'other' });
+  });
+
+  it('says nothing while the layout is still opening', async () => {
+    const theirs = new MemoryStorage();
+    await seed(theirs, 'qwerty', 'mine', { name: 'Mine', author: 'Me' });
+    const { s } = session(await linkOfMine(), { storage: theirs });
+    expect(s.getState().status).toBe('opening');
+    expect(await s.recognize()).toBeNull();
+    expect((await opened(s)).storedId).toBe('mine');
+  });
+
+  // The owner's decision (2026-11-13), as on opening: what is carried is that custom layout with
+  // changes not saved, and Save goes over it.
+  it('is that layout with changes not saved where what is stored differs, and Save goes over it', async () => {
+    const theirs = new MemoryStorage();
+    const { s } = session(await linkOfMine(), { storage: theirs });
+    const state = await opened(s);
+    // What the editor reports once it has mounted, as the Workbench does.
+    s.edited(state.layout, false);
+    await seed(theirs, 'colemak', 'mine', { name: 'Mine' });
+    expect(await s.recognize()).toBe('mine');
+    expect(s.getState()).toMatchObject({ storedId: 'mine', startsUnsaved: true });
+    // The editor still has what the link carried.
+    expect(await s.save(state.layout)).toMatchObject({ ok: true, id: 'mine' });
+    expect(await ids(theirs)).toEqual(['mine']);
+    expect(JSON.stringify((await theirs.get('layouts', 'mine'))?.doc)).toBe(
+      JSON.stringify(toCanonicalJson({ ...state.layout, id: 'mine' })),
+    );
+  });
+
+  it('saves over the version it found, so one saved since is not overwritten unknowingly', async () => {
+    const theirs = new MemoryStorage();
+    const { s } = session(await linkOfMine(), { storage: theirs });
+    const state = await opened(s);
+    await seed(theirs, 'qwerty', 'mine', { name: 'Mine', author: 'Me' });
+    const found = (await theirs.get('layouts', 'mine'))?.meta.sha;
+    expect(found).toBeTruthy();
+    expect(await s.recognize()).toBe('mine');
+    const put = vi.spyOn(theirs, 'put');
+    expect(await s.save(state.layout)).toMatchObject({ ok: true, id: 'mine' });
+    // The accounts' storage turns the version a save is of into a conflict where another has come since.
+    expect(put).toHaveBeenCalledWith(
+      'layouts',
+      'mine',
+      expect.anything(),
+      expect.objectContaining({ basedOn: found }),
+    );
+  });
+
+  it('is no custom layout where the layout carries no id, or one that names no document', async () => {
+    const { id: _id, ...noId } = bundledLayout('qwerty') as Layout;
+    // `index` is the collection's own file: no document goes by it.
+    for (const layout of [
+      noId as Layout,
+      { ...noId, id: 'Not a document id!' },
+      { ...noId, id: 'index' },
+    ]) {
+      const theirs = new MemoryStorage();
+      const { s } = session(inlineRef(await encodeInline(layout)), { storage: theirs });
+      await opened(s);
+      const get = vi.spyOn(theirs, 'get');
+      expect(await s.recognize()).toBeNull();
+      expect(get).not.toHaveBeenCalled();
+    }
+  });
+
+  it('is the custom layout of the id it carries even where a bundled layout has that id', async () => {
+    // As on opening: a layout carried whole, not a bundled layout opened by its id.
+    const theirs = new MemoryStorage();
+    const { s } = session(inlineRef(await encodeInline(bundledLayout('qwerty') as Layout)), {
+      storage: theirs,
+    });
+    expect((await opened(s)).storedId).toBeNull();
+    await seed(theirs, 'qwerty', 'qwerty', { name: 'QWERTY!' });
+    expect(await s.recognize()).toBe('qwerty');
   });
 });
 

@@ -60,6 +60,8 @@ _Avoid_: saved document, stored document, saved item
 A custom document that is a layout. Besides `custom:<id>`, a link can name it by its id alone, or
 carry it whole with its id inside, which opens as the custom layout wherever it is saved, as one
 not saved where its contents differ, so that Save saves over it (the owner's decision, 2026-11-13).
+One opened before the storage that has it could answer is looked for again, when Save is pressed and
+when the storage under the page changes (signing in), and is that custom layout once it is found.
 _Avoid_: saved layout, stored layout, my layout
 
 **Default layers**:

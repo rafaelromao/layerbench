@@ -39,6 +39,35 @@ export type Opened =
 const same = (a: Layout, b: Layout) =>
   JSON.stringify(toCanonicalJson(a)) === JSON.stringify(toCanonicalJson(b));
 
+/** The custom layout a layout carried whole is: what `openLayout` says of it, and `recognize` after. */
+export interface Carried {
+  storedId: string;
+  /** The version read, which a save goes over: a change saved after it is still a conflict. */
+  sha?: string;
+  /** What is carried differs from what is stored: that custom layout with changes not saved in it. */
+  unsaved?: true;
+}
+
+/**
+ * The custom layout saved under the id a layout carries whole, if one is there and can be read:
+ * the layout is that one, however it differs. Null where the layout has no id, or one that names
+ * nothing saved here, or storage cannot be read: a layout of its own.
+ */
+export async function readCarried(
+  layout: Layout,
+  storage: StorageAdapter,
+): Promise<Carried | null> {
+  const id = layout.id;
+  if (!id || !isDocumentId(id)) return null;
+  const stored = await readCustom(storage, 'layouts', id);
+  if (stored.status !== 'read') return null;
+  return {
+    storedId: id,
+    ...(stored.sha && { sha: stored.sha }),
+    ...(!same(stored.doc, layout) && { unsaved: true as const }),
+  };
+}
+
 /**
  * Open a reference: a bundled layout's id, `custom:<id>`, `community:<id>`, an id alone, which names a custom layout when
  * no bundled one has it (how short links work), or `inline:` and the layout itself. Each says which
@@ -47,7 +76,9 @@ const same = (a: Layout, b: Layout) =>
  * differ, edits not saved or the saved one changed since, it is that layout with changes not saved,
  * and saving it saves over that layout (the owner's decision, 2026-11-13). A layout carried whole
  * whose id names nothing saved here, or that has none, is a layout of its own, as is one when storage
- * cannot be read. Drafts are the layout session's to know: this does not.
+ * cannot be read; the session looks again (`recognize`) before Save asks for a copy's name, and
+ * when the storage under it changes, as storage may have it by then. Drafts are the layout session's
+ * to know: this does not.
  */
 export async function openLayout(ref: string, storage: StorageAdapter): Promise<Opened> {
   const parsed = parseLayoutRef(ref);
@@ -56,19 +87,10 @@ export async function openLayout(ref: string, storage: StorageAdapter): Promise<
     const decoded = await decodeInline(parsed.value);
     if (!decoded.ok) return { ok: false, error: decoded.error };
     const { layout } = decoded;
-    const id = layout.id;
-    if (!id || !isDocumentId(id)) return { ok: true, layout, storedId: null, source: null };
-    const stored = await readCustom(storage, 'layouts', id);
-    if (stored.status !== 'read') return { ok: true, layout, storedId: null, source: null };
-    return {
-      ok: true,
-      layout,
-      storedId: id,
-      source: null,
-      // The version read is the one a save goes over: a change saved after it is still a conflict.
-      ...(stored.sha && { sha: stored.sha }),
-      ...(!same(stored.doc, layout) && { unsaved: true as const }),
-    };
+    const carried = await readCarried(layout, storage);
+    return carried
+      ? { ok: true, layout, source: null, ...carried }
+      : { ok: true, layout, storedId: null, source: null };
   }
 
   if (parsed.kind === 'community') {

@@ -22,7 +22,7 @@ import { CompositeStorage } from '../storage/composite.js';
 import { encodeInline } from '../url/inline.js';
 import { inlineRef } from '../url/params.js';
 import type { Drafts } from './drafts.js';
-import { carriedRef, type LayoutSource, openLayout, snapshotRef } from './open.js';
+import { carriedRef, type LayoutSource, openLayout, readCarried, snapshotRef } from './open.js';
 
 /**
  * The link, as the layout session reaches it: the router in the app, an array in tests. The session
@@ -99,6 +99,13 @@ export interface LayoutSession {
    * the name nothing is stored and it says which: a duplicate never overwrites.
    */
   duplicate(layout: Layout): Promise<DuplicateResult>;
+  /**
+   * Look again for the custom layout this layout was carried as. A link opened before storage could
+   * answer (signed out, the account not read yet, a new browser) makes a layout of its own of one
+   * whose id names a custom layout; once storage has it, this makes it that layout, so Save saves
+   * over it rather than asking for a copy's name. Resolves the id it is stored under, or null.
+   */
+  recognize(): Promise<string | null>;
   /** Open another layout, or the same one afresh: a layout picked. */
   open(ref: string): Promise<void>;
   /** The link as it is about to be: a draft still waiting to be written is written now. */
@@ -225,10 +232,18 @@ export function createLayoutSession(
 
   const publish = () => {
     if (state.status === 'open') {
-      const next = { ...state, storedId, source, pickedRef: pickedRef(), saving };
+      const next = {
+        ...state,
+        storedId,
+        source,
+        startsUnsaved: opened?.startsUnsaved ?? state.startsUnsaved,
+        pickedRef: pickedRef(),
+        saving,
+      };
       if (
         next.storedId !== state.storedId ||
         next.source !== state.source ||
+        next.startsUnsaved !== state.startsUnsaved ||
         next.pickedRef !== state.pickedRef ||
         next.saving !== state.saving
       ) {
@@ -470,6 +485,36 @@ export function createLayoutSession(
         }
       };
       // Saves and duplicates run one after another.
+      const result = saves.then(run, run);
+      saves = result;
+      return result;
+    },
+
+    recognize() {
+      // The answer is of the layout open now: one that opens while this waits its turn behind a
+      // save, or while it reads, is not the one it was asked about.
+      const opening = state.opening;
+      const run = async (): Promise<string | null> => {
+        if (state.opening !== opening || disposed) return null;
+        if (storedId !== null) return storedId;
+        // A bundled or community layout is not the user's to save over, whatever id a custom one has.
+        if (source !== null) return null;
+        // A first save that failed is tried again as it was: its copy may be in the browser already.
+        if (attempted !== null) return null;
+        const from = opened;
+        if (!from) return null;
+        const carried = await readCarried(from.layout, ports.storage());
+        if (!carried || state.opening !== opening || disposed) return null;
+        storedId = carried.storedId;
+        basedOn = carried.sha ?? null;
+        // As on opening, what differs from that custom layout is it with changes not saved in it.
+        // Two things stay as they are, as the editor reads them once, when it mounts: its unsaved
+        // mark does not appear for a layout found later, and `pickedRef` becomes the custom layout's
+        // own once the editor has said nothing is unsaved.
+        if (carried.unsaved) opened = { ...from, startsUnsaved: true };
+        publish();
+        return storedId;
+      };
       const result = saves.then(run, run);
       saves = result;
       return result;
