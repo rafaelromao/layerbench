@@ -27,6 +27,7 @@ const NGRAM_RULES = [
   'onehand_in',
   'onehand',
   'finger_usage',
+  'column_usage',
   'hand_balance',
   'pinky_off',
   'home_row',

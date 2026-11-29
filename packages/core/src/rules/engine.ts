@@ -428,7 +428,10 @@ function evalNgram(rule: Rule, ctx: Ctx): RuleResult {
             : breakdownBy === 'row'
               ? last.row
               : breakdownBy === 'col'
-                ? last.col
+                ? // A thumb key's column is its thumb index, never a finger's column.
+                  last.thumb
+                  ? 'thumb'
+                  : last.col
                 : breakdownBy === 'key_kind'
                   ? last.key_kind
                   : breakdownBy === 'hand'
@@ -488,10 +491,17 @@ function evalNgram(rule: Rule, ctx: Ctx): RuleResult {
       break;
     case 'per_layer':
     case 'per_row':
-    case 'per_col':
       value = spread(distribute(breakdown, matched));
       keyScale = null;
       break;
+    case 'per_col': {
+      // The spread of the fingers' columns: the thumbs' presses are an entry, not a column.
+      const columns = new Map(distribute(breakdown, matched));
+      columns.delete('thumb');
+      value = spread(columns);
+      keyScale = null;
+      break;
+    }
     case 'weighted_sum': {
       // Per character typed, space included, which is cyanophage's keystrokes on the layouts it
       // models. The layout's own presses would make its layer taps, which cost less than most
