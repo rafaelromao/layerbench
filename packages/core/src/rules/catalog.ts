@@ -45,8 +45,10 @@ export const HAND_EVEN_BOUND = 5;
 export const HAND_LEANS_BOUND = 11;
 
 /**
- * Band bounds from the Layouts Doc ch. 13.4 (upper bounds of the Min…Max categories), and
- * LayerBench's own for Effort and for LSB, which the Doc's table does not have.
+ * Band bounds from the Layouts Doc ch. 13.4 (upper bounds of the Min…Max categories); LayerBench's
+ * own where the Doc's table has none (Effort, LSB, layer taps); and drawn from the Doc's where it
+ * rates another count than LayerBench's (full and half scissors, carried by place among layouts) or
+ * labels table cells and prints no row (one-hand rolls). Each entry's comment says which.
  *
  * SFB is the exception to "the Doc's": its table gives six bounds, Min to Mid high, and a dash under
  * High, Very high and Max, and none of its layout rows has an SFB past 1.375 (the highest is

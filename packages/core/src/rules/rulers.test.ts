@@ -4,6 +4,8 @@ import { normalizeText } from '../corpus/normalize.js';
 import { eighteenKeys } from '../fixtures/boards.js';
 import { FIXTURE_EN, FIXTURE_PT } from '../fixtures/index.js';
 import { importTextLayout } from '../layout/text.js';
+import type { Layout } from '../layout/types.js';
+import { bundledLayout } from '../layouts/index.js';
 import { classifyBand } from './bands.js';
 import { cyanophage, layoutsDoc } from './presets.js';
 import type { Bands, Rule, RuleSet } from './types.js';
@@ -96,20 +98,31 @@ describe('FSB', () => {
     expect(rated(set, 'fsb', 1.373)).toEqual({ label: 'very_high', quality: 'bad' });
   });
 
-  it.each(PRESETS)(
-    'reaches the report in the %s rule set: the FSB result carries its band',
-    (_name, preset) => {
-      const set = preset();
-      const report = analyze(eighteenKeys(), normalizeText(FIXTURE_EN, OPTS), {
-        ...OPTS,
-        ruleSet: set,
-      });
-      const fsb = report.results.find((r) => r.id === 'fsb')!;
-      expect(fsb.value).toBeTypeOf('number');
-      expect(fsb.band.label).not.toBeNull();
-      expect(fsb.band).toEqual(classifyBand(fsb.value, rulerOf(set, 'fsb')));
-    },
-  );
+  /** Qwerty on 3x5+2 from its definition, a space bar alone on the thumbs. */
+  const qwerty = () =>
+    importTextLayout(
+      'q w e r t y u i o p\na s d f g h j k l ;\nz x c v b n m , . /\nspace',
+      '3x5+2',
+    ).layout;
+  const fsbOf = (layout: Layout, text: string, set: RuleSet) =>
+    analyze(layout, normalizeText(text, OPTS), { ...OPTS, ruleSet: set }).results.find(
+      (r) => r.id === 'fsb',
+    )!;
+
+  // Each report's value falls where the three rulers disagree, so only the set's own gives its band.
+  it('reaches the report in the Layouts Doc set: Qwerty on Portuguese takes its ruler’s band', () => {
+    // 0.263 is mid here, where the cyanophage-like ruler says low and the Doc's row mid low.
+    const fsb = fsbOf(qwerty(), FIXTURE_PT, layoutsDoc());
+    expect(fsb.value as number).toBeCloseTo(0.263, 2);
+    expect(fsb.band).toMatchObject({ label: 'mid', quality: 'ok' });
+  });
+
+  it('reaches the report in the cyanophage-like set: Romak on English takes its own ruler’s band', () => {
+    // 0.75 is high here, where the Layouts Doc set's ruler and the Doc's row both say very high.
+    const fsb = fsbOf(bundledLayout('romak')!, FIXTURE_EN, cyanophage());
+    expect(fsb.value as number).toBeCloseTo(0.75, 2);
+    expect(fsb.band).toMatchObject({ label: 'high', quality: 'bad' });
+  });
 });
 
 /** Qwerty on 3x5+2 with ç on a thumb, as the engine's tests build it. */

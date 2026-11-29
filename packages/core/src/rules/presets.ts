@@ -6,7 +6,8 @@ export type PresetId = (typeof PRESET_IDS)[number];
 
 /**
  * The Layouts Doc definitions, each rule carrying the ruler the catalog gives it: the Doc's bounds,
- * SFB's carried on past its last threshold, and LayerBench's own for Effort and LSB.
+ * SFB's carried on past its last threshold, full and half scissors' carried by place from the Doc's
+ * scissors row, and LayerBench's own where the Doc has none (`BANDS` says which).
  */
 export function layoutsDoc(): RuleSet {
   return {
