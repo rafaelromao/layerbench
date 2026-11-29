@@ -245,9 +245,7 @@ describe('Edit', () => {
       await user.keyboard('ç{Enter}');
       await screen.findByRole('button', { name: keyNamed('Key LHM: ç') });
       await user.click(within(bar()).getByRole('button', { name: 'Save' }));
-      expect(
-        await screen.findByText('Your proposed change to Colemak has this version'),
-      ).toBeInTheDocument();
+      await toastShown(/^Your proposed change to Colemak has this version$/);
       expect(sent).toHaveLength(2);
       expect(sent[1]).toMatchObject({ target: { kind: 'bundled', id: 'colemak' } });
       expect(JSON.stringify(sent[1].layout)).toContain('ç');
@@ -287,9 +285,7 @@ describe('Edit', () => {
 
       // The copy's next save sends it, as the dialog said.
       await user.click(within(bar()).getByRole('button', { name: 'Save' }));
-      expect(
-        await screen.findByText('Your proposed change to Colemak has this version'),
-      ).toBeInTheDocument();
+      await toastShown(/^Your proposed change to Colemak has this version$/);
       expect(sent).toHaveLength(2);
       expect(await proposalOf(storage, 'colemak')).toMatchObject({ url: PULL });
     } finally {
@@ -594,7 +590,7 @@ describe('Edit', () => {
     vi.spyOn(storage, 'put').mockRejectedValueOnce(new Error('offline'));
 
     await saveCopy(user, 'Mine');
-    expect(await screen.findByText('Save failed: offline')).toBeInTheDocument();
+    await toastShown(/^Save failed: offline$/);
     // Nothing was saved, so nothing was renamed, and the next try does not name a copy of a copy.
     expect(within(bar()).getByLabelText('Name')).toHaveValue('Qwerty');
     expect(await storage.list('layouts')).toEqual([]);

@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useGitHubSession } from '../auth/github-session.js';
+import { toast, useToasts } from '../state/toasts.js';
 import { IndexedDbAdapter } from '../storage/indexeddb.js';
 import { LIBRARY, openSettings, renderRoute, testClient } from '../test/render.js';
 
@@ -119,6 +120,25 @@ describe('the page frame', () => {
     for (const link of about) {
       expect(link).toHaveAttribute('href', 'https://rafaelromao.github.io/layerbench/');
     }
+  });
+
+  it('draws each toast with what it says, until it is closed', async () => {
+    const user = userEvent.setup();
+    renderRoute('/guide');
+    await screen.findByRole('heading', { level: 1, name: 'Guide' });
+    // Sticky, so that six seconds of a loaded runner cannot take them away before they are read:
+    // that they leave on their own is `toasts.test.ts`'s, and the views wait with `toastShown`.
+    act(() => {
+      toast.info('Saved Colemak', { sticky: true });
+      useToasts.getState().push('error', 'Save failed: offline', true);
+    });
+    const saved = screen.getByText('Saved Colemak').closest('[role="alert"]') as HTMLElement;
+    expect(saved).toBeVisible();
+    expect(screen.getByText('Save failed: offline')).toBeVisible();
+
+    await user.click(within(saved).getByRole('button', { name: 'close' }));
+    expect(screen.queryByText('Saved Colemak')).toBeNull();
+    expect(screen.getByText('Save failed: offline')).toBeVisible();
   });
 
   it('offers a skip link to the content, which leaves the address as it is', async () => {

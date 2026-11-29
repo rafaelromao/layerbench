@@ -249,7 +249,7 @@ describe('Save as copy', () => {
     await user.type(field, 'Mine');
     await user.click(within(duplicateDialog('Qwerty')).getByRole('button', { name: 'Save copy' }));
 
-    expect(await screen.findByText('Save as copy failed: offline')).toBeInTheDocument();
+    await toastShown(/^Save as copy failed: offline$/);
     expect(screen.queryByRole('dialog', { name: 'Save Qwerty as a copy' })).toBeNull();
     // Nothing was made, and nothing moved: this is still Qwerty.
     expect(within(bar()).getByLabelText('Name')).toHaveValue('Qwerty');
