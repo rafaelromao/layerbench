@@ -430,13 +430,14 @@ step after it. The steps are named *min*, *very low*, *low*, *mid low*, *mid*, *
 *very high* and *max*, as many as the ruler has, and the Keyboard Layouts Doc sets their bounds for
 the metrics it covers; LayerBench adds its own for Effort, lateral stretches, layer taps (drawn as
 Effort's is, *min* up to 1 tap per 100 symbols and *max* past 15), wasted one-shots and extra keys,
-and draws half scissors' (**HSB**) and one-hand rolls' (**Onehand**) from
-the Doc's: HSB on the Doc's scissors ruler, carried to half scissors by place among layouts, and
-Onehand, the one-hand rolls both ways, on nine equal steps that fit the Doc's labelled 3rolls. The
-colour is the step's place on the ruler, not a judgement of the value: with nine steps the first three
-are green, the next three amber and the last three red, where lower is better (alternation, rolls,
-one-hand rolls and the in:out roll ratio are the other way round). The
-[glossary](../METRICS.md#bands) lists every band, and says where each comes from.
+and draws full and half scissors' (**FSB**, **HSB**) and one-hand rolls' (**Onehand**) from the
+Doc's: FSB and HSB on the Doc's scissors ruler, drawn on another analyzer's count and carried to
+LayerBench's by place among layouts (the cyanophage-like set's full scissors, the playground's, on
+one carried to them the same way), and Onehand, the one-hand rolls both ways, on nine equal steps
+that fit the Doc's labelled 3rolls. The colour is the step's place on the ruler, not a judgement of
+the value: with nine steps the first three are green, the next three amber and the last three red,
+where lower is better (alternation, rolls, one-hand rolls and the in:out roll ratio are the other
+way round). The [glossary](../METRICS.md#bands) lists every band, and says where each comes from.
 
 The ruler is part of the rule set. Every rule carries its own, so two sets can rate the same number
 differently, and a custom set keeps the rulers it was saved with and edits them in **Rules**. Click

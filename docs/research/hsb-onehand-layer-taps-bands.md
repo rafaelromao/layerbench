@@ -33,7 +33,7 @@ The owner chose, on 2026-11-29 (issue #224):
   not scaled to the text; `onehand_in` and `onehand_out` stay, unrated (open questions 1 and 2).
 - **Layer taps**: the proposal alone (E1), `lower_is_better [1, 1.7, 2.5, 3.5, 4.9, 7.1, 10.3, 15]`;
   Extra keys keeps its ruler (open question 5).
-- Left for later: FSB's ruler (open question 6). The reference set stays keysolve-web's list (open
+- Left for later: FSB's ruler (open question 6), since decided in [fsb-bands.md](fsb-bands.md). The reference set stays keysolve-web's list (open
   question 7).
 
 ## In short

@@ -293,11 +293,20 @@ describe('rules engine', () => {
     const back = ruleSetFromJson(ruleSetToJson(cyanophage()));
     expect(back.ok).toBe(true);
     if (back.ok) {
-      expect(back.ruleSet.rules.find((r) => r.id === 'sfb')?.bands).toEqual(CYANOPHAGE_BANDS.sfb);
+      for (const id of ['sfb', 'fsb']) {
+        expect(back.ruleSet.rules.find((r) => r.id === id)?.bands, id).toEqual(
+          CYANOPHAGE_BANDS[id],
+        );
+      }
     }
-    // Only SFB has a ruler of his: every other rule's is the Doc set's.
+    // SFB, on his ramp, and his scissors, which count other pairs than the Doc's, have rulers of
+    // the set's own: every other rule's is the Doc set's.
+    expect(Object.keys(CYANOPHAGE_BANDS).sort()).toEqual(['fsb', 'sfb']);
     for (const rule of cyanophage().rules) {
-      if (rule.id === 'sfb') continue;
+      if (rule.id in CYANOPHAGE_BANDS) {
+        expect(rule.bands, rule.id).toEqual(CYANOPHAGE_BANDS[rule.id]);
+        continue;
+      }
       expect(rule.bands ?? null, rule.id).toEqual(
         layoutsDoc().rules.find((r) => r.id === rule.id)?.bands ?? null,
       );
@@ -310,10 +319,12 @@ describe('rules engine', () => {
     // (Colemak DH) is High, scissors 0.71 (Hands Down Neu) and 0.81, redirects 12.1 (Colemak DH)
     // and 13.6, pinky off 8.1 and 8.3 are Very high. So these four keep the positional names, and
     // only SFB, which no row of the Doc has past its last bound, is named otherwise. (The Doc calls
-    // an SFS of 8.744 Very high; the table gives no bound for it, so none is made up.)
+    // an SFS of 8.744 Very high; the table gives no bound for it, so none is made up.) Full
+    // scissors' ruler is the Doc's row carried to LayerBench's count by place, its seven bounds
+    // and their names kept: past the last, Qwerty's 0.884 is Very high.
     const rows = [
       { id: 'sfs', bands: BANDS.sfs, values: [7.344, 7.483, 7.541], label: 'high' },
-      { id: 'fsb', bands: BANDS.scissors, values: [0.71, 0.81], label: 'very_high' },
+      { id: 'fsb', bands: BANDS.fsb, values: [0.444, 0.884], label: 'very_high' },
       { id: 'redirect', bands: BANDS.redir, values: [12.1, 13.6], label: 'very_high' },
       { id: 'pinky_off', bands: BANDS.pinky_off, values: [8.1, 8.3], label: 'very_high' },
     ];
@@ -326,12 +337,21 @@ describe('rules engine', () => {
         });
       }
     }
-    // The presets rank with these, not only the table they come from.
+    // The presets rank with these, not only the table they come from, but for the cyanophage-like
+    // set's own scissors ruler, which is drawn the same way and names past its last bound alike.
     for (const preset of [layoutsDoc(), cyanophage()]) {
       for (const { id, bands } of rows) {
-        expect(preset.rules.find((r) => r.id === id)?.bands, `${preset.id} ${id}`).toEqual(bands);
+        const own = preset.id === 'cyanophage' ? CYANOPHAGE_BANDS[id] : undefined;
+        expect(preset.rules.find((r) => r.id === id)?.bands, `${preset.id} ${id}`).toEqual(
+          own ?? bands,
+        );
       }
     }
+    expect(CYANOPHAGE_BANDS.fsb.bounds).toHaveLength(7);
+    expect(classifyBand(1.373, CYANOPHAGE_BANDS.fsb)).toMatchObject({
+      label: 'very_high',
+      quality: 'bad',
+    });
     // LSB's bands are LayerBench's own, not in the Doc's table: its names stay by position.
     expect(classifyBand(5, BANDS.lsb).label).toBe('very_high');
   });

@@ -117,8 +117,8 @@ const UNDER: Record<string, Record<string, Cited>> = {
     fsb: [
       ['keyboard_svg.js', '"Scissors" — the cyanophage-like definition'],
       KEYSTROKES,
+      ['glossary', 'The cyanophage-like FSB ruler'],
       ['Doc', '§6.2 Full scissors bigrams (FSBs) — the shared concept'],
-      ['Doc', '§13.4'],
     ],
     hsb: [KEYSTROKES, ['Doc', '§6.7'], ['glossary', 'Scissor weights'], ['glossary', 'HSB ruler']],
     thumb_bigrams: [KEYSTROKES, ['Doc', '§12.2'], ['glossary', 'Thumb bigrams']],
@@ -423,6 +423,26 @@ describe('rule references', () => {
     expect(ruler('hsb').map((r) => r.locator)).toEqual([
       expect.stringMatching(/^HSB ruler — the Doc’s scissors ruler .*LayerBench addition$/),
     ]);
+    // The Doc's scissors row is drawn on another count than either set's: each carries it to its
+    // own, and the cyanophage-like set leaves the Layouts Doc set's ruler out.
+    expect(ruler('fsb').map((r) => r.locator)).toEqual([
+      expect.stringMatching(
+        /^FSB ruler — the Doc’s scissors ruler \(§13\.4\) carried to .*by place.*LayerBench addition$/,
+      ),
+    ]);
+    expect(
+      ruleReferences('fsb', 'cyanophage')
+        .filter((r) => r.url === `${GLOSSARY_URL}#bands`)
+        .map((r) => r.locator),
+    ).toEqual([
+      expect.stringMatching(
+        /^The cyanophage-like FSB ruler — the Doc’s scissors ruler carried to the playground’s scissors by place.*LayerBench addition$/,
+      ),
+    ]);
+    // Neither rates on the Doc's bounds as they stand, so neither cites them as its bands.
+    for (const preset of [undefined, 'cyanophage']) {
+      expect(ruleReferences('fsb', preset).some((r) => r.locator?.includes('— bands'))).toBe(false);
+    }
     expect(ruler('layer_taps_per_100').map((r) => r.locator)).toEqual([
       expect.stringMatching(/^Layer taps ruler — .*LayerBench addition$/),
     ]);

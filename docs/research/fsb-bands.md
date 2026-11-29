@@ -2,13 +2,14 @@
 
 Research for the ruler of **FSB** (`fsb`, full scissor bigrams), the open question 6 of
 [hsb-onehand-layer-taps-bands.md](hsb-onehand-layer-taps-bands.md#open-questions-for-the-owner).
-Both rule sets rate `fsb` on `BANDS.scissors` in `packages/core/src/rules/catalog.ts`, the Keyboard
-Layouts Doc's §13.4 scissors row, `0.1 · 0.15 · 0.25 · 0.35 · 0.45 · 0.55 · 0.7`. That row is drawn
+Until this note both rule sets rated `fsb` on `BANDS.scissors` in
+`packages/core/src/rules/catalog.ts`, the Keyboard Layouts Doc's §13.4 scissors row,
+`0.1 · 0.15 · 0.25 · 0.35 · 0.45 · 0.55 · 0.7`. That row is drawn
 on keysolve-web's full scissor count (FS), which reproduces the Doc's printed *Scissors* to two
 decimals for 11 layouts ([the HSB note](hsb-onehand-layer-taps-bands.md#half-scissors)), and
 LayerBench counts full scissors another way. The question: which ruler should `fsb` carry in each
 rule set? The options are below, with where Qwerty, Colemak-DH, Romak, Magic Romak and Graphite fall
-on each; the owner chooses.
+on each; the owner's choice is under [Decision](#decision).
 
 Every layout figure is the engine's `analyze`, never a re-implementation, on the Library's settings:
 English news (`en-general`), the first 100,000 symbols, letters only, case folded, Space not counted.
@@ -20,7 +21,12 @@ holds to the Doc's printed Scissors.
 
 ## Decision
 
-Awaiting the owner's choice.
+The owner chose, on 2026-11-29, the two proposals:
+
+- **Layouts Doc set: F1**, the Doc's scissors row carried to `fsb` by place,
+  `lower_is_better [0.043, 0.086, 0.153, 0.223, 0.296, 0.355, 0.443]` (`BANDS.fsb`).
+- **cyanophage-like set: C2**, its own ruler drawn the same way on the playground's scissors,
+  `lower_is_better [0.097, 0.168, 0.29, 0.436, 0.587, 0.696, 0.876]` (`CYANOPHAGE_BANDS.fsb`).
 
 ## In short
 
@@ -29,7 +35,7 @@ Awaiting the owner's choice.
   percentile). The Doc's scissors ruler, read on `fsb`, puts 73 of the 346 layouts in *min* where it
   puts 12 on keysolve's count, and rates the Doc's own eleven layouts 1.4 steps better on average than
   the Doc prints them: one of the eleven lands in its printed category.
-- **Layouts Doc set, proposed: F1**, the Doc's ruler carried to `fsb` by place among the population,
+- **Layouts Doc set, chosen: F1**, the Doc's ruler carried to `fsb` by place among the population,
   as HSB's was (#224): `lower_is_better [0.043, 0.086, 0.153, 0.223, 0.296, 0.355, 0.443]`. Four of the
   Doc's eleven layouts land in their printed category, the others a step away, 0.3 steps better on
   average.
@@ -37,7 +43,7 @@ Awaiting the owner's choice.
   columns, two rows apart, any height, unweighted, a share of keystrokes), which ranks the population
   unlike the Doc's count (Spearman 0.39 against keysolve's FS, 0.36 against the Layouts Doc set's
   `fsb`) and reads about twice the Layouts Doc set's `fsb` at the same place. Cyanophage rates it
-  nowhere: its bars have one fixed colour. **Proposed: C2**, its own ruler by the same places,
+  nowhere: its bars have one fixed colour. **Chosen: C2**, its own ruler by the same places,
   `lower_is_better [0.097, 0.168, 0.29, 0.436, 0.587, 0.696, 0.876]`. Sharing the Layouts Doc set's
   ruler, as HSB does, would put 21 of the 35 bundled layouts in red, Romak, Magic Romak and Graphite at
   *very high*.
@@ -185,6 +191,8 @@ cyanophage-like set, C2:
 | very high | Gallium 0.926, Nerps 1.000, Qwerty 1.373 |
 
 ## Open questions for the owner
+
+Both answered under [Decision](#decision).
 
 1. **The Layouts Doc set's FSB ruler**: F0 (the Doc's row, as now), F1 (by place, as HSB) or F2 (the
    Doc's row scaled by 0.628).
