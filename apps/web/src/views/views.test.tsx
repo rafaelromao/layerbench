@@ -9,7 +9,14 @@ import { IndexedDbAdapter } from '../storage/indexeddb.js';
 import { branchWith, communityDoc } from '../test/community.js';
 import { layerCounter, layerNames, openLegend, showLayer, shownLayer } from '../test/layers.js';
 import { RecordingClient } from '../test/recording-client.js';
-import { LIBRARY, openSettings, rankingSays, renderRoute, testClient } from '../test/render.js';
+import {
+  LIBRARY,
+  openSettings,
+  rankingSays,
+  renderRoute,
+  testClient,
+  toastShown,
+} from '../test/render.js';
 import { decodeInline, encodeInline } from '../url/inline.js';
 import { type HeatMode, inlineRef } from '../url/params.js';
 
@@ -663,7 +670,7 @@ describe('Corpus', () => {
     await user.type(screen.getByLabelText('Corpus text'), 'too short');
     await user.click(screen.getByRole('button', { name: 'Build corpus' }));
 
-    expect(await screen.findByText(/at least 1,000 characters/)).toBeInTheDocument();
+    await toastShown(/^Custom corpus needs at least 1,000 characters$/);
   });
 
   it('saves a text, lists it with the custom texts, and opens it again', async () => {
@@ -678,7 +685,7 @@ describe('Corpus', () => {
     await user.paste(FOX);
     await user.click(screen.getByRole('button', { name: 'Build corpus' }));
     await user.click(await screen.findByRole('button', { name: 'Save to library' }));
-    expect(await screen.findByText('Saved corpus my-notes')).toBeInTheDocument();
+    await toastShown(/^Saved corpus my-notes$/);
     expect(await storage.get('corpora', 'my-notes')).not.toBeNull();
 
     const heading = await screen.findByRole('heading', { name: 'Custom' });

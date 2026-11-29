@@ -24,7 +24,7 @@ import {
 import { branchWith, communityDoc } from '../test/community.js';
 import { keyNamed } from '../test/keys.js';
 import { showLayer } from '../test/layers.js';
-import { openSettings, renderRoute, testClient } from '../test/render.js';
+import { openSettings, renderRoute, testClient, toastShown } from '../test/render.js';
 
 describe('Edit', () => {
   it('swaps two keys by dragging, estimates while the analysis runs, then settles on it', async () => {
@@ -117,7 +117,7 @@ describe('Edit', () => {
     await user.type(field, 'Qwerty swapped');
     await user.click(within(dialog).getByRole('button', { name: 'Save copy' }));
 
-    expect(await screen.findByText('Saved Qwerty swapped')).toBeInTheDocument();
+    await toastShown(/^Saved Qwerty swapped$/);
     expect(screen.queryByRole('dialog', { name: 'Save a copy' })).toBeNull();
     expect((await storage.get('layouts', 'qwerty-swapped'))?.doc.name).toBe('Qwerty swapped');
     // The layout in the bar is the copy now, and its link carries it whole, so it can be sent.
@@ -163,7 +163,7 @@ describe('Edit', () => {
     expect(screen.getByRole('option', { name: 'Night owl', selected: true })).toBeInTheDocument();
 
     await saveCopy(user);
-    expect(await screen.findByText('Saved Night owl copy')).toBeInTheDocument();
+    await toastShown(/^Saved Night owl copy$/);
     expect((await storage.get('layouts', 'night-owl-copy'))?.doc.name).toBe('Night owl copy');
   });
 
@@ -172,7 +172,7 @@ describe('Edit', () => {
     const storage = freshStorage();
     await openEditOn(storage);
     await saveCopy(user);
-    expect(await screen.findByText('Saved Qwerty copy')).toBeInTheDocument();
+    await toastShown(/^Saved Qwerty copy$/);
     expect(within(bar()).getByRole('button', { name: 'Save' })).toHaveAttribute(
       'title',
       'Keep it in the Library',
@@ -190,6 +190,9 @@ describe('Edit', () => {
       expect(JSON.stringify((await storage.get('layouts', 'qwerty-copy'))?.doc)).toContain('ç'),
     );
     expect((await storage.list('layouts')).map((e) => e.id)).toEqual(['qwerty-copy']);
+    // Saved once it is no longer marked unsaved, which comes with its toast: a toast pushed later
+    // would be the next test's to read.
+    await waitFor(() => expect(screen.queryByText('unsaved')).toBeNull());
   }, 60_000);
 
   it('offers Submit for a custom layout only', async () => {
@@ -198,7 +201,7 @@ describe('Edit', () => {
     await openEdit();
     expect(within(bar()).queryByRole('button', { name: 'Submit' })).toBeNull();
     await saveCopy(user);
-    expect(await screen.findByText('Saved Qwerty copy')).toBeInTheDocument();
+    await toastShown(/^Saved Qwerty copy$/);
     // The toast can come before the bar shows the copy, slowly enough under coverage to miss it.
     await user.click(await within(bar()).findByRole('button', { name: 'Submit' }));
     const dialog = screen.getByRole('dialog', { name: 'Submit Qwerty copy' });
@@ -245,9 +248,7 @@ describe('Edit', () => {
       await user.keyboard('ç{Enter}');
       await screen.findByRole('button', { name: keyNamed('Key LHM: ç') });
       await user.click(within(bar()).getByRole('button', { name: 'Save' }));
-      expect(
-        await screen.findByText('Your proposed change to Colemak has this version'),
-      ).toBeInTheDocument();
+      await toastShown(/^Your proposed change to Colemak has this version$/);
       expect(sent).toHaveLength(2);
       expect(sent[1]).toMatchObject({ target: { kind: 'bundled', id: 'colemak' } });
       expect(JSON.stringify(sent[1].layout)).toContain('ç');
@@ -287,9 +288,7 @@ describe('Edit', () => {
 
       // The copy's next save sends it, as the dialog said.
       await user.click(within(bar()).getByRole('button', { name: 'Save' }));
-      expect(
-        await screen.findByText('Your proposed change to Colemak has this version'),
-      ).toBeInTheDocument();
+      await toastShown(/^Your proposed change to Colemak has this version$/);
       expect(sent).toHaveLength(2);
       expect(await proposalOf(storage, 'colemak')).toMatchObject({ url: PULL });
     } finally {
@@ -360,11 +359,7 @@ describe('Edit', () => {
       await user.keyboard('ç{Enter}');
       await screen.findByRole('button', { name: keyNamed('Key LHM: ç') });
       await user.click(within(bar()).getByRole('button', { name: 'Save' }));
-      expect(
-        await screen.findByText(
-          'Your change to Colemak was declined; this copy stays in your layouts',
-        ),
-      ).toBeInTheDocument();
+      await toastShown(/^Your change to Colemak was declined; this copy stays in your layouts$/);
       expect(sent).toHaveLength(1);
       expect(await storage.list('proposals')).toEqual([]);
     } finally {
@@ -489,7 +484,7 @@ describe('Edit', () => {
     expect(within(choice).getByRole('button', { name: 'Propose change' })).toBeDisabled();
     await user.click(within(choice).getByRole('button', { name: 'Save a copy' }));
     await user.click(within(copyDialog()).getByRole('button', { name: 'Save copy' }));
-    expect(await screen.findByText('Saved Qwerty copy')).toBeInTheDocument();
+    await toastShown(/^Saved Qwerty copy$/);
     useGitHubSession.setState({ status: 'unknown' });
   });
 
@@ -535,7 +530,7 @@ describe('Edit', () => {
 
     await user.click(within(settings).getByRole('button', { name: 'Done' }));
     await saveCopy(user);
-    expect(await screen.findByText('Saved Qwerty copy')).toBeInTheDocument();
+    await toastShown(/^Saved Qwerty copy$/);
     expect((await storage.get('layouts', 'qwerty-copy'))?.doc.link).toBe(
       'https://example.com/mine',
     );
@@ -594,7 +589,7 @@ describe('Edit', () => {
     vi.spyOn(storage, 'put').mockRejectedValueOnce(new Error('offline'));
 
     await saveCopy(user, 'Mine');
-    expect(await screen.findByText('Save failed: offline')).toBeInTheDocument();
+    await toastShown(/^Save failed: offline$/);
     // Nothing was saved, so nothing was renamed, and the next try does not name a copy of a copy.
     expect(within(bar()).getByLabelText('Name')).toHaveValue('Qwerty');
     expect(await storage.list('layouts')).toEqual([]);
@@ -604,7 +599,7 @@ describe('Edit', () => {
     await toCopy(user);
     expect(within(copyDialog()).getByLabelText('Name of the copy')).toHaveValue('Mine');
     await user.click(within(copyDialog()).getByRole('button', { name: 'Save copy' }));
-    expect(await screen.findByText('Saved Mine')).toBeInTheDocument();
+    await toastShown(/^Saved Mine$/);
     expect(within(bar()).getByLabelText('Name')).toHaveValue('Mine');
     expect((await storage.list('layouts')).map((e) => e.id)).toEqual(['mine']);
   }, 60_000);
@@ -633,7 +628,7 @@ describe('Edit', () => {
     expect(within(dialog).getByRole('button', { name: 'Save copy' })).toBeDisabled();
     await user.click(within(dialog).getByRole('button', { name: 'Overwrite Mine' }));
 
-    expect(await screen.findByText('Saved Mine')).toBeInTheDocument();
+    await toastShown(/^Saved Mine$/);
     expect(within(bar()).getByLabelText('Name')).toHaveValue('Mine');
     expect((await storage.list('layouts')).map((e) => e.id)).toEqual(['mine']);
     expect((await storage.get('layouts', 'mine'))?.doc.description).not.toBe('the old one');
@@ -663,7 +658,7 @@ describe('Edit', () => {
     await user.type(field, 'Gale');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    expect(await screen.findByText('Saved Gale')).toBeInTheDocument();
+    await toastShown(/^Saved Gale$/);
     expect(within(bar()).getByLabelText('Name')).toHaveValue('Gale');
     expect((await storage.list('layouts')).map((e) => e.name)).toEqual(['Gale', 'Gust']);
   }, 60_000);
@@ -684,7 +679,7 @@ describe('Edit', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Save under another name' });
     await user.click(within(dialog).getByRole('button', { name: 'Overwrite Gust' }));
 
-    expect(await screen.findByText('Saved Gust')).toBeInTheDocument();
+    await toastShown(/^Saved Gust$/);
     expect(screen.queryByText('unsaved')).toBeNull();
     expect((await storage.list('layouts')).map((e) => e.id)).toEqual(['gust']);
   }, 60_000);

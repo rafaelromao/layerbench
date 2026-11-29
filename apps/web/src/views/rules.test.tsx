@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { IndexedDbAdapter } from '../storage/indexeddb.js';
-import { renderRoute } from '../test/render.js';
+import { renderRoute, toastShown } from '../test/render.js';
 
 let counter = 0;
 const freshStorage = () => new IndexedDbAdapter(`layerbench-rules-${++counter}`);
@@ -167,7 +167,7 @@ describe('Rules', () => {
     await user.click(within(form).getByRole('button', { name: 'Add rule to set' }));
 
     expect(await screen.findByText('My rule')).toBeInTheDocument();
-    expect(screen.getByText('Rule my-rule added')).toBeInTheDocument();
+    await toastShown(/^Rule my-rule added$/);
   });
 
   it('disables a rule and offers a removed one back', async () => {
@@ -214,7 +214,7 @@ describe('Rules', () => {
     await user.type(name, 'Mine');
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
-    expect(await screen.findByText('Saved rule set mine')).toBeInTheDocument();
+    await toastShown(/^Saved rule set mine$/);
     const stored = await storage.get('rulesets', 'mine');
     expect(stored?.doc.name).toBe('Mine');
     expect(Array.isArray(stored?.doc.rules)).toBe(true);
