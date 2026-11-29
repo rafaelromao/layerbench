@@ -417,6 +417,11 @@ layer it reaches, each key warm by its part of the pair, and the same as a list.
 anywhere else, or its `⤢`, to see it larger. The [metric glossary](../METRICS.md) defines every
 number.
 
+A card draws the fingers' share of its number as bars, but for **Row usage**, **Column usage** and
+**Keystrokes per layer**, which draw their own: a bar for each row, top to thumb, for each column a
+finger reaches, outer pinky to inner, with the thumbs' presses apart as *Thumb*, and for each layer,
+named as the layout names it. Each bar gives its share.
+
 ### What the badges mean
 
 A rule's **ruler** turns its number into a badge: a list of upper bounds, and the name of each step.
@@ -424,10 +429,13 @@ A number falls in the first step whose bound it does not exceed, and above the l
 step after it. The steps are named *min*, *very low*, *low*, *mid low*, *mid*, *mid high*, *high*,
 *very high* and *max*, as many as the ruler has, and the Keyboard Layouts Doc sets their bounds for
 the metrics it covers; LayerBench adds its own for Effort, lateral stretches, layer taps, wasted
-one-shots and extra keys. The colour is the step's place on the ruler, not a judgement of the value:
-with nine steps the first three are green, the next three amber and the last three red, where lower
-is better (alternation, rolls and the in:out roll ratio are the other way round). The
-[glossary](../METRICS.md#bands) lists every band.
+one-shots and extra keys, and draws half scissors' (**HSB**) and one-hand rolls' (**Onehand**) from
+the Doc's: HSB on the Doc's scissors ruler, carried to half scissors by place among layouts, and
+Onehand, the one-hand rolls both ways, on nine equal steps that fit the Doc's labelled 3rolls. The
+colour is the step's place on the ruler, not a judgement of the value: with nine steps the first three
+are green, the next three amber and the last three red, where lower is better (alternation, rolls,
+one-hand rolls and the in:out roll ratio are the other way round). The
+[glossary](../METRICS.md#bands) lists every band, and says where each comes from.
 
 The ruler is part of the rule set. Every rule carries its own, so two sets can rate the same number
 differently, and a custom set keeps the rulers it was saved with and edits them in **Rules**. Click
