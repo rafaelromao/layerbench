@@ -447,7 +447,7 @@ describe('Edit', () => {
       expect((await storage.list('layouts')).map((e) => e.id)).toEqual(['mine']);
       // What the link carried went over what was saved there, as the owner decided (2026-11-13).
       expect((await storage.get('layouts', 'mine'))?.doc.description).toBe(mine.description);
-      // The proposal is the layout's own and goes on being followed, as for any saved layout.
+      // The proposal is the layout's own and goes on being followed, as for any custom layout.
       expect(await proposalOf(storage, 'mine')).toMatchObject({ url: PULL });
       await toastShown(/^Your proposed change to Mine has this version$/);
       expect(sent).toHaveLength(1);
@@ -504,7 +504,7 @@ describe('Edit', () => {
 
     swapStorage(after);
 
-    // Confirming it would now rename the saved layout and move it, not save a copy: it is gone.
+    // Confirming it would now rename the custom layout and move it, not save a copy: it is gone.
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await before.list('layouts')).toEqual([]);
     expect((await after.list('layouts')).map((e) => e.id)).toEqual(['mine']);

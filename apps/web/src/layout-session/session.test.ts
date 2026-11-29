@@ -324,7 +324,7 @@ describe('A custom layout sent by its link', () => {
 // opened before storage could answer (signed out, the account not read yet, a new browser) makes
 // the layout one of its own, and nothing looked again once the layout was there.
 describe('A custom layout found after it opened', () => {
-  /** The link of a saved layout `mine`, which a session on storage without it opens as no custom layout. */
+  /** The link of the custom layout `mine`, which a session on storage without it opens as no custom layout. */
   async function linkOfMine(): Promise<string> {
     const owners = new MemoryStorage();
     await seed(owners, 'qwerty', 'mine', { name: 'Mine', author: 'Me' });
@@ -374,7 +374,7 @@ describe('A custom layout found after it opened', () => {
     expect(s.getState()).toMatchObject({ storedId: 'mine' });
   });
 
-  it('has its id at once where it is already a saved layout, and reads nothing', async () => {
+  it('has its id at once where it is already a custom layout, and reads nothing', async () => {
     const storage = new MemoryStorage();
     await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
     const { s } = session('custom:mine', { storage });
@@ -472,7 +472,48 @@ describe('A custom layout found after it opened', () => {
     expect(s.getState()).toMatchObject({ storedId: null });
   });
 
-  // The owner's decision (2026-11-13), as on opening: what is carried is the saved layout with
+  it('says nothing of the layout it was asked about once another has opened while it waited its turn', async () => {
+    // The Workbench decides what Save does from the answer: it is of the layout Save was pressed on.
+    const theirs = new MemoryStorage();
+    await seed(theirs, 'qwerty', 'other', { name: 'Other' });
+    const { s, link } = session(await linkOfMine(), { storage: theirs });
+    const state = await opened(s);
+    let release = () => {};
+    let writing = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      writing = resolve;
+    });
+    const put = theirs.put.bind(theirs);
+    theirs.put = async (collection, id, doc, opts) => {
+      writing();
+      await gate;
+      return put(collection, id, doc, opts);
+    };
+    // A save under way keeps the question waiting its turn.
+    const saving = s.save(state.layout);
+    await started;
+    const pending = s.recognize();
+    link.visit('custom:other');
+    await settled(s);
+    release();
+    await saving;
+    expect(await pending).toBeNull();
+    expect(s.getState()).toMatchObject({ storedId: 'other' });
+  });
+
+  it('says nothing while the layout is still opening', async () => {
+    const theirs = new MemoryStorage();
+    await seed(theirs, 'qwerty', 'mine', { name: 'Mine', author: 'Me' });
+    const { s } = session(await linkOfMine(), { storage: theirs });
+    expect(s.getState().status).toBe('opening');
+    expect(await s.recognize()).toBeNull();
+    expect((await opened(s)).storedId).toBe('mine');
+  });
+
+  // The owner's decision (2026-11-13), as on opening: what is carried is that custom layout with
   // changes not saved, and Save goes over it.
   it('is that layout with changes not saved where what is stored differs, and Save goes over it', async () => {
     const theirs = new MemoryStorage();
@@ -512,7 +553,12 @@ describe('A custom layout found after it opened', () => {
 
   it('is no custom layout where the layout carries no id, or one that names no document', async () => {
     const { id: _id, ...noId } = bundledLayout('qwerty') as Layout;
-    for (const layout of [noId as Layout, { ...noId, id: 'Not a document id!' }]) {
+    // `index` is the collection's own file: no document goes by it.
+    for (const layout of [
+      noId as Layout,
+      { ...noId, id: 'Not a document id!' },
+      { ...noId, id: 'index' },
+    ]) {
       const theirs = new MemoryStorage();
       const { s } = session(inlineRef(await encodeInline(layout)), { storage: theirs });
       await opened(s);

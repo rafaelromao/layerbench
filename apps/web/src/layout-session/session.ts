@@ -491,7 +491,11 @@ export function createLayoutSession(
     },
 
     recognize() {
+      // The answer is of the layout open now: one that opens while this waits its turn behind a
+      // save, or while it reads, is not the one it was asked about.
+      const opening = state.opening;
       const run = async (): Promise<string | null> => {
+        if (state.opening !== opening || disposed) return null;
         if (storedId !== null) return storedId;
         // A bundled or community layout is not the user's to save over, whatever id a custom one has.
         if (source !== null) return null;
@@ -499,13 +503,14 @@ export function createLayoutSession(
         if (attempted !== null) return null;
         const from = opened;
         if (!from) return null;
-        // A link that changes while this reads opens another layout, which is not one to give this id.
-        const opening = state.opening;
         const carried = await readCarried(from.layout, ports.storage());
         if (!carried || state.opening !== opening || disposed) return null;
         storedId = carried.storedId;
         basedOn = carried.sha ?? null;
-        // As on opening, what differs from the saved layout is that layout with changes not saved.
+        // As on opening, what differs from that custom layout is it with changes not saved in it.
+        // Two things stay as they are, as the editor reads them once, when it mounts: its unsaved
+        // mark does not appear for a layout found later, and `pickedRef` becomes the custom layout's
+        // own once the editor has said nothing is unsaved.
         if (carried.unsaved) opened = { ...from, startsUnsaved: true };
         publish();
         return storedId;

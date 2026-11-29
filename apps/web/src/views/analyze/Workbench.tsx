@@ -509,7 +509,7 @@ export function Workbench({
   const [copyNamed, setCopyNamed] = useState<string | null>(null);
   // The session may find, while a copy's name is being asked for, that this layout is a custom layout
   // of the user's after all (signing in brought the storage that has it). Confirming then would
-  // rename the saved layout and move it, so the dialog goes. Only on that change: a dialog asking
+  // rename the custom layout and move it, so the dialog goes. Only on that change: a dialog asking
   // for another name of a layout already saved stays.
   const wasStored = useRef(session.storedId !== null);
   useEffect(() => {

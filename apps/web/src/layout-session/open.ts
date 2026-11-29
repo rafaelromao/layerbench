@@ -44,7 +44,7 @@ export interface Carried {
   storedId: string;
   /** The version read, which a save goes over: a change saved after it is still a conflict. */
   sha?: string;
-  /** What is carried differs from what is saved: the saved layout with changes not saved in it. */
+  /** What is carried differs from what is stored: that custom layout with changes not saved in it. */
   unsaved?: true;
 }
 
