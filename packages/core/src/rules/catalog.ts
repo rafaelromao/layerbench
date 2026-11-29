@@ -65,6 +65,25 @@ export const BANDS: Record<string, Bands> = {
   },
   sfs: { direction: 'lower_is_better', bounds: [5.3, 5.7, 6.1, 6.5, 6.9, 7.3] },
   scissors: { direction: 'lower_is_better', bounds: [0.1, 0.15, 0.25, 0.35, 0.45, 0.55, 0.7] },
+  /**
+   * LayerBench's own: the Doc defines half scissors (§6.7) and rates none. Its scissors ruler, above,
+   * carried to half scissors by place among layouts: the Doc's bounds fall at the 3.4 · 14.0 · 33.0 ·
+   * 52.4 · 67.2 · 74.8 · 82.9th percentiles of keysolve-web's 346 thirty-key layouts on keysolve's
+   * count (whose full scissors are the Doc's Scissors), and these are `hsb` at the same percentiles
+   * of the same layouts on the Library's settings. Eight categories, *min* to *very high*, as the
+   * scissors ruler has. docs/research/hsb-onehand-layer-taps-bands.md has the measurements.
+   */
+  hsb: { direction: 'lower_is_better', bounds: [2.03, 2.51, 2.9, 3.82, 4.65, 4.98, 5.5] },
+  /**
+   * The Doc's 3rolls (§8.1, both directions, §8.10), which it rates (green when high) in eight table
+   * cells and §13.4 does not: nine equal steps from 0 to 7.7, the way §13.4 draws its positive
+   * rulers, are the only such ruler every one of those cells falls in. Read on in + out together, as
+   * the Doc, Genkey, keysolve-web, a200 and Oxeylyzer all count them.
+   */
+  onehand: {
+    direction: 'higher_is_better',
+    bounds: [0.86, 1.71, 2.57, 3.42, 4.28, 5.13, 5.99, 6.84],
+  },
   redir: { direction: 'lower_is_better', bounds: [2.8, 3.6, 4.5, 5.4, 6.2, 7.0, 9.0] },
   pinky_off: { direction: 'lower_is_better', bounds: [1.8, 2.7, 3.5, 4.3, 5.2, 5.9, 6.8] },
   lsb: { direction: 'lower_is_better', bounds: [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0] },
@@ -85,6 +104,14 @@ export const BANDS: Record<string, Bands> = {
    * cluster and wide where only the worst are, as the Doc's are for SFB.
    */
   effort: { direction: 'lower_is_better', bounds: [400, 426, 454, 489, 540, 617, 732, 900] },
+  /**
+   * LayerBench's own, as no source rates layer use, drawn as Effort's is: *min* up to 1 tap per 100
+   * symbols (what English prose needs past thirty keys, 0.68) and *max* above 15 (code needs 16.8 to
+   * 18.1), and between them the Doc's SFB progression at the same relative places,
+   * `1 + 14 × (b − 0.525) / 1.96`: steps of 0.7 · 0.8 · 1.0 · 1.4 · 2.1 · 3.2 · 4.7, narrow where a
+   * few taps differ and wide where only heavy tapping is.
+   */
+  layer_taps: { direction: 'lower_is_better', bounds: [1, 1.7, 2.5, 3.5, 4.9, 7.1, 10.3, 15] },
 };
 
 const NO_THUMBS: Predicate = { any_thumb: false };
@@ -260,6 +287,7 @@ export function bigramRules(): Rule[] {
       where: scissorWhere(1),
       weight: SCISSOR_WEIGHT,
       aggregate: 'percent_of_ngrams',
+      bands: BANDS.hsb,
     }),
     rule('thumb_bigrams', 'Thumb bigrams', 'bigram', {
       description: 'Consecutive presses on the same hand where at least one key is a thumb key.',
@@ -397,6 +425,21 @@ export function trigramRules(): Rule[] {
       aggregate: 'percent_of_ngrams',
       aggregate_opts: OF_FINGERS,
     }),
+    rule('onehand', 'One-hand rolls (3rolls)', 'trigram', {
+      description:
+        'All three keys on one hand, moving the same way at both steps, inward or outward: a share of the trigrams typed by fingers alone, no thumb or space.',
+      ngram: { n: 3 },
+      where: {
+        all: [
+          { hand_pattern: 'aaa' },
+          { any: [{ direction: 'inward' }, { direction: 'outward' }] },
+          FINGER_PRESSES,
+        ],
+      },
+      aggregate: 'percent_of_ngrams',
+      aggregate_opts: OF_FINGERS,
+      bands: BANDS.onehand,
+    }),
     rule('redirect', 'Redirects', 'trigram', {
       description:
         'One-handed trigram that changes direction: a share of the trigrams typed by fingers alone, no thumb or space.',
@@ -511,7 +554,7 @@ export function layerRules(): Rule[] {
       stat: 'layer_taps_per_100',
       unit: 'per100',
       score: { weight: 1.0 },
-      bands: { direction: 'lower_is_better', bounds: [1.0, 2.0, 4.0, 6.0, 8.0, 10.0, 15.0] },
+      bands: BANDS.layer_taps,
     }),
     rule('one_shots_per_word', 'One-shot activations per word', 'layer', {
       source: 'stat',

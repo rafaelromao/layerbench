@@ -213,6 +213,7 @@ interface Extra {
   per_finger?: Partial<Record<Finger, number>>;
   per_hand?: Partial<Record<Hand, number>>;
   breakdown?: Record<string, number>;
+  breakdown_by?: RuleResult['breakdown_by'];
 }
 
 function finish(rule: Rule, value: number | null, extra: Extra): RuleResult {
@@ -230,6 +231,7 @@ function finish(rule: Rule, value: number | null, extra: Extra): RuleResult {
     key_scale: extra.key_scale ?? null,
     per_hand: extra.per_hand ?? {},
     breakdown: extra.breakdown ?? {},
+    ...(extra.breakdown_by ? { breakdown_by: extra.breakdown_by } : {}),
     note: rule.description ?? null,
     enabled: true,
     score_weight: rule.score?.weight ?? 0,
@@ -428,7 +430,10 @@ function evalNgram(rule: Rule, ctx: Ctx): RuleResult {
             : breakdownBy === 'row'
               ? last.row
               : breakdownBy === 'col'
-                ? last.col
+                ? // A thumb key's column is its thumb index, never a finger's column.
+                  last.thumb
+                  ? 'thumb'
+                  : last.col
                 : breakdownBy === 'key_kind'
                   ? last.key_kind
                   : breakdownBy === 'hand'
@@ -488,10 +493,17 @@ function evalNgram(rule: Rule, ctx: Ctx): RuleResult {
       break;
     case 'per_layer':
     case 'per_row':
-    case 'per_col':
       value = spread(distribute(breakdown, matched));
       keyScale = null;
       break;
+    case 'per_col': {
+      // The spread of the fingers' columns: the thumbs' presses are an entry, not a column.
+      const columns = new Map(distribute(breakdown, matched));
+      columns.delete('thumb');
+      value = spread(columns);
+      keyScale = null;
+      break;
+    }
     case 'weighted_sum': {
       // Per character typed, space included, which is cyanophage's keystrokes on the layouts it
       // models. The layout's own presses would make its layer taps, which cost less than most
@@ -522,6 +534,7 @@ function evalNgram(rule: Rule, ctx: Ctx): RuleResult {
     per_finger: toRecord(distribute(perFinger, matched)) as Partial<Record<Finger, number>>,
     per_hand: toRecord(handPct) as Partial<Record<Hand, number>>,
     breakdown: toRecord(distribute(breakdown, matched)),
+    breakdown_by: breakdownBy ?? undefined,
   });
 }
 

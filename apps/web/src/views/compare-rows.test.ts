@@ -46,6 +46,11 @@ describe('comparing two reports', () => {
     );
   });
 
+  it('counts more one-hand rolls as better', () => {
+    expect(compareRows([result('onehand', 1.9)], [result('onehand', 2.6)])[0].winner).toBe('b');
+    expect(compareRows([result('onehand', 2.6)], [result('onehand', 1.9)])[0].winner).toBe('a');
+  });
+
   it('judges unbanded metrics by the same direction rule', () => {
     // Read from the presence of a band, direction would crown the wrong side here.
     const rows = compareRows(

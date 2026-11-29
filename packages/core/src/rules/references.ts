@@ -98,7 +98,14 @@ export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>>
   repeats: [kld('§3.8 Double letters'), glossary('bigrams', 'Repeated keys')],
   lsb: [LSB_DEFINITION, LSB_STAGGER],
   fsb: [FSB_DEFINITION, SCISSOR_PRIORITY, SCISSOR_WEIGHTS, THRESHOLDS],
-  hsb: [kld('§6.7 Half scissors bigrams (HSBs) — definition'), SCISSOR_WEIGHTS],
+  hsb: [
+    kld('§6.7 Half scissors bigrams (HSBs) — definition'),
+    SCISSOR_WEIGHTS,
+    glossary(
+      'bands',
+      `HSB ruler — the Doc’s scissors ruler carried to half scissors by place among layouts: ${ADDITION}`,
+    ),
+  ],
   thumb_bigrams: [
     kld('§12.2 On what hand should the thumb letter be? — background'),
     glossary('bigrams', `Thumb bigrams — ${ADDITION}`),
@@ -138,6 +145,16 @@ export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>>
   in_out_ratio: [kld('§15.5 In-roll ratio'), THRESHOLDS],
   onehand_in: [TRIGRAMS, kld('§17.1 3rolls'), NO_THUMB_TRIGRAM],
   onehand_out: [TRIGRAMS, kld('§17.1 3rolls'), NO_THUMB_TRIGRAM],
+  onehand: [
+    TRIGRAMS,
+    kld('§8.10 Common trigrams & 3rolls — both directions: THE and ING'),
+    kld('§17.1 3rolls'),
+    glossary(
+      'bands',
+      `Onehand ruler — nine equal steps from 0 to 7.7, the only such ruler all the Doc’s 3roll cells fall in: ${ADDITION}`,
+    ),
+    NO_THUMB_TRIGRAM,
+  ],
   redirect: [TRIGRAMS, ROLLS_AND_REDIRECTS, THRESHOLDS, NO_THUMB_TRIGRAM],
   weak_redirect: [WEAK_REDIRECTS, NO_THUMB_TRIGRAM],
 
@@ -185,6 +202,10 @@ export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>>
   layer_taps_per_100: [
     glossary(LAYERS, `Layer taps per 100 symbols — ${ADDITION}`),
     zmk('keymaps/behaviors/layers', 'Layers'),
+    glossary(
+      'bands',
+      `Layer taps ruler — drawn as Effort’s, min up to 1 and max past 15: ${ADDITION}`,
+    ),
   ],
   one_shots_per_word: [
     glossary(LAYERS, `One-shot activations per word — ${ADDITION}`),

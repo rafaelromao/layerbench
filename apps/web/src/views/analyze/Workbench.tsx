@@ -1815,6 +1815,7 @@ const MetricFamilies = memo(function MetricFamilies({
 }) {
   const shown = useFamilyShown();
   const describeItem = useCallback((item: RuleItem) => describeKeys(compiled, item), [compiled]);
+  const layerNames = useMemo(() => compiled.layers.map((l) => l.name), [compiled]);
   return (
     <Collapsible id="analyze.numbers" title="Numbers" className="lb-edit-results">
       <div className="space-y-4 min-w-0">
@@ -1835,6 +1836,7 @@ const MetricFamilies = memo(function MetricFamilies({
                     ruleSet={ruleSet}
                     ruler={ruler}
                     describeItem={describeItem}
+                    layerNames={layerNames}
                   />
                 ))}
               </div>

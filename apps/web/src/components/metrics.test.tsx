@@ -1,8 +1,16 @@
-import { getPreset, type Rule, type RuleResult } from '@layerbench/core';
+import {
+  analyze,
+  getPreset,
+  humanBand,
+  normalizeText,
+  type Rule,
+  type RuleResult,
+} from '@layerbench/core';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { rulerHelp } from '../guide/help.js';
+import { qwertyAsWritten } from '../test/qwerty.js';
 import { MetricCard, SummaryStrip } from './Metrics.js';
 
 const KEYS = 'L1 (Repeat) → L0 (space / Numb) · same finger, LT';
@@ -201,5 +209,93 @@ describe('the badge of Effort and SFB', () => {
     links[1].addEventListener('click', (e) => e.preventDefault());
     await user.click(links[1]);
     expect(onSelect).not.toHaveBeenCalled();
+  });
+});
+
+describe('the summary strip', () => {
+  it('shows Onehand as the one-hand rolls both ways, with its band', () => {
+    const { results } = analyze(
+      qwertyAsWritten(),
+      normalizeText('the quick brown fox jumps over the lazy dog; sad dread', { caseMode: 'fold' }),
+      { caseMode: 'fold', ruleSet: getPreset('layouts_doc') },
+    );
+    const onehand = results.find((r) => r.id === 'onehand')!;
+    render(<SummaryStrip results={results} />);
+    const stat = screen.getByText('Onehand').closest('.lb-stat') as HTMLElement;
+    expect(within(stat).getByText(humanBand(onehand.band.label))).toBeTruthy();
+  });
+});
+
+describe('a card that breaks its number down', () => {
+  /** A usage result as the engine gives it: per-finger numbers filled for every n-gram rule. */
+  const usage = (
+    id: string,
+    breakdown_by: RuleResult['breakdown_by'],
+    breakdown: Record<string, number>,
+  ): RuleResult => ({
+    ...result,
+    id,
+    label: id,
+    family: 'usage',
+    value: 10,
+    per_finger: { LP: 10, LR: 10, LM: 10, LI: 20, RI: 20, RM: 10, RR: 10, RP: 10 },
+    per_hand: { L: 50, R: 50 },
+    breakdown,
+    breakdown_by,
+  });
+
+  /** The labels of the bars a card draws for its breakdown, in order. */
+  const bars = (name: RegExp) =>
+    within(screen.getByRole('img', { name })).getAllByText(/\S/, { selector: '.lb-bar-label' });
+
+  it('draws rows as the board has them, top to thumb, each with its share, and no fingers', () => {
+    render(<MetricCard result={usage('row_usage', 'row', { 0: 53.4, 1: 25.9, 2: 18.7, 3: 2 })} />);
+    expect(bars(/by row/).map((b) => b.textContent)).toEqual(['Top', 'Home', 'Bottom', 'Thumb']);
+    expect(screen.getByText('25.9%')).toBeTruthy();
+    expect(screen.queryByRole('img', { name: /per finger/i })).toBeNull();
+    expect(screen.queryByText('LP')).toBeNull();
+  });
+
+  it('draws the columns a finger reaches, and the thumbs apart', () => {
+    render(
+      <MetricCard
+        result={usage('column_usage', 'col', { 1: 14, 2: 21, 3: 23, 4: 22, 5: 9, thumb: 11 })}
+      />,
+    );
+    expect(bars(/by column/).map((b) => b.textContent)).toEqual([
+      'Pinky',
+      'Ring',
+      'Middle',
+      'Index',
+      'Inner',
+      'Thumb',
+    ]);
+    expect(screen.queryByRole('img', { name: /per finger/i })).toBeNull();
+  });
+
+  it('names the layers as the layout does, or by their number when it gives no names', () => {
+    const layers = usage('layer_distribution', 'layer', { 0: 94.4, 1: 5.6 });
+    const { unmount } = render(<MetricCard result={layers} layerNames={['Base', 'Symbols']} />);
+    expect(bars(/by layer/).map((b) => b.textContent)).toEqual(['Base', 'Symbols']);
+    expect(screen.queryByRole('img', { name: /per finger/i })).toBeNull();
+    unmount();
+    render(<MetricCard result={layers} />);
+    expect(bars(/by layer/).map((b) => b.textContent)).toEqual(['0', '1']);
+  });
+
+  it('draws a custom rule’s hands and key kinds by their names', () => {
+    const { unmount } = render(
+      <MetricCard result={usage('mine', 'hand', { L: 48, R: 50, both: 2 })} />,
+    );
+    expect(bars(/by hand/).map((b) => b.textContent)).toEqual(['Left', 'Right', 'Both']);
+    unmount();
+    render(<MetricCard result={usage('kinds', 'key_kind', { alpha: 90, layer_tap: 10 })} />);
+    expect(bars(/by key kind/).map((b) => b.textContent)).toEqual(['alpha', 'layer_tap']);
+  });
+
+  it('leaves every other card its finger bars', () => {
+    render(<MetricCard result={{ ...usage('sfb', undefined, {}), id: 'sfb' }} />);
+    expect(screen.getByRole('img', { name: /per finger/i })).toBeTruthy();
+    expect(screen.getByText('LP')).toBeTruthy();
   });
 });
