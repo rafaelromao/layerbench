@@ -51,7 +51,8 @@ you sign in with GitHub to keep it in your own account.
 request too long for GitHub Pages to answer (`apps/web/src/url/fragment.ts`). Analyze writes every
 layout it has open into its link that way, a custom one too, with its id inside, so the link can be
 sent: opened where that id is saved, it is the custom layout again, marked unsaved where its
-contents differ, and Save saves over it; anywhere else it is a layout of its own, saved as a copy. A
+contents differ, and Save saves over it; anywhere else it is a layout of its own, saved as a copy,
+unless the layout turns up first, as signing in brings it, when Save saves over it. A
 draft carries the id of the custom layout it is an edit of, or none for one never saved. Links name
 a custom document as `custom:<id>`.
 

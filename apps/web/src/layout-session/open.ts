@@ -76,7 +76,9 @@ export async function readCarried(
  * differ, edits not saved or the saved one changed since, it is that layout with changes not saved,
  * and saving it saves over that layout (the owner's decision, 2026-11-13). A layout carried whole
  * whose id names nothing saved here, or that has none, is a layout of its own, as is one when storage
- * cannot be read. Drafts are the layout session's to know: this does not.
+ * cannot be read; the session looks again (`recognize`) before Save asks for a copy's name, and
+ * when the storage under it changes, as storage may have it by then. Drafts are the layout session's
+ * to know: this does not.
  */
 export async function openLayout(ref: string, storage: StorageAdapter): Promise<Opened> {
   const parsed = parseLayoutRef(ref);

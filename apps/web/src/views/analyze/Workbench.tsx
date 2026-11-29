@@ -354,9 +354,10 @@ export function Workbench({
    * this.
    */
   const store = useCallback(
-    async (name?: string, opts: SaveOptions = {}) => {
+    // `storedAs`: the custom layout this is, where Save has just found it is one the session did not
+    // know of, and `session.storedId` has not caught up with yet.
+    async (name?: string, opts: SaveOptions = {}, storedAs: string | null = session.storedId) => {
       const from = state.layout;
-      const storedAs = session.storedId;
       // The same name again is the layout as it is, so once saved it is clean.
       const layout = name === undefined || name === from.name ? from : { ...from, name };
       const saved = await session.save(layout, opts);
@@ -498,12 +499,27 @@ export function Workbench({
   // A layout that is none of the custom layouts here, bundled or carried in a link whose id names
   // none of them, is not the user's to overwrite: its first save makes a copy, and asks what to call
   // it. Later saves are of the copy, and ask nothing, unless the layout was renamed to another custom
-  // layout's name. One carried in a link whose id names a custom layout here saves over that one.
+  // layout's name. One carried in a link whose id names a custom layout here saves over that one,
+  // and so does one whose id names a custom layout that storage had not yet when the link opened
+  // (signed out, the account not read yet): Save looks again before it asks, as signing in does.
   const [naming, setNaming] = useState<{ taken: TakenLayout | null; overwrite: boolean } | null>(
     null,
   );
   /** The name given for a copy whose save failed, offered again on the next try. */
   const [copyNamed, setCopyNamed] = useState<string | null>(null);
+  // The session may find, while a copy's name is being asked for, that this layout is a custom layout
+  // of the user's after all (signing in brought the storage that has it). Confirming then would
+  // rename the saved layout and move it, so the dialog goes. Only on that change: a dialog asking
+  // for another name of a layout already saved stays.
+  const wasStored = useRef(session.storedId !== null);
+  useEffect(() => {
+    const stored = session.storedId !== null;
+    if (stored && !wasStored.current) {
+      setNaming(null);
+      setCopyNamed(null);
+    }
+    wasStored.current = stored;
+  }, [session.storedId]);
   const copyName = useMemo(
     () =>
       freeCopyName(state.layout.name, [
@@ -515,10 +531,15 @@ export function Workbench({
   /** Whether Save makes a copy: of a layout that is none of the custom layouts here. */
   const copying = session.storedId === null;
   const save = useCallback(() => {
-    if (session.storedId !== null) void store();
-    else if (session.source) setChoosing({ source: session.source, own: false });
-    else setNaming({ taken: null, overwrite: true });
-  }, [session.storedId, session.source, store]);
+    void (async () => {
+      // A layout opened before storage could answer may be a custom layout of the user's after all:
+      // look again before taking it for one of its own and asking for a copy's name.
+      const id = session.storedId ?? (session.source === null ? await session.recognize() : null);
+      if (id !== null) void store(undefined, {}, id);
+      else if (session.source) setChoosing({ source: session.source, own: false });
+      else setNaming({ taken: null, overwrite: true });
+    })();
+  }, [session.storedId, session.source, session.recognize, store]);
 
   // Save as copy saves the layout as the editor shows it as a new custom layout, under a name asked
   // for, and opens that one. The layout it was made from is left alone.

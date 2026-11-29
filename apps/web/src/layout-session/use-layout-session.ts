@@ -21,7 +21,7 @@ export function reopenAfterReplace(state: SessionState, changed: readonly string
 }
 
 export type LayoutSessionView = SessionState &
-  Pick<LayoutSession, 'edited' | 'save' | 'duplicate' | 'open' | 'link'>;
+  Pick<LayoutSession, 'edited' | 'save' | 'duplicate' | 'recognize' | 'open' | 'link'>;
 
 /** The layout session once its layout is open, as the editor has it. */
 export type OpenSession = Extract<LayoutSessionView, { status: 'open' }>;
@@ -57,7 +57,11 @@ export function useLayoutSession(): LayoutSessionView {
       first.current = false;
       return;
     }
-    if (session && session.getState().status !== 'open') setAttempt((n) => n + 1);
+    if (!session) return;
+    if (session.getState().status !== 'open') setAttempt((n) => n + 1);
+    // Open as a layout of its own, it may be a custom layout of the user's that the storage signed
+    // in to has: Save should save over it, not ask for a copy's name.
+    else void session.recognize();
   }, [storage]);
 
   // A layout replaced in storage under the editor (the user chose the account's version of it) is
@@ -85,6 +89,7 @@ export function useLayoutSession(): LayoutSessionView {
             edited: session.edited,
             save: session.save,
             duplicate: session.duplicate,
+            recognize: session.recognize,
             open: session.open,
             link: session.link,
           }
@@ -94,6 +99,7 @@ export function useLayoutSession(): LayoutSessionView {
             save: async () => ({ ok: false, reason: 'failed', error: 'nothing open' }) as const,
             duplicate: async () =>
               ({ ok: false, reason: 'failed', error: 'nothing open' }) as const,
+            recognize: async () => null,
             open: async () => {},
             link: async () => link.current(),
           },
