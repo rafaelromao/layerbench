@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { analyze } from '../analysis/analyze.js';
 import { normalizeText } from '../corpus/normalize.js';
 import { eighteenKeys } from '../fixtures/boards.js';
-import { FIXTURE_EN } from '../fixtures/index.js';
+import { FIXTURE_EN, FIXTURE_PT } from '../fixtures/index.js';
+import { importTextLayout } from '../layout/text.js';
 import { classifyBand } from './bands.js';
 import { cyanophage, layoutsDoc } from './presets.js';
-import type { Bands, RuleSet } from './types.js';
+import type { Bands, Rule, RuleSet } from './types.js';
 
 /**
  * The rulers of the summary's numbers the Layouts Doc gives none for, or LayerBench drew: HSB,
@@ -55,5 +56,76 @@ describe.each(PRESETS)('HSB in the %s rule set', (_name, preset) => {
     expect(hsb.value).toBeTypeOf('number');
     expect(hsb.band.label).not.toBeNull();
     expect(hsb.band).toEqual(classifyBand(hsb.value, rulerOf(set, 'hsb')));
+  });
+});
+
+/** Qwerty on 3x5+2 with ç on a thumb, as the engine's tests build it. */
+const thumbLetterQwerty = () =>
+  importTextLayout(
+    'q w e r t y u i o p\na s d f g h j k l ;\nz x c v b n m , . /\nç space',
+    '3x5+2',
+  ).layout;
+
+/** Every result of a rule set on a layout and text, by id. */
+function readAll(layout: ReturnType<typeof eighteenKeys>, text: string, set: RuleSet) {
+  const report = analyze(layout, normalizeText(text, OPTS), { ...OPTS, ruleSet: set });
+  return (id: string) => report.results.find((r) => r.id === id)!;
+}
+
+describe.each(PRESETS)('Onehand in the %s rule set', (_name, preset) => {
+  it('is rated on nine equal steps from 0 to 7.7, higher is better', () => {
+    const set = preset();
+    expect(rulerOf(set, 'onehand')).toEqual({
+      direction: 'higher_is_better',
+      bounds: [0.86, 1.71, 2.57, 3.42, 4.28, 5.13, 5.99, 6.84],
+    });
+    // Graphite, Romak and Magic Romak, Colemak-DH and Qwerty, and past the last bound.
+    expect(rated(set, 'onehand', 1.32)).toEqual({ label: 'very_low', quality: 'bad' });
+    expect(rated(set, 'onehand', 1.72)).toEqual({ label: 'low', quality: 'bad' });
+    expect(rated(set, 'onehand', 1.9)).toEqual({ label: 'low', quality: 'bad' });
+    expect(rated(set, 'onehand', 2.58)).toEqual({ label: 'mid_low', quality: 'ok' });
+    expect(rated(set, 'onehand', 2.85)).toEqual({ label: 'mid_low', quality: 'ok' });
+    expect(rated(set, 'onehand', 6.9)).toEqual({ label: 'max', quality: 'good' });
+    // Its parts stay unrated.
+    expect(rulerOf(set, 'onehand_in')).toBeFalsy();
+    expect(rulerOf(set, 'onehand_out')).toBeFalsy();
+  });
+
+  it('is the one-hand rolls both ways: inward plus outward, of the same trigrams', () => {
+    const read = readAll(eighteenKeys(), FIXTURE_EN, preset());
+    const total = read('onehand');
+    expect(total.value as number).toBeGreaterThan(0);
+    expect(total.value as number).toBeCloseTo(
+      (read('onehand_in').value as number) + (read('onehand_out').value as number),
+      9,
+    );
+    expect(total.band).toEqual(classifyBand(total.value, rulerOf(preset(), 'onehand')));
+  });
+
+  it('counts the fingers’ presses alone: a thumb letter’s rolls stay out', () => {
+    // In terço, e r ç runs middle, index, thumb, inward on the left hand: a one-hand trigram with
+    // the thumb letter in it, which the same rule without its finger-presses clause would count.
+    const set = preset();
+    const onehand = set.rules.find((r) => r.id === 'onehand')!;
+    const unfiltered: Rule = {
+      ...onehand,
+      id: 'onehand_unfiltered',
+      where: {
+        all: [
+          { hand_pattern: 'aaa' },
+          { any: [{ direction: 'inward' }, { direction: 'outward' }] },
+        ],
+      },
+    };
+    const read = readAll(thumbLetterQwerty(), `${FIXTURE_PT} terço março`, {
+      ...set,
+      rules: [...set.rules, unfiltered],
+    });
+    const total = read('onehand').value as number;
+    expect(total).toBeCloseTo(
+      (read('onehand_in').value as number) + (read('onehand_out').value as number),
+      9,
+    );
+    expect(read('onehand_unfiltered').value).not.toBeCloseTo(total, 6);
   });
 });

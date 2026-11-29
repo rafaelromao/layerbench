@@ -25,6 +25,7 @@ const NGRAM_RULES = [
   'roll_out',
   'redirect',
   'onehand_in',
+  'onehand',
   'finger_usage',
   'hand_balance',
   'pinky_off',

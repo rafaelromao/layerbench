@@ -74,6 +74,16 @@ export const BANDS: Record<string, Bands> = {
    * scissors ruler has. docs/research/hsb-onehand-layer-taps-bands.md has the measurements.
    */
   hsb: { direction: 'lower_is_better', bounds: [2.03, 2.51, 2.9, 3.82, 4.65, 4.98, 5.5] },
+  /**
+   * The Doc's 3rolls (§8.1, both directions, §8.10), which it rates (green when high) in eight table
+   * cells and §13.4 does not: nine equal steps from 0 to 7.7, the way §13.4 draws its positive
+   * rulers, are the only such ruler every one of those cells falls in. Read on in + out together, as
+   * the Doc, Genkey, keysolve-web, a200 and Oxeylyzer all count them.
+   */
+  onehand: {
+    direction: 'higher_is_better',
+    bounds: [0.86, 1.71, 2.57, 3.42, 4.28, 5.13, 5.99, 6.84],
+  },
   redir: { direction: 'lower_is_better', bounds: [2.8, 3.6, 4.5, 5.4, 6.2, 7.0, 9.0] },
   pinky_off: { direction: 'lower_is_better', bounds: [1.8, 2.7, 3.5, 4.3, 5.2, 5.9, 6.8] },
   lsb: { direction: 'lower_is_better', bounds: [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0] },
@@ -406,6 +416,21 @@ export function trigramRules(): Rule[] {
       where: { all: [{ hand_pattern: 'aaa' }, { direction: 'outward' }, FINGER_PRESSES] },
       aggregate: 'percent_of_ngrams',
       aggregate_opts: OF_FINGERS,
+    }),
+    rule('onehand', 'One-hand rolls (3rolls)', 'trigram', {
+      description:
+        'All three keys on one hand, moving the same way at both steps, inward or outward: a share of the trigrams typed by fingers alone, no thumb or space.',
+      ngram: { n: 3 },
+      where: {
+        all: [
+          { hand_pattern: 'aaa' },
+          { any: [{ direction: 'inward' }, { direction: 'outward' }] },
+          FINGER_PRESSES,
+        ],
+      },
+      aggregate: 'percent_of_ngrams',
+      aggregate_opts: OF_FINGERS,
+      bands: BANDS.onehand,
     }),
     rule('redirect', 'Redirects', 'trigram', {
       description:

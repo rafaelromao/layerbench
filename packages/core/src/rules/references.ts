@@ -145,6 +145,16 @@ export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>>
   in_out_ratio: [kld('§15.5 In-roll ratio'), THRESHOLDS],
   onehand_in: [TRIGRAMS, kld('§17.1 3rolls'), NO_THUMB_TRIGRAM],
   onehand_out: [TRIGRAMS, kld('§17.1 3rolls'), NO_THUMB_TRIGRAM],
+  onehand: [
+    TRIGRAMS,
+    kld('§8.10 Common trigrams & 3rolls — both directions: THE and ING'),
+    kld('§17.1 3rolls'),
+    glossary(
+      'bands',
+      `Onehand ruler — nine equal steps from 0 to 7.7, the only such ruler all the Doc’s 3roll cells fall in: ${ADDITION}`,
+    ),
+    NO_THUMB_TRIGRAM,
+  ],
   redirect: [TRIGRAMS, ROLLS_AND_REDIRECTS, THRESHOLDS, NO_THUMB_TRIGRAM],
   weak_redirect: [WEAK_REDIRECTS, NO_THUMB_TRIGRAM],
 

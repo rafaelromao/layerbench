@@ -423,6 +423,13 @@ describe('rule references', () => {
     expect(ruler('hsb').map((r) => r.locator)).toEqual([
       expect.stringMatching(/^HSB ruler — the Doc’s scissors ruler .*LayerBench addition$/),
     ]);
+    expect(ruler('onehand').map((r) => r.locator)).toEqual([
+      expect.stringMatching(/^Onehand ruler — .*the Doc’s 3roll cells.*LayerBench addition$/),
+    ]);
+    // The Doc's 3rolls are both directions together, which is what the rule counts.
+    expect(ruleReferences('onehand').map((r) => r.locator)).toContain(
+      '§8.10 Common trigrams & 3rolls — both directions: THE and ING',
+    );
   });
 
   it('links only to headings the glossary actually has', () => {

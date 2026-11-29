@@ -642,6 +642,7 @@ describe('rules engine', () => {
       'in_out_ratio',
       'onehand_in',
       'onehand_out',
+      'onehand',
       'redirect',
       'weak_redirect',
       'hand_balance',
