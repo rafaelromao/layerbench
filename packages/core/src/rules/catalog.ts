@@ -16,14 +16,21 @@ export const CYANOPHAGE_SFB_FULL_RED = (127 / 6000) * 100;
  * only reference is the ramp above, read as a layout's SFB: nine equal steps of 0.2352 from nothing
  * to full red, the ninth, *max*, from 1.881 on (it takes what is above full red too, where his bar
  * stays saturated). Rounded to three decimals, as the Doc's are. His ramp is a finger's share and
- * this reads it as a layout's total, an assumption the guide names. Every other rule, Effort
- * included, has no ruler of his and takes the Doc set's.
+ * this reads it as a layout's total, an assumption the guide names.
+ *
+ * Full scissors, the playground's (adjacent columns, two rows apart, any height), are another count
+ * than the Doc's, about twice the Layouts Doc set's `fsb` at the same place among layouts, and he
+ * rates them nowhere: the Doc's scissors row is carried to them by place, as `BANDS.fsb` carries it
+ * to the Layouts Doc set's, at the same percentiles of keysolve-web's 346 thirty-key layouts.
+ * docs/research/fsb-bands.md has the measurements. Every other rule, Effort included, has no ruler
+ * of its own here and takes the Doc set's.
  */
 export const CYANOPHAGE_BANDS: Record<string, Bands> = {
   sfb: {
     direction: 'lower_is_better',
     bounds: [0.235, 0.47, 0.706, 0.941, 1.176, 1.411, 1.646, 1.881],
   },
+  fsb: { direction: 'lower_is_better', bounds: [0.097, 0.168, 0.29, 0.436, 0.587, 0.696, 0.876] },
 };
 
 /**
@@ -38,8 +45,10 @@ export const HAND_EVEN_BOUND = 5;
 export const HAND_LEANS_BOUND = 11;
 
 /**
- * Band bounds from the Layouts Doc ch. 13.4 (upper bounds of the Min…Max categories), and
- * LayerBench's own for Effort and for LSB, which the Doc's table does not have.
+ * Band bounds from the Layouts Doc ch. 13.4 (upper bounds of the Min…Max categories); LayerBench's
+ * own where the Doc's table has none (Effort, LSB, layer taps); and drawn from the Doc's where it
+ * rates another count than LayerBench's (full and half scissors, carried by place among layouts) or
+ * labels table cells and prints no row (one-hand rolls). Each entry's comment says which.
  *
  * SFB is the exception to "the Doc's": its table gives six bounds, Min to Mid high, and a dash under
  * High, Very high and Max, and none of its layout rows has an SFB past 1.375 (the highest is
@@ -64,14 +73,21 @@ export const BANDS: Record<string, Bands> = {
     bounds: [0.525, 0.625, 0.735, 0.875, 1.075, 1.825, 2.485, 3.425],
   },
   sfs: { direction: 'lower_is_better', bounds: [5.3, 5.7, 6.1, 6.5, 6.9, 7.3] },
-  scissors: { direction: 'lower_is_better', bounds: [0.1, 0.15, 0.25, 0.35, 0.45, 0.55, 0.7] },
   /**
-   * LayerBench's own: the Doc defines half scissors (§6.7) and rates none. Its scissors ruler, above,
-   * carried to half scissors by place among layouts: the Doc's bounds fall at the 3.4 · 14.0 · 33.0 ·
-   * 52.4 · 67.2 · 74.8 · 82.9th percentiles of keysolve-web's 346 thirty-key layouts on keysolve's
-   * count (whose full scissors are the Doc's Scissors), and these are `hsb` at the same percentiles
-   * of the same layouts on the Library's settings. Eight categories, *min* to *very high*, as the
-   * scissors ruler has. docs/research/hsb-onehand-layer-taps-bands.md has the measurements.
+   * LayerBench's, from the Doc's: its scissors row (§13.4, `0.1 · 0.15 · 0.25 · 0.35 · 0.45 · 0.55 ·
+   * 0.7`) is drawn on keysolve-web's count of full scissors, which `fsb` reads about 0.63 times as
+   * high, so the row is carried to `fsb` by place among layouts: the Doc's bounds fall at the 3.4 ·
+   * 14.0 · 33.0 · 52.4 · 67.2 · 74.8 · 82.9th percentiles of keysolve-web's 346 thirty-key layouts
+   * on keysolve's count (whose full scissors are the Doc's Scissors), and these are `fsb` at the
+   * same percentiles of the same layouts on the Library's settings. Seven bounds, eight categories,
+   * *min* to *very high*, as the Doc's row has. docs/research/fsb-bands.md has the measurements.
+   */
+  fsb: { direction: 'lower_is_better', bounds: [0.043, 0.086, 0.153, 0.223, 0.296, 0.355, 0.443] },
+  /**
+   * LayerBench's own: the Doc defines half scissors (§6.7) and rates none. Its scissors row carried
+   * to half scissors by place among layouts, as `fsb`'s is: `hsb` at the same percentiles of the
+   * same layouts. Eight categories, *min* to *very high*, as the scissors row has.
+   * docs/research/hsb-onehand-layer-taps-bands.md has the measurements.
    */
   hsb: { direction: 'lower_is_better', bounds: [2.03, 2.51, 2.9, 3.82, 4.65, 4.98, 5.5] },
   /**
@@ -277,7 +293,7 @@ export function bigramRules(): Rule[] {
       where: scissorWhere(2),
       weight: SCISSOR_WEIGHT,
       aggregate: 'percent_of_ngrams',
-      bands: BANDS.scissors,
+      bands: BANDS.fsb,
       score: { weight: 1.0 },
     }),
     rule('hsb', 'Half scissor bigrams', 'bigram', {

@@ -4,13 +4,16 @@ import { normalizeText } from '../corpus/normalize.js';
 import { eighteenKeys } from '../fixtures/boards.js';
 import { FIXTURE_EN, FIXTURE_PT } from '../fixtures/index.js';
 import { importTextLayout } from '../layout/text.js';
+import type { Layout } from '../layout/types.js';
+import { bundledLayout } from '../layouts/index.js';
 import { classifyBand } from './bands.js';
 import { cyanophage, layoutsDoc } from './presets.js';
 import type { Bands, Rule, RuleSet } from './types.js';
 
 /**
  * The rulers of the summary's numbers the Layouts Doc gives none for, or LayerBench drew: HSB,
- * Onehand and Layer taps (docs/research/hsb-onehand-layer-taps-bands.md). The values are the ones
+ * Onehand and Layer taps (docs/research/hsb-onehand-layer-taps-bands.md), and FSB
+ * (docs/research/fsb-bands.md). The values are the ones
  * the engine reads for bundled layouts on English news, the Library's settings; the tests pin the
  * band each falls in, not the corpus run.
  */
@@ -56,6 +59,69 @@ describe.each(PRESETS)('HSB in the %s rule set', (_name, preset) => {
     expect(hsb.value).toBeTypeOf('number');
     expect(hsb.band.label).not.toBeNull();
     expect(hsb.band).toEqual(classifyBand(hsb.value, rulerOf(set, 'hsb')));
+  });
+});
+
+/**
+ * FSB (docs/research/fsb-bands.md): the Doc's scissors row (§13.4) is drawn on keysolve-web's count,
+ * which neither rule set's `fsb` is, so each set carries the row to its own count by place among
+ * keysolve-web's 346 thirty-key layouts.
+ */
+describe('FSB', () => {
+  it('is rated in the Layouts Doc set on the Doc’s scissors row carried to its count by place', () => {
+    const set = layoutsDoc();
+    expect(rulerOf(set, 'fsb')).toEqual({
+      direction: 'lower_is_better',
+      bounds: [0.043, 0.086, 0.153, 0.223, 0.296, 0.355, 0.443],
+    });
+    // Magic Romak, Graphite, Colemak-DH, Romak and Qwerty, which the Doc's row itself would rate
+    // min, very low, low, mid low and very high.
+    expect(rated(set, 'fsb', 0.056)).toEqual({ label: 'very_low', quality: 'good' });
+    expect(rated(set, 'fsb', 0.129)).toEqual({ label: 'low', quality: 'good' });
+    expect(rated(set, 'fsb', 0.216)).toEqual({ label: 'mid_low', quality: 'ok' });
+    expect(rated(set, 'fsb', 0.271)).toEqual({ label: 'mid', quality: 'ok' });
+    expect(rated(set, 'fsb', 0.884)).toEqual({ label: 'very_high', quality: 'bad' });
+  });
+
+  it('is rated in the cyanophage-like set on its own ruler, drawn the same way on the playground’s scissors', () => {
+    const set = cyanophage();
+    expect(rulerOf(set, 'fsb')).toEqual({
+      direction: 'lower_is_better',
+      bounds: [0.097, 0.168, 0.29, 0.436, 0.587, 0.696, 0.876],
+    });
+    expect(rulerOf(set, 'fsb')).not.toEqual(rulerOf(layoutsDoc(), 'fsb'));
+    // Colemak-DH, Graphite, Romak, Magic Romak and Qwerty, as the playground counts their scissors.
+    expect(rated(set, 'fsb', 0.17)).toEqual({ label: 'low', quality: 'good' });
+    expect(rated(set, 'fsb', 0.488)).toEqual({ label: 'mid', quality: 'ok' });
+    expect(rated(set, 'fsb', 0.646)).toEqual({ label: 'mid_high', quality: 'bad' });
+    expect(rated(set, 'fsb', 0.69)).toEqual({ label: 'mid_high', quality: 'bad' });
+    expect(rated(set, 'fsb', 1.373)).toEqual({ label: 'very_high', quality: 'bad' });
+  });
+
+  /** Qwerty on 3x5+2 from its definition, a space bar alone on the thumbs. */
+  const qwerty = () =>
+    importTextLayout(
+      'q w e r t y u i o p\na s d f g h j k l ;\nz x c v b n m , . /\nspace',
+      '3x5+2',
+    ).layout;
+  const fsbOf = (layout: Layout, text: string, set: RuleSet) =>
+    analyze(layout, normalizeText(text, OPTS), { ...OPTS, ruleSet: set }).results.find(
+      (r) => r.id === 'fsb',
+    )!;
+
+  // Each report's value falls where the three rulers disagree, so only the set's own gives its band.
+  it('reaches the report in the Layouts Doc set: Qwerty on Portuguese takes its ruler’s band', () => {
+    // 0.263 is mid here, where the cyanophage-like ruler says low and the Doc's row mid low.
+    const fsb = fsbOf(qwerty(), FIXTURE_PT, layoutsDoc());
+    expect(fsb.value as number).toBeCloseTo(0.263, 2);
+    expect(fsb.band).toMatchObject({ label: 'mid', quality: 'ok' });
+  });
+
+  it('reaches the report in the cyanophage-like set: Romak on English takes its own ruler’s band', () => {
+    // 0.75 is high here, where the Layouts Doc set's ruler and the Doc's row both say very high.
+    const fsb = fsbOf(bundledLayout('romak')!, FIXTURE_EN, cyanophage());
+    expect(fsb.value as number).toBeCloseTo(0.75, 2);
+    expect(fsb.band).toMatchObject({ label: 'high', quality: 'bad' });
   });
 });
 

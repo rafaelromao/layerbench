@@ -491,8 +491,8 @@ own layout, Sunlight, credited to cyanophage as each bundled layout is to its au
 
 LayerBench's own additions and changes include typing on layers, with one-shots, combos, macros,
 adaptive and repeat keys, and the rules that measure them; how thumbs count, in Effort and in the
-trigram rules; the scissor weights; and the bands for Effort and LSB, and SFB's past the Doc's
-table.
+trigram rules; the scissor weights; and the bands for Effort, LSB and layer taps, SFB's past the
+Doc's table, and those drawn from the Doc's for full and half scissors and one-hand rolls.
 
 LayerBench is an independent project, and is not affiliated with or endorsed by cyanophage.
 

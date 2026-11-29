@@ -107,6 +107,23 @@ describe('the guide’s rulers', () => {
     );
   });
 
+  it('list FSB’s two rulers, the Layouts Doc set’s and the cyanophage-like set’s own', () => {
+    const dot = (b: Bands) => b.bounds.join(' · ');
+    const doc = ruleBands(layoutsDoc(), 'fsb');
+    const own = ruleBands(cyanophage(), 'fsb');
+    // The playground's scissors count other pairs than the Doc's, so its set rates them its own way.
+    expect(own).not.toEqual(doc);
+    expect(metrics).toContain(
+      `| Full scissors | lower is better | ${dot(doc)}; cyanophage-like: ${dot(own)} |`,
+    );
+    const row = metrics.split('\n').find((l) => l.startsWith('| `fsb` |'));
+    expect(row).toContain(`Bands ${dot(doc)}; cyanophage-like ${dot(own)}`);
+    // The badges say whose ruler it is: the Doc's scissors row, carried to each set's count.
+    expect(section('What the badges mean').replace(/\s+/g, ' ')).toMatch(
+      /full and half scissors' \(\*\*FSB\*\*, \*\*HSB\*\*\)/,
+    );
+  });
+
   it('colour nine steps in thirds, green then amber then red', () => {
     for (const ruler of tables(section('The Layouts Doc rule set'))) {
       expect(ruler.map((s) => s.colour)).toEqual([

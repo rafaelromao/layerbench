@@ -27,14 +27,15 @@ The owner chose, on 2026-11-29 (issue #224):
 
 - **HSB**: the proposal, the Doc's scissors ruler carried to half scissors by place,
   `lower_is_better [2.03, 2.51, 2.90, 3.82, 4.65, 4.98, 5.50]`. The cyanophage-like set keeps the same
-  ruler, as it keeps the Layouts Doc set's for SFS, LSB and FSB (open questions 3 and 4).
+  ruler, as it keeps the Layouts Doc set's for SFS, LSB and, until [fsb-bands.md](fsb-bands.md)
+  gave it its own, FSB (open questions 3 and 4).
 - **Onehand**: rate in + out (O1), a new rule `onehand` shown in the summary as **Onehand**, on
   `higher_is_better [0.86, 1.71, 2.57, 3.42, 4.28, 5.13, 5.99, 6.84]`, read on English news as it is,
   not scaled to the text; `onehand_in` and `onehand_out` stay, unrated (open questions 1 and 2).
 - **Layer taps**: the proposal alone (E1), `lower_is_better [1, 1.7, 2.5, 3.5, 4.9, 7.1, 10.3, 15]`;
   Extra keys keeps its ruler (open question 5).
-- Left for later: FSB's ruler (open question 6). The reference set stays keysolve-web's list (open
-  question 7).
+- Left for later: FSB's ruler (open question 6), since decided in [fsb-bands.md](fsb-bands.md).
+  The reference set stays keysolve-web's list (open question 7).
 
 ## In short
 
