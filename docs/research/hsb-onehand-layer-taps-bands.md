@@ -2,8 +2,8 @@
 
 Research for three numbers of the summary strip that have no ruler, or one with no stated
 derivation: **HSB** (`hsb`, half scissor bigrams), **Onehand** (`onehand_in`, one-hand inward
-3rolls, and its sibling `onehand_out`) and **Layer taps** (`layer_taps_per_100`, now
-`1 · 2 · 4 · 6 · 8 · 10 · 15`, LayerBench's own), all in `packages/core/src/rules/catalog.ts`. The
+3rolls, and its sibling `onehand_out`) and **Layer taps** (`layer_taps_per_100`, until
+#224 `1 · 2 · 4 · 6 · 8 · 10 · 15`, LayerBench's own), all in `packages/core/src/rules/catalog.ts`. The
 questions: what do the Keyboard Layouts Doc and the analyzers it took its numbers from say about
 each, is LayerBench's number theirs, and what ruler should each carry in both rule sets? The
 sources are the Doc (3rd edition, read through its `/mobilebasic` view in the browser pane,
@@ -64,7 +64,7 @@ The owner chose, on 2026-11-29 (issue #224):
   models them but one optimizer, which publishes costs and no categories. Proposed: LayerBench's own,
   drawn as Effort's is, *min* up to 1 and *max* above 15 with the Doc's SFB progression at the same
   relative places in between: `{ direction: 'lower_is_better', bounds: [1, 1.7, 2.5, 3.5, 4.9, 7.1,
-  10.3, 15] }`. The current ruler is `extra_keystrokes`' bounds times 100 with a 1 put in front.
+  10.3, 15] }`. The ruler before #224 was `extra_keystrokes`' bounds times 100 with a 1 put in front.
 - **The cyanophage-like set** counts Onehand and Layer taps exactly as the Layouts Doc set does
   (measured: the same numbers for every layout), so they take the same rulers there.
 - **A side finding on FSB.** keysolve-web's full scissors reproduce the Doc's *Scissors* figures to
@@ -364,9 +364,9 @@ no bound, and another kind of ruler (unequal steps) could fit the same eight cel
 
 ### On which number
 
-The Doc's number is in + out together. LayerBench shows `onehand_in` alone as **Onehand**
-(`SUMMARY_IDS` in `apps/web/src/components/Metrics.tsx`, `SHORT_LABELS` in `format.ts`), a name every
-other analyzer gives the total. Inward 3rolls are about half of the total (population median 0.51,
+The Doc's number is in + out together. Before #224 LayerBench showed `onehand_in` alone as
+**Onehand** (`SUMMARY_IDS` in `apps/web/src/components/Metrics.tsx`, `SHORT_LABELS` in `format.ts`), a
+name every other analyzer gives the total. Inward 3rolls are about half of the total (population median 0.51,
 10th to 90th percentile 0.24 to 0.74), but not on every layout: Nordrassil's are 0.93 of it, SNTH's
 0.25. The options:
 
@@ -457,23 +457,24 @@ The ends: *min* up to 1, the current first bound, takes a layout that taps no mo
 typed on thirty keys needs (0.68); *max* above 15, the current last bound and `extra_keystrokes`' last
 (0.15 a symbol), is past every tap a layout makes on every text but code, whose off-base share (16.8
 to 18.1) is *max*. In between, Portuguese accents by taps (3.6) and a Shift's worth of taps (3.9) are
-*mid*, Markdown's punctuation by taps (7.5) *high*. Nine steps, coloured by thirds as Effort's.
+*mid*, Markdown's punctuation by taps (7.5) *high*. Nine steps, coloured by thirds as Effort's. In
+brackets, *before*: the band on the ruler before #224.
 
 | Text | Romak | Magic Romak | T-34 | Ben Vallack Piano |
 |---|---|---|---|---|
-| English news, the Library's | min (now min) | mid high (now mid low) | min | max (now very high) |
-| Portuguese news | mid (now low) | mid high (now mid low) | mid low (now low) | max (now very high) |
+| English news, the Library's | min (before: min) | mid high (before: mid low) | min | max (before: very high) |
+| Portuguese news | mid (before: low) | mid high (before: mid low) | mid low (before: low) | max (before: very high) |
 | Markdown | min | mid | min | max |
-| Code, C family | low (now very low) | mid high (now mid) | min | max |
-| Code, Python family | mid low (now low) | high (now mid) | min | max |
+| Code, C family | low (before: very low) | mid high (before: mid) | min | max |
+| Code, Python family | mid low (before: low) | high (before: mid) | min | max |
 
-The current ruler has eight categories, so its *mid high* is already red; on the proposal Magic Romak
+The ruler before #224 had eight categories, so its *mid high* was already red; on the proposal Magic Romak
 stays amber (*mid low* to *mid high*), Romak's Portuguese goes from green to amber, Ben Vallack Piano
 stays red.
 
 ### How it relates to extra keystrokes
 
-The current layer taps ruler is `extra_keystrokes`' (`0.02 · 0.04 · 0.06 · 0.08 · 0.10 · 0.15`, a
+The layer taps ruler before #224 was `extra_keystrokes`' (`0.02 · 0.04 · 0.06 · 0.08 · 0.10 · 0.15`, a
 symbol) times 100 with a 1 put in front, so a layout whose only extra presses are taps reads a step
 worse on Layer taps than on Extra keys. Where taps are nearly all of a layout's extra presses (Magic
 Romak 5.62 taps and 0.058 extra on the English news, Ben Vallack Piano 16.57 and 0.169), the two
@@ -484,7 +485,7 @@ cards rate the same presses. Three ways:
 - **E2**: give `extra_keystrokes` the same ruler, a symbol: `0.01 · 0.017 · 0.025 · 0.035 · 0.049 ·
   0.071 · 0.103 · 0.15`. The two then agree wherever taps are the extra presses. Extra keys also count
   holds and Shift, so on code every layout with a held symbol layer reads high: Hands Down Gold 0.083
-  *high*, RSTHD 0.109 and Romak 0.117 *very high*, Magic Romak 0.160 *max* (now *mid*, *mid high*,
+  *high*, RSTHD 0.109 and Romak 0.117 *very high*, Magic Romak 0.160 *max* (on Extra keys' own ruler, which stays: *mid*, *mid high*,
   *mid high* and *high*).
 - **L-B**, instead of the proposal: Layer taps takes `extra_keystrokes`' ruler times 100, `2 · 4 · 6 ·
   8 · 10 · 15`, seven categories. The two cards agree with nothing else changed; Magic Romak reads

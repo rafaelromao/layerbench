@@ -102,9 +102,9 @@ describe.each(PRESETS)('Onehand in the %s rule set', (_name, preset) => {
     expect(total.band).toEqual(classifyBand(total.value, rulerOf(preset(), 'onehand')));
   });
 
-  it('counts the fingers’ presses alone: a thumb letter’s rolls stay out', () => {
+  it('counts the fingers’ presses alone: the rolls of a letter on a thumb stay out', () => {
     // In terço, e r ç runs middle, index, thumb, inward on the left hand: a one-hand trigram with
-    // the thumb letter in it, which the same rule without its finger-presses clause would count.
+    // the letter on a thumb in it, which the same rule without its finger-presses clause would count.
     const set = preset();
     const onehand = set.rules.find((r) => r.id === 'onehand')!;
     const unfiltered: Rule = {

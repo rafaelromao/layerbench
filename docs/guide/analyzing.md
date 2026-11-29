@@ -428,8 +428,9 @@ A rule's **ruler** turns its number into a badge: a list of upper bounds, and th
 A number falls in the first step whose bound it does not exceed, and above the last bound in the
 step after it. The steps are named *min*, *very low*, *low*, *mid low*, *mid*, *mid high*, *high*,
 *very high* and *max*, as many as the ruler has, and the Keyboard Layouts Doc sets their bounds for
-the metrics it covers; LayerBench adds its own for Effort, lateral stretches, layer taps, wasted
-one-shots and extra keys, and draws half scissors' (**HSB**) and one-hand rolls' (**Onehand**) from
+the metrics it covers; LayerBench adds its own for Effort, lateral stretches, layer taps (drawn as
+Effort's is, *min* up to 1 tap per 100 symbols and *max* past 15), wasted one-shots and extra keys,
+and draws half scissors' (**HSB**) and one-hand rolls' (**Onehand**) from
 the Doc's: HSB on the Doc's scissors ruler, carried to half scissors by place among layouts, and
 Onehand, the one-hand rolls both ways, on nine equal steps that fit the Doc's labelled 3rolls. The
 colour is the step's place on the ruler, not a judgement of the value: with nine steps the first three

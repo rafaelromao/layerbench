@@ -102,7 +102,9 @@ describe('Onehand in the Summary', () => {
     expect(cells.map((c) => c.id)).not.toContain('onehand_in');
     // HSB and Layer taps carry their rulers' names too.
     for (const id of ['hsb', 'layer_taps_per_100']) {
-      expect(cells.find((c) => c.id === id)?.band, id).not.toBe('');
+      const cell = cells.find((c) => c.id === id);
+      expect(cell, id).toBeDefined();
+      expect(cell?.band, id).toBeTruthy();
     }
   });
 

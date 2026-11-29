@@ -270,12 +270,14 @@ describe('a card that breaks its number down', () => {
       'Inner',
       'Thumb',
     ]);
+    expect(screen.queryByRole('img', { name: /per finger/i })).toBeNull();
   });
 
   it('names the layers as the layout does, or by their number when it gives no names', () => {
     const layers = usage('layer_distribution', 'layer', { 0: 94.4, 1: 5.6 });
     const { unmount } = render(<MetricCard result={layers} layerNames={['Base', 'Symbols']} />);
     expect(bars(/by layer/).map((b) => b.textContent)).toEqual(['Base', 'Symbols']);
+    expect(screen.queryByRole('img', { name: /per finger/i })).toBeNull();
     unmount();
     render(<MetricCard result={layers} />);
     expect(bars(/by layer/).map((b) => b.textContent)).toEqual(['0', '1']);
