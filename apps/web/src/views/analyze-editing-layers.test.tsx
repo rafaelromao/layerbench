@@ -158,13 +158,19 @@ describe('Edit', () => {
 
     // Cancel gives the layout back as it was opened, with no question asked.
     const confirm = vi.spyOn(window, 'confirm');
+    const info = vi.spyOn(toast, 'info');
     await user.click(cancel() as HTMLElement);
     expect(confirm).not.toHaveBeenCalled();
     confirm.mockRestore();
     expect(await screen.findByLabelText('Name of layer Base')).toHaveValue('Base');
     expect(screen.queryByText('unsaved')).toBeNull();
     expect(cancel()).toBeNull();
-    expect(await screen.findByText('Discarded the changes — Undo brings them back')).toBeVisible();
+    // The toast lives six seconds of real time, which a loaded runner can outlast between finding
+    // it and looking at it: what it said is what `info` was called with.
+    await waitFor(() =>
+      expect(info).toHaveBeenCalledWith('Discarded the changes — Undo brings them back'),
+    );
+    info.mockRestore();
 
     // One Undo brings the change back, as unsaved as it was, and the button with it.
     await user.click(screen.getByRole('button', { name: 'Undo' }));
