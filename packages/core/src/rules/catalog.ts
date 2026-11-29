@@ -104,6 +104,14 @@ export const BANDS: Record<string, Bands> = {
    * cluster and wide where only the worst are, as the Doc's are for SFB.
    */
   effort: { direction: 'lower_is_better', bounds: [400, 426, 454, 489, 540, 617, 732, 900] },
+  /**
+   * LayerBench's own, as no source rates layer use, drawn as Effort's is: *min* up to 1 tap per 100
+   * symbols (what English prose needs past thirty keys, 0.68) and *max* above 15 (code needs 16.8 to
+   * 18.1), and between them the Doc's SFB progression at the same relative places,
+   * `1 + 14 × (b − 0.525) / 1.96`: steps of 0.7 · 0.8 · 1.0 · 1.4 · 2.1 · 3.2 · 4.7, narrow where a
+   * few taps differ and wide where only heavy tapping is.
+   */
+  layer_taps: { direction: 'lower_is_better', bounds: [1, 1.7, 2.5, 3.5, 4.9, 7.1, 10.3, 15] },
 };
 
 const NO_THUMBS: Predicate = { any_thumb: false };
@@ -546,7 +554,7 @@ export function layerRules(): Rule[] {
       stat: 'layer_taps_per_100',
       unit: 'per100',
       score: { weight: 1.0 },
-      bands: { direction: 'lower_is_better', bounds: [1.0, 2.0, 4.0, 6.0, 8.0, 10.0, 15.0] },
+      bands: BANDS.layer_taps,
     }),
     rule('one_shots_per_word', 'One-shot activations per word', 'layer', {
       source: 'stat',

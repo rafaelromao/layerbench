@@ -202,6 +202,10 @@ export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>>
   layer_taps_per_100: [
     glossary(LAYERS, `Layer taps per 100 symbols — ${ADDITION}`),
     zmk('keymaps/behaviors/layers', 'Layers'),
+    glossary(
+      'bands',
+      `Layer taps ruler — drawn as Effort’s, min up to 1 and max past 15: ${ADDITION}`,
+    ),
   ],
   one_shots_per_word: [
     glossary(LAYERS, `One-shot activations per word — ${ADDITION}`),

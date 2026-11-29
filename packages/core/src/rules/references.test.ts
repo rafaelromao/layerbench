@@ -423,6 +423,9 @@ describe('rule references', () => {
     expect(ruler('hsb').map((r) => r.locator)).toEqual([
       expect.stringMatching(/^HSB ruler — the Doc’s scissors ruler .*LayerBench addition$/),
     ]);
+    expect(ruler('layer_taps_per_100').map((r) => r.locator)).toEqual([
+      expect.stringMatching(/^Layer taps ruler — .*LayerBench addition$/),
+    ]);
     expect(ruler('onehand').map((r) => r.locator)).toEqual([
       expect.stringMatching(/^Onehand ruler — .*the Doc’s 3roll cells.*LayerBench addition$/),
     ]);

@@ -129,3 +129,18 @@ describe.each(PRESETS)('Onehand in the %s rule set', (_name, preset) => {
     expect(read('onehand_unfiltered').value).not.toBeCloseTo(total, 6);
   });
 });
+
+describe.each(PRESETS)('Layer taps in the %s rule set', (_name, preset) => {
+  it('is rated as Effort is drawn: min up to 1, max past 15, the Doc’s SFB steps between', () => {
+    const set = preset();
+    expect(rulerOf(set, 'layer_taps_per_100')).toEqual({
+      direction: 'lower_is_better',
+      bounds: [1, 1.7, 2.5, 3.5, 4.9, 7.1, 10.3, 15],
+    });
+    // Romak on English and on Portuguese, Magic Romak, Ben Vallack Piano.
+    expect(rated(set, 'layer_taps_per_100', 0.51)).toEqual({ label: 'min', quality: 'good' });
+    expect(rated(set, 'layer_taps_per_100', 3.73)).toEqual({ label: 'mid', quality: 'ok' });
+    expect(rated(set, 'layer_taps_per_100', 5.62)).toEqual({ label: 'mid_high', quality: 'ok' });
+    expect(rated(set, 'layer_taps_per_100', 16.57)).toEqual({ label: 'max', quality: 'bad' });
+  });
+});
