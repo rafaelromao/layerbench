@@ -115,6 +115,8 @@ export function renderRoute(
   back: () => void;
   forward: () => void;
   backAndForward: () => void;
+  /** Put another storage under the page that is open, as signing in does. */
+  swapStorage: (storage: StorageAdapter) => void;
 } {
   const client = opts.client ?? testClient();
   toastsShown.length = 0;
@@ -123,15 +125,16 @@ export function renderRoute(
     history,
     basepath: '/',
   });
-  const result = render(
+  const tree = (storage?: StorageAdapter) => (
     <AnalysisClientProvider client={client}>
-      <StorageProvider adapter={opts.storage}>
+      <StorageProvider adapter={storage}>
         <CustomCorporaProvider>
           <RouterProvider router={router} />
         </CustomCorporaProvider>
       </StorageProvider>
-    </AnalysisClientProvider>,
+    </AnalysisClientProvider>
   );
+  const result = render(tree(opts.storage));
   // Memory history never touches window.location, so the router is the source of truth for links.
   return {
     ...result,
@@ -145,5 +148,6 @@ export function renderRoute(
       history.back();
       history.forward();
     },
+    swapStorage: (storage) => result.rerender(tree(storage)),
   };
 }

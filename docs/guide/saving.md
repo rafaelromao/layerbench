@@ -30,7 +30,9 @@ ranked with them, and **Delete**, on its card, removes it. Edit it in **Analyze*
 *unsaved* (a dot, on a phone), and your edits live only in the page's link and in this tab. Opened in another tab or
 browser where the layout is saved, the same link is that layout with your edits, still marked
 *unsaved*, and **Save** there saves over it. Opened where it is not saved, it is a layout of its
-own, and saving it makes a copy.
+own, and saving it makes a copy. If the layout turns up first, as when signing in brings your
+account's layouts to a page that opened before it, it is that layout after all, and **Save** saves
+over it.
 
 While edits are unsaved, **Cancel** sits beside the *unsaved* mark: it gives the layout back as it
 was opened or last saved, all the edits at once. It does not ask, because **Undo** brings them back,
@@ -43,7 +45,8 @@ unsaved as they were. A layout opened from a link whose edits were unsaved from 
 A layout that is not yours is never saved over: one that comes with the app, a community layout,
 or one that a link or **Open in analyzer** brought here and you have not saved. A link or JSON that
 carries the id of one of your custom layouts is that layout, though, and **Save** saves over it,
-however it differs. On one that comes with the app or a
+however it differs. So is one that opened before your layouts could be read, once they can: **Save**
+looks again before it asks for a copy's name. On one that comes with the app or a
 community layout, **Save** first asks whether to [propose your change](#proposing-a-change) to it
 or to **Save a copy**. Save a copy, and the first **Save** of any other, opens a dialog that says
 Save makes a copy in your custom layouts and asks for the copy's name. The name offered is the

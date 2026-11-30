@@ -78,6 +78,10 @@ const SCISSOR_WEIGHTS = glossary(
   'bigrams',
   `Scissor weights — adjacent fingers weigh 1, others 0.5: ${ADDITION}`,
 );
+const FSB_RULER = glossary(
+  'bands',
+  `FSB ruler — the Doc’s scissors ruler (§13.4) carried to LayerBench’s count by place among layouts: ${ADDITION}`,
+);
 const NO_THUMB_TRIGRAM = glossary(
   COUNTS,
   'Thumbs — a share of the trigrams the fingers type, no thumb or space, a LayerBench departure',
@@ -97,8 +101,15 @@ export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>>
   sfb_2u: [kld('§4.3 1U and 2U SFB')],
   repeats: [kld('§3.8 Double letters'), glossary('bigrams', 'Repeated keys')],
   lsb: [LSB_DEFINITION, LSB_STAGGER],
-  fsb: [FSB_DEFINITION, SCISSOR_PRIORITY, SCISSOR_WEIGHTS, THRESHOLDS],
-  hsb: [kld('§6.7 Half scissors bigrams (HSBs) — definition'), SCISSOR_WEIGHTS],
+  fsb: [FSB_DEFINITION, SCISSOR_PRIORITY, SCISSOR_WEIGHTS, FSB_RULER],
+  hsb: [
+    kld('§6.7 Half scissors bigrams (HSBs) — definition'),
+    SCISSOR_WEIGHTS,
+    glossary(
+      'bands',
+      `HSB ruler — the Doc’s scissors ruler carried to half scissors by place among layouts: ${ADDITION}`,
+    ),
+  ],
   thumb_bigrams: [
     kld('§12.2 On what hand should the thumb letter be? — background'),
     glossary('bigrams', `Thumb bigrams — ${ADDITION}`),
@@ -138,6 +149,16 @@ export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>>
   in_out_ratio: [kld('§15.5 In-roll ratio'), THRESHOLDS],
   onehand_in: [TRIGRAMS, kld('§17.1 3rolls'), NO_THUMB_TRIGRAM],
   onehand_out: [TRIGRAMS, kld('§17.1 3rolls'), NO_THUMB_TRIGRAM],
+  onehand: [
+    TRIGRAMS,
+    kld('§8.10 Common trigrams & 3rolls — both directions: THE and ING'),
+    kld('§17.1 3rolls'),
+    glossary(
+      'bands',
+      `Onehand ruler — nine equal steps from 0 to 7.7, the only such ruler all the Doc’s 3roll cells fall in: ${ADDITION}`,
+    ),
+    NO_THUMB_TRIGRAM,
+  ],
   redirect: [TRIGRAMS, ROLLS_AND_REDIRECTS, THRESHOLDS, NO_THUMB_TRIGRAM],
   weak_redirect: [WEAK_REDIRECTS, NO_THUMB_TRIGRAM],
 
@@ -185,6 +206,10 @@ export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>>
   layer_taps_per_100: [
     glossary(LAYERS, `Layer taps per 100 symbols — ${ADDITION}`),
     zmk('keymaps/behaviors/layers', 'Layers'),
+    glossary(
+      'bands',
+      `Layer taps ruler — drawn as Effort’s, min up to 1 and max past 15: ${ADDITION}`,
+    ),
   ],
   one_shots_per_word: [
     glossary(LAYERS, `One-shot activations per word — ${ADDITION}`),
@@ -308,6 +333,10 @@ export const PRESET_REFERENCES: Readonly<Record<string, PresetReferences>> = {
           '"Scissors" — the cyanophage-like definition: adjacent columns, two or more rows apart, two fingers of one hand, unweighted',
         ),
         KEYSTROKES,
+        glossary(
+          'bands',
+          `The cyanophage-like FSB ruler — the Doc’s scissors ruler carried to the playground’s scissors by place among layouts, as he rates none: ${ADDITION}`,
+        ),
         shared('§6.2 Full scissors bigrams (FSBs)'),
       ],
       hsb: [KEYSTROKES],
@@ -342,10 +371,10 @@ export const PRESET_REFERENCES: Readonly<Record<string, PresetReferences>> = {
       // Its SFB ruler is the playground's ramp, not the Doc's thresholds.
       sfb: [THRESHOLDS],
       // Its own definitions, cited above with the Doc's concept: column pairs, which no stagger
-      // changes, unweighted scissors (its half scissors and skipgrams keep the weights), and
-      // redirects on three different fingers.
+      // changes, unweighted scissors (its half scissors and skipgrams keep the weights) on a ruler
+      // of their own, and redirects on three different fingers.
       lsb: [LSB_DEFINITION, LSB_STAGGER],
-      fsb: [FSB_DEFINITION, SCISSOR_PRIORITY, SCISSOR_WEIGHTS],
+      fsb: [FSB_DEFINITION, SCISSOR_PRIORITY, SCISSOR_WEIGHTS, FSB_RULER],
       redirect: [TRIGRAMS, ROLLS_AND_REDIRECTS],
       weak_redirect: [WEAK_REDIRECTS],
     },

@@ -27,6 +27,7 @@ export type LayoutSessionView = SessionState &
     | 'restoreClean'
     | 'save'
     | 'duplicate'
+    | 'recognize'
     | 'open'
     | 'isCurrentOpening'
     | 'link'
@@ -68,7 +69,11 @@ export function useLayoutSession(): LayoutSessionView {
       first.current = false;
       return;
     }
-    if (session && session.getState().status !== 'open') setAttempt((n) => n + 1);
+    if (!session) return;
+    if (session.getState().status !== 'open') setAttempt((n) => n + 1);
+    // Open as a layout of its own, it may be a custom layout of the user's that the storage signed
+    // in to has: Save should save over it, not ask for a copy's name.
+    else void session.recognize();
   }, [storage]);
 
   // A layout replaced in storage under the editor (the user chose the account's version of it) is
@@ -97,6 +102,7 @@ export function useLayoutSession(): LayoutSessionView {
             restoreClean: session.restoreClean,
             save: session.save,
             duplicate: session.duplicate,
+            recognize: session.recognize,
             open: session.open,
             isCurrentOpening: session.isCurrentOpening,
             link: session.link,
@@ -110,6 +116,7 @@ export function useLayoutSession(): LayoutSessionView {
             save: async () => ({ ok: false, reason: 'failed', error: 'nothing open' }) as const,
             duplicate: async () =>
               ({ ok: false, reason: 'failed', error: 'nothing open' }) as const,
+            recognize: async () => null,
             open: async () => {},
             isCurrentOpening: () => false,
             link: async () => link.current(),

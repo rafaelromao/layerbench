@@ -252,6 +252,12 @@ export interface RuleResult {
   key_scale: number | null;
   per_hand: Partial<Record<Hand, number>>;
   breakdown: Record<string, number>;
+  /**
+   * What `breakdown` is keyed by, where the rule breaks its n-grams down by something: rows,
+   * columns (thumb presses keyed `thumb`, outside the columns), layers, key kinds or hands. Absent
+   * where the breakdown is something else, a stat's or a run histogram's.
+   */
+  breakdown_by?: NonNullable<Rule['breakdown_by']>;
   note: string | null;
   enabled: boolean;
   score_weight: number;

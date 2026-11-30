@@ -15,7 +15,7 @@ import {
 import { keyNamed, withoutShare } from '../test/keys.js';
 import { layerNameEl, openLegend, showLayer, shownLayer } from '../test/layers.js';
 import { qwertyAsWritten } from '../test/qwerty.js';
-import { customInLink, renderRoute } from '../test/render.js';
+import { customInLink, renderRoute, toastShown } from '../test/render.js';
 
 describe('Edit', () => {
   it('reorders a typing path that was never declared', async () => {
@@ -116,7 +116,7 @@ describe('Edit', () => {
     expect(symbolsColour('Teal')).toBeChecked();
 
     await saveCopy(user);
-    expect(await screen.findByText('Saved Magic Romak copy')).toBeInTheDocument();
+    await toastShown(/^Saved Magic Romak copy$/);
     await waitFor(async () => {
       const doc = (await storage.get('layouts', 'magic-romak-copy'))?.doc as unknown as Layout;
       expect(doc.layers.find((l) => l.id === 'sym')?.color).toBe('teal');

@@ -126,7 +126,7 @@ const SHORT_LABELS: Record<string, string> = {
   hsb: 'HSB',
   alternation: 'Alt',
   rolls: 'Rolls',
-  onehand_in: 'Onehand',
+  onehand: 'Onehand',
   redirect: 'Redir',
   pinky_off: 'Pinky off',
   hand_balance: 'Hand Δ',

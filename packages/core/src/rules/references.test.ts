@@ -117,10 +117,10 @@ const UNDER: Record<string, Record<string, Cited>> = {
     fsb: [
       ['keyboard_svg.js', '"Scissors" — the cyanophage-like definition'],
       KEYSTROKES,
+      ['glossary', 'The cyanophage-like FSB ruler'],
       ['Doc', '§6.2 Full scissors bigrams (FSBs) — the shared concept'],
-      ['Doc', '§13.4'],
     ],
-    hsb: [KEYSTROKES, ['Doc', '§6.7'], ['glossary', 'Scissor weights']],
+    hsb: [KEYSTROKES, ['Doc', '§6.7'], ['glossary', 'Scissor weights'], ['glossary', 'HSB ruler']],
     thumb_bigrams: [KEYSTROKES, ['Doc', '§12.2'], ['glossary', 'Thumb bigrams']],
     thumb_double: [KEYSTROKES, ['Doc', '§12.3'], ['glossary', 'Thumb double taps']],
     layer_tap_sfb: [KEYSTROKES, ['glossary', 'Layer tap → same finger'], ['ZMK', 'behaviour']],
@@ -414,6 +414,45 @@ describe('rule references', () => {
       ['keyboard_svg.js', expect.stringContaining('"Hard Words" — the name only')],
       ['glossary', expect.stringContaining('per-key effort')],
     ]);
+  });
+
+  it('cites the glossary’s Bands for each ruler of LayerBench’s own drawing', () => {
+    // The Doc rates none of these; the glossary says where each ruler comes from.
+    const ruler = (id: string) =>
+      ruleReferences(id).filter((r) => r.url === `${GLOSSARY_URL}#bands`);
+    expect(ruler('hsb').map((r) => r.locator)).toEqual([
+      expect.stringMatching(/^HSB ruler — the Doc’s scissors ruler .*LayerBench addition$/),
+    ]);
+    // The Doc's scissors row is drawn on another count than either set's: each carries it to its
+    // own, and the cyanophage-like set leaves the Layouts Doc set's ruler out.
+    expect(ruler('fsb').map((r) => r.locator)).toEqual([
+      expect.stringMatching(
+        /^FSB ruler — the Doc’s scissors ruler \(§13\.4\) carried to .*by place.*LayerBench addition$/,
+      ),
+    ]);
+    expect(
+      ruleReferences('fsb', 'cyanophage')
+        .filter((r) => r.url === `${GLOSSARY_URL}#bands`)
+        .map((r) => r.locator),
+    ).toEqual([
+      expect.stringMatching(
+        /^The cyanophage-like FSB ruler — the Doc’s scissors ruler carried to the playground’s scissors by place.*LayerBench addition$/,
+      ),
+    ]);
+    // Neither rates on the Doc's bounds as they stand, so neither cites them as its bands.
+    for (const preset of [undefined, 'cyanophage']) {
+      expect(ruleReferences('fsb', preset).some((r) => r.locator?.includes('— bands'))).toBe(false);
+    }
+    expect(ruler('layer_taps_per_100').map((r) => r.locator)).toEqual([
+      expect.stringMatching(/^Layer taps ruler — .*LayerBench addition$/),
+    ]);
+    expect(ruler('onehand').map((r) => r.locator)).toEqual([
+      expect.stringMatching(/^Onehand ruler — .*the Doc’s 3roll cells.*LayerBench addition$/),
+    ]);
+    // The Doc's 3rolls are both directions together, which is what the rule counts.
+    expect(ruleReferences('onehand').map((r) => r.locator)).toContain(
+      '§8.10 Common trigrams & 3rolls — both directions: THE and ING',
+    );
   });
 
   it('links only to headings the glossary actually has', () => {

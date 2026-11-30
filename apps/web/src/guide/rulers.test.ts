@@ -86,6 +86,44 @@ describe('the guide’s rulers', () => {
     expect(metrics.split(effort).length - 1, 'places the glossary writes Effort’s bounds').toBe(3);
   });
 
+  it('list the rulers LayerBench drew for HSB, Onehand and Layer taps as both presets carry them', () => {
+    const dot = (b: Bands) => b.bounds.join(' · ');
+    const direction = (b: Bands) => (b.direction ?? 'lower_is_better').replace(/_/g, ' ');
+    for (const [name, id, unit] of [
+      ['HSB', 'hsb', ''],
+      ['Onehand', 'onehand', ''],
+      ['Layer taps', 'layer_taps_per_100', ' (per 100 symbols)'],
+    ] as const) {
+      const bands = ruleBands(layoutsDoc(), id);
+      // One ruler for both presets, in the Bands table and in the metric's own row.
+      expect(ruleBands(cyanophage(), id), id).toEqual(bands);
+      expect(metrics, id).toContain(`| ${name} | ${direction(bands)} | ${dot(bands)}${unit} |`);
+      const row = metrics.split('\n').find((l) => l.startsWith(`| \`${id}\` |`));
+      expect(row, id).toContain(`Bands ${dot(bands)}`);
+    }
+    // The badges' colours read one-hand rolls the other way round, as alternation and rolls.
+    expect(section('What the badges mean').replace(/\s+/g, ' ')).toMatch(
+      /alternation, rolls, one-hand rolls and the in:out roll ratio are the other way round/,
+    );
+  });
+
+  it('list FSB’s two rulers, the Layouts Doc set’s and the cyanophage-like set’s own', () => {
+    const dot = (b: Bands) => b.bounds.join(' · ');
+    const doc = ruleBands(layoutsDoc(), 'fsb');
+    const own = ruleBands(cyanophage(), 'fsb');
+    // The playground's scissors count other pairs than the Doc's, so its set rates them its own way.
+    expect(own).not.toEqual(doc);
+    expect(metrics).toContain(
+      `| Full scissors | lower is better | ${dot(doc)}; cyanophage-like: ${dot(own)} |`,
+    );
+    const row = metrics.split('\n').find((l) => l.startsWith('| `fsb` |'));
+    expect(row).toContain(`Bands ${dot(doc)}; cyanophage-like ${dot(own)}`);
+    // The badges say whose ruler it is: the Doc's scissors row, carried to each set's count.
+    expect(section('What the badges mean').replace(/\s+/g, ' ')).toMatch(
+      /full and half scissors' \(\*\*FSB\*\*, \*\*HSB\*\*\)/,
+    );
+  });
+
   it('colour nine steps in thirds, green then amber then red', () => {
     for (const ruler of tables(section('The Layouts Doc rule set'))) {
       expect(ruler.map((s) => s.colour)).toEqual([

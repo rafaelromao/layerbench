@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { toast } from '../state/toasts.js';
 import {
   bar,
@@ -14,7 +14,7 @@ import {
 } from '../test/analyze-editing.js';
 import { keyNamed } from '../test/keys.js';
 import { layerNameEl, openLegend, showLayer, shownLayer } from '../test/layers.js';
-import { openSettings, renderRoute } from '../test/render.js';
+import { openSettings, renderRoute, toastShown } from '../test/render.js';
 import { setViewportWidth } from '../test/setup.js';
 
 describe('Edit', () => {
@@ -117,6 +117,7 @@ describe('Edit', () => {
     expect(screen.getByLabelText('Name of layer Extra')).toHaveValue('Extra');
 
     const info = vi.spyOn(toast, 'info');
+    onTestFinished(() => info.mockRestore());
     await user.click(screen.getByRole('button', { name: 'Remove Extra' }));
     await waitFor(() => expect(screen.queryByLabelText('Name of layer Extra')).toBeNull());
     // The toast lives six seconds of real time, which a loaded runner can outlast between finding
@@ -130,7 +131,6 @@ describe('Edit', () => {
     await waitFor(() => expect(screen.queryByLabelText('Name of layer Extra')).toBeNull());
     expect(screen.getByText('Redone')).toBeInTheDocument();
     expect(info.mock.calls.map(([text]) => text)).toEqual(['Removed Extra — Undo brings it back']);
-    info.mockRestore();
 
     // A layer a key still reaches stays, and the editor says which key, once, with nothing to undo.
     await user.click(screen.getByRole('button', { name: 'Remove Numbers' }));
@@ -139,7 +139,8 @@ describe('Edit', () => {
     );
     expect(screen.getAllByText(/^Numbers is still reached from/)).toHaveLength(1);
     expect(screen.getByLabelText('Name of layer Numbers')).toBeInTheDocument();
-    expect(screen.queryByText('Removed Numbers — Undo brings it back')).toBeNull();
+    // Nor is it told as removed: read from the calls, which a toast's leaving cannot hide.
+    expect(info.mock.calls.map(([text]) => text)).toEqual(['Removed Extra — Undo brings it back']);
   }, 120_000);
 
   it('offers Cancel beside Save while changes are unsaved, which discards them and Undo brings back', async () => {
@@ -164,7 +165,7 @@ describe('Edit', () => {
     expect(await screen.findByLabelText('Name of layer Base')).toHaveValue('Base');
     expect(screen.queryByText('unsaved')).toBeNull();
     expect(cancel()).toBeNull();
-    expect(await screen.findByText('Discarded the changes — Undo brings them back')).toBeVisible();
+    await toastShown(/^Discarded the changes — Undo brings them back$/);
 
     // One Undo brings the change back, as unsaved as it was, and the button with it.
     await user.click(screen.getByRole('button', { name: 'Undo' }));

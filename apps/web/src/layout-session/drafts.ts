@@ -6,7 +6,7 @@ import type { LayoutSource } from './open.js';
  * beside it, and opening the link again — a reload, Back — still shows the edits as unsaved. Only
  * this tab knows, and it keeps knowing across a reload. Anywhere else the link is known by the id
  * it carries, the custom layout's (`writeDraft`): where that layout is saved, it is that layout
- * with edits not saved; elsewhere, a layout of its own.
+ * with edits not saved; elsewhere, a layout of its own, until storage has it (`recognize`).
  */
 export interface Drafts {
   /** The custom layout a draft is an edit of, null for one never saved; undefined if not a draft. */
