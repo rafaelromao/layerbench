@@ -366,6 +366,12 @@ export function Workbench({
   const pairedLayer = useRef<{ layout: Layout; layer: number } | null>(null);
   const localLayer = useRef<{ layout: Layout; layer: number } | null>(null);
   const publishedLayerCount = useRef(session.layout.layers.length);
+  /**
+   * The layout last known to match what the URL names. A plain layer index only means the same
+   * layer there while the layer at that index has not moved since: the count alone misses a
+   * reorder, which leaves the count the written index is checked against unchanged.
+   */
+  const publishedLayout = useRef(session.layout);
   useEffect(() => {
     const changed = editedLayout.current !== state.layout;
     editedLayout.current = state.layout;
@@ -373,6 +379,7 @@ export function Workbench({
       pairedLayer.current = null;
       localLayer.current = null;
       publishedLayerCount.current = state.compiled.layers.length;
+      publishedLayout.current = state.layout;
     }
     if (
       state.dirty &&
@@ -389,8 +396,10 @@ export function Workbench({
         current: () => pairedLayer.current === pair,
         settled(layer, published) {
           const current = editorState.current;
-          if (published && current.layout === pair.layout)
+          if (published && current.layout === pair.layout) {
             publishedLayerCount.current = state.compiled.layers.length;
+            publishedLayout.current = pair.layout;
+          }
           if (pairedLayer.current !== pair) return;
           pairedLayer.current = null;
           if (current.layout !== pair.layout || current.layer !== pair.layer) return;
@@ -993,6 +1002,14 @@ export function Workbench({
     localLayer.current = { layout: state.layout, layer };
     send({ type: 'selectLayer', layer });
   };
+  /**
+   * Whether the URL, as last known to name a layout matching this one, still has the same layer
+   * at `layer`: writing that index as a plain number is safe only then. False past the published
+   * layout's own layers (a layer added since), and false where the index now names a different
+   * layer (a reorder that has not published since).
+   */
+  const publishedAt = (layer: number): boolean =>
+    publishedLayout.current.layers[layer]?.id === state.layout.layers[layer]?.id;
 
   /** A gesture on the board while a word plays acts on the layer the board shows, then stops it. */
   const stopPlaying = (gesture?: () => void) => {
@@ -1003,7 +1020,7 @@ export function Workbench({
       return;
     }
     if (pairedLayer.current) return;
-    if (boardLayer >= publishedLayerCount.current) {
+    if (!publishedAt(boardLayer)) {
       selectLocalLayer(boardLayer);
       gesture?.();
       return;
@@ -1029,7 +1046,8 @@ export function Workbench({
     ++boardGesture.current;
     setPlay(null);
     if (layer !== state.layer && pairedLayer.current) return;
-    if (layer >= publishedLayerCount.current) {
+    // See `stopPlaying`.
+    if (!publishedAt(layer)) {
       selectLocalLayer(layer);
       after?.();
       return;
@@ -1107,12 +1125,7 @@ export function Workbench({
     send({ type: 'setPanel', panel: 'board' });
     // The board turns to the layer the item happens on, so its keys are the ones drawn.
     const layer = itemLayer(item.layers);
-    if (
-      layer !== null &&
-      layer !== state.layer &&
-      !pairedLayer.current &&
-      layer < publishedLayerCount.current
-    )
+    if (layer !== null && layer !== state.layer && !pairedLayer.current && publishedAt(layer))
       setParams({ layer });
     if (item.then?.length) setPressedFor({ rule: rule.label, item });
   };

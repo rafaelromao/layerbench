@@ -946,6 +946,72 @@ describe('portable Analyze links', () => {
     expect(new URLSearchParams(source.currentSearch()).has('layer')).toBe(false);
   }, 60_000);
 
+  it('does not publish a plain layer index that a local reorder has given another meaning', async () => {
+    useToasts.setState({ toasts: [] });
+    const base = bundledLayout('colemak')!;
+    const baseName = base.layers[0].name ?? base.layers[0].id;
+    const storage = new MemoryStorage();
+    await storage.put(
+      'layouts',
+      'mine',
+      toCanonicalJson({ ...base, id: 'mine', name: 'My Layout' }),
+    );
+    const source = renderRoute('/analyze?layout=qwerty&corpus=en-general&sample=10000', {
+      client: new RecordingClient(),
+      storage,
+    });
+    const user = userEvent.setup();
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    await user.selectOptions(
+      await screen.findByRole('combobox', { name: 'Layout' }),
+      'custom:mine',
+    );
+    await waitFor(() =>
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^inline:/),
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    for (const name of ['Nav', 'Second']) {
+      fireEvent.change(screen.getByLabelText('New layer name'), { target: { value: name } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add layer' }));
+      await waitFor(() =>
+        expect(
+          decodeInline(
+            new URLSearchParams(source.currentSearch()).get('layout')!.slice('inline:'.length),
+          ),
+        ).resolves.toMatchObject({
+          ok: true,
+          layout: { layers: expect.arrayContaining([expect.objectContaining({ name })]) },
+        }),
+      );
+    }
+    fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
+    await showLayer(user, baseName);
+    // The description alone is oversized, so every further write falls back to the saved
+    // reference; viewing the base layer throughout keeps that fallback's layer accurate, since
+    // the base layer never moves.
+    const settings = await openSettings();
+    const description = within(settings).getByRole('textbox', { name: 'Description' });
+    fireEvent.change(description, { target: { value: 'x'.repeat(3_000_000) } });
+    fireEvent.blur(description);
+    fireEvent.click(within(settings).getByRole('button', { name: 'Done' }));
+    await screen.findByText(/layout snapshot exceeds the 2 MB limit/i, {}, { timeout: 25_000 });
+    await waitFor(() =>
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe('custom:mine'),
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    await user.click(screen.getByRole('button', { name: 'Move Second left' }));
+    await waitFor(() =>
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe('custom:mine'),
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
+    const before = source.currentSearch();
+    // Second now sits where Nav last published; selecting it must stay local rather than write
+    // its index, which the saved reference (last published before the reorder) still has as Nav.
+    await showLayer(user, 'Second');
+    expect(shownLayer()).toBe('Second');
+    expect(source.currentSearch()).toBe(before);
+  }, 60_000);
+
   it.each(['add layer', 'undo'])(
     'keeps a request-bound Analyze address in sync on %s',
     async (action) => {
