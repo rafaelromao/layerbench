@@ -946,6 +946,60 @@ describe('portable Analyze links', () => {
     expect(new URLSearchParams(source.currentSearch()).has('layer')).toBe(false);
   }, 60_000);
 
+  it('resets the layer when an unrelated oversized edit falls back to the saved reference', async () => {
+    useToasts.setState({ toasts: [] });
+    const base = bundledLayout('colemak')!;
+    const addedLayerIndex = base.layers.length;
+    const storage = new MemoryStorage();
+    await storage.put(
+      'layouts',
+      'mine',
+      toCanonicalJson({ ...base, id: 'mine', name: 'My Layout' }),
+    );
+    const source = renderRoute('/analyze?layout=qwerty&corpus=en-general&sample=10000', {
+      client: new RecordingClient(),
+      storage,
+    });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    await userEvent.selectOptions(
+      await screen.findByRole('combobox', { name: 'Layout' }),
+      'custom:mine',
+    );
+    // Fits inline, so it travels whole rather than by its compact reference; `custom:mine` is
+    // still the fallback `write` keeps for when a later edit does not fit.
+    await waitFor(() =>
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^inline:/),
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    fireEvent.change(screen.getByLabelText('New layer name'), { target: { value: 'Nav' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add layer' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
+    await waitFor(() => {
+      const search = new URLSearchParams(source.currentSearch());
+      expect(search.get('layout')).toMatch(/^inline:/);
+      expect(search.get('layer')).toBe(String(addedLayerIndex));
+    });
+    expect(shownLayer()).toBe('Nav');
+    const settings = await openSettings();
+    const description = within(settings).getByRole('textbox', { name: 'Description' });
+    fireEvent.change(description, { target: { value: 'x'.repeat(3_000_000) } });
+    fireEvent.blur(description);
+    fireEvent.click(within(settings).getByRole('button', { name: 'Done' }));
+    await screen.findByText(/layout snapshot exceeds the 2 MB limit/i, {}, { timeout: 25_000 });
+    const search = new URLSearchParams(source.currentSearch());
+    expect(search.get('layout')).toBe('custom:mine');
+    // `custom:mine` has none of the added layer: a stale index here would select the wrong layer
+    // on a clean reopen. The board itself, still showing the local unpublished draft, is untouched.
+    expect(search.has('layer')).toBe(false);
+    expect(shownLayer()).toBe('Nav');
+    const layers = within(screen.getByRole('group', { name: 'Layers' }));
+    fireEvent.click(layers.getByRole('button', { name: 'Previous layer' }));
+    expect(shownLayer()).toBe(base.layers.at(-1)?.name ?? base.layers.at(-1)?.id);
+    fireEvent.click(layers.getByRole('button', { name: 'Next layer' }));
+    expect(shownLayer()).toBe('Nav');
+    expect(new URLSearchParams(source.currentSearch()).has('layer')).toBe(false);
+  }, 60_000);
+
   it('does not publish a plain layer index that a local reorder has given another meaning', async () => {
     useToasts.setState({ toasts: [] });
     const base = bundledLayout('colemak')!;

@@ -268,6 +268,13 @@ export class RouterLink implements LinkPort {
     tooLarge: boolean,
   ): RawSearch {
     const localOnly: RawSearch = { ...search, layout: localRef };
+    // A draft's layer index belongs to its own layer order. Keep the previous selection only
+    // when the URL already named this saved layout; otherwise reopen it on its base layer.
+    if (previous.layout === localRef && previous.layer !== undefined) {
+      localOnly.layer = previous.layer;
+    } else {
+      delete localOnly.layer;
+    }
     delete localOnly.share;
     if (portableSearchTooLong('analyze', localOnly, window.location.origin)) {
       this.ref = parseParams(previous).layoutRef;

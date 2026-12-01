@@ -371,7 +371,7 @@ export function Workbench({
    * layer there while the layer at that index has not moved since: the count alone misses a
    * reorder, which leaves the count the written index is checked against unchanged.
    */
-  const publishedLayout = useRef(session.layout);
+  const publishedLayout = useRef<Layout | null>(session.layout);
   useEffect(() => {
     const changed = editedLayout.current !== state.layout;
     editedLayout.current = state.layout;
@@ -385,6 +385,7 @@ export function Workbench({
       state.dirty &&
       changed &&
       (pairedLayer.current ||
+        !publishedLayout.current ||
         params.layer !== state.layer ||
         publishedLayerCount.current !== state.compiled.layers.length)
     ) {
@@ -468,8 +469,22 @@ export function Workbench({
   // The URL opens on a layer, but browser history can change it without an editor action. Restore
   // that selection into the existing reducer (which keeps layout undo history), and write editor
   // selections back only when the URL itself did not just change.
+  const urlLayout = useRef(params.layoutRef);
   const urlLayer = useRef(params.layer);
   useEffect(() => {
+    const previousLayout = urlLayout.current;
+    urlLayout.current = params.layoutRef;
+    if (
+      state.dirty &&
+      previousLayout.startsWith('inline:') &&
+      !params.layoutRef.startsWith('inline:')
+    ) {
+      // A fallback names the saved document again. Its layer selection does not apply to the
+      // draft on the board, and later selections stay local until a draft publishes.
+      publishedLayout.current = null;
+      urlLayer.current = params.layer;
+      return;
+    }
     if (urlLayer.current !== params.layer) {
       urlLayer.current = params.layer;
       pairedLayer.current = null;
@@ -484,6 +499,7 @@ export function Workbench({
     }
     if (
       params.layer !== state.layer &&
+      publishedLayout.current &&
       !pairedLayer.current &&
       !(localLayer.current?.layout === state.layout && localLayer.current.layer === state.layer)
     ) {
@@ -498,7 +514,16 @@ export function Workbench({
         }
       });
     }
-  }, [params.layer, send, setParams, state.compiled.layers.length, state.layer, state.layout]);
+  }, [
+    params.layer,
+    params.layoutRef,
+    send,
+    setParams,
+    state.compiled.layers.length,
+    state.dirty,
+    state.layer,
+    state.layout,
+  ]);
 
   // An unsaved layout is easy to lose by closing the tab.
   useEffect(() => {
@@ -1009,6 +1034,7 @@ export function Workbench({
    * layer (a reorder that has not published since).
    */
   const publishedAt = (layer: number): boolean =>
+    publishedLayout.current !== null &&
     publishedLayout.current.layers[layer]?.id === state.layout.layers[layer]?.id;
 
   /** A gesture on the board while a word plays acts on the layer the board shows, then stops it. */
