@@ -193,17 +193,24 @@ export class RouterLink implements LinkPort {
       search: ((prev: RawSearch) => {
         if (how === 'edit' && ref.startsWith('inline:')) {
           const selection = draft?.selection;
+          const previousLayer = parseParams(prev).layer;
+          const paired = selection?.current() ?? false;
+          const draftLayer = paired ? undefined : draft?.resolveLayer?.(previousLayer);
           const previousLayout = typeof prev.layout === 'string' ? prev.layout : null;
           const localRef =
             this.localPortableFallback?.localRef ??
             (previousLayout !== null && customId(previousLayout) !== null ? previousLayout : null);
           let candidate: RawSearch = { ...prev, layout: ref };
-          if (selection && !selection.current() && parseParams(prev).layer >= selection.count) {
+          if (
+            selection &&
+            !paired &&
+            draftLayer === undefined &&
+            previousLayer >= selection.count
+          ) {
             this.ref = parseParams(prev).layoutRef;
             return prev;
           }
-          if (selection?.current()) {
-            const previousLayer = parseParams(prev).layer;
+          if (selection && paired) {
             const selected: RawSearch = { ...candidate, layer: String(selection.layer) };
             if (selection.layer === DEFAULT_PARAMS.layer) delete selected.layer;
             let acceptedLayer = previousLayer;
@@ -225,10 +232,9 @@ export class RouterLink implements LinkPort {
               return prev;
             }
           }
-          const pendingLayer = draft?.selectedWhilePending?.();
-          if (pendingLayer !== undefined) {
-            const selected: RawSearch = { ...candidate, layer: String(pendingLayer) };
-            if (pendingLayer === DEFAULT_PARAMS.layer) delete selected.layer;
+          if (draftLayer !== undefined && draftLayer !== previousLayer) {
+            const selected: RawSearch = { ...candidate, layer: String(draftLayer) };
+            if (draftLayer === DEFAULT_PARAMS.layer) delete selected.layer;
             if (tooLarge || this.tooLong(selected)) {
               this.ref = parseParams(prev).layoutRef;
               toast.error(tooLarge ? LAYOUT_TOO_LARGE_MESSAGE : DRAFT_TOO_LONG_MESSAGE);

@@ -1113,45 +1113,69 @@ describe('portable Analyze links', () => {
     expect(shownLayer()).toBe('Symbols');
   }, 60_000);
 
-  it('reopens on a moved layer selected while its draft is compressing', async () => {
-    const layout = `inline:${await encodeInline(bundledLayout('magic-romak')!)}`;
-    const href = await buildPortableTarget({
-      baseHref: '/analyze',
-      origin: window.location.origin,
-      route: 'analyze',
-      search: { layout, corpus: 'en-general', sample: '10000', layer: '2' },
-    });
-    const source = renderRoute(href, {
-      client: new RecordingClient(),
-      storage: new MemoryStorage(),
-    });
-    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
-    expect(shownLayer()).toBe('Ç extension');
-    const compression = holdNextCompression();
-    fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Move Symbols left' }));
-    try {
-      await compression.started;
-      fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
-      fireEvent.click(
-        within(screen.getByRole('group', { name: 'Layers' })).getByRole('button', {
-          name: 'Next layer',
-        }),
+  it.each([
+    { supersededBy: 'nothing', expected: 'Symbols' },
+    { supersededBy: 'Previous layer', expected: 'Ç extension' },
+    { supersededBy: 'Back', expected: 'Numbers' },
+  ])(
+    'reopens on $expected when a pending layer choice is superseded by $supersededBy',
+    async ({ supersededBy, expected }) => {
+      const layout = `inline:${await encodeInline(bundledLayout('magic-romak')!)}`;
+      const target = {
+        baseHref: '/analyze',
+        origin: window.location.origin,
+        route: 'analyze' as const,
+        search: { layout, corpus: 'en-general', sample: '10000', layer: '2' },
+      };
+      const href = await buildPortableTarget(target);
+      const previous = await buildPortableTarget({
+        ...target,
+        search: { ...target.search, layer: '3' },
+      });
+      const source = renderRoute(href, {
+        client: new RecordingClient(),
+        storage: new MemoryStorage(),
+        historyEntries: [previous, href],
+      });
+      await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+      expect(shownLayer()).toBe('Ç extension');
+      const compression = holdNextCompression();
+      fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Move Symbols left' }));
+      try {
+        await compression.started;
+        fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
+        fireEvent.click(
+          within(screen.getByRole('group', { name: 'Layers' })).getByRole('button', {
+            name: 'Next layer',
+          }),
+        );
+        expect(shownLayer()).toBe('Symbols');
+        expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe(layout);
+        if (supersededBy === 'Back') source.back();
+        if (supersededBy === 'Previous layer') {
+          fireEvent.click(
+            within(screen.getByRole('group', { name: 'Layers' })).getByRole('button', {
+              name: 'Previous layer',
+            }),
+          );
+        }
+        await waitFor(() => expect(shownLayer()).toBe(expected));
+      } finally {
+        compression.release();
+      }
+      await waitFor(() =>
+        expect(new URLSearchParams(source.currentSearch()).get('layout')).not.toBe(layout),
       );
-      expect(shownLayer()).toBe('Symbols');
-      expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe(layout);
-    } finally {
-      compression.release();
-    }
-    await waitFor(() =>
-      expect(new URLSearchParams(source.currentSearch()).get('layout')).not.toBe(layout),
-    );
-    const address = source.currentAddress();
-    source.unmount();
-    renderRoute(address, { client: new RecordingClient(), storage: new MemoryStorage() });
-    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
-    expect(shownLayer()).toBe('Symbols');
-  }, 60_000);
+      expect(shownLayer()).toBe(expected);
+      const address = source.currentAddress();
+      source.unmount();
+      renderRoute(address, { client: new RecordingClient(), storage: new MemoryStorage() });
+      await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+      expect(shownLayer()).toBe(expected);
+    },
+    60_000,
+  );
 
   it('publishes a moved layer selected after draft refusal when smaller rules make room', async () => {
     useToasts.setState({ toasts: [] });

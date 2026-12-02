@@ -39,8 +39,8 @@ export interface DraftLayer {
 /** Reports when the address takes this draft snapshot, with or without a paired selection. */
 export interface DraftUpdate {
   selection?: DraftLayer;
-  /** Latest explicit selection that can only be written with this snapshot. */
-  selectedWhilePending?(): number | undefined;
+  /** Resolve a later choice, or the address's selection, in this draft's layer order. */
+  resolveLayer?(previousLayer: number): number | undefined;
   published(): void;
 }
 

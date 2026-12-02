@@ -169,6 +169,7 @@ export function Workbench({
   const router = useRouter();
   const historyRevision = useRef(0);
   const layerHistoryRevision = useRef(0);
+  const [layerHistory, setLayerHistory] = useState(0);
   useEffect(() => {
     const signature = (search: RawSearch) => ({
       settings: JSON.stringify(
@@ -182,7 +183,7 @@ export function Workbench({
     let previous = signature(router.state.location.search as RawSearch);
     return router.history.subscribe(({ action }) => {
       const next = signature(router.state.location.search as RawSearch);
-      if (action.type !== 'REPLACE') layerHistoryRevision.current += 1;
+      if (action.type !== 'REPLACE') setLayerHistory(++layerHistoryRevision.current);
       if (
         action.type !== 'REPLACE' ||
         previous.settings !== next.settings ||
@@ -366,7 +367,7 @@ export function Workbench({
   const { edited } = session;
   const editedLayout = useRef(state.layout);
   const pairedLayer = useRef<{ layout: Layout; layer: number } | null>(null);
-  const localLayer = useRef<{ layout: Layout; layer: number; history?: number } | null>(null);
+  const localLayer = useRef<{ layout: Layout; id: string; history: number } | null>(null);
   const publishedLayerCount = useRef(session.layout.layers.length);
   /**
    * The layout last known to match what the URL names. A plain layer index only means the same
@@ -380,6 +381,15 @@ export function Workbench({
     const published = () => {
       publishedLayerCount.current = state.compiled.layers.length;
       publishedLayout.current = state.layout;
+    };
+    const resolveLayer = (previousLayer: number) => {
+      const local = localLayer.current;
+      const id =
+        local?.layout === state.layout && local.history === layerHistoryRevision.current
+          ? local.id
+          : publishedLayout.current?.layers[previousLayer]?.id;
+      const layer = state.layout.layers.findIndex((layer) => layer.id === id);
+      return layer < 0 ? undefined : layer;
     };
     if (!state.dirty) {
       pairedLayer.current = null;
@@ -395,13 +405,15 @@ export function Workbench({
         publishedLayerCount.current !== state.compiled.layers.length)
     ) {
       const pair = { layout: state.layout, layer: state.layer };
+      const history = layerHistoryRevision.current;
       pairedLayer.current = pair;
       edited(state.layout, true, {
         published,
+        resolveLayer,
         selection: {
           layer: state.layer,
           count: state.compiled.layers.length,
-          current: () => pairedLayer.current === pair,
+          current: () => pairedLayer.current === pair && history === layerHistoryRevision.current,
           settled(layer) {
             const current = editorState.current;
             if (pairedLayer.current !== pair) return;
@@ -409,8 +421,13 @@ export function Workbench({
             if (current.layout !== pair.layout || current.layer !== pair.layer) return;
             if (layer !== pair.layer) {
               const visible = Math.min(layer, current.compiled.layers.length - 1);
-              if (visible !== layer)
-                localLayer.current = { layout: current.layout, layer: visible };
+              if (visible !== layer) {
+                localLayer.current = {
+                  layout: current.layout,
+                  id: current.layout.layers[visible].id,
+                  history: layerHistoryRevision.current,
+                };
+              }
               send({ type: 'selectLayer', layer: visible });
             }
           },
@@ -420,25 +437,7 @@ export function Workbench({
       !pairedLayer.current &&
       (changed || !state.dirty || state.layout === session.layout)
     ) {
-      edited(
-        state.layout,
-        state.dirty,
-        state.dirty
-          ? {
-              published,
-              selectedWhilePending() {
-                const local = localLayer.current;
-                if (
-                  local?.layout === state.layout &&
-                  local.layout === editorState.current.layout &&
-                  local.layer === editorState.current.layer &&
-                  local.history === layerHistoryRevision.current
-                )
-                  return local.layer;
-              },
-            }
-          : undefined,
-      );
+      edited(state.layout, state.dirty, state.dirty ? { published, resolveLayer } : undefined);
     }
   }, [
     edited,
@@ -494,7 +493,10 @@ export function Workbench({
   // selections back only when the URL itself did not just change.
   const urlLayout = useRef(params.layoutRef);
   const urlLayer = useRef(params.layer);
+  const seenLayerHistory = useRef(layerHistory);
   useEffect(() => {
+    const fromHistory = seenLayerHistory.current !== layerHistory;
+    seenLayerHistory.current = layerHistory;
     const previousLayout = urlLayout.current;
     urlLayout.current = params.layoutRef;
     if (
@@ -508,13 +510,22 @@ export function Workbench({
       urlLayer.current = params.layer;
       return;
     }
-    if (urlLayer.current !== params.layer) {
+    if (urlLayer.current !== params.layer || fromHistory) {
       urlLayer.current = params.layer;
       pairedLayer.current = null;
       localLayer.current = null;
-      const layer = Math.min(params.layer, state.compiled.layers.length - 1);
-      if (layer !== params.layer && params.layer < publishedLayerCount.current) {
-        localLayer.current = { layout: state.layout, layer };
+      const id = publishedLayout.current?.layers[params.layer]?.id;
+      const mapped = state.layout.layers.findIndex((layer) => layer.id === id);
+      const layer = mapped < 0 ? Math.min(params.layer, state.compiled.layers.length - 1) : mapped;
+      if (
+        layer !== params.layer &&
+        (id !== undefined || params.layer < publishedLayerCount.current)
+      ) {
+        localLayer.current = {
+          layout: state.layout,
+          id: state.layout.layers[layer].id,
+          history: layerHistoryRevision.current,
+        };
       }
       if (layer !== state.layer) send({ type: 'selectLayer', layer });
       if (layer !== params.layer && !localLayer.current) setParams({ layer });
@@ -524,7 +535,10 @@ export function Workbench({
       params.layer !== state.layer &&
       publishedLayout.current &&
       !pairedLayer.current &&
-      !(localLayer.current?.layout === state.layout && localLayer.current.layer === state.layer)
+      !(
+        localLayer.current?.layout === state.layout &&
+        localLayer.current.id === state.layout.layers[state.layer].id
+      )
     ) {
       const requested = state.layer;
       void setParams({ layer: requested }).then((accepted) => {
@@ -538,6 +552,7 @@ export function Workbench({
       });
     }
   }, [
+    layerHistory,
     params.layer,
     params.layoutRef,
     send,
@@ -1047,7 +1062,11 @@ export function Workbench({
   const boardLayer = playing ? (frame ?? frames[0]).layer : state.layer;
   const boardGesture = useRef(0);
   const selectLocalLayer = (layer: number) => {
-    localLayer.current = { layout: state.layout, layer, history: layerHistoryRevision.current };
+    localLayer.current = {
+      layout: state.layout,
+      id: state.layout.layers[layer].id,
+      history: layerHistoryRevision.current,
+    };
     send({ type: 'selectLayer', layer });
   };
   /**
@@ -1069,7 +1088,7 @@ export function Workbench({
       return;
     }
     if (pairedLayer.current) return;
-    if (!publishedAt(boardLayer)) {
+    if (!publishedAt(boardLayer) || boardLayer === urlLayer.current) {
       selectLocalLayer(boardLayer);
       gesture?.();
       return;
@@ -1085,26 +1104,33 @@ export function Workbench({
         parseParams(router.state.location.search as RawSearch).layer !== boardLayer
       )
         return;
-      send({ type: 'selectLayer', layer: boardLayer });
+      selectLocalLayer(boardLayer);
       gesture?.();
     });
   };
 
   /** Choosing a layer is looking at it: the word stops playing over it. */
   const selectLayer = async (layer: number, after?: () => void) => {
-    ++boardGesture.current;
+    const request = ++boardGesture.current;
     setPlay(null);
     if (layer !== state.layer && pairedLayer.current) return;
     // See `stopPlaying`.
-    if (!publishedAt(layer)) {
+    if (!publishedAt(layer) || layer === urlLayer.current) {
       selectLocalLayer(layer);
       after?.();
       return;
     }
-    if (layer === state.layer || (await setParams({ layer }))) {
-      if (!session.isCurrentOpening(session.opening)) return;
-      after?.();
-    }
+    const history = layerHistoryRevision.current;
+    if (layer !== state.layer && !(await setParams({ layer }))) return;
+    if (
+      boardGesture.current !== request ||
+      layerHistoryRevision.current !== history ||
+      !session.isCurrentOpening(session.opening) ||
+      editorState.current.layout !== state.layout
+    )
+      return;
+    selectLocalLayer(layer);
+    after?.();
   };
 
   const heat = useMemo(
