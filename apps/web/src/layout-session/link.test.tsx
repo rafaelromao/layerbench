@@ -11,7 +11,7 @@ import { act, render, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryLink } from '../test/memory-link.js';
 import { MemoryStorage } from '../test/memory-storage.js';
-import type { RawSearch } from '../url/params.js';
+import { parseParams, type RawSearch } from '../url/params.js';
 import { isPortableLayoutRef } from '../url/share-target.js';
 import { webDrafts } from './drafts.js';
 import { layoutSnapshot } from './open.js';
@@ -21,6 +21,7 @@ import { createLayoutSession, type LinkPort } from './session.js';
 /** A link to test, and how the world changes it: a link followed, then Back. */
 interface Harness {
   link: LinkPort;
+  layer(): number;
   /** Someone else puts `ref` in the link: a link followed. */
   follow(ref: string): Promise<void>;
   /** Back, to the link before the last one followed. */
@@ -30,10 +31,11 @@ interface Harness {
 }
 
 function memoryHarness(start: string): Harness {
-  const link = new MemoryLink(start);
+  const link = new MemoryLink(start, 2);
   const history = [start];
   return {
     link,
+    layer: () => link.layer,
     async follow(ref) {
       history.push(ref);
       link.visit(ref);
@@ -77,6 +79,7 @@ async function routerHarness(
       return link as LinkPort;
     },
     search,
+    layer: () => parseParams(search()).layer,
     async follow(ref) {
       await act(() => router.navigate({ to: '/analyze', search: { layout: ref } as never }));
     },
@@ -155,6 +158,27 @@ describe.each([
     await h.settled();
     expect(h.link.current()).toBe(accepted.ref);
     expect(published).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes the resolved layer with the new draft', async () => {
+    const h = await harness('magic-romak');
+    const base = bundledLayout('magic-romak')!;
+    const snapshot = await layoutSnapshot({ ...base, description: 'Draft' });
+    const resolveLayer = vi.fn(() => 3);
+    const published = vi.fn(() => [h.link.current(), h.layer()]);
+
+    await act(async () => {
+      h.link.write(snapshot.ref, 'edit', undefined, snapshot.tooLarge, {
+        resolveLayer,
+        published,
+      });
+    });
+    await h.settled();
+
+    expect(resolveLayer).toHaveBeenCalledWith(2);
+    expect(h.link.current()).toBe(snapshot.ref);
+    expect(h.layer()).toBe(3);
+    expect(published).toHaveReturnedWith([snapshot.ref, 3]);
   });
 
   it.each([true, false])('settles a deferred saved pick (accepted: %s)', async (accept) => {

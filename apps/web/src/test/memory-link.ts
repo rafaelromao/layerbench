@@ -9,7 +9,10 @@ export class MemoryLink implements LinkPort {
   compactRef: string | null = null;
   private readonly listeners = new Set<(ref: string) => void>();
 
-  constructor(private ref: string) {}
+  constructor(
+    private ref: string,
+    public layer = 0,
+  ) {}
 
   current(): string {
     return this.ref;
@@ -25,6 +28,16 @@ export class MemoryLink implements LinkPort {
     if (tooLarge) return;
     this.writes.push({ ref, how });
     if (localRef !== undefined) this.compactRef = localRef;
+    if (how === 'open') this.layer = 0;
+    if (how === 'edit' && ref.startsWith('inline:') && draft) {
+      const paired = draft.selection;
+      if (paired?.current()) {
+        this.layer = paired.layer;
+        queueMicrotask(() => paired.settled(paired.layer));
+      } else {
+        this.layer = draft.resolveLayer?.(this.layer) ?? this.layer;
+      }
+    }
     this.change(ref);
     if (draft) queueMicrotask(() => draft.published());
   }
