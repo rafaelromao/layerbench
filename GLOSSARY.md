@@ -1,7 +1,7 @@
 # LayerBench
 
-A keyboard layout analyzer that types a text on a ZMK keymap and measures the presses. The metrics
-themselves are defined in the [metric glossary](docs/METRICS.md); this one names what the app works
+Keyboard layout analyzer for complex keymaps. It types a text on a keymap using ZMK semantics and
+measures the presses. The metrics themselves are defined in the [metric glossary](docs/METRICS.md); this one names what the app works
 with.
 
 ## Language
