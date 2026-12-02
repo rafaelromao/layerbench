@@ -14,6 +14,7 @@ import { MemoryStorage } from '../test/memory-storage.js';
 import type { RawSearch } from '../url/params.js';
 import { isPortableLayoutRef } from '../url/share-target.js';
 import { webDrafts } from './drafts.js';
+import { layoutSnapshot } from './open.js';
 import { useRouterLink } from './router-link.js';
 import { createLayoutSession, type LinkPort } from './session.js';
 
@@ -132,6 +133,28 @@ describe.each([
     await h.settled();
     expect(h.link.current()).toBe('colemak');
     expect(heard.filter((ref) => ref !== 'colemak')).toEqual([]);
+  });
+
+  it('reports a published draft without a paired layer, but does not report a refused draft', async () => {
+    const h = await harness('qwerty');
+    const base = bundledLayout('qwerty')!;
+    const accepted = await layoutSnapshot({ ...base, description: 'Accepted draft' });
+    const refused = await layoutSnapshot({ ...base, description: 'x'.repeat(3_000_000) });
+    const published = vi.fn(() => h.link.current());
+
+    await act(async () => {
+      h.link.write(accepted.ref, 'edit', undefined, accepted.tooLarge, { published });
+    });
+    await h.settled();
+    expect(h.link.current()).toBe(accepted.ref);
+    expect(published).toHaveReturnedWith(accepted.ref);
+
+    await act(async () => {
+      h.link.write(refused.ref, 'edit', undefined, refused.tooLarge, { published });
+    });
+    await h.settled();
+    expect(h.link.current()).toBe(accepted.ref);
+    expect(published).toHaveBeenCalledTimes(1);
   });
 
   it.each([true, false])('settles a deferred saved pick (accepted: %s)', async (accept) => {

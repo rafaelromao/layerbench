@@ -1,4 +1,4 @@
-import type { LinkPort } from '../layout-session/session.js';
+import type { DraftUpdate, LinkPort } from '../layout-session/session.js';
 
 /**
  * The link as a test holds it: the layout reference, every write the session made to it, and a way
@@ -15,10 +15,18 @@ export class MemoryLink implements LinkPort {
     return this.ref;
   }
 
-  write(ref: string, how: 'edit' | 'open', localRef?: string): void {
+  write(
+    ref: string,
+    how: 'edit' | 'open',
+    localRef?: string,
+    tooLarge = false,
+    draft?: DraftUpdate,
+  ): void {
+    if (tooLarge) return;
     this.writes.push({ ref, how });
     if (localRef !== undefined) this.compactRef = localRef;
     this.change(ref);
+    if (draft) queueMicrotask(() => draft.published());
   }
 
   /** Back, or a link followed: the reference changes and the session did not write it. */
