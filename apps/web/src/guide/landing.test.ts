@@ -271,7 +271,9 @@ describe('the app page', () => {
     expect(size.height).toBe(Number(content('meta[property="og:image:height"]')));
     expect(content('meta[property="og:image:alt"]')).not.toBe('');
     expect(content('meta[name="twitter:image"]')).toBe(image.href);
-    expect(content('meta[name="twitter:image:alt"]')).toBe(content('meta[property="og:image:alt"]'));
+    expect(content('meta[name="twitter:image:alt"]')).toBe(
+      content('meta[property="og:image:alt"]'),
+    );
   });
 
   it('publishes a static entry document for every public app route', () => {
