@@ -1113,6 +1113,111 @@ describe('portable Analyze links', () => {
     expect(shownLayer()).toBe('Symbols');
   }, 60_000);
 
+  it('reopens on a moved layer selected while its draft is compressing', async () => {
+    const layout = `inline:${await encodeInline(bundledLayout('magic-romak')!)}`;
+    const href = await buildPortableTarget({
+      baseHref: '/analyze',
+      origin: window.location.origin,
+      route: 'analyze',
+      search: { layout, corpus: 'en-general', sample: '10000', layer: '2' },
+    });
+    const source = renderRoute(href, {
+      client: new RecordingClient(),
+      storage: new MemoryStorage(),
+    });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    expect(shownLayer()).toBe('Ç extension');
+    const compression = holdNextCompression();
+    fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move Symbols left' }));
+    try {
+      await compression.started;
+      fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
+      fireEvent.click(
+        within(screen.getByRole('group', { name: 'Layers' })).getByRole('button', {
+          name: 'Next layer',
+        }),
+      );
+      expect(shownLayer()).toBe('Symbols');
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe(layout);
+    } finally {
+      compression.release();
+    }
+    await waitFor(() =>
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).not.toBe(layout),
+    );
+    const address = source.currentAddress();
+    source.unmount();
+    renderRoute(address, { client: new RecordingClient(), storage: new MemoryStorage() });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    expect(shownLayer()).toBe('Symbols');
+  }, 60_000);
+
+  it('publishes a moved layer selected after draft refusal when smaller rules make room', async () => {
+    useToasts.setState({ toasts: [] });
+    const target = {
+      baseHref: '/analyze',
+      origin: window.location.origin,
+      route: 'analyze' as const,
+      search: {
+        layout: 'magic-romak',
+        corpus: 'en-general',
+        sample: '10000',
+        layer: '2',
+        rules: 'custom:strict',
+      },
+    };
+    const snapshot = (size: number) =>
+      encodeRuleSnapshot({
+        ...getPreset('cyanophage'),
+        id: 'strict',
+        description: 'x'.repeat(size),
+      });
+    const baseline = await buildPortableTarget({ ...target, rulesSnapshot: snapshot(1) });
+    const prefix = baseline.slice(0, baseline.indexOf('#'));
+    const href = `${prefix}#rulesSnapshot=${snapshot(Math.floor(((2_097_150 - baseline.length) * 3) / 4) + 1)}`;
+    const source = renderRoute(href, {
+      client: new RecordingClient(),
+      storage: new MemoryStorage(),
+    });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    expect(shownLayer()).toBe('Ç extension');
+    const before = source.currentAddress();
+    fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move Symbols left' }));
+    await waitFor(
+      () =>
+        expect(useToasts.getState().toasts.map(({ text }) => text)).toEqual(
+          expect.arrayContaining([expect.stringMatching(/draft URL would be too long/i)]),
+        ),
+      { container: document.createElement('div') },
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
+    const layers = within(screen.getByRole('group', { name: 'Layers' }));
+    fireEvent.click(layers.getByRole('button', { name: 'Next layer' }));
+    expect(shownLayer()).toBe('Symbols');
+    expect(source.currentAddress() === before).toBe(true);
+
+    const rules = await openSettings();
+    fireEvent.change(within(rules).getByRole('combobox', { name: 'Rule set' }), {
+      target: { value: 'cyanophage' },
+    });
+    fireEvent.click(within(rules).getByRole('button', { name: 'Done' }));
+    await waitFor(
+      () => {
+        const search = new URLSearchParams(source.currentSearch());
+        expect(search.get('layout')).toMatch(/^inline:/);
+        expect(search.get('layer')).toBe('3');
+      },
+      { container: document.createElement('div') },
+    );
+    const address = source.currentAddress();
+    source.unmount();
+    renderRoute(address, { client: new RecordingClient(), storage: new MemoryStorage() });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    expect(shownLayer()).toBe('Symbols');
+  }, 60_000);
+
   it('keeps a layer selection local after a refused reorder, then publishes it with the draft', async () => {
     useToasts.setState({ toasts: [] });
     const source = await publishSymbolsReorder();

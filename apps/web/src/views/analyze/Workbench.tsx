@@ -168,6 +168,7 @@ export function Workbench({
 }: WorkbenchProps) {
   const router = useRouter();
   const historyRevision = useRef(0);
+  const layerHistoryRevision = useRef(0);
   useEffect(() => {
     const signature = (search: RawSearch) => ({
       settings: JSON.stringify(
@@ -181,6 +182,7 @@ export function Workbench({
     let previous = signature(router.state.location.search as RawSearch);
     return router.history.subscribe(({ action }) => {
       const next = signature(router.state.location.search as RawSearch);
+      if (action.type !== 'REPLACE') layerHistoryRevision.current += 1;
       if (
         action.type !== 'REPLACE' ||
         previous.settings !== next.settings ||
@@ -364,7 +366,7 @@ export function Workbench({
   const { edited } = session;
   const editedLayout = useRef(state.layout);
   const pairedLayer = useRef<{ layout: Layout; layer: number } | null>(null);
-  const localLayer = useRef<{ layout: Layout; layer: number } | null>(null);
+  const localLayer = useRef<{ layout: Layout; layer: number; history?: number } | null>(null);
   const publishedLayerCount = useRef(session.layout.layers.length);
   /**
    * The layout last known to match what the URL names. A plain layer index only means the same
@@ -418,7 +420,25 @@ export function Workbench({
       !pairedLayer.current &&
       (changed || !state.dirty || state.layout === session.layout)
     ) {
-      edited(state.layout, state.dirty, state.dirty ? { published } : undefined);
+      edited(
+        state.layout,
+        state.dirty,
+        state.dirty
+          ? {
+              published,
+              selectedWhilePending() {
+                const local = localLayer.current;
+                if (
+                  local?.layout === state.layout &&
+                  local.layout === editorState.current.layout &&
+                  local.layer === editorState.current.layer &&
+                  local.history === layerHistoryRevision.current
+                )
+                  return local.layer;
+              },
+            }
+          : undefined,
+      );
     }
   }, [
     edited,
@@ -1027,7 +1047,7 @@ export function Workbench({
   const boardLayer = playing ? (frame ?? frames[0]).layer : state.layer;
   const boardGesture = useRef(0);
   const selectLocalLayer = (layer: number) => {
-    localLayer.current = { layout: state.layout, layer };
+    localLayer.current = { layout: state.layout, layer, history: layerHistoryRevision.current };
     send({ type: 'selectLayer', layer });
   };
   /**

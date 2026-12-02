@@ -197,7 +197,7 @@ export class RouterLink implements LinkPort {
           const localRef =
             this.localPortableFallback?.localRef ??
             (previousLayout !== null && customId(previousLayout) !== null ? previousLayout : null);
-          let candidate = { ...prev, layout: ref };
+          let candidate: RawSearch = { ...prev, layout: ref };
           if (selection && !selection.current() && parseParams(prev).layer >= selection.count) {
             this.ref = parseParams(prev).layoutRef;
             return prev;
@@ -208,7 +208,7 @@ export class RouterLink implements LinkPort {
             if (selection.layer === DEFAULT_PARAMS.layer) delete selected.layer;
             let acceptedLayer = previousLayer;
             if (!tooLarge && !this.tooLong(selected)) {
-              candidate = { ...selected, layout: ref };
+              candidate = selected;
               acceptedLayer = selection.layer;
             } else if (!tooLarge) {
               toast.error(
@@ -224,6 +224,17 @@ export class RouterLink implements LinkPort {
               if (tooLarge) toast.error(LAYOUT_TOO_LARGE_MESSAGE);
               return prev;
             }
+          }
+          const pendingLayer = draft?.selectedWhilePending?.();
+          if (pendingLayer !== undefined) {
+            const selected: RawSearch = { ...candidate, layer: String(pendingLayer) };
+            if (pendingLayer === DEFAULT_PARAMS.layer) delete selected.layer;
+            if (tooLarge || this.tooLong(selected)) {
+              this.ref = parseParams(prev).layoutRef;
+              toast.error(tooLarge ? LAYOUT_TOO_LARGE_MESSAGE : DRAFT_TOO_LONG_MESSAGE);
+              return prev;
+            }
+            candidate = selected;
           }
           const portableCandidate = { ...candidate, share: '1' };
           const tooLong = this.tooLong(candidate);
