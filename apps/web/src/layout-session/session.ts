@@ -33,7 +33,13 @@ export interface DraftLayer {
   layer: number;
   count: number;
   current(): boolean;
-  settled(layer: number, published: boolean): void;
+  settled(layer: number): void;
+}
+
+/** Reports when the address takes this draft snapshot, with or without a paired selection. */
+export interface DraftUpdate {
+  selection?: DraftLayer;
+  published(): void;
 }
 
 /**
@@ -66,7 +72,7 @@ export interface LinkPort {
     how: 'edit' | 'open',
     localRef?: string,
     tooLarge?: boolean,
-    selection?: DraftLayer,
+    draft?: DraftUpdate,
   ): void;
   restore?(snapshot: { ref: string; tooLarge: boolean }, layer: number, localRef?: string): boolean;
   /** Hear every reference the link takes, whoever wrote it. */
@@ -117,7 +123,7 @@ export interface LayoutSession {
    * the first render included. With nothing unsaved the link holds the layout's clean reference at
    * once; unsaved, a draft follows a moment after the last edit.
    */
-  edited(layout: Layout, unsaved: boolean, selection?: DraftLayer): void;
+  edited(layout: Layout, unsaved: boolean, draft?: DraftUpdate): void;
   restoreClean(layout: Layout, layer: number): boolean;
   /**
    * Store the layout, under the id its name gives, in place of the one this is, if any. Saves run one
@@ -261,7 +267,7 @@ export function createLayoutSession(
   let basedOn: string | null = null;
   let source: LayoutSource | null = null;
   let opened: { layout: Layout; startsUnsaved: boolean } | null = null;
-  let editor: { layout: Layout; unsaved: boolean; selection?: DraftLayer } | null = null;
+  let editor: { layout: Layout; unsaved: boolean; draft?: DraftUpdate } | null = null;
   let editorRevision = 0;
   let deferredPick: { current: () => boolean; publishDraft?: () => void } | null = null;
   /** A draft waiting to be written, and the promise of its snapshot once it is. */
@@ -312,12 +318,12 @@ export function createLayoutSession(
     how: 'edit' | 'open' = 'edit',
     localRef?: string,
     tooLarge = false,
-    selection?: DraftLayer,
+    draft?: DraftUpdate,
   ) => {
     if (disposed) return;
     own.add(ref);
-    if (link.current() === ref && how === 'edit' && !selection) return;
-    if (selection) link.write(ref, how, localRef, tooLarge, selection);
+    if (link.current() === ref && how === 'edit' && !draft) return;
+    if (draft) link.write(ref, how, localRef, tooLarge, draft);
     else if (tooLarge) link.write(ref, how, localRef, true);
     else link.write(ref, how, localRef);
     publish();
@@ -336,7 +342,7 @@ export function createLayoutSession(
     const publishDraft = () => {
       if (state.opening !== opening || editorRevision !== revision || disposed) return;
       drafts.remember(ref, storedId, source, basedOn);
-      write(ref, 'edit', undefined, tooLarge, editor?.selection);
+      write(ref, 'edit', undefined, tooLarge, editor?.draft);
     };
     if (state.opening === opening && editorRevision === revision && !disposed) {
       // A draft replacement must not invalidate a pick that is still reading its saved layout.
@@ -525,16 +531,16 @@ export function createLayoutSession(
       return () => listeners.delete(listener);
     },
 
-    edited(layout, unsaved, selection) {
+    edited(layout, unsaved, draft) {
       if (state.status !== 'open' || disposed) return;
       if (
         editor &&
         editor.layout === layout &&
         editor.unsaved === unsaved &&
-        editor.selection?.layer === selection?.layer
+        editor.draft?.selection?.layer === draft?.selection?.layer
       )
         return;
-      editor = { layout, unsaved, selection };
+      editor = { layout, unsaved, draft };
       const revision = ++editorRevision;
       cancelPending();
       if (!unsaved) {
@@ -544,7 +550,7 @@ export function createLayoutSession(
           storedId === null ? undefined : customRef(storedId),
           clean.tooLarge,
         );
-      } else if (selection || !(opened?.startsUnsaved && layout === opened.layout)) {
+      } else if (draft?.selection || !(opened?.startsUnsaved && layout === opened.layout)) {
         // A draft opened from its own link is in the link already.
         const opening = state.opening;
         const request: NonNullable<typeof pending> = {

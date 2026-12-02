@@ -111,6 +111,7 @@ export function renderRoute(
   client: AnalysisClient;
   currentSearch: () => string;
   currentPath: () => string;
+  currentAddress: () => string;
   push: (path: string) => void;
   back: () => void;
   forward: () => void;
@@ -141,6 +142,7 @@ export function renderRoute(
     client,
     currentSearch: () => router.state.location.searchStr,
     currentPath: () => router.state.location.pathname,
+    currentAddress: () => history.location.href,
     push: (next) => history.push(next),
     back: () => history.back(),
     forward: () => history.forward(),

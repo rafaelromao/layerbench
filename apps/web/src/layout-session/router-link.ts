@@ -9,7 +9,7 @@ import {
   portableSearchTooLong,
   retainPortableState,
 } from '../url/share-target.js';
-import type { DraftLayer, LinkPort } from './session.js';
+import type { DraftUpdate, LinkPort } from './session.js';
 
 type Navigate = ReturnType<typeof useNavigate>;
 
@@ -177,7 +177,7 @@ export class RouterLink implements LinkPort {
     how: 'edit' | 'open',
     savedRef?: string,
     tooLarge = false,
-    selection?: DraftLayer,
+    draft?: DraftUpdate,
   ): void {
     this.ref = ref;
     if (this.localPortableFallback && savedRef !== undefined) {
@@ -192,6 +192,7 @@ export class RouterLink implements LinkPort {
       // picked starts on its first layer.
       search: ((prev: RawSearch) => {
         if (how === 'edit' && ref.startsWith('inline:')) {
+          const selection = draft?.selection;
           const previousLayout = typeof prev.layout === 'string' ? prev.layout : null;
           const localRef =
             this.localPortableFallback?.localRef ??
@@ -214,8 +215,7 @@ export class RouterLink implements LinkPort {
                 'This layer change would make the URL too long. Choose a smaller rule set.',
               );
             }
-            const published = !tooLarge && !this.tooLong(candidate);
-            queueMicrotask(() => selection.settled(acceptedLayer, published));
+            queueMicrotask(() => selection.settled(acceptedLayer));
             if (
               acceptedLayer !== selection.layer &&
               (tooLarge || previousLayer >= selection.count || this.tooLong(candidate))
@@ -227,11 +227,6 @@ export class RouterLink implements LinkPort {
           }
           const portableCandidate = { ...candidate, share: '1' };
           const tooLong = this.tooLong(candidate);
-          if (selection && !selection.current() && !tooLong && !tooLarge) {
-            const layer = parseParams(candidate).layer;
-            queueMicrotask(() => selection.settled(layer, true));
-          }
-
           if (tooLong || tooLarge) {
             const fallback = savedRef ?? localRef;
             if (fallback !== null) return this.keepLocalOnly(prev, candidate, fallback, tooLarge);
@@ -242,9 +237,10 @@ export class RouterLink implements LinkPort {
             const portable = parsePortableSearch('analyze', portableCandidate);
             if (portable?.ok && !this.tooLong(portableCandidate)) {
               if (localRef !== null) this.localPortableFallback = { localRef };
-              return portableCandidate;
+              candidate = portableCandidate;
             }
           }
+          if (draft) queueMicrotask(() => draft.published());
           return candidate;
         }
         if (how === 'edit') {

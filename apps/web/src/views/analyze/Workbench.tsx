@@ -375,11 +375,14 @@ export function Workbench({
   useEffect(() => {
     const changed = editedLayout.current !== state.layout;
     editedLayout.current = state.layout;
+    const published = () => {
+      publishedLayerCount.current = state.compiled.layers.length;
+      publishedLayout.current = state.layout;
+    };
     if (!state.dirty) {
       pairedLayer.current = null;
       localLayer.current = null;
-      publishedLayerCount.current = state.compiled.layers.length;
-      publishedLayout.current = state.layout;
+      published();
     }
     if (
       state.dirty &&
@@ -392,30 +395,30 @@ export function Workbench({
       const pair = { layout: state.layout, layer: state.layer };
       pairedLayer.current = pair;
       edited(state.layout, true, {
-        layer: state.layer,
-        count: state.compiled.layers.length,
-        current: () => pairedLayer.current === pair,
-        settled(layer, published) {
-          const current = editorState.current;
-          if (published && current.layout === pair.layout) {
-            publishedLayerCount.current = state.compiled.layers.length;
-            publishedLayout.current = pair.layout;
-          }
-          if (pairedLayer.current !== pair) return;
-          pairedLayer.current = null;
-          if (current.layout !== pair.layout || current.layer !== pair.layer) return;
-          if (layer !== pair.layer) {
-            const visible = Math.min(layer, current.compiled.layers.length - 1);
-            if (visible !== layer) localLayer.current = { layout: current.layout, layer: visible };
-            send({ type: 'selectLayer', layer: visible });
-          }
+        published,
+        selection: {
+          layer: state.layer,
+          count: state.compiled.layers.length,
+          current: () => pairedLayer.current === pair,
+          settled(layer) {
+            const current = editorState.current;
+            if (pairedLayer.current !== pair) return;
+            pairedLayer.current = null;
+            if (current.layout !== pair.layout || current.layer !== pair.layer) return;
+            if (layer !== pair.layer) {
+              const visible = Math.min(layer, current.compiled.layers.length - 1);
+              if (visible !== layer)
+                localLayer.current = { layout: current.layout, layer: visible };
+              send({ type: 'selectLayer', layer: visible });
+            }
+          },
         },
       });
     } else if (
       !pairedLayer.current &&
       (changed || !state.dirty || state.layout === session.layout)
     ) {
-      edited(state.layout, state.dirty);
+      edited(state.layout, state.dirty, state.dirty ? { published } : undefined);
     }
   }, [
     edited,

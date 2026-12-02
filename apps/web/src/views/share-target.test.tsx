@@ -1066,6 +1066,97 @@ describe('portable Analyze links', () => {
     expect(source.currentSearch()).toBe(before);
   }, 60_000);
 
+  const publishSymbolsReorder = async () => {
+    const original = bundledLayout('magic-romak')!;
+    const layout = `inline:${await encodeInline(original)}`;
+    const href = await buildPortableTarget({
+      baseHref: '/analyze',
+      origin: window.location.origin,
+      route: 'analyze',
+      search: { layout, corpus: 'en-general', sample: '10000' },
+    });
+    const source = renderRoute(href, {
+      client: new RecordingClient(),
+      storage: new MemoryStorage(),
+    });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    expect(shownLayer()).toBe('Alpha 1');
+    fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move Symbols left' }));
+    await waitFor(async () => {
+      const ref = new URLSearchParams(source.currentSearch()).get('layout')!;
+      expect(ref).not.toBe(layout);
+      expect(await decodeInline(ref.slice('inline:'.length))).toMatchObject({
+        ok: true,
+        layout: {
+          layers: [
+            expect.objectContaining({ name: 'Alpha 1' }),
+            expect.objectContaining({ name: 'Alpha 2' }),
+            expect.objectContaining({ name: 'Ç extension' }),
+            expect.objectContaining({ name: 'Symbols' }),
+            expect.objectContaining({ name: 'Numbers' }),
+          ],
+        },
+      });
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
+    return source;
+  };
+
+  it('reopens on a layer selected after publishing a reorder of unselected layers', async () => {
+    const source = await publishSymbolsReorder();
+    await showLayer(userEvent.setup(), 'Symbols');
+    const address = source.currentAddress();
+    source.unmount();
+    renderRoute(address, { client: new RecordingClient(), storage: new MemoryStorage() });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    expect(shownLayer()).toBe('Symbols');
+  }, 60_000);
+
+  it('keeps a layer selection local after a refused reorder, then publishes it with the draft', async () => {
+    useToasts.setState({ toasts: [] });
+    const source = await publishSymbolsReorder();
+    const setDescription = async (value: string) => {
+      const settings = await openSettings();
+      const description = within(settings).getByRole('textbox', { name: 'Description' });
+      fireEvent.change(description, { target: { value } });
+      fireEvent.blur(description);
+      fireEvent.click(within(settings).getByRole('button', { name: 'Done' }));
+    };
+    await setDescription('x'.repeat(3_000_000));
+    const refusal = /layout snapshot exceeds the 2 MB limit/i;
+    await screen.findByText(refusal);
+    fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move Symbols right' }));
+    await waitFor(() => expect(screen.getAllByText(refusal)).toHaveLength(2));
+    fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
+    await showLayer(userEvent.setup(), 'Ç extension');
+    const publishedAddress = source.currentAddress();
+    const layers = within(screen.getByRole('group', { name: 'Layers' }));
+    fireEvent.click(layers.getByRole('button', { name: 'Next layer' }));
+    expect(shownLayer()).toBe('Numbers');
+    const refusedAddress = source.currentAddress();
+    expect(refusedAddress).toBe(publishedAddress);
+
+    await setDescription('Fits again');
+    await waitFor(() => {
+      expect(source.currentAddress()).not.toBe(refusedAddress);
+      expect(new URLSearchParams(source.currentSearch()).get('layer')).toBe('3');
+    });
+    const repairedAddress = source.currentAddress();
+    source.unmount();
+    const refused = renderRoute(refusedAddress, {
+      client: new RecordingClient(),
+      storage: new MemoryStorage(),
+    });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    expect(shownLayer()).toBe('Ç extension');
+    refused.unmount();
+    renderRoute(repairedAddress, { client: new RecordingClient(), storage: new MemoryStorage() });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    expect(shownLayer()).toBe('Numbers');
+  }, 60_000);
+
   it.each(['add layer', 'undo'])(
     'keeps a request-bound Analyze address in sync on %s',
     async (action) => {
