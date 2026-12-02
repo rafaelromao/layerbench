@@ -2,7 +2,7 @@
   "name": "layerbench",
   "private": true,
   "version": "0.4.0",
-  "description": "Keyboard layout analyzer with faithful ZMK layer semantics (multi-alpha-layer aware)",
+  "description": "Keyboard layout analyzer for complex keymaps with faithful ZMK layer semantics (multi-alpha-layer aware)",
   "license": "MIT",
   "type": "module",
   "engines": {

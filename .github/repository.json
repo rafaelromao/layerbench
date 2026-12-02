@@ -1,5 +1,5 @@
 {
-  "description": "Keyboard layout analyzer for ZMK keymaps. Scores the keys you actually press.",
+  "description": "Keyboard layout analyzer for complex keymaps. Scores the keys you actually press.",
   "homepage": "https://layerbench.github.io",
   "topics": [
     "keyboard-layout",

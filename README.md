@@ -8,7 +8,7 @@
 > **This README is for working on LayerBench's code and deploying it.** Metric definitions and
 > their sources are in the [glossary](docs/METRICS.md).
 
-Keyboard layout analyzer that understands ZMK layers. It **simulates** how a text corpus is actually
+Keyboard layout analyzer for complex keymaps. It **simulates** how a text corpus is actually
 typed on a keymap — one-shot and momentary layers, layers armed by macros, adaptive keys, repeat
 keys, multi-letter macros, combos, sticky shift, caps word — and computes the Keyboard Layouts Doc
 metrics (SFB, SFS, scissors, LSB, alternation, rolls, redirects, usage, effort) on the resulting

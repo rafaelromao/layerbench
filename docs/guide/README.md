@@ -1,5 +1,7 @@
 # Guide
 
+**Keyboard layout analyzer for complex keymaps.**
+
 LayerBench types a text on your keymap the way your keyboard's firmware would, and measures how
 comfortable that typing is. Layers, one-shots, tap-holds, adaptive and repeat keys are all part of it.
 Everything runs in your browser, and none of your work leaves it unless you sign in with GitHub to
