@@ -108,8 +108,12 @@ describe('the landing page', () => {
       return attr(tags[0], 'content');
     };
     const description = content('meta[name="description"]');
+    expect(page.querySelector('.hero .kicker')?.textContent?.trim()).toBe(
+      'Keyboard layout analyzer for complex keymaps',
+    );
+    expect(page.title).toBe('LayerBench — Keyboard layout analyzer for complex keymaps');
     expect(content('meta[property="og:title"]')).toBe(
-      'LayerBench — a keyboard layout analyzer that types like your firmware',
+      'LayerBench — Keyboard layout analyzer for complex keymaps',
     );
     expect(content('meta[property="og:description"]')).toBe(description);
     expect(content('meta[property="og:type"]')).toBe('website');
@@ -250,11 +254,12 @@ describe('the app page', () => {
   };
 
   it('declares a share preview with an image served by the app', () => {
+    expect(app.title).toBe('LayerBench — Keyboard layout analyzer for complex keymaps');
     expect(content('meta[name="description"]')).toBe(
-      'LayerBench types a text on your ZMK keymap the way the firmware would — layers, one-shots, adaptive and repeat keys, combos, macros — and measures the key presses that result.',
+      'LayerBench types a text on your keymap the way ZMK would — layers, one-shots, adaptive and repeat keys, combos, macros — and measures the key presses that result.',
     );
     expect(content('meta[property="og:title"]')).toBe(
-      'LayerBench — a keyboard layout analyzer that types like your firmware',
+      'LayerBench — Keyboard layout analyzer for complex keymaps',
     );
     expect(content('meta[property="og:description"]')).toBe(content('meta[name="description"]'));
     expect(content('meta[property="og:type"]')).toBe('website');
