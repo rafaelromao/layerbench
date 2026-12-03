@@ -424,6 +424,16 @@ Snapshots are kept after the `#` in the address, not sent to the site as part of
 the whole address, including everything after the `#`, so the layouts and rule snapshot are not
 lost.
 
+When short links are enabled, **Short link** in Analyze or Compare offers the regular link and asks
+before creating a short snapshot link. Sign in with GitHub to create one; opening it needs no sign-in.
+Short links are public and unlisted: anyone with the link can open them, so never use one for private
+information. You can create ten a day (UTC). Inactive short links are removed in a monthly sweep
+after a year; the regular link remains available if the service is unavailable or the snapshot is
+too large. Custom corpus text cannot be shared by either link.
+
+JavaScript opens a short link's shared view. Its social preview is the generic LayerBench card, not
+a layout-specific card, and the homepage does not send a server redirect to the shared view.
+
 ## Sharing an image
 
 A link opens LayerBench; where a link will not do, such as a post on Reddit or a message in Discord,
