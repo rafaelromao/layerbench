@@ -22,10 +22,20 @@
     },
     { "name": "SHARE_CREATE_IP", "namespace_id": "21603", "simple": { "limit": 60, "period": 60 } }
   ],
-  // After the Free-plan check, add a dedicated D1 binding named SHARES; see worker/README.md.
+  // The dedicated snapshot database (not a secret). Never remove or replace it: it holds the
+  // issued-ID markers that keep an expired ID from being reassigned; see worker/README.md.
+  "d1_databases": [
+    {
+      "binding": "SHARES",
+      "database_name": "layerbench-shares",
+      "database_id": "382c7990-b472-4254-a636-aa6d10fa2e4c",
+      "migrations_dir": "migrations"
+    }
+  ],
   "vars": {
-    // Keep false until the Workers Free release gate in worker/README.md has passed.
-    "SHARING_ENABLED": "false",
+    // The Workers Free release gate in worker/README.md passed on 2026-12-03. Set to "false" to
+    // pause sharing (rollback in the README).
+    "SHARING_ENABLED": "true",
     // The pages that may sign in here, comma-separated.
     "ALLOWED_ORIGINS": "https://layerbench.github.io",
     // From the GitHub App's settings page. Left empty, sign-in reports itself not set up.

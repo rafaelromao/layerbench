@@ -33,7 +33,11 @@ aliases, previews, ordinary Pages routes and portable long links do not use D1.
 
 ## Workers Free release gate
 
-Sharing is **disabled** in `wrangler.jsonc`. Before provisioning or enabling,
+Status: the gate passed on 2026-12-03 (the staging run below), `layerbench-shares` was
+provisioned with both migrations, and `wrangler.jsonc` sets `SHARING_ENABLED: "true"` with
+its binding, so a deploy of this Worker enables sharing. Staging was removed afterwards. To
+set up another account, or to repeat the check, follow the steps in order; before provisioning
+or enabling,
 verify in the Cloudflare dashboard that the account hosting `layerbench-auth`
 is on **Workers Free**. Check Workers and D1 usage for the whole account,
 including other Workers and databases. The account-wide hard caps are
@@ -45,7 +49,7 @@ apply in [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/),
 Do not provision or enable on a paid account, upgrade, or add a paid fallback.
 
 1. Create `layerbench-shares` with `pnpm dlx wrangler@4 d1 create layerbench-shares`.
-   In the deployment copy of `worker/wrangler.jsonc` add a top-level binding with
+   In `worker/wrangler.jsonc` set a top-level binding with
    the new database ID (not a secret):
 
    ```json
