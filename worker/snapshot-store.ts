@@ -36,14 +36,15 @@ const gate = `
   gate AS (
     SELECT s.id, s.target, day,
       CASE
+        WHEN blocked_at IS NOT NULL THEN 'blocked'
         WHEN s.id IS NOT NULL THEN 'replay'
         WHEN (SELECT count(*) FROM snapshots
               WHERE account_id = attempt.account_id AND created_day = day) >= ${accountDailyLimit}
           THEN 'account-quota'
-        WHEN (create_day = day AND creates >= ${globalDailyLimit})
-          OR active >= ${activeLimit} OR payload_bytes + target_bytes > ${payloadLimit}
+        WHEN create_day = day AND creates >= ${globalDailyLimit} THEN 'daily-limit'
+        WHEN active >= ${activeLimit} OR payload_bytes + target_bytes > ${payloadLimit}
           OR issued >= ${lifetimeLimit}
-          THEN 'global-capacity'
+          THEN 'capacity'
         ELSE 'candidate'
       END AS status
     FROM snapshot_budget CROSS JOIN attempt
@@ -55,12 +56,26 @@ const gate = `
 
 type Creation =
   | { status: 'created' | 'replay'; id: string }
-  | { status: 'account-quota' | 'global-capacity' | 'key-conflict' | 'unavailable' };
+  | { status: 'account-quota' | 'blocked' | 'key-conflict' | 'unavailable' };
 
 interface CreationRow {
   id: string | null;
   target: string | null;
-  status: 'replay' | 'account-quota' | 'global-capacity' | 'candidate';
+  status: 'blocked' | 'replay' | 'account-quota' | 'daily-limit' | 'capacity' | 'candidate';
+}
+
+/**
+ * Every limit shared by all accounts is an abuse signal for a service with a couple of users a
+ * day. Reaching one blocks creation and resolution until the owner clears it (README).
+ */
+export async function tripBlock(db: SnapshotDb, reason: string): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE snapshot_budget SET blocked_at = unixepoch(), block_reason = ?
+       WHERE singleton = 1 AND blocked_at IS NULL`,
+    )
+    .bind(reason)
+    .all();
 }
 
 export async function createSnapshot(
@@ -95,25 +110,37 @@ export async function createSnapshot(
       ? { status: 'replay', id: matching.id }
       : { status: 'key-conflict' };
   }
-  if (matching.status === 'account-quota' || matching.status === 'global-capacity')
+  if (matching.status === 'account-quota' || matching.status === 'blocked')
     return { status: matching.status };
+  if (matching.status === 'daily-limit' || matching.status === 'capacity') {
+    // The refusal stands even if recording the block fails; the next request records it.
+    await tripBlock(db, matching.status).catch(() => {});
+    return { status: 'blocked' };
+  }
   return { status: 'unavailable' };
 }
 
 interface OpenRow {
-  target: string;
+  target: string | null;
   recorded: 0 | 1;
+  blocked: number | null;
 }
 
 const dayInSql = '(unixepoch() / 86400)';
-const lookup = `SELECT target, coalesce(access_day >= ${dayInSql}, 0) AS recorded
-                FROM snapshots WHERE id = ? AND target IS NOT NULL`;
+// The budget row always answers, so a block is seen even for an unknown ID.
+const lookup = `SELECT s.target AS target, coalesce(s.access_day >= ${dayInSql}, 0) AS recorded,
+                       b.blocked_at AS blocked
+                FROM snapshot_budget b
+                LEFT JOIN snapshots s ON s.id = ? AND s.target IS NOT NULL
+                WHERE b.singleton = 1`;
 
-type Resolution = { target: string } | { error: 'not-found' | 'unavailable' };
+type Resolution = { target: string } | { error: 'not-found' | 'blocked' | 'unavailable' };
 
 export async function openSnapshot(db: SnapshotDb, id: string): Promise<Resolution> {
   const existing = await db.prepare(lookup).bind(id).first<OpenRow>();
-  if (!existing) return { error: 'not-found' };
+  if (!existing) return { error: 'unavailable' };
+  if (existing.blocked !== null) return { error: 'blocked' };
+  if (existing.target === null) return { error: 'not-found' };
   if (existing.recorded) return { target: existing.target };
 
   // A cold link only resolves if its access commits. Both this batch and each sweep statement
@@ -130,8 +157,11 @@ export async function openSnapshot(db: SnapshotDb, id: string): Promise<Resoluti
     db.prepare(lookup).bind(id),
   ]);
   const row = checked?.results[0];
-  if (!row) return { error: 'not-found' };
-  return row.recorded ? { target: row.target } : { error: 'unavailable' };
+  if (!row || row.target === null) return { error: 'not-found' };
+  if (row.recorded) return { target: row.target };
+  // Only the daily access limit refuses a cold link's first access: block sharing.
+  await tripBlock(db, 'access-limit').catch(() => {});
+  return { error: 'blocked' };
 }
 
 export async function expireSnapshots(db: SnapshotDb, scheduledTime: number): Promise<void> {

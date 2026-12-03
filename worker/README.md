@@ -9,9 +9,12 @@ aliases, previews, ordinary Pages routes and portable long links do not use D1.
 - `POST /api/share`, `Content-Type: application/json`, from `ALLOWED_ORIGINS`.
   Send `{ "session": "...", "target": "/analyze?...&share=1", "idempotencyKey": "..." }`.
   `target` is the canonical relative Analyze or Compare portable URL, including
-  any fragment. Limit: 48 KiB for the target, 51 KiB for the JSON request, and
-  64 KiB inflated per inline layout. Targets beyond these limits can still be
-  shared as ordinary links when the browser's portable URL limits allow.
+  any fragment. Limit: 48 KiB for the target and 51 KiB for the JSON request.
+  The Worker checks the route, known parameters, canonical order, size and
+  characters. It does not inflate layouts or decode rules, which keeps a create
+  within the Free CPU limit: the browser validates their contents before it
+  creates a link (#217) and again when it opens one. Targets beyond these limits
+  can still be shared as ordinary links when the browser's portable URL limits allow.
   Sign in again if the existing session predates the GitHub account ID field.
 - Generate the key at explicit publication: `` `${Date.now()}.${crypto.randomUUID()}` ``.
   Keep the exact key and target on retry, including after a lost response and
@@ -23,8 +26,8 @@ aliases, previews, ordinary Pages routes and portable long links do not use D1.
 - Inspect `error` in application error responses: 400 `bad-request` or
   `invalid-target`, 401 `sign-in-required`, 403 `forbidden`,
   404 `not-found` (unknown or expired), 409 `key-conflict`,
-  429 `account-quota`, `global-capacity` or `rate-limited`,
-  503 `unavailable`. Network failures and provider error responses that do not
+  429 `account-quota` or `rate-limited`, 503 `blocked` (see Hard block) or
+  `unavailable`. Network failures and provider error responses that do not
   match the API are retryable unavailability, never expiry. A link requiring a
   first access write can temporarily fail even when warm links resolve.
 
@@ -94,6 +97,29 @@ used by expired records, before release and during rollout. A cold resolution
 and its timestamp update must succeed together; only the first access that
 UTC day writes. Capacity for first-access writes is 4,000/day.
 
+### Hard block
+
+Sharing is expected to serve a couple of users a day, so reaching any limit shared by all
+accounts is treated as abuse or a fault, not as load to ride out. The Worker then records a
+block in `snapshot_budget` and refuses **every** creation and resolution with
+`503 {"error":"blocked"}` until the owner clears it. Triggers, recorded in `block_reason`:
+
+- `daily-limit`: a creation beyond the 100 per UTC day across all accounts.
+- `capacity`: 2,500 active records, 96 MiB of target bytes, or 1 million issued IDs.
+- `access-limit`: a first access beyond 4,000 per UTC day.
+
+A single account's 10 creations per day (`429 account-quota`) and the per-location rate
+limits (`429 rate-limited`) are not triggers. Pages falls back to ordinary long links, and
+auth and the monthly cleanup keep running. Nothing notifies the owner yet (see the follow-up
+for a notification). To inspect and clear a block after investigating:
+
+```sh
+pnpm dlx wrangler@4 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
+  --command "SELECT blocked_at, block_reason FROM snapshot_budget"
+pnpm dlx wrangler@4 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
+  --command "UPDATE snapshot_budget SET blocked_at = NULL, block_reason = NULL"
+```
+
 Reproduce local workerd/D1 metrics from the repo root:
 
 ```sh
@@ -101,10 +127,11 @@ SHARING_METRICS=1 pnpm --filter @layerbench/web test src/server/sharing.worker.t
 ```
 
 Sample D1 `meta.rows_read` / `meta.rows_written` from local workerd: create
-15/5; replay 11/0; account refusal 29/0; first access 5/3; warm 1/0; miss 0/0.
-One local run took 38 ms wall time for a near-limit Compare round trip with
+15/5; replay 11/0; account refusal 29/0; first access 7/3; warm 2/0; miss 1/0
+(every resolution also reads the budget row that carries the block).
+One local run took 12 ms wall time for a near-limit Compare round trip with
 two multilayer layouts and 100 custom rules (including stubbed OAuth), and
-6 ms to reject compressed data above the inflated limit without D1 work.
+5 ms to store a highly compressible target, which the Worker never inflates.
 The workerd scheduled event sweeps 2,500 eligible records carrying large
 Compare payloads in five 500-record batches: 15,000 reads and 5,000 reported
 writes. For headroom, budget conservatively
