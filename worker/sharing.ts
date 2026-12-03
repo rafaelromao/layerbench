@@ -1,22 +1,24 @@
 import { type AuthEnv, sharingAccount } from '../apps/web/src/server/github-auth.js';
 import { decodeInline } from '../apps/web/src/url/inline.js';
 import { parsePortableTarget } from '../apps/web/src/url/share-target.js';
-
-interface Statement {
-  bind(...values: (string | number)[]): Statement;
-  first<T>(): Promise<T | null>;
-}
+import { createSnapshot, type SnapshotDb } from './snapshot-store.js';
 
 export interface SharingEnv extends AuthEnv {
   SHARING_ENABLED?: string;
-  SHARES?: { prepare(sql: string): Statement };
+  SHARES?: SnapshotDb;
 }
 
-const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const maxTargetBytes = 48 * 1024;
 const maxBodyBytes = maxTargetBytes + 3 * 1024;
 const maxInflatedLayoutBytes = 64 * 1024;
 const idempotencyKey = /^\d{13}\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const dayMs = 86_400_000;
+
+function freshKey(key: string): boolean {
+  if (!idempotencyKey.test(key)) return false;
+  const age = Date.now() - Number(key.slice(0, 13));
+  return age <= 2 * dayMs && age >= -300_000;
+}
 
 async function readCreation(request: Request): Promise<Record<string, unknown> | null> {
   if (
@@ -74,15 +76,6 @@ async function validTarget(target: string, origin: string): Promise<boolean> {
   return true;
 }
 
-function randomId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(12));
-  const id = Array.from(bytes, (byte) => (byte < 248 ? alphabet[byte % 62] : ''))
-    .join('')
-    .slice(0, 6);
-  if (id.length !== 6) throw new Error('Not enough random bytes');
-  return id;
-}
-
 export async function handleSharing(request: Request, env: SharingEnv): Promise<Response> {
   const url = new URL(request.url);
   const origin = request.headers.get('Origin');
@@ -113,20 +106,25 @@ export async function handleSharing(request: Request, env: SharingEnv): Promise<
   try {
     if (request.method === 'POST' && url.pathname === '/api/share') {
       const body = await readCreation(request);
-      if (typeof body?.idempotencyKey !== 'string' || !idempotencyKey.test(body.idempotencyKey))
+      if (typeof body?.idempotencyKey !== 'string' || !freshKey(body.idempotencyKey))
         return reply({ error: 'bad-request' }, 400);
       const account = await sharingAccount(body.session, env.SESSION_SECRET ?? '');
       if (!account) return reply({ error: 'sign-in-required' }, 401);
       if (typeof body.target !== 'string' || !(await validTarget(body.target, origin)))
         return reply({ error: 'invalid-target' }, 400);
-      const row = await db
-        .prepare(
-          `INSERT INTO snapshots (id, target, account_id, request_key, created_day)
-           VALUES (?, ?, ?, ?, unixepoch() / 86400) RETURNING id`,
-        )
-        .bind(randomId(), body.target, account, body.idempotencyKey)
-        .first<{ id: string }>();
-      return reply(row, 201);
+      const result = await createSnapshot(db, account, body.idempotencyKey, body.target);
+      switch (result.status) {
+        case 'created':
+        case 'replay':
+          return reply({ id: result.id }, result.status === 'created' ? 201 : 200);
+        case 'key-conflict':
+          return reply({ error: result.status }, 409);
+        case 'account-quota':
+        case 'global-capacity':
+          return reply({ error: result.status }, 429);
+        case 'unavailable':
+          return reply({ error: result.status }, 503);
+      }
     }
 
     const id = /^\/api\/share\/([A-Za-z0-9]{6})$/.exec(url.pathname)?.[1];

@@ -22,8 +22,12 @@ beforeAll(async () => {
         const upstream = fetch;
         globalThis.fetch = (url, options) => {
           switch (new URL(url).pathname) {
-            case '/login/oauth/access_token': return Response.json({ access_token: 'test-access' });
-            case '/user': return Response.json({ login: 'typist', id: 73 });
+            case '/login/oauth/access_token':
+              return Response.json({ access_token: new URLSearchParams(options.body).get('code') });
+            case '/user': {
+              const [login, id] = options.headers.Authorization.slice(7).split('-');
+              return Response.json({ login, id: id ? Number(id) : undefined });
+            }
             case '/repos/rafaelromao/layerbench': return Response.json({ permissions: {} });
             default: return upstream(url, options);
           }
@@ -71,9 +75,9 @@ function post(path: string, body: unknown) {
   });
 }
 
-async function signIn() {
+async function signIn(code = 'typist-73') {
   const signIn = await post('/api/auth/token', {
-    code: 'test',
+    code,
     verifier: 'x'.repeat(43),
     redirectUri: `${origin}/`,
   });
@@ -130,4 +134,31 @@ it('stores a Compare link carrying two inline layouts and custom rules', async (
   expect(created.status).toBe(201);
   const { id } = (await created.json()) as { id: string };
   expect(await (await resolve(id)).json()).toEqual({ target: destination });
+});
+
+it('atomically replays keys and caps concurrent successful creations by GitHub account', async () => {
+  const session = await signIn('oldLogin-74');
+  const renamed = await signIn('newLogin-74');
+  const key = `${Date.now() - 24 * 60 * 60_000}.${crypto.randomUUID()}`;
+  const copies = await Promise.all([create(session, target, key), create(renamed, target, key)]);
+  expect(copies.map((response) => response.status).sort()).toEqual([200, 201]);
+  const links = await Promise.all(copies.map((response) => response.json()));
+  expect(links[0]).toEqual(links[1]);
+  const changed = await create(session, `${target}&text=sym`, key);
+  expect(changed.status).toBe(409);
+  const stale = await create(
+    session,
+    target,
+    `${Date.now() - 3 * 86_400_000}.${crypto.randomUUID()}`,
+  );
+  expect(stale.status).toBe(400);
+
+  const rest = await Promise.all(Array.from({ length: 12 }, () => create(renamed)));
+  expect(rest.filter((response) => response.status === 201)).toHaveLength(9);
+  for (const refused of rest.filter((response) => response.status !== 201)) {
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: 'account-quota' });
+  }
+  expect((await create(await signIn('other-75'))).status).toBe(201);
+  expect((await create(await signIn('legacy'))).status).toBe(401);
 });
