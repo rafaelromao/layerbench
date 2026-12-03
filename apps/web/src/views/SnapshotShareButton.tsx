@@ -1,0 +1,197 @@
+import { useRef, useState } from 'react';
+import { sharingSession, signIn, useGitHubSession } from '../auth/github-session.js';
+import { type PublishOutcome, publishSnapshot } from '../url/snapshot-api.js';
+import { openSnapshotTarget } from '../url/snapshot-target.js';
+
+const messages: Record<Exclude<PublishOutcome['kind'], 'created'>, string> = {
+  'sign-in': 'Sign in again to create a short link.',
+  'account-quota': 'You have created ten links today. Try again tomorrow (UTC).',
+  'rate-limited': 'Too many requests. Try again shortly.',
+  blocked: 'Sharing is paused because the service reached its capacity.',
+  rejected: 'The sharing service rejected this request. Create a new link later.',
+  unavailable: 'Sharing is temporarily unavailable. Retry uses the same request.',
+};
+
+export function SnapshotShareButton({
+  createTarget,
+}: {
+  createTarget: () => Promise<string | null>;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const regularInput = useRef<HTMLInputElement>(null);
+  const shortInput = useRef<HTMLInputElement>(null);
+  const retry = useRef<{ target: string; key: string } | null>(null);
+  const status = useGitHubSession((state) => state.status);
+  const [regular, setRegular] = useState<string | null>(null);
+  const [short, setShort] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
+  const enabled = import.meta.env.VITE_SNAPSHOT_SHARING_ENABLED === 'true';
+
+  const open = async () => {
+    setRegular(null);
+    setShort(null);
+    setError(null);
+    setNeedsSignIn(false);
+    retry.current = null;
+    dialog.current?.showModal();
+    try {
+      const target = await createTarget();
+      if (target) setRegular(target);
+      else setError('The view changed. Close and open sharing again.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'This view cannot be shared.');
+    }
+  };
+
+  const publish = async () => {
+    if (!regular || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const current = await createTarget();
+      if (current !== regular) throw new Error('The view changed. Close and open sharing again.');
+      const address = new URL(current);
+      const base = new URL(import.meta.env.BASE_URL, location.origin);
+      if (address.origin !== location.origin || !address.pathname.startsWith(base.pathname))
+        throw new Error('This link is not on this LayerBench site.');
+      const target = `/${address.pathname.slice(base.pathname.length)}${address.search}${address.hash}`;
+      if (target.length > 48 * 1024)
+        throw new Error(
+          'This snapshot is too large for a short link. Copy the regular link instead.',
+        );
+      const checked = await openSnapshotTarget(target, location.origin);
+      if (!checked.ok) throw new Error(checked.error);
+      const session = await sharingSession();
+      if (!session) {
+        setNeedsSignIn(true);
+        throw new Error(messages['sign-in']);
+      }
+      const pending = retry.current ?? { target, key: `${Date.now()}.${crypto.randomUUID()}` };
+      if (Date.now() - Number(pending.key.split('.')[0]) > 48 * 60 * 60 * 1000) {
+        retry.current = null;
+        throw new Error(
+          'The previous request may have succeeded, but its retry expired. Create a new short link only if you want another one.',
+        );
+      }
+      retry.current = pending;
+      const result = await publishSnapshot(
+        import.meta.env.VITE_AUTH_ORIGIN ?? '',
+        session,
+        pending.target,
+        pending.key,
+      );
+      if (result.kind === 'created') {
+        const url = new URL(import.meta.env.BASE_URL, location.origin);
+        url.searchParams.set('share', result.id);
+        setShort(url.href);
+        retry.current = null;
+      } else {
+        setError(messages[result.kind]);
+        if (result.kind === 'sign-in') setNeedsSignIn(true);
+        if (result.kind !== 'unavailable') retry.current = null;
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not create a short link.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copy = async (value: string, input: HTMLInputElement | null) => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(value);
+    } catch {
+      input?.focus();
+      input?.select();
+    }
+  };
+
+  return (
+    <>
+      <button type="button" className="btn btn-sm btn-outline" onClick={() => void open()}>
+        Short link
+      </button>
+      <dialog ref={dialog} className="modal" aria-labelledby="snapshot-share-title">
+        <div className="modal-box space-y-3">
+          <h2 id="snapshot-share-title" className="font-semibold">
+            Share a snapshot
+          </h2>
+          <p>
+            Anyone with the link can open it. Links are public and unlisted, not for private
+            information. Inactive links are removed monthly after a year.
+          </p>
+          {regular && (
+            <div>
+              <label>
+                Regular link
+                <input
+                  ref={regularInput}
+                  aria-label="Regular link"
+                  className="input input-bordered w-full"
+                  value={regular}
+                  readOnly
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => void copy(regular, regularInput.current)}
+              >
+                Copy regular link
+              </button>
+            </div>
+          )}
+          {short && (
+            <div>
+              <label>
+                Short link
+                <input
+                  ref={shortInput}
+                  aria-label="Short link to copy"
+                  className="input input-bordered w-full"
+                  value={short}
+                  readOnly
+                  autoFocus
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => void copy(short, shortInput.current)}
+              >
+                Copy short link
+              </button>
+            </div>
+          )}
+          {error && <p role="alert">{error}</p>}
+          {!enabled ? (
+            <p>Short links are unavailable on this site.</p>
+          ) : status !== 'signed-in' || needsSignIn ? (
+            <button type="button" className="btn btn-sm" onClick={() => void signIn()}>
+              Sign in with GitHub
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={!regular || busy || !!short}
+              onClick={() => void publish()}
+            >
+              {busy ? 'Creating…' : retry.current ? 'Retry' : 'Create short link'}
+            </button>
+          )}
+          <div className="modal-action">
+            <button type="button" className="btn" onClick={() => dialog.current?.close()}>
+              Close
+            </button>
+          </div>
+        </div>
+      </dialog>
+    </>
+  );
+}

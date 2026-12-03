@@ -46,6 +46,7 @@ function parseSearch(searchStr: string): RawSearch {
 function stringifySearch(search: RawSearch): string {
   const sp = new URLSearchParams();
   for (const key of Object.keys(search).sort()) {
+    if (key === '__duplicateShare') continue;
     const value = search[key];
     if (value !== undefined && value !== null && value !== '') sp.set(key, String(value));
   }
@@ -98,6 +99,8 @@ const homeRoute = createRoute({
           signal: AbortSignal.timeout(10_000),
         },
       );
+      if (!response.headers.get('Content-Type')?.includes('application/json'))
+        return { status: 'unavailable' };
       const body: unknown = await response.json();
       if (
         response.status === 404 &&

@@ -50,6 +50,7 @@ import { compareRows } from './compare-rows.js';
 import { LayoutOptions } from './LayoutOptions.js';
 import { SettingsDialog, settingsSummary } from './SettingsDialog.js';
 import { ShareLinkButton } from './ShareLinkButton.js';
+import { SnapshotShareButton } from './SnapshotShareButton.js';
 import { useAnalysisSettings } from './useAnalysisSettings.js';
 import { useCorporaState } from './useCorpora.js';
 import { type LayoutState, useLayout, useTypedLayout } from './useLayout.js';
@@ -597,6 +598,7 @@ function ComparePage({
               Analyze B
             </AnalyzeDestination>
             <ShareLinkButton createTarget={shareLink} />
+            <SnapshotShareButton createTarget={shareLink} />
           </div>
         </div>
       </div>

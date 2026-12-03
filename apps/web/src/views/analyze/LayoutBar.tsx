@@ -19,6 +19,7 @@ import { TextAreaField, TextField } from '../edit/inspector/controls.js';
 import { LayoutOptions } from '../LayoutOptions.js';
 import { SettingsDialog, settingsSummary } from '../SettingsDialog.js';
 import { ShareLinkButton } from '../ShareLinkButton.js';
+import { SnapshotShareButton } from '../SnapshotShareButton.js';
 import type { AnalysisSettingsState } from '../useAnalysisSettings.js';
 
 /**
@@ -270,6 +271,7 @@ export function LayoutBar({
             Compare
           </button>
           <ShareLinkButton createTarget={onShareLink} />
+          <SnapshotShareButton createTarget={onShareLink} />
         </div>
       </div>
     </section>

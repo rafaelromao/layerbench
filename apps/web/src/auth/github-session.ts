@@ -333,6 +333,16 @@ export async function getToken(): Promise<string> {
   return renewed.value;
 }
 
+/** A current sealed session for an explicit snapshot publication, never exposed in a URL. */
+export async function sharingSession(): Promise<string | null> {
+  try {
+    await getToken();
+    return storedSession();
+  } catch {
+    return null;
+  }
+}
+
 /** GitHub turned this token down: have it renewed, or find out the session is over. */
 function onUnauthorized(rejected: string): void {
   if (token?.value === rejected) token = null;
