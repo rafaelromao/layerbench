@@ -3,6 +3,7 @@ packages:
   - apps/*
 allowBuilds:
   esbuild: true
+  workerd: false
 minimumReleaseAgeExclude:
   - '@tanstack/history@1.162.2'
   - '@tanstack/react-router@1.170.33'

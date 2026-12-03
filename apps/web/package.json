@@ -33,8 +33,10 @@
     "@vitejs/plugin-react": "^6.1.1",
     "@vitest/coverage-v8": "5.1.0",
     "daisyui": "^5.7.28",
+    "esbuild": "^0.28.2",
     "fake-indexeddb": "^6.2.5",
     "jsdom": "^30.0.1",
+    "miniflare": "4.20260730.0",
     "tailwindcss": "^4.3.3",
     "vite": "^8.3.7"
   }

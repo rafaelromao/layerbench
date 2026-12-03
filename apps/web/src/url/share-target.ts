@@ -135,6 +135,8 @@ function targetError(
   queryEntries: [string, string][],
   fragmentEntries: [string, string][],
   routerRelative = false,
+  requireCanonicalRules = false,
+  inspectRules = true,
 ): PortableTargetResult {
   const expectedOrigin = new URL(origin).origin;
   if (url.origin !== expectedOrigin || url.username || url.password)
@@ -225,7 +227,11 @@ function targetError(
         error:
           'The custom rule-set snapshot is too large. Choose a smaller rule set and create a new share link.',
       };
-    const decoded = decodeRuleSnapshot(ruleSnapshot);
+    // The sign-in Worker leaves the contents to the browser, which checks them before it
+    // creates a link and again when it opens one.
+    const decoded = inspectRules
+      ? decodeRuleSnapshot(ruleSnapshot, requireCanonicalRules)
+      : { ok: true as const };
     if (!decoded.ok)
       return {
         ok: false,
@@ -426,6 +432,8 @@ export function parsePortableTarget(
   href: string,
   origin: string,
   routerRelative = false,
+  requireCanonicalRules = false,
+  inspectRules = true,
 ): PortableTargetResult {
   let url: URL;
   try {
@@ -435,5 +443,13 @@ export function parsePortableTarget(
   }
   const queryEntries = entriesOf(url.searchParams);
   const fragmentEntries = entriesOf(new URLSearchParams(url.hash.slice(1)));
-  return targetError(url, origin, queryEntries, fragmentEntries, routerRelative);
+  return targetError(
+    url,
+    origin,
+    queryEntries,
+    fragmentEntries,
+    routerRelative,
+    requireCanonicalRules,
+    inspectRules,
+  );
 }

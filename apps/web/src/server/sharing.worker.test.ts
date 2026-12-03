@@ -1,0 +1,551 @@
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { deflateSync } from 'node:zlib';
+import { bundledLayout, toCanonicalJson } from '@layerbench/core';
+import { build } from 'esbuild';
+import { Miniflare } from 'miniflare';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { encodeInline } from '../url/inline.js';
+import { encodeRuleSnapshot } from '../url/rule-snapshot.js';
+
+const origin = 'https://layerbench.github.io';
+const worker = 'https://worker.example';
+const target = '/analyze?corpus=en-general&layout=qwerty&share=1';
+const root = fileURLToPath(new URL('../../../..', import.meta.url));
+let runtime: Miniflare;
+let createdCount = 0;
+
+async function compareTarget(targetBytes: number) {
+  function layered(id: string) {
+    const original = bundledLayout(id)!;
+    const base = original.layers[0]!;
+    const more = Array.from({ length: 14 }, (_, index) => ({
+      ...base,
+      id: `test-${index}`,
+      name: `Test layer ${index}`,
+    }));
+    return encodeInline({ ...original, layers: [...original.layers, ...more] });
+  }
+  const rules = Array.from({ length: 100 }, (_, index) => ({
+    id: `test-${index}`,
+    ngram: { n: 2 as const },
+    where: { same_finger: true },
+  }));
+  const fragment = new URLSearchParams({
+    b: `inline:${await layered('colemak')}`,
+    layout: `inline:${await layered('qwerty')}`,
+    rulesSnapshot: encodeRuleSnapshot({ globals: {}, rules }),
+  });
+  const prefix = '/compare?corpus=en-general&rules=custom%3Atest&share=1#';
+  const padding =
+    Math.floor((targetBytes - prefix.length - fragment.toString().length) * 0.75) - 32;
+  if (padding > 0)
+    fragment.set(
+      'rulesSnapshot',
+      encodeRuleSnapshot({ description: 'x'.repeat(padding), globals: {}, rules }),
+    );
+  return `${prefix}${fragment}`;
+}
+
+beforeAll(async () => {
+  const { outputFiles } = await build({
+    absWorkingDir: root,
+    stdin: {
+      contents: `
+        import worker from './worker/auth.ts';
+        const upstream = fetch;
+        const random = crypto.getRandomValues.bind(crypto);
+        let collisions = 0;
+        crypto.getRandomValues = (bytes) => {
+          if (bytes.length === 16 && collisions > 0) {
+            collisions--;
+            return bytes.fill(10);
+          }
+          return random(bytes);
+        };
+        let metrics = [];
+        const record = (result) => {
+          metrics.push(result.meta);
+          return result;
+        };
+        const statement = (prepared) => ({
+          prepared,
+          bind: (...values) => statement(prepared.bind(...values)),
+          all: async () => record(await prepared.all()),
+          first: async () => record(await prepared.all()).results[0] ?? null,
+        });
+        globalThis.fetch = (url, options) => {
+          switch (new URL(url).pathname) {
+            case '/login/oauth/access_token':
+              return Response.json({ access_token: new URLSearchParams(options.body).get('code') });
+            case '/user': {
+              const [login, id] = options.headers.Authorization.slice(7).split('-');
+              return Response.json({ login, id: id ? Number(id) : undefined });
+            }
+            case '/repos/rafaelromao/layerbench': return Response.json({ permissions: {} });
+            default: return upstream(url, options);
+          }
+        };
+        function observedEnv(env) {
+          const db = env.SHARES;
+          return {
+            ...env,
+            SHARES: {
+              prepare: (sql) => statement(db.prepare(sql)),
+              batch: async (statements) =>
+                (await db.batch(statements.map(({ prepared }) => prepared))).map(record),
+            },
+          };
+        }
+        export default {
+          scheduled(event, env) {
+            return worker.scheduled(event, observedEnv(env));
+          },
+          fetch(request, env) {
+            const url = new URL(request.url);
+            const testEnv = observedEnv(env);
+            switch (url.pathname) {
+              case '/_test/collisions':
+                collisions = Number(url.searchParams.get('attempts'));
+                return new Response(null, { status: 204 });
+              case '/_test/metrics': {
+                const result = Response.json(metrics);
+                metrics = [];
+                return result;
+              }
+            }
+            if (request.headers.get('X-Test-Disabled')) testEnv.SHARING_ENABLED = 'false';
+            if (request.headers.get('X-Test-Outage')) testEnv.SHARES.prepare = () => { throw Error(); };
+            return worker.fetch(request, testEnv);
+          }
+        };
+      `,
+      resolveDir: root,
+    },
+    bundle: true,
+    format: 'esm',
+    write: false,
+  });
+  runtime = new Miniflare({
+    modules: true,
+    script: outputFiles[0]?.text ?? '',
+    compatibilityDate: '2026-06-01',
+    unsafeTriggerHandlers: true,
+    d1Databases: ['SHARES'],
+    ratelimits: {
+      SHARE_LOOKUP_IP: { namespace_id: '21601', simple: { limit: 60, period: 60 } },
+      SHARE_LOOKUP_SITE: { namespace_id: '21602', simple: { limit: 300, period: 10 } },
+      SHARE_CREATE_IP: { namespace_id: '21603', simple: { limit: 60, period: 60 } },
+    },
+    bindings: {
+      ALLOWED_ORIGINS: origin,
+      GITHUB_CLIENT_ID: 'id',
+      GITHUB_CLIENT_SECRET: 'secret',
+      SESSION_SECRET: btoa('x'.repeat(32)),
+      SHARING_ENABLED: 'true',
+    },
+  });
+  const db = await runtime.getD1Database('SHARES');
+  for (const file of ['0001_snapshots.sql', '0002_block.sql']) {
+    const migration = await readFile(`${root}/worker/migrations/${file}`, 'utf8');
+    await db.batch(
+      migration
+        .trim()
+        .split(/\n\n+/)
+        .map((statement) => db.prepare(statement)),
+    );
+  }
+}, 30_000);
+
+afterAll(async () => {
+  await runtime?.dispose();
+});
+
+function post(path: string, body: unknown, ip?: string) {
+  return runtime.dispatchFetch(`${worker}${path}`, {
+    method: 'POST',
+    headers: {
+      Origin: origin,
+      'Content-Type': 'application/json',
+      ...(ip ? { 'CF-Connecting-IP': ip } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+async function signIn(code = 'typist-73') {
+  const signIn = await post('/api/auth/token', {
+    code,
+    verifier: 'x'.repeat(43),
+    redirectUri: `${origin}/`,
+  });
+  const { session } = (await signIn.json()) as { session: string };
+  return session;
+}
+
+function create(
+  session: string,
+  destination = target,
+  key = `${Date.now()}.${crypto.randomUUID()}`,
+) {
+  // Each creation comes from its own address, so the per-IP limiter does not decide the tests.
+  const ip = `198.51.100.${(createdCount++ % 250) + 1}`;
+  return post('/api/share', { session, target: destination, idempotencyKey: key }, ip);
+}
+
+function resolve(id: string, ip = '192.0.2.10') {
+  return runtime.dispatchFetch(`${worker}/api/share/${id}`, {
+    headers: { Origin: origin, 'CF-Connecting-IP': ip },
+  });
+}
+
+function monthlySweep() {
+  return runtime.dispatchFetch(`${worker}/cdn-cgi/handler/scheduled?cron=0+3+1+*+*`);
+}
+
+async function collectMetrics() {
+  const response = await runtime.dispatchFetch(`${worker}/_test/metrics`);
+  const rows = (await response.json()) as { rows_read: number; rows_written: number }[];
+  return {
+    statements: rows.length,
+    reads: rows.reduce((sum, row) => sum + row.rows_read, 0),
+    writes: rows.reduce((sum, row) => sum + row.rows_written, 0),
+  };
+}
+
+it('opens a newly created snapshot immediately from Pages without a session', async () => {
+  const created = await create(await signIn());
+  expect(created.status).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  expect(id).toMatch(/^[A-Za-z0-9]{6}$/);
+  const opened = await resolve(id);
+  expect(opened.status).toBe(200);
+  expect(opened.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+  expect(opened.headers.get('Cache-Control')).toBe('no-store');
+  expect(await opened.json()).toEqual({ target });
+});
+
+it('rejects targets outside the portable structure', async () => {
+  const session = await signIn();
+  const invalid = [
+    `${origin}${target}`,
+    '/analyze?corpus=custom%3Aprivate&layout=qwerty&share=1',
+    '/analyze?corpus=en-general&layout=qwerty&share=1&text=private',
+    '/analyze?corpus=en-general&share=1#layout=inline%3A%25%25',
+    `${target}#layout=${'x'.repeat(65_536)}`,
+  ];
+  for (const destination of invalid) expect((await create(session, destination)).status).toBe(400);
+  expect((await create('forged')).status).toBe(401);
+  expect((await resolve('bad')).status).toBe(400);
+});
+
+it('leaves layout and rule contents to the browser without inflating or decoding them', async () => {
+  const session = await signIn('contents-83');
+  const extraLayoutData = deflateSync(
+    JSON.stringify({ ...toCanonicalJson(bundledLayout('qwerty')!), corpusText: 'private' }),
+  ).toString('base64url');
+  const extraRuleData = Buffer.from(
+    JSON.stringify({ globals: {}, rules: [], corpus: 'private' }),
+  ).toString('base64url');
+  const inflated = deflateSync(Buffer.alloc(4 * 1024 * 1024, 0x61)).toString('base64url');
+  const unchecked = [
+    '/analyze?corpus=en-general&share=1#layout=inline%3Abogus',
+    `/analyze?corpus=en-general&share=1#layout=inline%3A${extraLayoutData}`,
+    `/analyze?corpus=en-general&layout=qwerty&rules=custom%3Atest&share=1#rulesSnapshot=v1.${extraRuleData}`,
+    `/analyze?corpus=en-general&share=1#layout=inline%3A${inflated}`,
+  ];
+  for (const destination of unchecked) {
+    const created = await create(session, destination);
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+    expect(await (await resolve(id)).json()).toEqual({ target: destination });
+  }
+});
+
+it('stores a near-limit Compare link carrying two inline layouts and custom rules', async () => {
+  const destination = await compareTarget(48 * 1024);
+  expect(destination.length).toBeGreaterThan(46 * 1024);
+  const start = performance.now();
+  const created = await create(await signIn(), destination);
+  expect(created.status).toBe(201);
+  const { id } = (await created.json()) as { id: string };
+  expect(await (await resolve(id)).json()).toEqual({ target: destination });
+  if (process.env.SHARING_METRICS) console.info({ compareRoundTripMs: performance.now() - start });
+});
+
+it('accepts and preserves Pages directory URLs for Analyze and Compare', async () => {
+  const session = await signIn('directories-82');
+  for (const destination of [
+    target.replace('/analyze?', '/analyze/?'),
+    (await compareTarget(0)).replace('/compare?', '/compare/?'),
+  ]) {
+    const created = await create(session, destination);
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+    expect(await (await resolve(id)).json()).toEqual({ target: destination });
+  }
+});
+
+it('stores highly compressible data as it is, in one bounded D1 batch', async () => {
+  const session = await signIn('compressed-81');
+  const inflated = deflateSync(Buffer.alloc(4 * 1024 * 1024, 0x61)).toString('base64url');
+  const destination = `/analyze?corpus=en-general&share=1#layout=inline%3A${inflated}`;
+  await collectMetrics();
+  const start = performance.now();
+  expect((await create(session, destination)).status).toBe(201);
+  expect((await collectMetrics()).statements).toBe(2);
+  if (process.env.SHARING_METRICS) console.info({ compressedCreateMs: performance.now() - start });
+});
+
+it('atomically replays keys and caps concurrent successful creations by GitHub account', async () => {
+  const session = await signIn('oldLogin-74');
+  const renamed = await signIn('newLogin-74');
+  const key = `${Date.now() - 24 * 60 * 60_000}.${crypto.randomUUID()}`;
+  const copies = await Promise.all([create(session, target, key), create(renamed, target, key)]);
+  expect(copies.map((response) => response.status).sort()).toEqual([200, 201]);
+  const links = await Promise.all(copies.map((response) => response.json()));
+  expect(links[0]).toEqual(links[1]);
+  const changed = await create(session, `${target}&text=sym`, key);
+  expect(changed.status).toBe(409);
+  const stale = await create(
+    session,
+    target,
+    `${Date.now() - 3 * 86_400_000}.${crypto.randomUUID()}`,
+  );
+  expect(stale.status).toBe(400);
+
+  const rest = await Promise.all(Array.from({ length: 12 }, () => create(renamed)));
+  expect(rest.filter((response) => response.status === 201)).toHaveLength(9);
+  for (const refused of rest.filter((response) => response.status !== 201)) {
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: 'account-quota' });
+  }
+  expect((await create(await signIn('other-75'))).status).toBe(201);
+  expect((await create(await signIn('legacy'))).status).toBe(401);
+});
+
+it('throttles repeated public misses independently of creation', async () => {
+  await collectMetrics();
+  const statuses = [];
+  for (let request = 0; request < 70; request++) {
+    statuses.push((await resolve('ABCDEF', '192.0.2.20')).status);
+  }
+  expect(statuses[0]).toBe(404);
+  expect(statuses.at(-1)).toBe(429);
+  expect((await collectMetrics()).statements).toBe(
+    statuses.filter((status) => status === 404).length,
+  );
+  expect((await resolve('ABCDEF', '192.0.2.21')).status).toBe(404);
+});
+
+it('coalesces concurrent access and keeps a link resolved before the monthly cutoff sweep', async () => {
+  const db = await runtime.getD1Database('SHARES');
+  const age = Math.floor(Date.now() / 86_400_000);
+  await db.batch([
+    db
+      .prepare(`INSERT INTO snapshots (id, target, created_day) VALUES ('keep00', ?, ?)`)
+      .bind(target, age - 366),
+    db
+      .prepare(`INSERT INTO snapshots (id, target, created_day) VALUES ('gone00', ?, ?)`)
+      .bind(target, age - 366),
+    db
+      .prepare(`INSERT INTO snapshots (id, target, created_day) VALUES ('edge00', ?, ?)`)
+      .bind(target, age - 365),
+  ]);
+  const budget = await db.prepare('SELECT accesses, access_day FROM snapshot_budget').first<{
+    accesses: number;
+    access_day: number;
+  }>();
+  const before = budget?.access_day === age ? budget.accesses : 0;
+  const opened = await Promise.all(Array.from({ length: 16 }, () => resolve('keep00')));
+  expect(opened.every((response) => response.status === 200)).toBe(true);
+  expect(await db.prepare('SELECT accesses FROM snapshot_budget').first('accesses')).toBe(
+    before + 1,
+  );
+
+  const cleanup = await monthlySweep();
+  expect(cleanup.ok).toBe(true);
+  expect((await resolve('keep00')).status).toBe(200);
+  expect((await resolve('edge00')).status).toBe(200);
+  expect((await resolve('gone00')).status).toBe(404);
+  expect(await db.prepare(`SELECT * FROM snapshots WHERE id = 'gone00'`).first()).toEqual({
+    id: 'gone00',
+    target: null,
+    account_id: null,
+    request_key: null,
+    created_day: null,
+    access_day: null,
+  });
+
+  await db.prepare('UPDATE snapshot_budget SET accesses = 4000').run();
+  try {
+    expect((await resolve('keep00')).status).toBe(200);
+    const created = await create(await signIn('cold-76'));
+    const { id } = (await created.json()) as { id: string };
+    const refused = await resolve(id);
+    expect(refused.status).toBe(503);
+    expect(await refused.json()).toEqual({ error: 'blocked' });
+    expect(await db.prepare('SELECT block_reason FROM snapshot_budget').first('block_reason')).toBe(
+      'access-limit',
+    );
+    // Blocked means every resolution and creation is refused until the owner clears it.
+    expect((await resolve('keep00')).status).toBe(503);
+    expect((await resolve('ABCDEF')).status).toBe(503);
+    expect((await create(await signIn('cold-77'))).status).toBe(503);
+  } finally {
+    await db
+      .prepare('UPDATE snapshot_budget SET accesses = ?, blocked_at = NULL, block_reason = NULL')
+      .bind(before + 2)
+      .run();
+  }
+  expect((await resolve('keep00')).status).toBe(200);
+});
+
+it('limits D1 work during collision retries without ever reassigning a tombstone', async () => {
+  const db = await runtime.getD1Database('SHARES');
+  await db.prepare("INSERT INTO snapshots (id) VALUES ('AAAAAA')").run();
+  const session = await signIn('collision-77');
+  for (let link = 0; link < 9; link++) expect((await create(session)).status).toBe(201);
+  await collectMetrics();
+  await runtime.dispatchFetch(`${worker}/_test/collisions?attempts=3`);
+  expect((await create(session)).status).toBe(503);
+  const exhausted = await collectMetrics();
+  expect(exhausted.statements).toBe(2);
+  expect(exhausted.reads).toBeLessThanOrEqual(45);
+  expect(exhausted.writes).toBe(0);
+  await runtime.dispatchFetch(`${worker}/_test/collisions?attempts=1`);
+  const retried = await create(session);
+  expect(retried.status).toBe(201);
+  expect(await retried.json()).not.toEqual({ id: 'AAAAAA' });
+  expect((await resolve('AAAAAA')).status).toBe(404);
+});
+
+it('does no D1 work for disabled sharing, malformed IDs or oversized streamed bodies', async () => {
+  await collectMetrics();
+  const headers = { Origin: origin, 'X-Test-Disabled': '1' };
+  expect((await runtime.dispatchFetch(`${worker}/api/share/AAAAAA`, { headers })).status).toBe(503);
+  const auth = await runtime.dispatchFetch(`${worker}/api/auth/session`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  expect(await auth.json()).toMatchObject({ available: true, signedIn: false });
+  expect((await resolve('invalid')).status).toBe(400);
+  const oversized = await runtime.dispatchFetch(`${worker}/api/share`, {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: new ReadableStream({
+      start(controller) {
+        for (let chunk = 0; chunk < 8; chunk++) controller.enqueue(new Uint8Array(8192));
+        controller.close();
+      },
+    }),
+    duplex: 'half',
+  });
+  expect(oversized.status).toBe(400);
+  const failed = await runtime.dispatchFetch(`${worker}/api/share/ABCDEF`, {
+    headers: { Origin: origin, 'X-Test-Outage': '1' },
+  });
+  expect(failed.status).toBe(503);
+  expect(await failed.json()).toEqual({ error: 'unavailable' });
+  expect(await collectMetrics()).toEqual({ statements: 0, reads: 0, writes: 0 });
+});
+
+it('keeps the global capacity check atomic across different accounts', async () => {
+  const db = await runtime.getD1Database('SHARES');
+  const original = await db.prepare('SELECT create_day, creates FROM snapshot_budget').first<{
+    create_day: number;
+    creates: number;
+  }>();
+  await db
+    .prepare('UPDATE snapshot_budget SET create_day = unixepoch() / 86400, creates = 99')
+    .run();
+  try {
+    const sessions = await Promise.all([signIn('capacity-78'), signIn('capacity-79')]);
+    const responses = await Promise.all(sessions.map((session) => create(session)));
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 503]);
+    expect(await responses.find((response) => response.status === 503)?.json()).toEqual({
+      error: 'blocked',
+    });
+    expect(await db.prepare('SELECT creates FROM snapshot_budget').first('creates')).toBe(100);
+    expect(await db.prepare('SELECT block_reason FROM snapshot_budget').first('block_reason')).toBe(
+      'daily-limit',
+    );
+    // Once blocked, no further creation is admitted.
+    expect((await create(sessions[0]!)).status).toBe(503);
+  } finally {
+    if (original)
+      await db
+        .prepare(
+          'UPDATE snapshot_budget SET create_day = ?, creates = ?, blocked_at = NULL, block_reason = NULL',
+        )
+        .bind(original.create_day, original.creates + 1)
+        .run();
+  }
+});
+
+it('drains a full eligible population in five indexed, bounded cleanup batches', async () => {
+  const db = await runtime.getD1Database('SHARES');
+  const destination = await compareTarget(39 * 1024);
+  await db
+    .prepare(`
+    WITH RECURSIVE records(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM records WHERE n < 2500)
+    INSERT INTO snapshots (id, target, account_id, request_key, created_day)
+    SELECT printf('~%05d', n), ?, n, 'test', unixepoch() / 86400 - 366 FROM records
+  `)
+    .bind(destination)
+    .run();
+  await collectMetrics();
+  expect((await monthlySweep()).ok).toBe(true);
+  const swept = await collectMetrics();
+  expect(swept.statements).toBe(5);
+  expect(swept.reads).toBeLessThanOrEqual(15_000);
+  expect(swept.writes).toBeLessThanOrEqual(20_000);
+  if (process.env.SHARING_METRICS) console.info({ swept });
+  expect(
+    await db
+      .prepare(`SELECT count(*) AS n FROM snapshots WHERE id LIKE '~%' AND target IS NULL`)
+      .first('n'),
+  ).toBe(2500);
+  expect((await monthlySweep()).ok).toBe(true);
+  expect((await collectMetrics()).writes).toBe(0);
+});
+
+it('bounds D1 row reads and writes for creation, replay, quota refusal and resolution', async () => {
+  const session = await signIn('metrics-80');
+  const destination = await compareTarget(48 * 1024);
+  await collectMetrics();
+  const key = `${Date.now()}.${crypto.randomUUID()}`;
+  const saved = await create(session, destination, key);
+  expect(saved.status).toBe(201);
+  const { id } = (await saved.json()) as { id: string };
+  const created = await collectMetrics();
+  expect((await create(session, destination, key)).status).toBe(200);
+  const replayed = await collectMetrics();
+  for (let link = 0; link < 9; link++) expect((await create(session)).status).toBe(201);
+  await collectMetrics();
+  expect((await create(session)).status).toBe(429);
+  const refused = await collectMetrics();
+  expect((await resolve(id)).status).toBe(200);
+  const cold = await collectMetrics();
+  expect((await resolve(id)).status).toBe(200);
+  const warm = await collectMetrics();
+  expect((await resolve('000000')).status).toBe(404);
+  const missed = await collectMetrics();
+
+  expect(created).toMatchObject({ statements: 2 });
+  expect(created.writes).toBeLessThanOrEqual(8);
+  expect(created.reads).toBeLessThanOrEqual(25);
+  expect(replayed).toMatchObject({ statements: 2, writes: 0 });
+  expect(replayed.reads).toBeLessThanOrEqual(12);
+  expect(refused).toMatchObject({ statements: 2, writes: 0 });
+  expect(refused.reads).toBeLessThanOrEqual(32);
+  expect(cold).toMatchObject({ statements: 3 });
+  expect(cold.reads).toBeLessThanOrEqual(12);
+  expect(cold.writes).toBeLessThanOrEqual(5);
+  // The snapshot row, and the budget row that carries the block flag.
+  expect(warm).toEqual({ statements: 1, reads: 2, writes: 0 });
+  expect(missed).toMatchObject({ statements: 1, writes: 0 });
+  // Set SHARING_METRICS=1 when refreshing the figures in the operator runbook.
+  if (process.env.SHARING_METRICS) console.info({ created, replayed, refused, cold, warm, missed });
+});

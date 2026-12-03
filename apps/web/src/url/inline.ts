@@ -7,9 +7,10 @@ import { safeParseLayout, toCanonicalJson } from '@layerbench/core';
  */
 
 function bytesToBase64Url(bytes: Uint8Array): string {
-  let binary = '';
-  for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const parts: string[] = [];
+  for (let at = 0; at < bytes.length; at += 0x2000)
+    parts.push(String.fromCharCode(...bytes.subarray(at, at + 0x2000)));
+  return btoa(parts.join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 function base64UrlToBytes(blob: string): Uint8Array {
@@ -49,17 +50,25 @@ async function collect(stream: ReadableStream<Uint8Array>, max = Infinity): Prom
   return out;
 }
 
-async function pipe(data: Uint8Array, transform: 'deflate' | 'inflate'): Promise<Uint8Array> {
+async function pipe(
+  data: Uint8Array,
+  transform: 'deflate' | 'inflate',
+  max = MAX_INLINE_BYTES,
+): Promise<Uint8Array> {
   const cs =
     transform === 'deflate' ? new CompressionStream('deflate') : new DecompressionStream('deflate');
   const writer = cs.writable.getWriter();
   // Corrupt input rejects on both ends of the stream; the read side is where it is reported, so the
   // write side is swallowed rather than surfacing as an unhandled rejection.
-  const written = writer
-    .write(data as unknown as BufferSource)
-    .then(() => writer.close())
-    .catch(() => {});
-  const out = await collect(cs.readable, transform === 'inflate' ? MAX_INLINE_BYTES : Infinity);
+  const written = (async () => {
+    // For tighter server budgets, do not hand the inflater the entire compressed body at once.
+    const chunkSize = max < MAX_INLINE_BYTES ? 1024 : Math.max(data.length, 1);
+    for (let offset = 0; offset < data.length; offset += chunkSize) {
+      await writer.write(data.subarray(offset, offset + chunkSize) as unknown as BufferSource);
+    }
+    await writer.close();
+  })().catch(() => {});
+  const out = await collect(cs.readable, transform === 'inflate' ? max : Infinity);
   await written;
   return out;
 }
@@ -81,11 +90,16 @@ export async function encodeInlineSnapshot(
 /** Read a layout back out of an inline blob. */
 export async function decodeInline(
   blob: string,
+  max = MAX_INLINE_BYTES,
+  requireCanonical = false,
 ): Promise<{ ok: true; layout: Layout } | { ok: false; error: string }> {
   try {
-    const inflated = await pipe(base64UrlToBytes(blob), 'inflate');
-    const parsed = safeParseLayout(JSON.parse(new TextDecoder().decode(inflated)));
+    const inflated = await pipe(base64UrlToBytes(blob), 'inflate', max);
+    const text = new TextDecoder('utf-8', { fatal: requireCanonical }).decode(inflated);
+    const parsed = safeParseLayout(JSON.parse(text));
     if (!parsed.ok) return { ok: false, error: parsed.error };
+    if (requireCanonical && JSON.stringify(toCanonicalJson(parsed.layout)) !== text)
+      return { ok: false, error: 'noncanonical inline layout' };
     return { ok: true, layout: parsed.layout };
   } catch (error) {
     return {
