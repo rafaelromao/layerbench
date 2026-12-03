@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { encodeRuleSnapshot } from './rule-snapshot.js';
 import { openSnapshotTarget } from './snapshot-target.js';
 
 describe('snapshot targets', () => {
@@ -28,5 +29,15 @@ describe('snapshot targets', () => {
       'https://example.com',
     );
     expect(result.ok).toBe(false);
+  });
+
+  it('validates custom rule snapshots before opening', async () => {
+    const snapshot = encodeRuleSnapshot({ globals: {}, rules: [] });
+    const prefix =
+      '/analyze?corpus=en-general&layout=qwerty&rules=custom%3Atest&share=1#rulesSnapshot=';
+    expect(
+      (await openSnapshotTarget(prefix + encodeURIComponent(snapshot), 'https://example.com')).ok,
+    ).toBe(true);
+    expect((await openSnapshotTarget(`${prefix}v1.aaaa`, 'https://example.com')).ok).toBe(false);
   });
 });
