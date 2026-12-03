@@ -157,12 +157,12 @@ on a Workers Free account, with sessions minted under a staging-only `SESSION_SE
   returned 400, no session 401 and an unknown ID 404.
 - The scheduled sweep expired 2,500 seeded records of about 49 KB each (active 2,511 to 11):
   8 ms CPU, 3.56 s wall time, outcome `ok`. The database was 127 MB after seeding.
-- Resolution used 1-2 ms CPU. **Creation of a near-limit target used 11-56 ms CPU** per
-  `wrangler tail` (median about 20 ms after the base64 speedups, 30 ms before; 6-37 ms at
-  12 KB), above the documented 10 ms Free limit. Cloudflare returned `ok` for all of about
-  35 creations, but that does not certify headroom: it was one location and a few
-  isolates. Treat near-limit creation as outside the documented Free CPU limit and decide
-  whether to enable with that risk, or lower `maxTargetBytes` and the inflated limit.
+- Resolution used 1-2 ms CPU per `wrangler tail`. While the Worker still inflated and
+  validated layouts and rules, creating a near-limit target used 11-56 ms CPU (median about
+  30 ms), above the documented 10 ms Free limit. After validation of contents moved to the
+  browser, eight creations of the same 48,980-byte target used 2-8 ms (median 3 ms).
+  This is one location and a few isolates, so it does not certify headroom; the hard block
+  and the account-wide usage check are the guards.
 
 Cleanup runs at 03:00 UTC on the first of each month. It clears a payload only
 when its last recorded UTC day (creation if never opened) is strictly before
