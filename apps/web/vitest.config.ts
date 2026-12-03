@@ -5,8 +5,25 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: 'jsdom',
-    include: ['src/**/*.test.{ts,tsx}'],
-    setupFiles: ['src/test/setup.ts'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'web',
+          include: ['src/**/*.test.{ts,tsx}'],
+          exclude: ['src/**/*.worker.test.ts'],
+          setupFiles: ['src/test/setup.ts'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'workerd',
+          environment: 'node',
+          include: ['src/**/*.worker.test.ts'],
+        },
+      },
+    ],
     // The root test command runs the core suite beside this one; cap both pools below half of an
     // 8-core laptop to leave room for the test runner and OS.
     maxWorkers: 3,

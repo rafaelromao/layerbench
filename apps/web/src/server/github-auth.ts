@@ -76,6 +76,7 @@ interface Session {
   refresh: string | null;
   refreshExpiresAt: number | null;
   login: string;
+  accountId?: number;
   /** Epoch milliseconds after which the session is refused, wherever the page kept it. */
   expiresAt: number;
 }
@@ -207,7 +208,7 @@ async function requestToken(params: Record<string, string>): Promise<TokenGrant 
   return body as TokenGrant;
 }
 
-async function loginOf(access: string): Promise<string | null> {
+async function profileOf(access: string): Promise<{ login: string; accountId?: number } | null> {
   const res = await fetch(`${API}/user`, {
     headers: {
       Authorization: `Bearer ${access}`,
@@ -216,11 +217,17 @@ async function loginOf(access: string): Promise<string | null> {
     },
   });
   if (!res.ok) return null;
-  const { login } = (await res.json()) as { login?: unknown };
-  return typeof login === 'string' ? login : null;
+  const { login, id } = (await res.json()) as { login?: unknown; id?: unknown };
+  if (typeof login !== 'string') return null;
+  const accountId = typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : undefined;
+  return { login, accountId };
 }
 
-function sessionFrom(grant: TokenGrant, login: string): Session {
+async function loginOf(access: string): Promise<string | null> {
+  return (await profileOf(access))?.login ?? null;
+}
+
+function sessionFrom(grant: TokenGrant, profile: Pick<Session, 'login' | 'accountId'>): Session {
   const now = Date.now();
   const refreshExpiresAt = grant.refresh_token_expires_in
     ? now + grant.refresh_token_expires_in * 1000
@@ -230,13 +237,17 @@ function sessionFrom(grant: TokenGrant, login: string): Session {
     accessExpiresAt: grant.expires_in ? now + grant.expires_in * 1000 : null,
     refresh: grant.refresh_token ?? null,
     refreshExpiresAt,
-    login,
+    login: profile.login,
+    accountId: profile.accountId,
     expiresAt: refreshExpiresAt ?? now + SESSION_FALLBACK_MAX_AGE_MS,
   };
 }
 
 /** The session the page sent, while it is good: sealed with this key and not past its time. */
-async function sessionOf(body: Record<string, unknown>, config: Config): Promise<Session | null> {
+async function sessionOf(
+  body: Record<string, unknown>,
+  config: Pick<Config, 'key'>,
+): Promise<Session | null> {
   const sealed = body.session;
   if (typeof sealed !== 'string' || sealed.length > MAX_SESSION_LENGTH) return null;
   const session = await unseal<Session>(config.key, sealed);
@@ -244,6 +255,15 @@ async function sessionOf(body: Record<string, unknown>, config: Config): Promise
     return null;
   }
   return session;
+}
+
+/** Only GitHub can supply the account ID, and only through an authenticated seal. */
+export async function sharingAccount(sealed: unknown, secret: string): Promise<number | null> {
+  if (typeof sealed !== 'string' || sealed.length > MAX_SESSION_LENGTH) return null;
+  const key = await importKey(secret);
+  if (!key) return null;
+  const session = await sessionOf({ session: sealed }, { key });
+  return session?.accountId ?? null;
 }
 
 async function signedIn(base: SessionAnswer, session: Session): Promise<SessionAnswer> {
@@ -318,9 +338,9 @@ async function token(
       code_verifier: verifier,
     });
     if (!grant) return json(base, 200, cors);
-    const login = await loginOf(grant.access_token);
-    if (!login) return json(base, 200, cors);
-    const started = sessionFrom(grant, login);
+    const profile = await profileOf(grant.access_token);
+    if (!profile) return json(base, 200, cors);
+    const started = sessionFrom(grant, profile);
     return json(
       { ...(await signedIn(base, started)), session: await seal(config.key, started) },
       200,
@@ -370,7 +390,7 @@ async function session(
   }
   if (!grant) return json(base, 200, cors);
 
-  const renewed = sessionFrom(grant, current.login);
+  const renewed = sessionFrom(grant, current);
   return json(
     { ...(await signedIn(base, renewed)), session: await seal(config.key, renewed) },
     200,
