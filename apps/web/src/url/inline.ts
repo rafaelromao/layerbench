@@ -49,7 +49,11 @@ async function collect(stream: ReadableStream<Uint8Array>, max = Infinity): Prom
   return out;
 }
 
-async function pipe(data: Uint8Array, transform: 'deflate' | 'inflate'): Promise<Uint8Array> {
+async function pipe(
+  data: Uint8Array,
+  transform: 'deflate' | 'inflate',
+  max = MAX_INLINE_BYTES,
+): Promise<Uint8Array> {
   const cs =
     transform === 'deflate' ? new CompressionStream('deflate') : new DecompressionStream('deflate');
   const writer = cs.writable.getWriter();
@@ -59,7 +63,7 @@ async function pipe(data: Uint8Array, transform: 'deflate' | 'inflate'): Promise
     .write(data as unknown as BufferSource)
     .then(() => writer.close())
     .catch(() => {});
-  const out = await collect(cs.readable, transform === 'inflate' ? MAX_INLINE_BYTES : Infinity);
+  const out = await collect(cs.readable, transform === 'inflate' ? max : Infinity);
   await written;
   return out;
 }
@@ -81,9 +85,10 @@ export async function encodeInlineSnapshot(
 /** Read a layout back out of an inline blob. */
 export async function decodeInline(
   blob: string,
+  max = MAX_INLINE_BYTES,
 ): Promise<{ ok: true; layout: Layout } | { ok: false; error: string }> {
   try {
-    const inflated = await pipe(base64UrlToBytes(blob), 'inflate');
+    const inflated = await pipe(base64UrlToBytes(blob), 'inflate', max);
     const parsed = safeParseLayout(JSON.parse(new TextDecoder().decode(inflated)));
     if (!parsed.ok) return { ok: false, error: parsed.error };
     return { ok: true, layout: parsed.layout };
