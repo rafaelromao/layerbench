@@ -465,6 +465,8 @@ export function returnFromGitHub(): SignInReturn | null {
       : null;
 
   for (const name of FROM_GITHUB) params.delete(name);
+  // A share code attached to the callback is not the page that initiated sign-in.
+  params.delete('share');
   const rest = params.toString();
   history.replaceState(
     null,

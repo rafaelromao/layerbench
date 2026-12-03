@@ -66,6 +66,61 @@ describe('unknown addresses', () => {
   });
 });
 
+describe('homepage snapshot links', () => {
+  it('reports a malformed code without contacting the sharing service', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch');
+    renderRoute('/?share=bad');
+    expect(await screen.findByRole('heading', { name: 'Invalid share link' })).toBeInTheDocument();
+    expect(fetch.mock.calls.some(([url]) => String(url).includes('/api/share'))).toBe(false);
+    fetch.mockRestore();
+  });
+
+  it('opens a verified public target when sharing is enabled', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({ target: '/analyze?corpus=pt-br-general&layout=qwerty&share=1' }),
+        {
+          headers: { 'Content-Type': 'application/json' },
+        },
+      ),
+    );
+    const route = renderRoute('/?share=xPt0aO&utm=discard');
+    await waitFor(() => expect(route.currentPath()).toBe('/analyze'));
+    expect(route.currentSearch()).not.toContain('utm');
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/api/share/xPt0aO'),
+      expect.objectContaining({ credentials: 'omit', cache: 'no-store' }),
+    );
+    fetch.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
+  it('reports blocked sharing as unavailable rather than expired', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    const fetch = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify({ error: 'blocked' }), { status: 503 }));
+    renderRoute('/?share=xPt0aO');
+    expect(
+      await screen.findByRole('heading', { name: 'Sharing is temporarily unavailable' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    fetch.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
+  it('never looks up duplicate codes', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    const fetch = vi.spyOn(globalThis, 'fetch');
+    renderRoute('/?share=xPt0aO&share=xPt0aO');
+    expect(await screen.findByRole('heading', { name: 'Invalid share link' })).toBeInTheDocument();
+    expect(fetch.mock.calls.some(([url]) => String(url).includes('/api/share'))).toBe(false);
+    fetch.mockRestore();
+    vi.unstubAllEnvs();
+  });
+});
+
 describe('rendering errors', () => {
   it('shows recovery actions and lets the Library open', async () => {
     const user = userEvent.setup();

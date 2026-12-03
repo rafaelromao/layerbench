@@ -10,6 +10,9 @@ import { NotFoundScreen, RouteErrorScreen, RouteLoadingScreen } from './componen
 import { Shell } from './components/Shell.js';
 import { inlineInFragment } from './url/fragment.js';
 import type { RawSearch } from './url/params.js';
+import { parsePortableTarget } from './url/share-target.js';
+import { snapshotCode } from './url/snapshot-code.js';
+import { openSnapshotTarget } from './url/snapshot-target.js';
 import { LibraryView } from './views/LibraryView.js';
 
 const AnalyzeView = lazy(() =>
@@ -35,6 +38,7 @@ const RulesView = lazy(() =>
 function parseSearch(searchStr: string): RawSearch {
   const out: RawSearch = {};
   for (const [k, v] of new URLSearchParams(searchStr)) out[k] = v;
+  if (new URLSearchParams(searchStr).getAll('share').length > 1) out.__duplicateShare = '1';
   return out;
 }
 
@@ -69,10 +73,88 @@ const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   validateSearch: (search: Record<string, unknown>): RawSearch => search as RawSearch,
-  beforeLoad: ({ search }) => {
-    throw redirect({ to: '/library', search, replace: true });
+  beforeLoad: ({ search, location }) => {
+    const params = new URLSearchParams(location.searchStr);
+    const oauth = ['code', 'state', 'error', 'error_description', 'error_uri'].some((key) =>
+      params.has(key),
+    );
+    const code = search.__duplicateShare
+      ? { kind: 'invalid' as const }
+      : snapshotCode(location.searchStr);
+    if (oauth || code.kind === 'absent') throw redirect({ to: '/library', search, replace: true });
+    return { snapshotCode: code };
   },
-  component: () => null,
+  loader: async ({ context }) => {
+    const code = context.snapshotCode;
+    if (code.kind !== 'code' || import.meta.env.VITE_SNAPSHOT_SHARING_ENABLED !== 'true')
+      return { status: code.kind === 'invalid' ? 'invalid' : 'unavailable' };
+    let target: string | undefined;
+    try {
+      const response = await fetch(
+        `${import.meta.env.VITE_AUTH_ORIGIN ?? ''}/api/share/${code.code}`,
+        {
+          credentials: 'omit',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(10_000),
+        },
+      );
+      const body: unknown = await response.json();
+      if (
+        response.status === 404 &&
+        body !== null &&
+        typeof body === 'object' &&
+        'error' in body &&
+        body.error === 'not-found'
+      )
+        return { status: 'not-found' };
+      if (
+        response.ok &&
+        body !== null &&
+        typeof body === 'object' &&
+        'target' in body &&
+        typeof body.target === 'string'
+      )
+        target = body.target;
+    } catch {
+      return { status: 'unavailable' };
+    }
+    if (!target) return { status: 'unavailable' };
+    const verified = await openSnapshotTarget(target, window.location.origin);
+    if (!verified.ok) return { status: 'invalid' };
+    const parsed = parsePortableTarget(target, window.location.origin, true, true);
+    if (!parsed.ok) return { status: 'invalid' };
+    throw redirect({ to: `/${parsed.route}`, search: parsed.search, replace: true });
+  },
+  component: () => {
+    const { status } = homeRoute.useLoaderData();
+    return (
+      <section className="lb-route-screen card bg-base-100 p-4 sm:p-6">
+        <h1 className="text-2xl font-semibold">
+          {status === 'invalid'
+            ? 'Invalid share link'
+            : status === 'not-found'
+              ? 'Share link not found or expired'
+              : 'Sharing is temporarily unavailable'}
+        </h1>
+        <p>
+          {status === 'invalid'
+            ? 'Check the link and try again.'
+            : status === 'not-found'
+              ? 'Ask for a new link.'
+              : 'Please try this link again later.'}
+        </p>
+        {status === 'unavailable' && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => window.location.reload()}
+          >
+            Retry
+          </button>
+        )}
+      </section>
+    );
+  },
 });
 
 /** Every view route reads the same raw search object; each view parses what it needs. */
