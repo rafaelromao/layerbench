@@ -20,6 +20,26 @@ beforeAll(async () => {
       contents: `
         import worker from './worker/auth.ts';
         const upstream = fetch;
+        const random = crypto.getRandomValues.bind(crypto);
+        let collisions = 0;
+        crypto.getRandomValues = (bytes) => {
+          if (bytes.length === 16 && collisions > 0) {
+            collisions--;
+            return bytes.fill(10);
+          }
+          return random(bytes);
+        };
+        let metrics = [];
+        const record = (result) => {
+          metrics.push(result.meta);
+          return result;
+        };
+        const statement = (prepared) => ({
+          prepared,
+          bind: (...values) => statement(prepared.bind(...values)),
+          all: async () => record(await prepared.all()),
+          first: async () => record(await prepared.all()).results[0] ?? null,
+        });
         globalThis.fetch = (url, options) => {
           switch (new URL(url).pathname) {
             case '/login/oauth/access_token':
@@ -34,11 +54,32 @@ beforeAll(async () => {
         };
         export default {
           fetch(request, env) {
-            if (new URL(request.url).pathname === '/_test/monthly') {
-              return Promise.resolve(worker.scheduled({ scheduledTime: Date.now() }, env))
-                .then(() => new Response(null, { status: 204 }));
+            const url = new URL(request.url);
+            const db = env.SHARES;
+            const testEnv = {
+              ...env,
+              SHARES: {
+                prepare: (sql) => statement(db.prepare(sql)),
+                batch: async (statements) =>
+                  (await db.batch(statements.map(({ prepared }) => prepared))).map(record),
+              },
+            };
+            switch (url.pathname) {
+              case '/_test/monthly':
+                return Promise.resolve(worker.scheduled({ scheduledTime: Date.now() }, testEnv))
+                  .then(() => new Response(null, { status: 204 }));
+              case '/_test/collisions':
+                collisions = Number(url.searchParams.get('attempts'));
+                return new Response(null, { status: 204 });
+              case '/_test/metrics': {
+                const result = Response.json(metrics);
+                metrics = [];
+                return result;
+              }
             }
-            return worker.fetch(request, env);
+            if (request.headers.get('X-Test-Disabled')) testEnv.SHARING_ENABLED = 'false';
+            if (request.headers.get('X-Test-Outage')) testEnv.SHARES.prepare = () => { throw Error(); };
+            return worker.fetch(request, testEnv);
           }
         };
       `,
@@ -112,6 +153,16 @@ function resolve(id: string, ip = '192.0.2.10') {
   });
 }
 
+async function collectMetrics() {
+  const response = await runtime.dispatchFetch(`${worker}/_test/metrics`);
+  const rows = (await response.json()) as { rows_read: number; rows_written: number }[];
+  return {
+    statements: rows.length,
+    reads: rows.reduce((sum, row) => sum + row.rows_read, 0),
+    writes: rows.reduce((sum, row) => sum + row.rows_written, 0),
+  };
+}
+
 it('opens a newly created snapshot immediately from Pages without a session', async () => {
   const created = await create(await signIn());
   expect(created.status).toBe(201);
@@ -179,12 +230,16 @@ it('atomically replays keys and caps concurrent successful creations by GitHub a
 });
 
 it('throttles repeated public misses independently of creation', async () => {
+  await collectMetrics();
   const statuses = [];
   for (let request = 0; request < 70; request++) {
     statuses.push((await resolve('ABCDEF', '192.0.2.20')).status);
   }
   expect(statuses[0]).toBe(404);
   expect(statuses.at(-1)).toBe(429);
+  expect((await collectMetrics()).statements).toBe(
+    statuses.filter((status) => status === 404).length,
+  );
   expect((await resolve('ABCDEF', '192.0.2.21')).status).toBe(404);
 });
 
@@ -239,4 +294,143 @@ it('coalesces concurrent access and keeps a link resolved before the monthly cut
       .bind(before + 2)
       .run();
   }
+});
+
+it('limits D1 work during collision retries without ever reassigning a tombstone', async () => {
+  const db = await runtime.getD1Database('SHARES');
+  await db.prepare("INSERT INTO snapshots (id) VALUES ('AAAAAA')").run();
+  const session = await signIn('collision-77');
+  for (let link = 0; link < 9; link++) expect((await create(session)).status).toBe(201);
+  await collectMetrics();
+  await runtime.dispatchFetch(`${worker}/_test/collisions?attempts=3`);
+  expect((await create(session)).status).toBe(503);
+  const exhausted = await collectMetrics();
+  expect(exhausted.statements).toBe(2);
+  expect(exhausted.reads).toBeLessThanOrEqual(45);
+  expect(exhausted.writes).toBe(0);
+  await runtime.dispatchFetch(`${worker}/_test/collisions?attempts=1`);
+  const retried = await create(session);
+  expect(retried.status).toBe(201);
+  expect(await retried.json()).not.toEqual({ id: 'AAAAAA' });
+  expect((await resolve('AAAAAA')).status).toBe(404);
+});
+
+it('does no D1 work for disabled sharing, malformed IDs or oversized streamed bodies', async () => {
+  await collectMetrics();
+  const headers = { Origin: origin, 'X-Test-Disabled': '1' };
+  expect((await runtime.dispatchFetch(`${worker}/api/share/AAAAAA`, { headers })).status).toBe(503);
+  const auth = await runtime.dispatchFetch(`${worker}/api/auth/session`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  expect(await auth.json()).toMatchObject({ available: true, signedIn: false });
+  expect((await resolve('invalid')).status).toBe(400);
+  const oversized = await runtime.dispatchFetch(`${worker}/api/share`, {
+    method: 'POST',
+    headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: new ReadableStream({
+      start(controller) {
+        for (let chunk = 0; chunk < 8; chunk++) controller.enqueue(new Uint8Array(8192));
+        controller.close();
+      },
+    }),
+    duplex: 'half',
+  });
+  expect(oversized.status).toBe(400);
+  const failed = await runtime.dispatchFetch(`${worker}/api/share/ABCDEF`, {
+    headers: { Origin: origin, 'X-Test-Outage': '1' },
+  });
+  expect(failed.status).toBe(503);
+  expect(await failed.json()).toEqual({ error: 'unavailable' });
+  expect(await collectMetrics()).toEqual({ statements: 0, reads: 0, writes: 0 });
+});
+
+it('keeps the global capacity check atomic across different accounts', async () => {
+  const db = await runtime.getD1Database('SHARES');
+  const original = await db.prepare('SELECT create_day, creates FROM snapshot_budget').first<{
+    create_day: number;
+    creates: number;
+  }>();
+  await db
+    .prepare('UPDATE snapshot_budget SET create_day = unixepoch() / 86400, creates = 99')
+    .run();
+  try {
+    const sessions = await Promise.all([signIn('capacity-78'), signIn('capacity-79')]);
+    const responses = await Promise.all(sessions.map((session) => create(session)));
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 429]);
+    expect(await responses.find((response) => response.status === 429)?.json()).toEqual({
+      error: 'global-capacity',
+    });
+    expect(await db.prepare('SELECT creates FROM snapshot_budget').first('creates')).toBe(100);
+  } finally {
+    if (original)
+      await db
+        .prepare('UPDATE snapshot_budget SET create_day = ?, creates = ?')
+        .bind(original.create_day, original.creates + 1)
+        .run();
+  }
+});
+
+it('drains a full eligible population in five indexed, bounded cleanup batches', async () => {
+  const db = await runtime.getD1Database('SHARES');
+  await db
+    .prepare(`
+    WITH RECURSIVE records(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM records WHERE n < 2500)
+    INSERT INTO snapshots (id, target, account_id, request_key, created_day)
+    SELECT printf('~%05d', n), ?, n, 'test', unixepoch() / 86400 - 366 FROM records
+  `)
+    .bind(target)
+    .run();
+  await collectMetrics();
+  expect((await runtime.dispatchFetch(`${worker}/_test/monthly`)).status).toBe(204);
+  const swept = await collectMetrics();
+  expect(swept.statements).toBe(5);
+  expect(swept.reads).toBeLessThanOrEqual(15_000);
+  expect(swept.writes).toBeLessThanOrEqual(20_000);
+  if (process.env.SHARING_METRICS) console.info({ swept });
+  expect(
+    await db
+      .prepare(`SELECT count(*) AS n FROM snapshots WHERE id LIKE '~%' AND target IS NULL`)
+      .first('n'),
+  ).toBe(2500);
+  expect((await runtime.dispatchFetch(`${worker}/_test/monthly`)).status).toBe(204);
+  expect((await collectMetrics()).writes).toBe(0);
+});
+
+it('bounds D1 row reads and writes for creation, replay, quota refusal and resolution', async () => {
+  const session = await signIn('metrics-80');
+  await collectMetrics();
+  const key = `${Date.now()}.${crypto.randomUUID()}`;
+  const saved = await create(session, target, key);
+  expect(saved.status).toBe(201);
+  const { id } = (await saved.json()) as { id: string };
+  const created = await collectMetrics();
+  expect((await create(session, target, key)).status).toBe(200);
+  const replayed = await collectMetrics();
+  for (let link = 0; link < 9; link++) expect((await create(session)).status).toBe(201);
+  await collectMetrics();
+  expect((await create(session)).status).toBe(429);
+  const refused = await collectMetrics();
+  expect((await resolve(id)).status).toBe(200);
+  const cold = await collectMetrics();
+  expect((await resolve(id)).status).toBe(200);
+  const warm = await collectMetrics();
+  expect((await resolve('000000')).status).toBe(404);
+  const missed = await collectMetrics();
+
+  expect(created).toMatchObject({ statements: 2 });
+  expect(created.writes).toBeLessThanOrEqual(8);
+  expect(created.reads).toBeLessThanOrEqual(25);
+  expect(replayed).toMatchObject({ statements: 2, writes: 0 });
+  expect(replayed.reads).toBeLessThanOrEqual(12);
+  expect(refused).toMatchObject({ statements: 2, writes: 0 });
+  expect(refused.reads).toBeLessThanOrEqual(32);
+  expect(cold).toMatchObject({ statements: 3 });
+  expect(cold.reads).toBeLessThanOrEqual(12);
+  expect(cold.writes).toBeLessThanOrEqual(5);
+  expect(warm).toEqual({ statements: 1, reads: 1, writes: 0 });
+  expect(missed).toMatchObject({ statements: 1, writes: 0 });
+  // Set SHARING_METRICS=1 when refreshing the figures in the operator runbook.
+  if (process.env.SHARING_METRICS) console.info({ created, replayed, refused, cold, warm, missed });
 });

@@ -59,10 +59,14 @@ async function pipe(
   const writer = cs.writable.getWriter();
   // Corrupt input rejects on both ends of the stream; the read side is where it is reported, so the
   // write side is swallowed rather than surfacing as an unhandled rejection.
-  const written = writer
-    .write(data as unknown as BufferSource)
-    .then(() => writer.close())
-    .catch(() => {});
+  const written = (async () => {
+    // For tighter server budgets, do not hand the inflater the entire compressed body at once.
+    const chunkSize = max < MAX_INLINE_BYTES ? 1024 : Math.max(data.length, 1);
+    for (let offset = 0; offset < data.length; offset += chunkSize) {
+      await writer.write(data.subarray(offset, offset + chunkSize) as unknown as BufferSource);
+    }
+    await writer.close();
+  })().catch(() => {});
   const out = await collect(cs.readable, transform === 'inflate' ? max : Infinity);
   await written;
   return out;

@@ -10,18 +10,17 @@ export interface SnapshotDb {
 }
 
 const alphabet = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
-const maxAttempts = 3;
 const accountDailyLimit = 10;
 const globalDailyLimit = 100;
 const activeLimit = 2_500;
-const payloadLimit = 125 * 1024 * 1024;
+const payloadLimit = 96 * 1024 * 1024;
 const lifetimeLimit = 1_000_000;
 const dailyAccessLimit = 4_000;
 const dayMs = 86_400_000;
 const cleanupBatchSize = 500;
 
 function randomId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(12));
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
   const id = Array.from(bytes, (byte) => (byte < 248 ? alphabet[byte % 62] : ''))
     .join('')
     .slice(0, 6);
@@ -70,30 +69,34 @@ export async function createSnapshot(
   key: string,
   target: string,
 ): Promise<Creation> {
-  for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const id = randomId();
-    const [inserted, checked] = await db.batch<CreationRow>([
-      db
-        .prepare(
-          `${gate}
-           INSERT INTO snapshots (id, target, account_id, request_key, created_day)
-           SELECT ?4, ?3, ?1, ?2, day FROM gate WHERE status = 'candidate'
-           ON CONFLICT(id) DO NOTHING RETURNING id`,
-        )
-        .bind(account, key, target, id),
-      db.prepare(`${gate} SELECT id, target, status FROM gate`).bind(account, key, target),
-    ]);
-    if (inserted?.results[0]?.id) return { status: 'created', id };
-    const matching = checked?.results[0];
-    if (!matching) return { status: 'unavailable' };
-    if (matching.status === 'replay' && matching.id) {
-      return matching.target === target
-        ? { status: 'replay', id: matching.id }
-        : { status: 'key-conflict' };
-    }
-    if (matching.status === 'account-quota' || matching.status === 'global-capacity')
-      return { status: matching.status };
+  // Try at most three independent IDs in the same statement as admission. A collision does not
+  // repeat quota reads or spend a write; the primary key still guards against reassignment.
+  const [inserted, checked] = await db.batch<CreationRow>([
+    db
+      .prepare(
+        `${gate},
+         candidates(id, priority) AS (VALUES (?4, 1), (?5, 2), (?6, 3))
+         INSERT INTO snapshots (id, target, account_id, request_key, created_day)
+         SELECT candidates.id, ?3, ?1, ?2, day FROM gate CROSS JOIN candidates
+         WHERE status = 'candidate'
+           AND NOT EXISTS (SELECT 1 FROM snapshots WHERE id = candidates.id)
+         ORDER BY priority LIMIT 1
+         ON CONFLICT(id) DO NOTHING RETURNING id`,
+      )
+      .bind(account, key, target, randomId(), randomId(), randomId()),
+    db.prepare(`${gate} SELECT id, target, status FROM gate`).bind(account, key, target),
+  ]);
+  const id = inserted?.results[0]?.id;
+  if (id) return { status: 'created', id };
+  const matching = checked?.results[0];
+  if (!matching) return { status: 'unavailable' };
+  if (matching.status === 'replay' && matching.id) {
+    return matching.target === target
+      ? { status: 'replay', id: matching.id }
+      : { status: 'key-conflict' };
   }
+  if (matching.status === 'account-quota' || matching.status === 'global-capacity')
+    return { status: matching.status };
   return { status: 'unavailable' };
 }
 

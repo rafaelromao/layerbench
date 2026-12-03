@@ -1,0 +1,118 @@
+# Snapshot sharing Worker
+
+The sign-in Worker also serves LayerBench's snapshot API. The public link is always
+`https://layerbench.github.io/?share=<id>`; Pages opens it in the browser. Static
+aliases, previews, ordinary Pages routes and portable long links do not use D1.
+
+## API
+
+- `POST /api/share`, `Content-Type: application/json`, from `ALLOWED_ORIGINS`.
+  Send `{ "session": "...", "target": "/analyze?...&share=1", "idempotencyKey": "..." }`.
+  `target` is the canonical relative Analyze or Compare portable URL, including
+  any fragment. Limit: 48 KiB for the target, 51 KiB for the JSON request, and
+  64 KiB inflated per inline layout. Targets beyond these limits can still be
+  shared as ordinary links when the browser's portable URL limits allow.
+  Sign in again if the existing session predates the GitHub account ID field.
+- Generate the key at explicit publication: `` `${Date.now()}.${crypto.randomUUID()}` ``.
+  Keep the exact key and target on retry, including after a lost response and
+  across UTC midnight. Keys are valid for 48 hours, with five minutes' future
+  clock tolerance. Success returns `{ "id": "Ab43Kd" }` (201; 200 on replay).
+  Do not automatically generate a fresh key for a stale or conflicting retry.
+- `GET /api/share/<id>` with `credentials: 'omit'` from Pages. Success returns
+  `{ "target": "..." }`. IDs are case-sensitive. All responses use `no-store`.
+- Inspect `error` in application error responses: 400 `bad-request` or
+  `invalid-target`, 401 `sign-in-required`, 403 `forbidden`,
+  404 `not-found` (unknown or expired), 409 `key-conflict`,
+  429 `account-quota`, `global-capacity` or `rate-limited`,
+  503 `unavailable`. Network failures and provider error responses that do not
+  match the API are retryable unavailability, never expiry. A link requiring a
+  first access write can temporarily fail even when warm links resolve.
+
+## Workers Free release gate
+
+Sharing is **disabled** in `wrangler.jsonc`. Before provisioning or enabling,
+verify in the Cloudflare dashboard that the account hosting `layerbench-auth`
+is on **Workers Free**. Check Workers and D1 usage for the whole account,
+including other Workers and databases. The account-wide hard caps are
+100,000 Worker requests/day, 5 million D1 rows read/day, 100,000 D1 rows
+written/day, 500 MB per D1 database and 5 GB total. Verify those limits still
+apply in [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/),
+[D1 limits](https://developers.cloudflare.com/d1/platform/limits/) and
+[Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
+Do not provision or enable on a paid account, upgrade, or add a paid fallback.
+
+1. Create `layerbench-shares` with `pnpm dlx wrangler@4 d1 create layerbench-shares`.
+   In the deployment copy of `worker/wrangler.jsonc` add a top-level binding with
+   the new database ID (not a secret):
+
+   ```json
+   "d1_databases": [{
+     "binding": "SHARES",
+     "database_name": "layerbench-shares",
+     "database_id": "<database ID from d1 create>",
+     "migrations_dir": "migrations"
+   }]
+   ```
+
+2. Apply `pnpm dlx wrangler@4 d1 migrations apply layerbench-shares --local -c worker/wrangler.jsonc`,
+   then run the workerd test below. Verify the account and database again
+   before applying the same migrations with `--remote` to the dedicated database.
+3. Deploy the Worker with `SHARING_ENABLED` still `false`. Verify auth and
+   ordinary links work; snapshot routes should return `503`. Test the enabled
+   API on a separate Worker and database in the verified Free account before
+   enabling production, with an isolated OAuth configuration and a Pages test
+   origin. Record account/plan, test date, request/CPU metrics, D1 rows and
+   database size. Include max-size valid Compare targets, malformed compressed
+   bodies, a create and immediate cross-region resolution, retries, quota
+   refusal and cleanup. Local workerd proves behavior and measures D1 row work;
+   it does not enforce the live Free CPU limit or certify account headroom.
+4. Enable `SHARING_ENABLED: "true"` only after those checks pass. Watch
+   aggregate Workers and D1 usage and cron outcomes without recording request
+   details. Keep Worker request logging and traces disabled for this API.
+   Rate limiting uses Cloudflare's ephemeral IP-based counters and a shared
+   lookup bucket at each location. It does not store reader identities or
+   provide an account-wide reservation. Distributed abuse or provider limits
+   can affect sign-in as well as sharing.
+5. Roll back by deploying `SHARING_ENABLED: "false"` (or restoring the previous
+   Worker version). This pauses creation, resolution and cleanup. Keep the
+   database, including issued-ID markers; removing or replacing it would allow
+   ID reassignment. On re-enable the next monthly sweep drains eligible records.
+
+## Budgets and retention
+
+Each UTC day admits at most 10 successful creations per GitHub account and
+100 across the database. Active capacity is 2,500 records and 96 MiB of target
+bytes, with a lifetime limit of 1 million IDs. Markers retain only the six
+characters as a primary key, with no entries in the three partial indexes.
+Budget 64 MiB for markers at 64 bytes each and allow additional B-tree and
+overflow-page headroom. Check actual D1 database size, including pages once
+used by expired records, before release and during rollout. A cold resolution
+and its timestamp update must succeed together; only the first access that
+UTC day writes. Capacity for first-access writes is 4,000/day.
+
+Reproduce local workerd/D1 metrics from the repo root:
+
+```sh
+SHARING_METRICS=1 pnpm --filter @layerbench/web test src/server/sharing.worker.test.ts --reporter=verbose --silent=false
+```
+
+Sample D1 `meta.rows_read` / `meta.rows_written` from local workerd: create
+14/5; replay 9/0; account refusal 27/0; first access 5/3; warm 1/0; miss 0/0.
+The stress test sweeps 2,500 eligible live records in five 500-record batches:
+15,000 reads and 5,000 reported writes. For headroom, budget conservatively
+eight writes each for successful creation (row, three indexes, counter),
+first access (row, index maintenance and counter) and expiry (row, indexes
+and counter): at most `100×8 + 4,000×8 + 2,500×8 = 52,800` on a cleanup day.
+Allow 45 reads per request, including creation at the account boundary with
+all three ID candidates colliding; plus 15,000 for cleanup. At the provider's
+100,000-request cap this is under 4.52 million reads. Many requests use less
+or no D1 work; this calculation reserves no number of Worker invocations.
+D1/Worker failures fail closed. Do not widen these envelopes without rerunning
+the measurements and checking account usage.
+
+Cleanup runs at 03:00 UTC on the first of each month. It clears a payload only
+when its last recorded UTC day (creation if never opened) is strictly before
+the UTC day 365 days earlier. This preserves links that may be less than 365
+days old within the cutoff day. Cleanup is indexed and safe to rerun; it leaves
+only the issued ID. A successful access and cleanup serialize in D1. Retention
+does not cover copies of long URLs or Cloudflare's normal D1 backup retention.
