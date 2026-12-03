@@ -1,11 +1,23 @@
 import { type AuthEnv, sharingAccount } from '../apps/web/src/server/github-auth.js';
 import { decodeInline } from '../apps/web/src/url/inline.js';
 import { parsePortableTarget } from '../apps/web/src/url/share-target.js';
-import { createSnapshot, type SnapshotDb } from './snapshot-store.js';
+import {
+  createSnapshot,
+  expireSnapshots,
+  openSnapshot,
+  type SnapshotDb,
+} from './snapshot-store.js';
 
 export interface SharingEnv extends AuthEnv {
   SHARING_ENABLED?: string;
   SHARES?: SnapshotDb;
+  SHARE_LOOKUP_IP?: RateLimit;
+  SHARE_LOOKUP_SITE?: RateLimit;
+  SHARE_CREATE_IP?: RateLimit;
+}
+
+interface RateLimit {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
 const maxTargetBytes = 48 * 1024;
@@ -80,17 +92,21 @@ export async function handleSharing(request: Request, env: SharingEnv): Promise<
   const url = new URL(request.url);
   const origin = request.headers.get('Origin');
   const headers = { 'Cache-Control': 'no-store', Vary: 'Origin' };
-  if (
-    !origin ||
-    !env.ALLOWED_ORIGINS?.split(',')
-      .map((value) => value.trim())
-      .includes(origin)
-  )
+  const allowed = env.ALLOWED_ORIGINS?.split(',').some((value) => value.trim() === origin);
+  if (!allowed && (origin !== null || request.method !== 'GET'))
     return Response.json({ error: 'forbidden' }, { status: 403, headers });
-  const cors = { ...headers, 'Access-Control-Allow-Origin': origin };
+  const cors = origin ? { ...headers, 'Access-Control-Allow-Origin': origin } : headers;
   const reply = (body: unknown, status: number) => Response.json(body, { status, headers: cors });
-  const db = env.SHARES;
-  if (env.SHARING_ENABLED !== 'true' || !db) return reply({ error: 'unavailable' }, 503);
+  const { SHARES: db, SHARE_CREATE_IP, SHARE_LOOKUP_IP, SHARE_LOOKUP_SITE } = env;
+  if (
+    env.SHARING_ENABLED !== 'true' ||
+    !db ||
+    !SHARE_CREATE_IP ||
+    !SHARE_LOOKUP_IP ||
+    !SHARE_LOOKUP_SITE
+  )
+    return reply({ error: 'unavailable' }, 503);
+  if (url.search) return reply({ error: 'bad-request' }, 400);
   if (request.method === 'OPTIONS' && url.pathname === '/api/share') {
     return new Response(null, {
       status: 204,
@@ -103,8 +119,13 @@ export async function handleSharing(request: Request, env: SharingEnv): Promise<
     });
   }
 
+  // Cloudflare supplies this header at ingress. It is used only in an ephemeral edge limiter.
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
   try {
-    if (request.method === 'POST' && url.pathname === '/api/share') {
+    if (request.method === 'POST' && url.pathname === '/api/share' && origin) {
+      if (!env.SESSION_SECRET) return reply({ error: 'unavailable' }, 503);
+      if (!(await SHARE_CREATE_IP.limit({ key: ip })).success)
+        return reply({ error: 'rate-limited' }, 429);
       const body = await readCreation(request);
       if (typeof body?.idempotencyKey !== 'string' || !freshKey(body.idempotencyKey))
         return reply({ error: 'bad-request' }, 400);
@@ -129,12 +150,21 @@ export async function handleSharing(request: Request, env: SharingEnv): Promise<
 
     const id = /^\/api\/share\/([A-Za-z0-9]{6})$/.exec(url.pathname)?.[1];
     if (request.method !== 'GET' || !id) return reply({ error: 'bad-request' }, 400);
-    const row = await db
-      .prepare('SELECT target FROM snapshots WHERE id = ? AND target IS NOT NULL')
-      .bind(id)
-      .first<{ target: string }>();
-    return row ? reply(row, 200) : reply({ error: 'not-found' }, 404);
+    if (
+      !(await SHARE_LOOKUP_IP.limit({ key: ip })).success ||
+      !(await SHARE_LOOKUP_SITE.limit({ key: 'lookup' })).success
+    )
+      return reply({ error: 'rate-limited' }, 429);
+    const opened = await openSnapshot(db, id);
+    if ('target' in opened) return reply(opened, 200);
+    return reply(opened, opened.error === 'not-found' ? 404 : 503);
   } catch {
     return reply({ error: 'unavailable' }, 503);
+  }
+}
+
+export async function sweepSharing(env: SharingEnv, scheduledTime: number): Promise<void> {
+  if (env.SHARING_ENABLED === 'true' && env.SHARES) {
+    await expireSnapshots(env.SHARES, scheduledTime);
   }
 }

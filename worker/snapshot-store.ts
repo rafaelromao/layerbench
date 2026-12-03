@@ -1,6 +1,7 @@
 interface Statement {
   bind(...values: (string | number)[]): Statement;
   first<T>(): Promise<T | null>;
+  all<T>(): Promise<{ results: T[] }>;
 }
 
 export interface SnapshotDb {
@@ -15,6 +16,9 @@ const globalDailyLimit = 100;
 const activeLimit = 2_500;
 const payloadLimit = 125 * 1024 * 1024;
 const lifetimeLimit = 1_000_000;
+const dailyAccessLimit = 4_000;
+const dayMs = 86_400_000;
+const cleanupBatchSize = 500;
 
 function randomId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(12));
@@ -91,4 +95,59 @@ export async function createSnapshot(
       return { status: matching.status };
   }
   return { status: 'unavailable' };
+}
+
+interface OpenRow {
+  target: string;
+  recorded: 0 | 1;
+}
+
+const dayInSql = '(unixepoch() / 86400)';
+const lookup = `SELECT target, coalesce(access_day >= ${dayInSql}, 0) AS recorded
+                FROM snapshots WHERE id = ? AND target IS NOT NULL`;
+
+type Resolution = { target: string } | { error: 'not-found' | 'unavailable' };
+
+export async function openSnapshot(db: SnapshotDb, id: string): Promise<Resolution> {
+  const existing = await db.prepare(lookup).bind(id).first<OpenRow>();
+  if (!existing) return { error: 'not-found' };
+  if (existing.recorded) return { target: existing.target };
+
+  // A cold link only resolves if its access commits. Both this batch and each sweep statement
+  // run on the primary, so a sweep cannot clear an access that has just succeeded.
+  const [, checked] = await db.batch<OpenRow>([
+    db
+      .prepare(
+        `UPDATE snapshots SET access_day = ${dayInSql}
+         WHERE id = ? AND target IS NOT NULL AND coalesce(access_day, 0) < ${dayInSql}
+           AND EXISTS (SELECT 1 FROM snapshot_budget WHERE singleton = 1
+                       AND (access_day < ${dayInSql} OR accesses < ${dailyAccessLimit}))`,
+      )
+      .bind(id),
+    db.prepare(lookup).bind(id),
+  ]);
+  const row = checked?.results[0];
+  if (!row) return { error: 'not-found' };
+  return row.recorded ? { target: row.target } : { error: 'unavailable' };
+}
+
+export async function expireSnapshots(db: SnapshotDb, scheduledTime: number): Promise<void> {
+  const cutoff = Math.floor(scheduledTime / dayMs) - 365;
+  for (let batch = 0; batch < activeLimit / cleanupBatchSize; batch++) {
+    const { results } = await db
+      .prepare(
+        `UPDATE snapshots
+         SET target = NULL, account_id = NULL, request_key = NULL,
+             created_day = NULL, access_day = NULL
+         WHERE id IN (
+           SELECT id FROM snapshots
+           WHERE target IS NOT NULL AND coalesce(access_day, created_day) < ?
+           ORDER BY coalesce(access_day, created_day) LIMIT ${cleanupBatchSize}
+         )
+         RETURNING id`,
+      )
+      .bind(cutoff)
+      .all<{ id: string }>();
+    if (results.length < cleanupBatchSize) return;
+  }
 }

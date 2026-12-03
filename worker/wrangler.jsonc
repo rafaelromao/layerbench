@@ -1,4 +1,4 @@
-// The sign-in Worker (`auth.ts`). Deploy from the repository root with
+// The sign-in and sharing Worker (`auth.ts`). Deploy from the repository root with
 // `pnpm dlx wrangler@4 deploy -c worker/wrangler.jsonc`; README → Deploy → Setting up sign-in.
 //
 // The values below are public. GITHUB_CLIENT_SECRET and SESSION_SECRET, and the GitHub App's
@@ -11,7 +11,20 @@
   "main": "auth.ts",
   "compatibility_date": "2026-06-01",
   "workers_dev": true,
+  "observability": { "enabled": false },
+  "triggers": { "crons": ["0 3 1 * *"] },
+  "ratelimits": [
+    { "name": "SHARE_LOOKUP_IP", "namespace_id": "21601", "simple": { "limit": 60, "period": 60 } },
+    {
+      "name": "SHARE_LOOKUP_SITE",
+      "namespace_id": "21602",
+      "simple": { "limit": 300, "period": 10 }
+    },
+    { "name": "SHARE_CREATE_IP", "namespace_id": "21603", "simple": { "limit": 60, "period": 60 } }
+  ],
   "vars": {
+    // Keep false until the Workers Free release gate in worker/README.md has passed.
+    "SHARING_ENABLED": "false",
     // The pages that may sign in here, comma-separated.
     "ALLOWED_ORIGINS": "https://layerbench.github.io",
     // From the GitHub App's settings page. Left empty, sign-in reports itself not set up.
