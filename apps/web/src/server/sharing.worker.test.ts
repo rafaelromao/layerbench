@@ -14,17 +14,36 @@ const target = '/analyze?corpus=en-general&layout=qwerty&share=1';
 const root = fileURLToPath(new URL('../../../..', import.meta.url));
 let runtime: Miniflare;
 
-async function compareTarget(ruleDescriptionSize: number) {
+async function compareTarget(targetBytes: number) {
+  function layered(id: string) {
+    const original = bundledLayout(id)!;
+    const base = original.layers[0]!;
+    const more = Array.from({ length: 14 }, (_, index) => ({
+      ...base,
+      id: `test-${index}`,
+      name: `Test layer ${index}`,
+    }));
+    return encodeInline({ ...original, layers: [...original.layers, ...more] });
+  }
+  const rules = Array.from({ length: 100 }, (_, index) => ({
+    id: `test-${index}`,
+    ngram: { n: 2 as const },
+    where: { same_finger: true },
+  }));
   const fragment = new URLSearchParams({
-    b: `inline:${await encodeInline(bundledLayout('colemak')!)}`,
-    layout: `inline:${await encodeInline(bundledLayout('qwerty')!)}`,
-    rulesSnapshot: encodeRuleSnapshot({
-      description: 'x'.repeat(ruleDescriptionSize),
-      globals: {},
-      rules: [],
-    }),
+    b: `inline:${await layered('colemak')}`,
+    layout: `inline:${await layered('qwerty')}`,
+    rulesSnapshot: encodeRuleSnapshot({ globals: {}, rules }),
   });
-  return `/compare?corpus=en-general&rules=custom%3Atest&share=1#${fragment}`;
+  const prefix = '/compare?corpus=en-general&rules=custom%3Atest&share=1#';
+  const padding =
+    Math.floor((targetBytes - prefix.length - fragment.toString().length) * 0.75) - 32;
+  if (padding > 0)
+    fragment.set(
+      'rulesSnapshot',
+      encodeRuleSnapshot({ description: 'x'.repeat(padding), globals: {}, rules }),
+    );
+  return `${prefix}${fragment}`;
 }
 
 beforeAll(async () => {
@@ -66,22 +85,25 @@ beforeAll(async () => {
             default: return upstream(url, options);
           }
         };
+        function observedEnv(env) {
+          const db = env.SHARES;
+          return {
+            ...env,
+            SHARES: {
+              prepare: (sql) => statement(db.prepare(sql)),
+              batch: async (statements) =>
+                (await db.batch(statements.map(({ prepared }) => prepared))).map(record),
+            },
+          };
+        }
         export default {
+          scheduled(event, env) {
+            return worker.scheduled(event, observedEnv(env));
+          },
           fetch(request, env) {
             const url = new URL(request.url);
-            const db = env.SHARES;
-            const testEnv = {
-              ...env,
-              SHARES: {
-                prepare: (sql) => statement(db.prepare(sql)),
-                batch: async (statements) =>
-                  (await db.batch(statements.map(({ prepared }) => prepared))).map(record),
-              },
-            };
+            const testEnv = observedEnv(env);
             switch (url.pathname) {
-              case '/_test/monthly':
-                return Promise.resolve(worker.scheduled({ scheduledTime: Date.now() }, testEnv))
-                  .then(() => new Response(null, { status: 204 }));
               case '/_test/collisions':
                 collisions = Number(url.searchParams.get('attempts'));
                 return new Response(null, { status: 204 });
@@ -107,6 +129,7 @@ beforeAll(async () => {
     modules: true,
     script: outputFiles[0]?.text ?? '',
     compatibilityDate: '2026-06-01',
+    unsafeTriggerHandlers: true,
     d1Databases: ['SHARES'],
     ratelimits: {
       SHARE_LOOKUP_IP: { namespace_id: '21601', simple: { limit: 60, period: 60 } },
@@ -167,6 +190,10 @@ function resolve(id: string, ip = '192.0.2.10') {
   });
 }
 
+function monthlySweep() {
+  return runtime.dispatchFetch(`${worker}/cdn-cgi/handler/scheduled?cron=0+3+1+*+*`);
+}
+
 async function collectMetrics() {
   const response = await runtime.dispatchFetch(`${worker}/_test/metrics`);
   const rows = (await response.json()) as { rows_read: number; rows_written: number }[];
@@ -212,7 +239,7 @@ it('rejects targets outside the portable contract, including invalid inline cont
 });
 
 it('stores a near-limit Compare link carrying two inline layouts and custom rules', async () => {
-  const destination = await compareTarget(35_500);
+  const destination = await compareTarget(48 * 1024);
   expect(destination.length).toBeGreaterThan(46 * 1024);
   const start = performance.now();
   const created = await create(await signIn(), destination);
@@ -220,6 +247,19 @@ it('stores a near-limit Compare link carrying two inline layouts and custom rule
   const { id } = (await created.json()) as { id: string };
   expect(await (await resolve(id)).json()).toEqual({ target: destination });
   if (process.env.SHARING_METRICS) console.info({ compareRoundTripMs: performance.now() - start });
+});
+
+it('accepts and preserves Pages directory URLs for Analyze and Compare', async () => {
+  const session = await signIn('directories-82');
+  for (const destination of [
+    target.replace('/analyze?', '/analyze/?'),
+    (await compareTarget(0)).replace('/compare?', '/compare/?'),
+  ]) {
+    const created = await create(session, destination);
+    expect(created.status).toBe(201);
+    const { id } = (await created.json()) as { id: string };
+    expect(await (await resolve(id)).json()).toEqual({ target: destination });
+  }
 });
 
 it('refuses compressed data exceeding the inflated budget without D1 work', async () => {
@@ -300,8 +340,8 @@ it('coalesces concurrent access and keeps a link resolved before the monthly cut
     before + 1,
   );
 
-  const cleanup = await runtime.dispatchFetch(`${worker}/_test/monthly`);
-  expect(cleanup.status).toBe(204);
+  const cleanup = await monthlySweep();
+  expect(cleanup.ok).toBe(true);
   expect((await resolve('keep00')).status).toBe(200);
   expect((await resolve('edge00')).status).toBe(200);
   expect((await resolve('gone00')).status).toBe(404);
@@ -406,7 +446,7 @@ it('keeps the global capacity check atomic across different accounts', async () 
 
 it('drains a full eligible population in five indexed, bounded cleanup batches', async () => {
   const db = await runtime.getD1Database('SHARES');
-  const destination = await compareTarget(28_000);
+  const destination = await compareTarget(39 * 1024);
   await db
     .prepare(`
     WITH RECURSIVE records(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM records WHERE n < 2500)
@@ -416,7 +456,7 @@ it('drains a full eligible population in five indexed, bounded cleanup batches',
     .bind(destination)
     .run();
   await collectMetrics();
-  expect((await runtime.dispatchFetch(`${worker}/_test/monthly`)).status).toBe(204);
+  expect((await monthlySweep()).ok).toBe(true);
   const swept = await collectMetrics();
   expect(swept.statements).toBe(5);
   expect(swept.reads).toBeLessThanOrEqual(15_000);
@@ -427,13 +467,13 @@ it('drains a full eligible population in five indexed, bounded cleanup batches',
       .prepare(`SELECT count(*) AS n FROM snapshots WHERE id LIKE '~%' AND target IS NULL`)
       .first('n'),
   ).toBe(2500);
-  expect((await runtime.dispatchFetch(`${worker}/_test/monthly`)).status).toBe(204);
+  expect((await monthlySweep()).ok).toBe(true);
   expect((await collectMetrics()).writes).toBe(0);
 });
 
 it('bounds D1 row reads and writes for creation, replay, quota refusal and resolution', async () => {
   const session = await signIn('metrics-80');
-  const destination = await compareTarget(35_500);
+  const destination = await compareTarget(48 * 1024);
   await collectMetrics();
   const key = `${Date.now()}.${crypto.randomUUID()}`;
   const saved = await create(session, destination, key);

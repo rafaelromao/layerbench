@@ -74,7 +74,7 @@ async function validTarget(target: string, origin: string): Promise<boolean> {
   if (
     target.length > maxTargetBytes ||
     !/^[!-~]+$/.test(target) ||
-    !/^\/(?:analyze|compare)\?/.test(target)
+    !/^\/(?:analyze|compare)\/?\?/.test(target)
   )
     return false;
   const portable = parsePortableTarget(target, origin, true, true);

@@ -101,12 +101,13 @@ SHARING_METRICS=1 pnpm --filter @layerbench/web test src/server/sharing.worker.t
 ```
 
 Sample D1 `meta.rows_read` / `meta.rows_written` from local workerd: create
-14/5; replay 9/0; account refusal 27/0; first access 5/3; warm 1/0; miss 0/0.
-One local run took 58 ms wall time for a near-limit Compare round trip
-(including stubbed OAuth) and 17 ms to reject compressed data above the
-inflated limit without D1 work. The stress test sweeps 2,500 eligible records
-carrying large Compare payloads in five 500-record batches: 15,000 reads and
-5,000 reported writes. For headroom, budget conservatively
+15/5; replay 11/0; account refusal 29/0; first access 5/3; warm 1/0; miss 0/0.
+One local run took 38 ms wall time for a near-limit Compare round trip with
+two multilayer layouts and 100 custom rules (including stubbed OAuth), and
+6 ms to reject compressed data above the inflated limit without D1 work.
+The workerd scheduled event sweeps 2,500 eligible records carrying large
+Compare payloads in five 500-record batches: 15,000 reads and 5,000 reported
+writes. For headroom, budget conservatively
 eight writes each for successful creation (row, three indexes, counter),
 first access (row, index maintenance and counter) and expiry (row, indexes
 and counter): at most `100×8 + 4,000×8 + 2,500×8 = 52,800` on a cleanup day.
