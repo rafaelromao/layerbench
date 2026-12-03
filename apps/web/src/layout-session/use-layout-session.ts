@@ -21,7 +21,19 @@ export function reopenAfterReplace(state: SessionState, changed: readonly string
 }
 
 export type LayoutSessionView = SessionState &
-  Pick<LayoutSession, 'edited' | 'save' | 'duplicate' | 'recognize' | 'open' | 'link'>;
+  Pick<
+    LayoutSession,
+    | 'edited'
+    | 'restoreClean'
+    | 'save'
+    | 'duplicate'
+    | 'recognize'
+    | 'open'
+    | 'isCurrentOpening'
+    | 'link'
+    | 'linkSnapshot'
+    | 'retryDraft'
+  >;
 
 /** The layout session once its layout is open, as the editor has it. */
 export type OpenSession = Extract<LayoutSessionView, { status: 'open' }>;
@@ -87,21 +99,29 @@ export function useLayoutSession(): LayoutSessionView {
         ? {
             ...state,
             edited: session.edited,
+            restoreClean: session.restoreClean,
             save: session.save,
             duplicate: session.duplicate,
             recognize: session.recognize,
             open: session.open,
+            isCurrentOpening: session.isCurrentOpening,
             link: session.link,
+            linkSnapshot: session.linkSnapshot,
+            retryDraft: session.retryDraft,
           }
         : {
             ...OPENING,
             edited: () => {},
+            restoreClean: () => false,
             save: async () => ({ ok: false, reason: 'failed', error: 'nothing open' }) as const,
             duplicate: async () =>
               ({ ok: false, reason: 'failed', error: 'nothing open' }) as const,
             recognize: async () => null,
             open: async () => {},
+            isCurrentOpening: () => false,
             link: async () => link.current(),
+            linkSnapshot: async () => null,
+            retryDraft: async () => {},
           },
     [session, state, link],
   );

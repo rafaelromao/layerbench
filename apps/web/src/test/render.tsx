@@ -106,18 +106,24 @@ export async function rankingSays(text: RegExp, timeout?: number): Promise<HTMLE
  */
 export function renderRoute(
   path: string,
-  opts: { client?: AnalysisClient; storage?: StorageAdapter } = {},
+  opts: { client?: AnalysisClient; storage?: StorageAdapter; historyEntries?: string[] } = {},
 ): RenderResult & {
   client: AnalysisClient;
   currentSearch: () => string;
   currentPath: () => string;
+  currentAddress: () => string;
+  push: (path: string) => void;
+  back: () => void;
+  forward: () => void;
+  backAndForward: () => void;
   /** Put another storage under the page that is open, as signing in does. */
   swapStorage: (storage: StorageAdapter) => void;
 } {
   const client = opts.client ?? testClient();
   toastsShown.length = 0;
+  const history = createMemoryHistory({ initialEntries: opts.historyEntries ?? [path] });
   const router = createAppRouter({
-    history: createMemoryHistory({ initialEntries: [path] }),
+    history,
     basepath: '/',
   });
   const tree = (storage?: StorageAdapter) => (
@@ -136,6 +142,14 @@ export function renderRoute(
     client,
     currentSearch: () => router.state.location.searchStr,
     currentPath: () => router.state.location.pathname,
+    currentAddress: () => history.location.href,
+    push: (next) => history.push(next),
+    back: () => history.back(),
+    forward: () => history.forward(),
+    backAndForward: () => {
+      history.back();
+      history.forward();
+    },
     swapStorage: (storage) => result.rerender(tree(storage)),
   };
 }
