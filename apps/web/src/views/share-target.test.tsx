@@ -1113,6 +1113,53 @@ describe('portable Analyze links', () => {
     expect(shownLayer()).toBe('Symbols');
   }, 60_000);
 
+  it('reopens the snapshot named by Back and Forward after a reorder publishes', async () => {
+    const layout = `inline:${await encodeInline(bundledLayout('magic-romak')!)}`;
+    const target = {
+      baseHref: '/analyze',
+      origin: window.location.origin,
+      route: 'analyze' as const,
+      search: { layout, corpus: 'en-general', sample: '10000', layer: '3' },
+    };
+    const previous = await buildPortableTarget(target);
+    const current = await buildPortableTarget({
+      ...target,
+      search: { ...target.search, layer: '2' },
+    });
+    const cleanStorage = { client: new RecordingClient(), storage: new MemoryStorage() };
+    const source = renderRoute(current, { ...cleanStorage, historyEntries: [previous, current] });
+    await screen.findByRole('region', { name: 'Layout' });
+    fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move Symbols left' }));
+    await waitFor(() =>
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).not.toBe(layout),
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
+    await showLayer(userEvent.setup(), 'Symbols');
+    const reordered = source.currentAddress();
+
+    source.back();
+    await waitFor(() => expect(shownLayer()).toBe('Numbers'));
+    const original = source.currentAddress();
+    source.forward();
+    await waitFor(() => expect(shownLayer()).toBe('Symbols'));
+    expect(source.currentAddress()).toBe(reordered);
+    source.unmount();
+
+    for (const [address, expected] of [
+      [original, 'Numbers'],
+      [reordered, 'Symbols'],
+    ]) {
+      const clean = renderRoute(address, {
+        client: new RecordingClient(),
+        storage: new MemoryStorage(),
+      });
+      await screen.findByRole('region', { name: 'Layout' });
+      expect(shownLayer()).toBe(expected);
+      clean.unmount();
+    }
+  }, 60_000);
+
   it.each([
     { supersededBy: 'nothing', expected: 'Symbols' },
     { supersededBy: 'Previous layer', expected: 'Ç extension' },

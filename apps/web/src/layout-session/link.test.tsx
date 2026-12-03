@@ -135,7 +135,7 @@ describe.each([
     expect(h.link.current()).toBe('colemak');
     await h.settled();
     expect(h.link.current()).toBe('colemak');
-    expect(heard.filter((ref) => ref !== 'colemak')).toEqual([]);
+    expect(heard).toEqual([]);
   });
 
   it('reports a published draft without a paired layer, but does not report a refused draft', async () => {

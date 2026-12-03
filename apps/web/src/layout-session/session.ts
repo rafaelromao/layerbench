@@ -77,7 +77,7 @@ export interface LinkPort {
     draft?: DraftUpdate,
   ): void;
   restore?(snapshot: { ref: string; tooLarge: boolean }, layer: number, localRef?: string): boolean;
-  /** Hear every reference the link takes, whoever wrote it. */
+  /** Hear external reference changes, such as Back, Forward, or a followed link. */
   subscribe(listener: (ref: string) => void): () => void;
 }
 
@@ -247,8 +247,9 @@ async function store(
 /**
  * The layout session: the layout open in Analyze, from the moment it is opened until another is.
  * It opens the layout the link names, knows which custom layout it is, keeps the link holding the
- * layout as it is — its clean reference, or a draft of its unsaved edits — and saves it. A link it
- * wrote never opens it again; any other does, Back and a followed link included.
+ * layout as it is — its clean reference, or a draft of its unsaved edits — and saves it. The link
+ * reports external reference changes, which reopen that reference, including Back, Forward, and
+ * followed links.
  */
 export function createLayoutSession(
   ports: SessionPorts,
@@ -260,8 +261,6 @@ export function createLayoutSession(
   let disposed = false;
 
   let state: SessionState = { status: 'opening', opening: 0 };
-  /** The reference this opening opened, and every one it has written since. */
-  let own = new Set<string>();
   /** What the link holds when nothing is unsaved. */
   let clean = { ref: '', tooLarge: false };
   let storedId: string | null = null;
@@ -323,7 +322,6 @@ export function createLayoutSession(
     draft?: DraftUpdate,
   ) => {
     if (disposed) return;
-    own.add(ref);
     if (link.current() === ref && how === 'edit' && !draft) return;
     if (draft) link.write(ref, how, localRef, tooLarge, draft);
     else if (tooLarge) link.write(ref, how, localRef, true);
@@ -377,7 +375,6 @@ export function createLayoutSession(
     cancelPending();
     const opening = state.opening + 1;
     state = { status: 'opening', opening };
-    own = new Set([ref, ...(prepared ? [link.current()] : [])]);
     editor = null;
     editorRevision += 1;
     opened = null;
@@ -432,7 +429,7 @@ export function createLayoutSession(
   };
 
   const unsubscribe = link.subscribe((ref) => {
-    if (disposed || own.has(ref)) return;
+    if (disposed) return;
     void start(ref);
   });
   void start(link.current());
@@ -457,12 +454,7 @@ export function createLayoutSession(
         if (result.ok) {
           const carried = await carriedLayout(ref, result);
           if (!current()) return;
-          const previous = own;
-          own = new Set([...previous, ref, carried.ref]);
-          if (!link.openSaved(ref, carried)) {
-            own = previous;
-            return;
-          }
+          if (!link.openSaved(ref, carried)) return;
           await start(ref, { result, carried });
           return;
         }
@@ -474,7 +466,6 @@ export function createLayoutSession(
       }
     }
     if (link.canOpen?.(ref) === false) return;
-    own = new Set([ref]);
     write(ref, 'open');
     await start(ref);
   };
@@ -518,8 +509,6 @@ export function createLayoutSession(
       if (disposed || state.status !== 'open') return false;
       if (!link.restore) return true;
       const localRef = storedId === null ? undefined : customRef(storedId);
-      own.add(clean.ref);
-      if (localRef) own.add(localRef);
       if (!link.restore(clean, layer, localRef)) return false;
       editor = { layout, unsaved: false };
       ++editorRevision;
@@ -613,8 +602,6 @@ export function createLayoutSession(
                 if (disposed || state.opening !== opening || revision !== link.revision?.())
                   return false;
                 if (!link.commitRename) return fits();
-                own.add(saved.ref);
-                own.add(to);
                 return link.commitRename(from, to, saved);
               };
             },

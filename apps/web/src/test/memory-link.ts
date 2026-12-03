@@ -38,22 +38,19 @@ export class MemoryLink implements LinkPort {
         this.layer = draft.resolveLayer?.(this.layer) ?? this.layer;
       }
     }
-    this.change(ref);
+    this.ref = ref;
     if (draft) queueMicrotask(() => draft.published());
   }
 
   /** Back, or a link followed: the reference changes and the session did not write it. */
   visit(ref: string): void {
-    this.change(ref);
+    if (ref === this.ref) return;
+    this.ref = ref;
+    for (const listener of this.listeners) listener(ref);
   }
 
   subscribe(listener: (ref: string) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
-  }
-
-  private change(ref: string) {
-    this.ref = ref;
-    for (const listener of this.listeners) listener(ref);
   }
 }
