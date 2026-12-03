@@ -118,6 +118,25 @@ or no D1 work; this calculation reserves no number of Worker invocations.
 D1/Worker failures fail closed. Do not widen these envelopes without rerunning
 the measurements and checking account usage.
 
+### Workers Free staging run (2026-12-03)
+
+An isolated Worker and D1 database (`layerbench-auth-staging`, `layerbench-shares-staging`)
+on a Workers Free account, with sessions minted under a staging-only `SESSION_SECRET`:
+
+- A 48,980-byte Compare target (two multilayer layouts, 100 rules) was created and resolved
+  without credentials (200, about 49 KB). A same-key retry replayed (200, same ID), a
+  conflicting target returned 409, ten creations succeeded and the eleventh returned 429
+  `account-quota`. An absolute URL, an oversized target and a malformed compressed layout
+  returned 400, no session 401 and an unknown ID 404.
+- The scheduled sweep expired 2,500 seeded records of about 49 KB each (active 2,511 to 11):
+  8 ms CPU, 3.56 s wall time, outcome `ok`. The database was 127 MB after seeding.
+- Resolution used 1-2 ms CPU. **Creation of a near-limit target used 11-56 ms CPU** per
+  `wrangler tail` (median about 20 ms after the base64 speedups, 30 ms before; 6-37 ms at
+  12 KB), above the documented 10 ms Free limit. Cloudflare returned `ok` for all of about
+  35 creations, but that does not certify headroom: it was one location and a few
+  isolates. Treat near-limit creation as outside the documented Free CPU limit and decide
+  whether to enable with that risk, or lower `maxTargetBytes` and the inflated limit.
+
 Cleanup runs at 03:00 UTC on the first of each month. It clears a payload only
 when its last recorded UTC day (creation if never opened) is strictly before
 the UTC day 365 days earlier. This preserves links that may be less than 365

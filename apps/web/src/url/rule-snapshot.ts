@@ -4,16 +4,19 @@ const VERSION = 'v1.';
 export const MAX_RULE_SNAPSHOT_BYTES = 2_000_000;
 
 function encodeBase64Url(bytes: Uint8Array): string {
-  let binary = '';
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const parts: string[] = [];
+  for (let at = 0; at < bytes.length; at += 0x2000)
+    parts.push(String.fromCharCode(...bytes.subarray(at, at + 0x2000)));
+  return btoa(parts.join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 function decodeBase64Url(value: string): Uint8Array {
   if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error('invalid base64url data');
   const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
   const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
-  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
 }
 
 /** Validate and encode a custom rule set for the target fragment, without writing it to storage. */

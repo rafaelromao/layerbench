@@ -7,9 +7,10 @@ import { safeParseLayout, toCanonicalJson } from '@layerbench/core';
  */
 
 function bytesToBase64Url(bytes: Uint8Array): string {
-  let binary = '';
-  for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const parts: string[] = [];
+  for (let at = 0; at < bytes.length; at += 0x2000)
+    parts.push(String.fromCharCode(...bytes.subarray(at, at + 0x2000)));
+  return btoa(parts.join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 function base64UrlToBytes(blob: string): Uint8Array {
