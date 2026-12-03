@@ -110,8 +110,7 @@ block in `snapshot_budget` and refuses **every** creation and resolution with
 
 A single account's 10 creations per day (`429 account-quota`) and the per-location rate
 limits (`429 rate-limited`) are not triggers. Pages falls back to ordinary long links, and
-auth and the monthly cleanup keep running. Nothing notifies the owner yet (see the follow-up
-for a notification). To inspect and clear a block after investigating:
+auth and the monthly cleanup keep running. Nothing notifies the owner yet (#237). To inspect and clear a block after investigating:
 
 ```sh
 pnpm dlx wrangler@4 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
