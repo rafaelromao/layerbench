@@ -31,6 +31,7 @@ export function encodeRuleSnapshot(ruleSet: RuleSet): string {
 /** Decode and validate a versioned custom rule-set snapshot. */
 export function decodeRuleSnapshot(
   snapshot: string,
+  requireCanonical = false,
 ): { ok: true; ruleSet: RuleSet } | { ok: false; error: string } {
   if (!snapshot.startsWith(VERSION))
     return { ok: false, error: 'The custom rule-set snapshot version is unsupported.' };
@@ -44,10 +45,13 @@ export function decodeRuleSnapshot(
         error:
           'The custom rule-set snapshot is too large to share. Choose a smaller rule set and retry.',
       };
-    const value: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    const value: unknown = JSON.parse(text);
     const parsed = safeParseRuleSet(value);
     if (!parsed.ok)
       return { ok: false, error: `Invalid custom rule-set snapshot: ${parsed.error}` };
+    if (requireCanonical && JSON.stringify(parsed.ruleSet) !== text)
+      return { ok: false, error: 'The custom rule-set snapshot is not canonical.' };
     return { ok: true, ruleSet: parsed.ruleSet };
   } catch (error) {
     return {

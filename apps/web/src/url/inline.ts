@@ -90,11 +90,15 @@ export async function encodeInlineSnapshot(
 export async function decodeInline(
   blob: string,
   max = MAX_INLINE_BYTES,
+  requireCanonical = false,
 ): Promise<{ ok: true; layout: Layout } | { ok: false; error: string }> {
   try {
     const inflated = await pipe(base64UrlToBytes(blob), 'inflate', max);
-    const parsed = safeParseLayout(JSON.parse(new TextDecoder().decode(inflated)));
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(inflated);
+    const parsed = safeParseLayout(JSON.parse(text));
     if (!parsed.ok) return { ok: false, error: parsed.error };
+    if (requireCanonical && JSON.stringify(toCanonicalJson(parsed.layout)) !== text)
+      return { ok: false, error: 'noncanonical inline layout' };
     return { ok: true, layout: parsed.layout };
   } catch (error) {
     return {

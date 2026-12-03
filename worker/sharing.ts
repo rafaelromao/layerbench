@@ -77,13 +77,13 @@ async function validTarget(target: string, origin: string): Promise<boolean> {
     !/^\/(?:analyze|compare)\?/.test(target)
   )
     return false;
-  const portable = parsePortableTarget(target, origin, true);
+  const portable = parsePortableTarget(target, origin, true, true);
   if (!portable.ok) return false;
   for (const value of [portable.fragment.layout, portable.fragment.b]) {
     if (value === undefined) continue;
     const blob = value.slice('inline:'.length);
     if (!/^[A-Za-z0-9_-]+$/.test(blob)) return false;
-    if (!(await decodeInline(blob, maxInflatedLayoutBytes)).ok) return false;
+    if (!(await decodeInline(blob, maxInflatedLayoutBytes, true)).ok) return false;
   }
   return true;
 }
