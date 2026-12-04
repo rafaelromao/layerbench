@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   createMemoryHistory,
   createRoute,
@@ -92,6 +94,29 @@ describe('homepage snapshot links', () => {
       expect.stringContaining('/api/share/xPt0aO'),
       expect.objectContaining({ credentials: 'omit', cache: 'no-store' }),
     );
+    fetch.mockRestore();
+    vi.unstubAllEnvs();
+  });
+
+  it.each(['analyze', 'compare'])('preserves inline snapshots when opening %s', async (view) => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    const blob = readFileSync(
+      resolve(process.cwd(), '../../packages/core/golden/inline-magic-romak.txt'),
+      'utf8',
+    ).trim();
+    const inline = encodeURIComponent(`inline:${blob}`);
+    const fragment = view === 'compare' ? `b=${inline}&layout=${inline}` : `layout=${inline}`;
+    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ target: `/${view}?corpus=en-general&share=1#${fragment}` }), {
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const route = renderRoute('/?share=xPt0aO');
+    await waitFor(() => expect(route.currentPath()).toBe(`/${view}`));
+    const hash = new URL(route.currentAddress(), location.origin).hash.slice(1);
+    const values = new URLSearchParams(hash);
+    expect(values.get('layout')).toBe(`inline:${blob}`);
+    if (view === 'compare') expect(values.get('b')).toBe(`inline:${blob}`);
     fetch.mockRestore();
     vi.unstubAllEnvs();
   });
