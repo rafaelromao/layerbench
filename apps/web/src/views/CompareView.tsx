@@ -549,7 +549,7 @@ function ComparePage({
             as Analyze's sits beside its Compare. Wider, the row is no box of its own: Settings and
             the links are items of the bar, each wrapping onto a line of its own when the bar is
             too narrow for them, so neither is drawn over the other. */}
-        <div className="lb-wide flex min-w-0 items-center gap-2 sm:contents">
+        <div className="lb-wide flex min-w-0 items-center gap-1 sm:contents">
           {/* Never narrower than the button and a word of the summary: it wraps, not overflows. */}
           <div className="min-w-0 sm:min-w-min sm:flex-1">
             {/* As Analyze's: the gear on a phone, as the Library's, and its name wider. */}
@@ -572,7 +572,7 @@ function ComparePage({
           </div>
 
           {/* Each opens in Analyze on the text, rules and switches compared on. */}
-          <div className="flex gap-2 max-sm:flex-1">
+          <div className="flex gap-1 max-sm:flex-1 sm:gap-2">
             <AnalyzeDestination
               search={retainPortableState(
                 search,
@@ -581,7 +581,7 @@ function ComparePage({
                   ...(search.share === '1' && { layer: layerA }),
                 }),
               )}
-              className="btn btn-sm btn-outline max-sm:flex-1"
+              className="btn btn-sm btn-outline max-sm:flex-1 max-sm:px-1"
             >
               Analyze A
             </AnalyzeDestination>
@@ -593,7 +593,7 @@ function ComparePage({
                   ...(search.share === '1' && { layer: layerB }),
                 }),
               )}
-              className="btn btn-sm btn-outline max-sm:flex-1"
+              className="btn btn-sm btn-outline max-sm:flex-1 max-sm:px-1"
             >
               Analyze B
             </AnalyzeDestination>

@@ -115,8 +115,27 @@ export function SnapshotShareButton({
 
   return (
     <>
-      <button type="button" className="btn btn-sm btn-outline" onClick={() => void open()}>
-        Short link
+      <button
+        type="button"
+        className="btn btn-sm btn-outline shrink-0 max-sm:px-1"
+        aria-label="Short link"
+        title="Create a short link"
+        onClick={() => void open()}
+      >
+        <svg
+          aria-hidden="true"
+          className="size-4 sm:hidden"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1" />
+          <path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1" />
+        </svg>
+        <span className="hidden sm:inline">Short link</span>
       </button>
       <dialog ref={dialog} className="modal" aria-labelledby="snapshot-share-title">
         <div className="modal-box space-y-3">

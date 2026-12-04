@@ -266,9 +266,14 @@ export function LayoutBar({
           <button
             type="button"
             className="btn btn-sm btn-outline shrink-0 max-sm:px-2"
+            aria-label="Compare"
+            title="Compare"
             onClick={onCompare}
           >
-            Compare
+            <span aria-hidden="true" className="sm:hidden">
+              ⇄
+            </span>
+            <span className="max-sm:hidden">Compare</span>
           </button>
           <ShareLinkButton createTarget={onShareLink} />
           <SnapshotShareButton createTarget={onShareLink} />
