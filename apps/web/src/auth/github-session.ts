@@ -334,12 +334,18 @@ export async function getToken(): Promise<string> {
 }
 
 /** A current sealed session for an explicit snapshot publication, never exposed in a URL. */
-export async function sharingSession(): Promise<string | null> {
+export async function sharingSession(): Promise<
+  { kind: 'ready'; session: string } | { kind: 'sign-in' } | { kind: 'unavailable' }
+> {
   try {
     await getToken();
-    return storedSession();
+    const session = storedSession();
+    return session ? { kind: 'ready', session } : { kind: 'sign-in' };
   } catch {
-    return null;
+    const { status, problem } = useGitHubSession.getState();
+    return {
+      kind: status === 'signed-out' && problem !== 'unreachable' ? 'sign-in' : 'unavailable',
+    };
   }
 }
 

@@ -23,7 +23,9 @@ describe('short-link dialog', () => {
   it('publishes only after explicit confirmation', async () => {
     vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
     auth.useGitHubSession.setState({ status: 'signed-in' });
-    const session = vi.spyOn(auth, 'sharingSession').mockResolvedValue('sealed');
+    const session = vi
+      .spyOn(auth, 'sharingSession')
+      .mockResolvedValue({ kind: 'ready', session: 'sealed' });
     const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ id: 'xPt0aO' }), {
         status: 201,
@@ -65,5 +67,89 @@ describe('short-link dialog', () => {
     expect(input).toHaveFocus();
     expect(input.selectionStart).toBe(0);
     expect(input.selectionEnd).toBe(input.value.length);
+  });
+
+  it('reports an unconfigured sign-in service without offering publication', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    auth.useGitHubSession.setState({ status: 'unavailable' });
+    render(
+      <SnapshotShareButton
+        createTarget={async () =>
+          `${location.origin}/analyze?corpus=pt-br-general&layout=qwerty&share=1`
+        }
+      />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Short link' }));
+    expect(screen.getByText('Short links are unavailable on this site.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create short link' })).not.toBeInTheDocument();
+    auth.useGitHubSession.setState({ status: 'unknown' });
+    vi.unstubAllEnvs();
+  });
+
+  it('retries an ambiguous publication with the same key after closing and reopening', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    const session = vi
+      .spyOn(auth, 'sharingSession')
+      .mockResolvedValue({ kind: 'ready', session: 'sealed' });
+    const fetcher = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 'xPt0aO' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    render(
+      <SnapshotShareButton
+        createTarget={async () =>
+          `${location.origin}/analyze?corpus=pt-br-general&layout=qwerty&share=1`
+        }
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Short link' }));
+    await screen.findByLabelText('Regular link');
+    await user.click(screen.getByRole('button', { name: 'Create short link' }));
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: 'Short link' }));
+    await screen.findByLabelText('Regular link');
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByLabelText('Short link to copy');
+    const first = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
+    const second = JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body));
+    expect(second.idempotencyKey).toBe(first.idempotencyKey);
+    expect(second.target).toBe(first.target);
+    fetcher.mockRestore();
+    session.mockRestore();
+    auth.useGitHubSession.setState({ status: 'unknown' });
+    vi.unstubAllEnvs();
+  });
+
+  it('reports a temporary session outage without asking the user to sign in again', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    const session = vi.spyOn(auth, 'sharingSession').mockResolvedValue({ kind: 'unavailable' });
+    const fetcher = vi.spyOn(globalThis, 'fetch');
+    render(
+      <SnapshotShareButton
+        createTarget={async () =>
+          `${location.origin}/analyze?corpus=pt-br-general&layout=qwerty&share=1`
+        }
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Short link' }));
+    await screen.findByLabelText('Regular link');
+    await user.click(screen.getByRole('button', { name: 'Create short link' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/temporarily unavailable/i);
+    expect(screen.queryByRole('button', { name: 'Sign in with GitHub' })).not.toBeInTheDocument();
+    expect(fetcher).not.toHaveBeenCalled();
+    fetcher.mockRestore();
+    session.mockRestore();
+    auth.useGitHubSession.setState({ status: 'unknown' });
+    vi.unstubAllEnvs();
   });
 });

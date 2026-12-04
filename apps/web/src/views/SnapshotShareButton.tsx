@@ -34,7 +34,6 @@ export function SnapshotShareButton({
     setShort(null);
     setError(null);
     setNeedsSignIn(false);
-    retry.current = null;
     dialog.current?.showModal();
     try {
       const target = await createTarget();
@@ -57,6 +56,10 @@ export function SnapshotShareButton({
       if (address.origin !== location.origin || !address.pathname.startsWith(base.pathname))
         throw new Error('This link is not on this LayerBench site.');
       const target = `/${address.pathname.slice(base.pathname.length)}${address.search}${address.hash}`;
+      if (retry.current && retry.current.target !== target)
+        throw new Error(
+          'The earlier request may have succeeded. Reopen the original view to retry it.',
+        );
       if (target.length > 48 * 1024)
         throw new Error(
           'This snapshot is too large for a short link. Copy the regular link instead.',
@@ -64,10 +67,11 @@ export function SnapshotShareButton({
       const checked = await openSnapshotTarget(target, location.origin);
       if (!checked.ok) throw new Error(checked.error);
       const session = await sharingSession();
-      if (!session) {
+      if (session.kind === 'sign-in') {
         setNeedsSignIn(true);
         throw new Error(messages['sign-in']);
       }
+      if (session.kind === 'unavailable') throw new Error(messages.unavailable);
       const pending = retry.current ?? { target, key: `${Date.now()}.${crypto.randomUUID()}` };
       if (Date.now() - Number(pending.key.split('.')[0]) > 48 * 60 * 60 * 1000) {
         retry.current = null;
@@ -78,7 +82,7 @@ export function SnapshotShareButton({
       retry.current = pending;
       const result = await publishSnapshot(
         import.meta.env.VITE_AUTH_ORIGIN ?? '',
-        session,
+        session.session,
         pending.target,
         pending.key,
       );
@@ -169,7 +173,7 @@ export function SnapshotShareButton({
             </div>
           )}
           {error && <p role="alert">{error}</p>}
-          {!enabled ? (
+          {!enabled || status === 'unavailable' ? (
             <p>Short links are unavailable on this site.</p>
           ) : status !== 'signed-in' || needsSignIn ? (
             <button type="button" className="btn btn-sm" onClick={() => void signIn()}>
