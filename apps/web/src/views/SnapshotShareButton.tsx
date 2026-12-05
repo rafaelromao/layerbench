@@ -12,6 +12,39 @@ const messages: Record<Exclude<PublishOutcome['kind'], 'created'>, string> = {
   unavailable: 'Sharing is temporarily unavailable. Retry uses the same request.',
 };
 
+type Pending = { target: string; key: string };
+const pendingStorageKey = 'layerbench.snapshot.pending';
+let pendingInMemory: Pending | null = null;
+
+function readPending(): Pending | null {
+  try {
+    const value: unknown = JSON.parse(sessionStorage.getItem(pendingStorageKey) ?? 'null');
+    if (
+      value &&
+      typeof value === 'object' &&
+      'target' in value &&
+      typeof value.target === 'string' &&
+      'key' in value &&
+      typeof value.key === 'string' &&
+      /^\d+\.[0-9a-f-]{36}$/i.test(value.key)
+    )
+      return { target: value.target, key: value.key };
+  } catch {
+    // Storage can be unavailable; keep the retry in memory for this page.
+  }
+  return pendingInMemory;
+}
+
+function savePending(value: Pending | null) {
+  pendingInMemory = value;
+  try {
+    if (value) sessionStorage.setItem(pendingStorageKey, JSON.stringify(value));
+    else sessionStorage.removeItem(pendingStorageKey);
+  } catch {
+    // Keep the in-memory retry if storage is unavailable.
+  }
+}
+
 export function SnapshotShareButton({
   createTarget,
 }: {
@@ -20,7 +53,7 @@ export function SnapshotShareButton({
   const dialog = useRef<HTMLDialogElement>(null);
   const regularInput = useRef<HTMLInputElement>(null);
   const shortInput = useRef<HTMLInputElement>(null);
-  const retry = useRef<{ target: string; key: string } | null>(null);
+  const retry = useRef<Pending | null>(readPending());
   const status = useGitHubSession((state) => state.status);
   const [regular, setRegular] = useState<string | null>(null);
   const [short, setShort] = useState<string | null>(null);
@@ -56,6 +89,16 @@ export function SnapshotShareButton({
       if (address.origin !== location.origin || !address.pathname.startsWith(base.pathname))
         throw new Error('This link is not on this LayerBench site.');
       const target = `/${address.pathname.slice(base.pathname.length)}${address.search}${address.hash}`;
+      if (
+        retry.current &&
+        Date.now() - Number(retry.current.key.split('.')[0]) > 48 * 60 * 60 * 1000
+      ) {
+        retry.current = null;
+        savePending(null);
+        throw new Error(
+          'The previous request may have succeeded, but its retry expired. Create a new short link only if you want another one.',
+        );
+      }
       if (retry.current && retry.current.target !== target)
         throw new Error(
           'The earlier request may have succeeded. Reopen the original view to retry it.',
@@ -73,13 +116,8 @@ export function SnapshotShareButton({
       }
       if (session.kind === 'unavailable') throw new Error(messages.unavailable);
       const pending = retry.current ?? { target, key: `${Date.now()}.${crypto.randomUUID()}` };
-      if (Date.now() - Number(pending.key.split('.')[0]) > 48 * 60 * 60 * 1000) {
-        retry.current = null;
-        throw new Error(
-          'The previous request may have succeeded, but its retry expired. Create a new short link only if you want another one.',
-        );
-      }
       retry.current = pending;
+      savePending(pending);
       const result = await publishSnapshot(
         import.meta.env.VITE_AUTH_ORIGIN ?? '',
         session.session,
@@ -91,6 +129,7 @@ export function SnapshotShareButton({
         url.searchParams.set('share', result.id);
         setShort(url.href);
         retry.current = null;
+        savePending(null);
       } else {
         setError(messages[result.kind]);
         if (result.kind === 'sign-in') setNeedsSignIn(true);

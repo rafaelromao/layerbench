@@ -139,6 +139,86 @@ describe('short-link dialog', () => {
     vi.unstubAllEnvs();
   });
 
+  it('retains the retry after leaving and returning to the view', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    const session = vi
+      .spyOn(auth, 'sharingSession')
+      .mockResolvedValue({ kind: 'ready', session: 'sealed' });
+    const fetcher = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 'xPt0aO' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    const createTarget = async () =>
+      `${location.origin}/analyze?corpus=pt-br-general&layout=qwerty&share=1`;
+    const user = userEvent.setup();
+    const view = render(<SnapshotShareButton createTarget={createTarget} />);
+    await user.click(screen.getByRole('button', { name: 'Short link' }));
+    await screen.findByLabelText('Regular link');
+    await user.click(screen.getByRole('button', { name: 'Create short link' }));
+    await screen.findByRole('alert');
+    view.unmount();
+    render(<SnapshotShareButton createTarget={createTarget} />);
+    await user.click(screen.getByRole('button', { name: 'Short link' }));
+    await screen.findByLabelText('Regular link');
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await screen.findByLabelText('Short link to copy');
+    const first = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
+    const second = JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body));
+    expect(second).toEqual(first);
+    fetcher.mockRestore();
+    session.mockRestore();
+    auth.useGitHubSession.setState({ status: 'unknown' });
+    vi.unstubAllEnvs();
+  });
+
+  it('warns about an expired retry before publishing a changed view', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    const session = vi
+      .spyOn(auth, 'sharingSession')
+      .mockResolvedValue({ kind: 'ready', session: 'sealed' });
+    const fetcher = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 'xPt0aO' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    let layout = 'qwerty';
+    const createTarget = async () =>
+      `${location.origin}/analyze?corpus=pt-br-general&layout=${layout}&share=1`;
+    const user = userEvent.setup();
+    render(<SnapshotShareButton createTarget={createTarget} />);
+    await user.click(screen.getByRole('button', { name: 'Short link' }));
+    await screen.findByLabelText('Regular link');
+    await user.click(screen.getByRole('button', { name: 'Create short link' }));
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    layout = 'colemak';
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 49 * 60 * 60 * 1000);
+    await user.click(screen.getByRole('button', { name: 'Short link' }));
+    await screen.findByLabelText('Regular link');
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/retry expired/i);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Create short link' }));
+    await screen.findByLabelText('Short link to copy');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    clock.mockRestore();
+    fetcher.mockRestore();
+    session.mockRestore();
+    auth.useGitHubSession.setState({ status: 'unknown' });
+    vi.unstubAllEnvs();
+  });
+
   it('reports a temporary session outage without asking the user to sign in again', async () => {
     vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
     auth.useGitHubSession.setState({ status: 'signed-in' });
