@@ -9,6 +9,7 @@ import {
   proposeChange,
   retrySignIn,
   returnFromGitHub,
+  sharingSession,
   signOut,
   submitLayout,
   useGitHubSession,
@@ -90,6 +91,16 @@ afterEach(() => {
 });
 
 describe('the GitHub session in the page', () => {
+  it('binds sharing identity to the exact sealed session even if the displayed login is stale', async () => {
+    localStorage.setItem(SESSION, 'alice-seal');
+    answer = () => reply({ ...SIGNED_IN, accountId: 1 });
+    await initGitHubSession();
+    localStorage.setItem(SESSION, 'bob-seal');
+    answer = (call) =>
+      reply({ ...SIGNED_IN, accountId: call.body?.session === 'bob-seal' ? 2 : 1 });
+    expect(await sharingSession()).toEqual({ kind: 'ready', session: 'bob-seal', accountId: 2 });
+    expect(useGitHubSession.getState().login).toBe('you');
+  });
   it('knows there is no sign-in on a host that answers with the app instead', async () => {
     answer = () => new Response('<!doctype html>', { headers: { 'Content-Type': 'text/html' } });
     await initGitHubSession();

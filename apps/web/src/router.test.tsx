@@ -87,7 +87,7 @@ describe('homepage snapshot links', () => {
         },
       ),
     );
-    const route = renderRoute('/?share=xPt0aO&utm=discard#share=other');
+    const route = renderRoute('/?share=xPt0aO&utm=discard&__duplicateShare=1#share=other');
     await waitFor(() => expect(route.currentPath()).toBe('/analyze'));
     expect(route.currentSearch()).not.toContain('utm');
     expect(fetch).toHaveBeenCalledWith(
@@ -96,6 +96,11 @@ describe('homepage snapshot links', () => {
     );
     fetch.mockRestore();
     vi.unstubAllEnvs();
+  });
+
+  it('ignores unrelated duplicate-marker parameter on homepage', async () => {
+    const route = renderRoute('/?__duplicateShare=1');
+    await waitFor(() => expect(route.currentPath()).toBe('/library'));
   });
 
   it.each(['analyze', 'compare'])('preserves inline snapshots when opening %s', async (view) => {

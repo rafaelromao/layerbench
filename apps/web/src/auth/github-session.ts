@@ -335,13 +335,29 @@ export async function getToken(): Promise<string> {
 
 /** A current sealed session for an explicit snapshot publication, never exposed in a URL. */
 export async function sharingSession(): Promise<
-  { kind: 'ready'; session: string; login: string } | { kind: 'sign-in' } | { kind: 'unavailable' }
+  | { kind: 'ready'; session: string; accountId: number }
+  | { kind: 'sign-in' }
+  | { kind: 'unavailable' }
 > {
   try {
-    await getToken();
-    const session = storedSession();
-    const login = useGitHubSession.getState().login;
-    return session && login ? { kind: 'ready', session, login } : { kind: 'sign-in' };
+    return await within(
+      exclusively(async () => {
+        const epoch = signOutEpoch;
+        const sent = storedSession();
+        if (!sent) return { kind: 'sign-in' } as const;
+        const answer = await ask('session', { session: sent });
+        if (epoch !== signOutEpoch) return { kind: 'sign-in' } as const;
+        if (!answer) return { kind: 'unavailable' } as const;
+        if (!answer.signedIn) return { kind: 'sign-in' } as const;
+        if (!Number.isSafeInteger(answer.accountId) || !answer.accountId || answer.accountId < 1)
+          return { kind: 'unavailable' } as const;
+        const session = answer.session ?? sent;
+        if (answer.session && storedSession() === sent) keepSession(answer.session);
+        return { kind: 'ready', session, accountId: answer.accountId } as const;
+      }),
+      SIGN_IN_CHECK_MS,
+      'the sign-in server did not answer in time',
+    );
   } catch {
     const { status, problem } = useGitHubSession.getState();
     return {

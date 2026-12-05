@@ -12,7 +12,7 @@ const messages: Record<Exclude<PublishOutcome['kind'], 'created'>, string> = {
   unavailable: 'Sharing is temporarily unavailable. Retry uses the same request.',
 };
 
-type Pending = { target: string; key: string; login: string };
+type Pending = { target: string; key: string; accountId: number };
 const pendingStorageKey = 'layerbench.snapshot.pending';
 let pendingInMemory: Pending | null = null;
 
@@ -26,11 +26,13 @@ function readPending(): Pending | null {
       typeof value.target === 'string' &&
       'key' in value &&
       typeof value.key === 'string' &&
-      'login' in value &&
-      typeof value.login === 'string' &&
+      'accountId' in value &&
+      typeof value.accountId === 'number' &&
+      Number.isSafeInteger(value.accountId) &&
+      value.accountId > 0 &&
       /^\d+\.[0-9a-f-]{36}$/i.test(value.key)
     )
-      return { target: value.target, key: value.key, login: value.login };
+      return { target: value.target, key: value.key, accountId: value.accountId };
   } catch {
     // Storage can be unavailable; keep the retry in memory for this page.
   }
@@ -55,6 +57,7 @@ export function SnapshotShareButton({
   const dialog = useRef<HTMLDialogElement>(null);
   const regularInput = useRef<HTMLInputElement>(null);
   const shortInput = useRef<HTMLInputElement>(null);
+  const opening = useRef(0);
   const retry = useRef<Pending | null>(readPending());
   const status = useGitHubSession((state) => state.status);
   const [regular, setRegular] = useState<string | null>(null);
@@ -66,6 +69,7 @@ export function SnapshotShareButton({
   const enabled = import.meta.env.VITE_SNAPSHOT_SHARING_ENABLED === 'true';
 
   const open = async () => {
+    const capture = ++opening.current;
     setRegular(null);
     setShort(null);
     setError(null);
@@ -75,15 +79,18 @@ export function SnapshotShareButton({
     dialog.current?.showModal();
     try {
       const target = await createTarget();
+      if (capture !== opening.current) return;
       if (target) setRegular(target);
       else setError('The view changed. Close and open sharing again.');
     } catch (e) {
+      if (capture !== opening.current) return;
       setError(e instanceof Error ? e.message : 'This view cannot be shared.');
     }
   };
 
   const publish = async () => {
     if (!regular || busy) return;
+    const requested = retry.current;
     setBusy(true);
     setError(null);
     try {
@@ -94,13 +101,13 @@ export function SnapshotShareButton({
       if (address.origin !== location.origin || !address.pathname.startsWith(base.pathname))
         throw new Error('This link is not on this LayerBench site.');
       const target = `/${address.pathname.slice(base.pathname.length)}${address.search}${address.hash}`;
-      retry.current = readPending();
+      retry.current = requested;
       if (
         retry.current &&
         Date.now() - Number(retry.current.key.split('.')[0]) > 48 * 60 * 60 * 1000
       ) {
         retry.current = null;
-        savePending(null);
+        if (readPending()?.key === requested?.key) savePending(null);
         throw new Error(
           'The previous request may have succeeded, but its retry expired. Create a new short link only if you want another one.',
         );
@@ -124,19 +131,26 @@ export function SnapshotShareButton({
       }
       if (session.kind === 'unavailable') throw new Error(messages.unavailable);
       const existing = readPending();
-      if (existing && (existing.target !== target || existing.login !== session.login)) {
+      if (
+        (requested && (requested.target !== target || requested.accountId !== session.accountId)) ||
+        (existing &&
+          (existing.target !== target ||
+            existing.accountId !== session.accountId ||
+            (requested && existing.key !== requested.key)))
+      ) {
         setCanAbandon(true);
         throw new Error(
           'The earlier request may have succeeded under another view or account. Return to it, or abandon that retry.',
         );
       }
-      const pending = existing ?? {
-        target,
-        key: `${Date.now()}.${crypto.randomUUID()}`,
-        login: session.login,
-      };
+      const pending = requested ??
+        existing ?? {
+          target,
+          key: `${Date.now()}.${crypto.randomUUID()}`,
+          accountId: session.accountId,
+        };
       retry.current = pending;
-      savePending(pending);
+      if (!requested || existing?.key === requested.key) savePending(pending);
       const result = await publishSnapshot(
         import.meta.env.VITE_AUTH_ORIGIN ?? '',
         session.session,
@@ -196,7 +210,14 @@ export function SnapshotShareButton({
         </svg>
         <span className="hidden sm:inline">Short link</span>
       </button>
-      <dialog ref={dialog} className="modal" aria-labelledby="snapshot-share-title">
+      <dialog
+        ref={dialog}
+        className="modal"
+        aria-labelledby="snapshot-share-title"
+        onClose={() => {
+          opening.current++;
+        }}
+      >
         <div className="modal-box space-y-3">
           <h2 id="snapshot-share-title" className="font-semibold">
             Share a snapshot
@@ -282,7 +303,14 @@ export function SnapshotShareButton({
             </button>
           )}
           <div className="modal-action">
-            <button type="button" className="btn" onClick={() => dialog.current?.close()}>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                opening.current++;
+                dialog.current?.close();
+              }}
+            >
               Close
             </button>
           </div>

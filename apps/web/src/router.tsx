@@ -38,7 +38,7 @@ const RulesView = lazy(() =>
 function parseSearch(searchStr: string): RawSearch {
   const out: RawSearch = {};
   for (const [k, v] of new URLSearchParams(searchStr)) out[k] = v;
-  if (new URLSearchParams(searchStr).getAll('share').length > 1) out.__duplicateShare = '1';
+  if (new URLSearchParams(searchStr).getAll('share').length > 1) out.share = '!';
   return out;
 }
 
@@ -46,7 +46,6 @@ function parseSearch(searchStr: string): RawSearch {
 function stringifySearch(search: RawSearch): string {
   const sp = new URLSearchParams();
   for (const key of Object.keys(search).sort()) {
-    if (key === '__duplicateShare') continue;
     const value = search[key];
     if (value !== undefined && value !== null && value !== '') sp.set(key, String(value));
   }
@@ -79,9 +78,7 @@ const homeRoute = createRoute({
     const oauth = ['code', 'state', 'error', 'error_description', 'error_uri'].some((key) =>
       params.has(key),
     );
-    const code = search.__duplicateShare
-      ? { kind: 'invalid' as const }
-      : snapshotCode(location.searchStr);
+    const code = snapshotCode(location.searchStr);
     if (oauth || code.kind === 'absent') throw redirect({ to: '/library', search, replace: true });
     return { snapshotCode: code };
   },

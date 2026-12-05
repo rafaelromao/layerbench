@@ -20,12 +20,32 @@ describe('short-link dialog', () => {
     fetcher.mockRestore();
   });
 
+  it('ignores an earlier capture that finishes after reopening', async () => {
+    let finish!: (target: string) => void;
+    const old = new Promise<string>((resolve) => {
+      finish = resolve;
+    });
+    const createTarget = vi
+      .fn()
+      .mockReturnValueOnce(old)
+      .mockResolvedValueOnce('https://example.com/compare?layout=new');
+    const user = userEvent.setup();
+    render(<SnapshotShareButton createTarget={createTarget} />);
+    await user.click(screen.getByRole('button', { name: 'Short link' }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: 'Short link' }));
+    const input = await screen.findByLabelText('Regular link');
+    expect(input).toHaveValue('https://example.com/compare?layout=new');
+    finish('https://example.com/compare?layout=old');
+    await vi.waitFor(() => expect(input).toHaveValue('https://example.com/compare?layout=new'));
+  });
+
   it('publishes only after explicit confirmation', async () => {
     vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
     auth.useGitHubSession.setState({ status: 'signed-in' });
     const session = vi
       .spyOn(auth, 'sharingSession')
-      .mockResolvedValue({ kind: 'ready', session: 'sealed', login: 'alice' });
+      .mockResolvedValue({ kind: 'ready', session: 'sealed', accountId: 1 });
     const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(JSON.stringify({ id: 'xPt0aO' }), {
         status: 201,
@@ -91,7 +111,7 @@ describe('short-link dialog', () => {
     auth.useGitHubSession.setState({ status: 'signed-in' });
     const session = vi
       .spyOn(auth, 'sharingSession')
-      .mockResolvedValue({ kind: 'ready', session: 'sealed', login: 'alice' });
+      .mockResolvedValue({ kind: 'ready', session: 'sealed', accountId: 1 });
     const fetcher = vi
       .spyOn(globalThis, 'fetch')
       .mockRejectedValueOnce(new Error('network'))
@@ -144,7 +164,7 @@ describe('short-link dialog', () => {
     auth.useGitHubSession.setState({ status: 'signed-in' });
     const session = vi
       .spyOn(auth, 'sharingSession')
-      .mockResolvedValue({ kind: 'ready', session: 'sealed', login: 'alice' });
+      .mockResolvedValue({ kind: 'ready', session: 'sealed', accountId: 1 });
     const fetcher = vi
       .spyOn(globalThis, 'fetch')
       .mockRejectedValueOnce(new Error('network'))
@@ -182,7 +202,7 @@ describe('short-link dialog', () => {
     auth.useGitHubSession.setState({ status: 'signed-in' });
     const session = vi
       .spyOn(auth, 'sharingSession')
-      .mockResolvedValue({ kind: 'ready', session: 'sealed', login: 'alice' });
+      .mockResolvedValue({ kind: 'ready', session: 'sealed', accountId: 1 });
     const fetcher = vi
       .spyOn(globalThis, 'fetch')
       .mockRejectedValueOnce(new Error('network'))
@@ -224,7 +244,7 @@ describe('short-link dialog', () => {
     auth.useGitHubSession.setState({ status: 'signed-in' });
     const session = vi
       .spyOn(auth, 'sharingSession')
-      .mockResolvedValue({ kind: 'ready', session: 'sealed', login: 'alice' });
+      .mockResolvedValue({ kind: 'ready', session: 'sealed', accountId: 1 });
     const fetcher = vi
       .spyOn(globalThis, 'fetch')
       .mockRejectedValueOnce(new Error('network'))
@@ -265,9 +285,9 @@ describe('short-link dialog', () => {
     auth.useGitHubSession.setState({ status: 'signed-in' });
     const session = vi
       .spyOn(auth, 'sharingSession')
-      .mockResolvedValueOnce({ kind: 'ready', session: 'alice-session', login: 'alice' })
-      .mockResolvedValueOnce({ kind: 'ready', session: 'bob-session', login: 'bob' })
-      .mockResolvedValueOnce({ kind: 'ready', session: 'renewed', login: 'alice' });
+      .mockResolvedValueOnce({ kind: 'ready', session: 'alice-session', accountId: 1 })
+      .mockResolvedValueOnce({ kind: 'ready', session: 'bob-session', accountId: 2 })
+      .mockResolvedValueOnce({ kind: 'ready', session: 'renewed', accountId: 1 });
     const fetcher = vi
       .spyOn(globalThis, 'fetch')
       .mockRejectedValueOnce(new Error('network'))
@@ -308,7 +328,7 @@ describe('short-link dialog', () => {
     auth.useGitHubSession.setState({ status: 'signed-in' });
     const session = vi
       .spyOn(auth, 'sharingSession')
-      .mockResolvedValue({ kind: 'ready', session: 'sealed', login: 'alice' });
+      .mockResolvedValue({ kind: 'ready', session: 'sealed', accountId: 1 });
     let finishFirst!: (response: Response) => void;
     const firstResponse = new Promise<Response>((resolve) => {
       finishFirst = resolve;
@@ -353,6 +373,61 @@ describe('short-link dialog', () => {
     expect(third.idempotencyKey).toBe(second.idempotencyKey);
     session.mockRestore();
     fetcher.mockRestore();
+    auth.useGitHubSession.setState({ status: 'unknown' });
+    vi.unstubAllEnvs();
+  });
+
+  it('replays the captured key when the first request succeeds during retry validation', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    let finishAuth!: (value: { kind: 'ready'; session: string; accountId: number }) => void;
+    const authWait = new Promise<{ kind: 'ready'; session: string; accountId: number }>(
+      (resolve) => {
+        finishAuth = resolve;
+      },
+    );
+    const session = vi
+      .spyOn(auth, 'sharingSession')
+      .mockResolvedValueOnce({ kind: 'ready', session: 'sealed', accountId: 1 })
+      .mockReturnValueOnce(authWait);
+    let finishFirst!: (value: Response) => void;
+    const firstResponse = new Promise<Response>((resolve) => {
+      finishFirst = resolve;
+    });
+    const ok = () =>
+      new Response(JSON.stringify({ id: 'xPt0aO' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    const fetcher = vi
+      .spyOn(globalThis, 'fetch')
+      .mockReturnValueOnce(firstResponse)
+      .mockResolvedValueOnce(ok());
+    const target = async () =>
+      `${location.origin}/analyze?corpus=pt-br-general&layout=qwerty&share=1`;
+    const user = userEvent.setup();
+    const first = render(<SnapshotShareButton createTarget={target} />);
+    await user.click(screen.getByRole('button', { name: 'Short link' }));
+    await screen.findByLabelText('Regular link');
+    await user.click(screen.getByRole('button', { name: 'Create short link' }));
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    first.unmount();
+    render(<SnapshotShareButton createTarget={target} />);
+    await user.click(screen.getByRole('button', { name: 'Short link' }));
+    await screen.findByLabelText('Regular link');
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await vi.waitFor(() => expect(session).toHaveBeenCalledTimes(2));
+    finishFirst(ok());
+    await vi.waitFor(() =>
+      expect(sessionStorage.getItem('layerbench.snapshot.pending')).toBeNull(),
+    );
+    finishAuth({ kind: 'ready', session: 'sealed', accountId: 1 });
+    await screen.findByLabelText('Short link to copy');
+    const a = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
+    const b = JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body));
+    expect(b.idempotencyKey).toBe(a.idempotencyKey);
+    fetcher.mockRestore();
+    session.mockRestore();
     auth.useGitHubSession.setState({ status: 'unknown' });
     vi.unstubAllEnvs();
   });
