@@ -219,6 +219,47 @@ describe('short-link dialog', () => {
     vi.unstubAllEnvs();
   });
 
+  it('allows explicitly abandoning an uncertain retry to share a changed view', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    const session = vi
+      .spyOn(auth, 'sharingSession')
+      .mockResolvedValue({ kind: 'ready', session: 'sealed' });
+    const fetcher = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 'xPt0aO' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      );
+    let layout = 'qwerty';
+    const createTarget = async () =>
+      `${location.origin}/analyze?corpus=pt-br-general&layout=${layout}&share=1`;
+    const user = userEvent.setup();
+    render(<SnapshotShareButton createTarget={createTarget} />);
+    await user.click(screen.getByRole('button', { name: 'Short link' }));
+    await screen.findByLabelText('Regular link');
+    await user.click(screen.getByRole('button', { name: 'Create short link' }));
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    layout = 'colemak';
+    await user.click(screen.getByRole('button', { name: 'Short link' }));
+    await screen.findByLabelText('Regular link');
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/may have succeeded/i);
+    await user.click(screen.getByRole('button', { name: 'Abandon previous retry' }));
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('button', { name: 'Create short link' }));
+    await screen.findByLabelText('Short link to copy');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    fetcher.mockRestore();
+    session.mockRestore();
+    auth.useGitHubSession.setState({ status: 'unknown' });
+    vi.unstubAllEnvs();
+  });
+
   it('reports a temporary session outage without asking the user to sign in again', async () => {
     vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
     auth.useGitHubSession.setState({ status: 'signed-in' });

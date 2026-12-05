@@ -60,6 +60,7 @@ export function SnapshotShareButton({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [needsSignIn, setNeedsSignIn] = useState(false);
+  const [canAbandon, setCanAbandon] = useState(false);
   const enabled = import.meta.env.VITE_SNAPSHOT_SHARING_ENABLED === 'true';
 
   const open = async () => {
@@ -67,6 +68,7 @@ export function SnapshotShareButton({
     setShort(null);
     setError(null);
     setNeedsSignIn(false);
+    setCanAbandon(false);
     dialog.current?.showModal();
     try {
       const target = await createTarget();
@@ -99,10 +101,12 @@ export function SnapshotShareButton({
           'The previous request may have succeeded, but its retry expired. Create a new short link only if you want another one.',
         );
       }
-      if (retry.current && retry.current.target !== target)
+      if (retry.current && retry.current.target !== target) {
+        setCanAbandon(true);
         throw new Error(
-          'The earlier request may have succeeded. Reopen the original view to retry it.',
+          'The earlier request may have succeeded. Reopen the original view to retry it, or abandon that retry to share this view.',
         );
+      }
       if (target.length > 48 * 1024)
         throw new Error(
           'This snapshot is too large for a short link. Copy the regular link instead.',
@@ -230,6 +234,20 @@ export function SnapshotShareButton({
             </div>
           )}
           {error && <p role="alert">{error}</p>}
+          {canAbandon && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                retry.current = null;
+                savePending(null);
+                setCanAbandon(false);
+                setError(null);
+              }}
+            >
+              Abandon previous retry
+            </button>
+          )}
           {!enabled || status === 'unavailable' ? (
             <p>Short links are unavailable on this site.</p>
           ) : status !== 'signed-in' || needsSignIn ? (
