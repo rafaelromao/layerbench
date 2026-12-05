@@ -174,6 +174,25 @@ test('the Board tab holds the Key hint and A word, typed over the board, whose c
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
+test('Undo and Redo share the language row, to the right and above the metrics', async ({ page }) => {
+  await openEdit(page);
+  const summary = page.getByRole('region', { name: 'Summary' });
+  const languages = summary.getByRole('group', { name: 'Languages it is for' });
+  const undo = summary.getByRole('button', { name: 'Undo' });
+  const redo = summary.getByRole('button', { name: 'Redo' });
+  const metrics = summary.getByRole('list', { name: 'Summary metrics' });
+  const [l, u, r, m] = await Promise.all(
+    [languages, undo, redo, metrics].map((it) => it.boundingBox()),
+  );
+  if (!l || !u || !r || !m) throw new Error('Summary controls or metrics not drawn');
+  expect(Math.abs(l.y + l.height / 2 - u.y - u.height / 2)).toBeLessThanOrEqual(1);
+  expect(Math.abs(u.y - r.y)).toBeLessThanOrEqual(1);
+  expect(u.x).toBeGreaterThanOrEqual(l.x + l.width - 1);
+  expect(r.x + r.width).toBeGreaterThanOrEqual(m.x + m.width - 1);
+  expect(m.y).toBeGreaterThanOrEqual(Math.max(u.y + u.height, r.y + r.height));
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
 test.describe('on a phone', () => {
   test.skip(({ isMobile }) => !isMobile, 'phone layout only');
 
@@ -313,18 +332,27 @@ test.describe('on a phone', () => {
     await page.getByRole('button', { name: /^Key LHM:/ }).tap();
     await expect(editing).toHaveCount(0);
 
-    // Both buttons are above the board, so the page is at the top, where a thumb reaches them.
-    await page.evaluate(() => window.scrollTo(0, 0));
+    // The buttons are in the Summary. Restoring a selection can change the height of the card,
+    // but must not request a scroll to the inspector.
+    await page.evaluate(() => {
+      const scrollIntoView = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function (options) {
+        if (this.matches('.lb-edit-inspector')) {
+          document.documentElement.dataset.inspectorScroll = 'yes';
+        }
+        scrollIntoView.call(this, options);
+      };
+    });
     for (const [name, selected] of [
       ['Undo', 1],
       ['Redo', 0],
     ] as const) {
       await page.getByRole('button', { name }).tap();
       await expect(editing).toHaveCount(selected);
-      // Given the time a smooth scroll takes, the page is still where it was: on the shortest
-      // phone the editor opens below the fold, and it is not brought into view.
-      await page.waitForTimeout(700);
-      expect(await page.evaluate(() => window.scrollY), name).toBe(0);
+      expect(
+        await page.evaluate(() => document.documentElement.dataset.inspectorScroll),
+        name,
+      ).toBeUndefined();
     }
   });
 

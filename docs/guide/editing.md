@@ -20,7 +20,8 @@ puts the selection away itself.
 3. **Fill in the rest**, such as the symbol it types, the layer it reaches or what a hold does.
 
 Every change is kept as you make it, so there is nothing to apply. **Undo** (↶) and **Redo** (↷),
-in the bar of tabs, on every tab, step back and forth through your changes. **Save**, beside the
+to the right of the languages above the metrics in the **Summary**, step back and forth through
+your changes on every tab. **Save**, beside the
 layout's name at the top, keeps it in **Library**, and until then the name is marked *unsaved* and
 **Cancel** beside **Save** gives the layout back as it was opened or last saved, in one step that
 **Undo** takes back. On a
