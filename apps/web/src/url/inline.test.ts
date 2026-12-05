@@ -20,6 +20,20 @@ describe('inline layout links', () => {
     expect(toCanonicalJson(decoded.layout)).toEqual(toCanonicalJson(layout));
   });
 
+  it('rejects alternate base64url spellings in strict mode', async () => {
+    const layout = bundledLayout('colemak-dh')!;
+    let blob = '';
+    for (let i = 0; i < 20; i++) {
+      blob = await encodeInline({ ...layout, name: `${layout.name}${'x'.repeat(i)}` });
+      if (blob.length % 4 !== 0) break;
+    }
+    expect(blob.length % 4).not.toBe(0);
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const altered = blob.slice(0, -1) + alphabet[alphabet.indexOf(blob.at(-1)!) + 1];
+    expect((await decodeInline(blob, MAX_INLINE_BYTES, true)).ok).toBe(true);
+    expect((await decodeInline(altered, MAX_INLINE_BYTES, true)).ok).toBe(false);
+  });
+
   it('reads the blob this engine writes for Magic Romak', async () => {
     const decoded = await decodeInline(blobFixture('inline-magic-romak.txt'));
     expect(decoded.ok).toBe(true);

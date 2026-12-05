@@ -333,6 +333,23 @@ export async function getToken(): Promise<string> {
   return renewed.value;
 }
 
+/** A current sealed session for an explicit snapshot publication, never exposed in a URL. */
+export async function sharingSession(): Promise<
+  { kind: 'ready'; session: string; login: string } | { kind: 'sign-in' } | { kind: 'unavailable' }
+> {
+  try {
+    await getToken();
+    const session = storedSession();
+    const login = useGitHubSession.getState().login;
+    return session && login ? { kind: 'ready', session, login } : { kind: 'sign-in' };
+  } catch {
+    const { status, problem } = useGitHubSession.getState();
+    return {
+      kind: status === 'signed-out' && problem !== 'unreachable' ? 'sign-in' : 'unavailable',
+    };
+  }
+}
+
 /** GitHub turned this token down: have it renewed, or find out the session is over. */
 function onUnauthorized(rejected: string): void {
   if (token?.value === rejected) token = null;
@@ -465,6 +482,8 @@ export function returnFromGitHub(): SignInReturn | null {
       : null;
 
   for (const name of FROM_GITHUB) params.delete(name);
+  // A share code attached to the callback is not the page that initiated sign-in.
+  params.delete('share');
   const rest = params.toString();
   history.replaceState(
     null,

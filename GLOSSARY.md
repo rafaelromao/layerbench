@@ -190,6 +190,11 @@ macro, an alt repeat or a mod morph. A sentence space, which changes with the ke
 as an adaptive key.
 _Avoid_: magic, advanced key, extra feature
 
+**Short link**:
+A public, unlisted link to a snapshot of an Analyze layout or Compare pair and its analysis settings.
+Anyone with the link can open it; inactive links are removed monthly after a year.
+_Avoid_: private link
+
 **Special layout**:
 A layout with a special feature, more than one alpha layer, or a board of fewer than 34 keys. A
 bundled one is its author's design, with its author's own layers where its author defines them,

@@ -7,6 +7,9 @@ import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { encodeInline } from '../url/inline.js';
 import { encodeRuleSnapshot } from '../url/rule-snapshot.js';
+import { buildPortableTarget } from '../url/share-target.js';
+import { publishSnapshot } from '../url/snapshot-api.js';
+import { openSnapshotTarget } from '../url/snapshot-target.js';
 
 const origin = 'https://layerbench.github.io';
 const worker = 'https://worker.example';
@@ -223,6 +226,46 @@ it('opens a newly created snapshot immediately from Pages without a session', as
   expect(opened.headers.get('Access-Control-Allow-Origin')).toBe(origin);
   expect(opened.headers.get('Cache-Control')).toBe('no-store');
   expect(await opened.json()).toEqual({ target });
+});
+
+it('accepts browser-built snapshot targets with custom layouts and rules', async () => {
+  const session = await signIn('contract-481');
+  const ref = `inline:${await encodeInline(bundledLayout('qwerty')!)}`;
+  const href = await buildPortableTarget({
+    route: 'compare',
+    baseHref: '/compare',
+    origin,
+    search: { corpus: 'en-general', layout: ref, b: ref, rules: 'custom:test' },
+    rulesSnapshot: encodeRuleSnapshot({ globals: {}, rules: [] }),
+  });
+  const url = new URL(href);
+  const relative = `${url.pathname}${url.search}${url.hash}`;
+  expect((await openSnapshotTarget(relative, origin)).ok).toBe(true);
+  const transport: typeof fetch = async (input, init) => {
+    const response = await runtime.dispatchFetch(String(input), {
+      method: init?.method,
+      body: init?.body as string,
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: origin,
+        'CF-Connecting-IP': '198.51.100.242',
+      },
+    });
+    return new Response(await response.text(), {
+      status: response.status,
+      headers: { 'Content-Type': response.headers.get('Content-Type') ?? '' },
+    });
+  };
+  const result = await publishSnapshot(
+    worker,
+    session,
+    relative,
+    `${Date.now()}.${crypto.randomUUID()}`,
+    transport,
+  );
+  expect(result.kind).toBe('created');
+  if (result.kind !== 'created') return;
+  expect(await (await resolve(result.id)).json()).toEqual({ target: relative });
 });
 
 it('rejects targets outside the portable structure', async () => {

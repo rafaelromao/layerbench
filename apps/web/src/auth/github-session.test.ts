@@ -638,6 +638,19 @@ describe('the trip to GitHub', () => {
     expect(lastToast()).toBe(FAILED);
   });
 
+  it('does not interpret callback share parameters as a fresh link', () => {
+    history.replaceState(null, '', '/?code=the-code&state=s&share=xPt0aO');
+    expect(returnFromGitHub()).toBeNull();
+    expect(location.pathname + location.search).toBe('/');
+  });
+
+  it('restores a saved short link instead of callback share parameters', () => {
+    pending('/?share=Ab43Kd');
+    history.replaceState(null, '', '/?code=the-code&state=s&share=xPt0aO');
+    expect(returnFromGitHub()).toEqual({ code: 'the-code', verifier: VERIFIER });
+    expect(location.pathname + location.search).toBe('/?share=Ab43Kd');
+  });
+
   it('says so when GitHub refuses the code', async () => {
     pending('/library');
     history.replaceState(null, '', '/?code=the-code&state=s');
