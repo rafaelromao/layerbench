@@ -94,7 +94,6 @@ export function SnapshotShareButton({
       } else {
         setError(messages[result.kind]);
         if (result.kind === 'sign-in') setNeedsSignIn(true);
-        if (result.kind !== 'unavailable') retry.current = null;
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not create a short link.');

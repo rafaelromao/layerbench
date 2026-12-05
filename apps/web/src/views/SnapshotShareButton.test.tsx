@@ -86,7 +86,7 @@ describe('short-link dialog', () => {
     vi.unstubAllEnvs();
   });
 
-  it('retries an ambiguous publication with the same key after closing and reopening', async () => {
+  it('retains an ambiguous request through a blocked retry and reopening', async () => {
     vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
     auth.useGitHubSession.setState({ status: 'signed-in' });
     const session = vi
@@ -95,6 +95,12 @@ describe('short-link dialog', () => {
     const fetcher = vi
       .spyOn(globalThis, 'fetch')
       .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: 'blocked' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ id: 'xPt0aO' }), {
           status: 200,
@@ -113,6 +119,8 @@ describe('short-link dialog', () => {
     await screen.findByLabelText('Regular link');
     await user.click(screen.getByRole('button', { name: 'Create short link' }));
     await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/capacity/i);
     await user.click(screen.getByRole('button', { name: 'Close' }));
     await user.click(screen.getByRole('button', { name: 'Short link' }));
     await screen.findByLabelText('Regular link');
@@ -120,8 +128,11 @@ describe('short-link dialog', () => {
     await screen.findByLabelText('Short link to copy');
     const first = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
     const second = JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body));
+    const third = JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body));
     expect(second.idempotencyKey).toBe(first.idempotencyKey);
     expect(second.target).toBe(first.target);
+    expect(third.idempotencyKey).toBe(first.idempotencyKey);
+    expect(third.target).toBe(first.target);
     fetcher.mockRestore();
     session.mockRestore();
     auth.useGitHubSession.setState({ status: 'unknown' });
