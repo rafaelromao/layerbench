@@ -460,6 +460,8 @@ function ComparePage({
       throw new Error('Wait for the available texts to finish loading before sharing.');
     const corpusError = portableCorpusError(params.corpus, params.corpus2, corpora);
     if (corpusError) throw new Error(corpusError);
+    if (a.ref === params.layoutRef && a.error) throw new Error(`Layout A: ${a.error}`);
+    if (b.ref === refB && b.error) throw new Error(`Layout B: ${b.error}`);
     const [layoutARef, layoutBRef] = await Promise.all([
       capturedLayoutRef(params.layoutRef, a),
       capturedLayoutRef(refB, b),

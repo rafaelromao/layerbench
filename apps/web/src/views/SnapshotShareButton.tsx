@@ -12,7 +12,7 @@ const messages: Record<Exclude<PublishOutcome['kind'], 'created'>, string> = {
   unavailable: 'Sharing is temporarily unavailable. Retry uses the same request.',
 };
 
-type Pending = { target: string; key: string };
+type Pending = { target: string; key: string; login: string };
 const pendingStorageKey = 'layerbench.snapshot.pending';
 let pendingInMemory: Pending | null = null;
 
@@ -26,9 +26,11 @@ function readPending(): Pending | null {
       typeof value.target === 'string' &&
       'key' in value &&
       typeof value.key === 'string' &&
+      'login' in value &&
+      typeof value.login === 'string' &&
       /^\d+\.[0-9a-f-]{36}$/i.test(value.key)
     )
-      return { target: value.target, key: value.key };
+      return { target: value.target, key: value.key, login: value.login };
   } catch {
     // Storage can be unavailable; keep the retry in memory for this page.
   }
@@ -69,6 +71,7 @@ export function SnapshotShareButton({
     setError(null);
     setNeedsSignIn(false);
     setCanAbandon(false);
+    retry.current = readPending();
     dialog.current?.showModal();
     try {
       const target = await createTarget();
@@ -91,6 +94,7 @@ export function SnapshotShareButton({
       if (address.origin !== location.origin || !address.pathname.startsWith(base.pathname))
         throw new Error('This link is not on this LayerBench site.');
       const target = `/${address.pathname.slice(base.pathname.length)}${address.search}${address.hash}`;
+      retry.current = readPending();
       if (
         retry.current &&
         Date.now() - Number(retry.current.key.split('.')[0]) > 48 * 60 * 60 * 1000
@@ -119,7 +123,18 @@ export function SnapshotShareButton({
         throw new Error(messages['sign-in']);
       }
       if (session.kind === 'unavailable') throw new Error(messages.unavailable);
-      const pending = retry.current ?? { target, key: `${Date.now()}.${crypto.randomUUID()}` };
+      const existing = readPending();
+      if (existing && (existing.target !== target || existing.login !== session.login)) {
+        setCanAbandon(true);
+        throw new Error(
+          'The earlier request may have succeeded under another view or account. Return to it, or abandon that retry.',
+        );
+      }
+      const pending = existing ?? {
+        target,
+        key: `${Date.now()}.${crypto.randomUUID()}`,
+        login: session.login,
+      };
       retry.current = pending;
       savePending(pending);
       const result = await publishSnapshot(
@@ -132,8 +147,10 @@ export function SnapshotShareButton({
         const url = new URL(import.meta.env.BASE_URL, location.origin);
         url.searchParams.set('share', result.id);
         setShort(url.href);
-        retry.current = null;
-        savePending(null);
+        if (readPending()?.key === pending.key) {
+          retry.current = null;
+          savePending(null);
+        }
       } else {
         setError(messages[result.kind]);
         if (result.kind === 'sign-in') setNeedsSignIn(true);
@@ -239,8 +256,8 @@ export function SnapshotShareButton({
               type="button"
               className="btn btn-sm"
               onClick={() => {
-                retry.current = null;
-                savePending(null);
+                if (readPending()?.key === retry.current?.key) savePending(null);
+                retry.current = readPending();
                 setCanAbandon(false);
                 setError(null);
               }}

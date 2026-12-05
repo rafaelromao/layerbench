@@ -87,7 +87,7 @@ describe('homepage snapshot links', () => {
         },
       ),
     );
-    const route = renderRoute('/?share=xPt0aO&utm=discard');
+    const route = renderRoute('/?share=xPt0aO&utm=discard#share=other');
     await waitFor(() => expect(route.currentPath()).toBe('/analyze'));
     expect(route.currentSearch()).not.toContain('utm');
     expect(fetch).toHaveBeenCalledWith(
@@ -144,6 +144,21 @@ describe('homepage snapshot links', () => {
     fetch.mockRestore();
     vi.unstubAllEnvs();
   });
+
+  it.each(['/?share=1#share=xPt0aO', '/?share=1&share=xPt0aO#share=xPt0aO'])(
+    'does not rewrite homepage code from fragment: %s',
+    async (address) => {
+      vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+      const fetch = vi.spyOn(globalThis, 'fetch');
+      renderRoute(address);
+      expect(
+        await screen.findByRole('heading', { name: 'Invalid share link' }),
+      ).toBeInTheDocument();
+      expect(fetch.mock.calls.some(([url]) => String(url).includes('/api/share'))).toBe(false);
+      fetch.mockRestore();
+      vi.unstubAllEnvs();
+    },
+  );
 });
 
 describe('rendering errors', () => {

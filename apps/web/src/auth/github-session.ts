@@ -335,12 +335,13 @@ export async function getToken(): Promise<string> {
 
 /** A current sealed session for an explicit snapshot publication, never exposed in a URL. */
 export async function sharingSession(): Promise<
-  { kind: 'ready'; session: string } | { kind: 'sign-in' } | { kind: 'unavailable' }
+  { kind: 'ready'; session: string; login: string } | { kind: 'sign-in' } | { kind: 'unavailable' }
 > {
   try {
     await getToken();
     const session = storedSession();
-    return session ? { kind: 'ready', session } : { kind: 'sign-in' };
+    const login = useGitHubSession.getState().login;
+    return session && login ? { kind: 'ready', session, login } : { kind: 'sign-in' };
   } catch {
     const { status, problem } = useGitHubSession.getState();
     return {
