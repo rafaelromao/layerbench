@@ -1,8 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { dirname, join, normalize, sep } from 'node:path';
-import { comparePath, layoutPath } from '../url/public-route.js';
-import type { Catalog, Manifest } from './catalog.js';
+import { type Catalog, comparePath, layoutPath, type Manifest } from './catalog.js';
 
 export function writeFiles(dir: string, files: Catalog['files']): void {
   for (const [path, content] of files) {
@@ -63,18 +62,12 @@ export function pagesServer(root: string): Server {
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47];
 
-/** The public paths a manifest promises: the primary pages, in order, then those of its aliases. */
+/** The public paths a manifest promises: every page it lists, layouts first. */
 export function manifestPaths(manifest: Manifest): string[] {
-  const ids = manifest.layouts;
-  const paths = ids.map(layoutPath);
-  for (const a of ids) for (const b of ids) paths.push(comparePath(a, b));
-  for (const from of Object.keys(manifest.aliases)) {
-    paths.push(layoutPath(from));
-    for (const o of [...ids, from]) {
-      paths.push(comparePath(from, o), comparePath(o, from));
-    }
-  }
-  return [...new Set(paths)];
+  return [
+    ...manifest.layouts.map(layoutPath),
+    ...manifest.compares.map((pair) => comparePath(...(pair.split('/') as [string, string]))),
+  ];
 }
 
 /**

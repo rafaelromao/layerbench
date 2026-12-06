@@ -1,6 +1,12 @@
-import type { Layout } from '@layerbench/core';
+import { type Layout, parsePublicSegment, publicSegment } from '@layerbench/core';
 import type { CommunityRead } from '../community/community.js';
-import { publicSegment } from '../url/public-route.js';
+
+/** An ID is its own URL segment: this fails for anything the public codec would not write. */
+export function segment(id: string): string {
+  const ref = parsePublicSegment(id);
+  if (!ref || publicSegment(ref) !== id) throw new Error(`${id} has no public address`);
+  return id;
+}
 
 /** A layout a public URL can name: by its stable public ID, never by its display name. */
 export interface PublicEntry {
@@ -37,7 +43,7 @@ export function publicEntries(bundled: Layout[], community: CommunityRead[]): Pu
   }
   const seen = new Set<string>();
   for (const e of entries) {
-    publicSegment(e.id);
+    segment(e.id);
     if (seen.has(e.id)) throw new Error(`Duplicate public layout ID ${e.id}`);
     seen.add(e.id);
   }

@@ -1,20 +1,18 @@
 import { createHash } from 'node:crypto';
-import { type Layout, toCanonicalJson } from '@layerbench/core';
+import { type Layout, type PublishedCatalog, toCanonicalJson } from '@layerbench/core';
 import type { CommunityRead } from '../community/community.js';
-import { comparePath, comparisonImageKey, layoutPath, publicSegment } from '../url/public-route.js';
 import {
   byline,
   COMPARE_ART_A,
   COMPARE_ART_B,
   compareCard,
-  defaultCard,
   illustration,
   LAYOUT_ART,
   layoutCard,
   TEMPLATE_VERSION,
 } from './card.js';
 import { type PageMeta, renderPage } from './page.js';
-import { type PublicEntry, publicAliases, publicEntries } from './resolve.js';
+import { type PublicEntry, publicAliases, publicEntries, segment } from './resolve.js';
 
 /** Bumped when the way images are rendered (the library, its settings) changes. */
 export const RENDERER_VERSION = 'sharp-1';
@@ -23,15 +21,17 @@ export const GENERIC_IMAGE = '/preview/default.png';
 
 export type Bytes = Uint8Array;
 
-export interface Manifest {
+export interface Manifest extends PublishedCatalog {
   version: 1;
   /** The commits the application and the community data were built from. */
   app: string;
   community: string;
   /** The renderer, template and font the images were made with. */
   renderer: string;
-  /** Public IDs with a primary page, in catalog order. */
+  /** Segments with a page, the primary ones in catalog order, then the aliases'. */
   layouts: string[];
+  /** `<a>/<b>` of every ordered page: both orders of a pair, self-comparisons, then aliases'. */
+  compares: string[];
   /** Compatibility aliases, `old ID → current ID`. */
   aliases: Record<string, string>;
   /** Image path → the fingerprint of what it was made from. */
@@ -67,8 +67,22 @@ export interface Catalog {
 
 const sha = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 
-/** A file name for an ID: its public segment, with `%` made `~`, which no ID holds. */
-export const fileKey = (id: string) => publicSegment(id).replaceAll('%', '~');
+export const layoutPath = (id: string) => `/layout/${segment(id)}/`;
+export const comparePath = (a: string, b: string) => `/compare/${segment(a)}/${segment(b)}/`;
+
+/** A file name for an ID: its segment with `:` made `~3A`; `~` is in no segment. */
+export const fileKey = (id: string) => segment(id).replaceAll(':', '~3A');
+
+/**
+ * The name of the image both orders of a pair share: the sorted segments, `-` made `~2D` so the
+ * `--` between them occurs in neither, `:` made `~3A`.
+ */
+export function comparisonImageKey(a: string, b: string): string {
+  return [a, b]
+    .sort()
+    .map((id) => fileKey(id).replaceAll('-', '~2D'))
+    .join('--');
+}
 
 /** The directory a public path is served from: the URL's segment, decoded as a server does. */
 const dirOf = (path: string) => decodeURIComponent(path.replace(/^\/|\/$/g, ''));
@@ -132,11 +146,6 @@ export async function buildCatalog(input: CatalogInput): Promise<Catalog> {
   const entry = new Map(entries.map((e) => [e.id, e]));
   const get = (id: string) => entry.get(id) as PublicEntry;
 
-  await image(
-    '/preview/default.png',
-    sha([TEMPLATE_VERSION, RENDERER_VERSION, input.fonts].join()),
-    defaultCard,
-  );
   for (const e of entries) {
     await image(layoutImagePath(e.id), fingerprint(e.id), () =>
       layoutCard(e.layout, (art.get(e.id) as { full: string }).full),
@@ -187,18 +196,28 @@ export async function buildCatalog(input: CatalogInput): Promise<Catalog> {
   };
 
   const ids = entries.map((e) => e.id);
+  const layouts = [...ids];
+  const compares: string[] = [];
   for (const e of entries) page(layoutPath(e.id), layoutMeta(e));
-  for (const a of ids) for (const b of ids) page(comparePath(a, b), compareMeta(a, b));
+  for (const a of ids) {
+    for (const b of ids) {
+      page(comparePath(a, b), compareMeta(a, b));
+      compares.push(`${a}/${b}`);
+    }
+  }
   const primary = pageCount.n;
   // An alias page carries its target's card and is its own address, so a link made before a
   // promotion still opens, in the order it was shared.
   for (const [from, to] of Object.entries(aliases)) {
     page(layoutPath(from), layoutMeta(get(to)));
+    layouts.push(from);
     for (const other of ids) {
       page(comparePath(from, other), compareMeta(to, other));
       page(comparePath(other, from), compareMeta(other, to));
+      compares.push(`${from}/${other}`, `${other}/${from}`);
     }
     page(comparePath(from, from), compareMeta(to, to));
+    compares.push(`${from}/${from}`);
   }
 
   const manifest: Manifest = {
@@ -206,19 +225,14 @@ export async function buildCatalog(input: CatalogInput): Promise<Catalog> {
     app: input.revisions.app,
     community: input.revisions.community,
     renderer: sha([TEMPLATE_VERSION, RENDERER_VERSION, input.fonts].join()),
-    layouts: ids,
+    layouts,
+    compares,
     aliases,
     images,
     pages: primary,
   };
   files.set('preview/manifest.json', `${JSON.stringify(manifest, null, 1)}\n`);
   return { files, manifest, rendered, reused };
-}
-
-/** Whether a public path has a published page: the readiness the app's Share consults. */
-export function isPublished(manifest: Manifest | null | undefined, ids: string[]): boolean {
-  if (!manifest || manifest.version !== 1) return false;
-  return ids.every((id) => manifest.layouts.includes(id) || id in manifest.aliases);
 }
 
 export interface Budget {

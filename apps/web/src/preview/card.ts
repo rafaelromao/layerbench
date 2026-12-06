@@ -93,15 +93,6 @@ const sub = (text: string, x: number, y: number, size: number, anchor = 'start')
 
 export const byline = (layout: Layout) => (layout.author ? `by ${clip(layout.author, 40)}` : '');
 
-/** The generic placeholder, for pages that name no layout. */
-export function defaultCard(): string {
-  return frame(
-    title('Keyboard layout analyzer', 600, 300, 64, 'middle') +
-      title('for complex keymaps', 600, 380, 64, 'middle') +
-      sub('Layers, one-shots, combos and macros, typed the way ZMK would', 600, 450, 28, 'middle'),
-  );
-}
-
 /** One layout: its name, author and base layer. `art` is its `illustration` for the full box. */
 export function layoutCard(layout: Layout, art: string): string {
   return frame(title(clip(layout.name, 30), 56, 190, 64) + sub(byline(layout), 56, 240, 30) + art);

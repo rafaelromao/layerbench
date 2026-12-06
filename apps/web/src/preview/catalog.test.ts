@@ -1,15 +1,21 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { BUNDLED_LAYOUTS, type Layout } from '@layerbench/core';
+import {
+  BUNDLED_LAYOUTS,
+  type Layout,
+  parsePublicPath,
+  publishedComparePath,
+  publishedLayoutPath,
+} from '@layerbench/core';
 import sharp from 'sharp';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { CommunityRead } from '../community/community.js';
 import {
   buildCatalog,
   type CatalogInput,
+  comparisonImageKey,
   enforceBudget,
-  isPublished,
   layoutFingerprint,
 } from './catalog.js';
 import { publicAliases, publicEntries, resolvePublic } from './resolve.js';
@@ -53,11 +59,11 @@ describe('catalog', () => {
     const ids = [first.id, second.id, 'community:night'];
     expect(a.manifest.layouts).toEqual(ids);
     // 1 generic + 3 layouts + 6 unordered pairs (3 self), and 3 + 9 pages.
-    expect(Object.keys(a.manifest.images)).toHaveLength(1 + 3 + 6);
+    expect(Object.keys(a.manifest.images)).toHaveLength(3 + 6);
     expect(a.manifest.pages).toBe(3 + 9);
     expect(a.files.has('layout/community:night/index.html')).toBe(true);
     expect(a.files.has(`compare/${second.id}/${first.id}/index.html`)).toBe(true);
-    expect(a.files.has('preview/default.png')).toBe(true);
+    expect(a.files.has('preview/layout/community~3Anight.png')).toBe(true);
   });
 
   it('shares one comparison image between both orders, and keeps each order its own page', async () => {
@@ -104,14 +110,14 @@ describe('catalog', () => {
     const previous = { manifest: first1.manifest, read };
     const same = await buildCatalog(base({ previous }));
     expect(same.rendered).toBe(0);
-    expect(same.reused).toBe(10);
+    expect(same.reused).toBe(9);
 
     const edited = { ...second, name: `${second.name} v2` };
     const changed = await buildCatalog(base({ bundled: [first, edited], previous }));
     // The edited layout's image and the three comparisons that show it.
     expect(changed.rendered).toBe(1 + 3);
 
-    expect((await buildCatalog(base({ fonts: 'f2', previous }))).rendered).toBe(10);
+    expect((await buildCatalog(base({ fonts: 'f2', previous }))).rendered).toBe(9);
     expect(layoutFingerprint(first, { fonts: 'a' })).not.toBe(
       layoutFingerprint(first, { fonts: 'b' }),
     );
@@ -188,20 +194,31 @@ describe('aliases and promotion', () => {
     expect(alias).toContain(
       'og:image" content="https://layerbench.github.io/preview/layout/night.png"',
     );
-    expect(alias).toContain(
-      'href="https://layerbench.github.io/layout/community~3Anight/"'.replace('~3A', '%3A'),
-    );
+    expect(alias).toContain('href="https://layerbench.github.io/layout/community:night/"');
     expect(c.files.has(`compare/community:night/${first.id}/index.html`)).toBe(true);
   });
 });
 
 describe('readiness and budget', () => {
-  it('is ready only for published IDs, and never for a missing or stale manifest', async () => {
+  it('lists only published pages for the app, never for a missing manifest', async () => {
     const { manifest } = await buildCatalog(base());
-    expect(isPublished(manifest, [first.id as string, 'community:night'])).toBe(true);
-    expect(isPublished(manifest, ['community:other'])).toBe(false);
-    expect(isPublished(null, [first.id as string])).toBe(false);
-    expect(isPublished({ ...manifest, version: 2 as 1 }, [first.id as string])).toBe(false);
+    const ref = (id: string) => {
+      const parsed = parsePublicPath(`/layout/${id}/`);
+      if (parsed?.route !== 'layout') throw new Error(id);
+      return parsed.ref;
+    };
+    const a = ref(first.id as string);
+    const b = ref('community:night');
+    expect(publishedLayoutPath(manifest, a)).toBe(`/layout/${first.id}/`);
+    expect(publishedComparePath(manifest, b, a)).toBe(`/compare/community:night/${first.id}/`);
+    expect(publishedComparePath(manifest, b, ref('community:other'))).toBeNull();
+    expect(publishedLayoutPath(null, a)).toBeNull();
+  });
+
+  it('gives both orders of a pair one unambiguous image key', () => {
+    expect(comparisonImageKey('a--b', 'c')).toBe(comparisonImageKey('c', 'a--b'));
+    expect(comparisonImageKey('a--b', 'c')).not.toBe(comparisonImageKey('a', 'b--c'));
+    expect(comparisonImageKey('community:a', 'a')).not.toBe(comparisonImageKey('a', 'a'));
   });
 
   it('fails safely over its budget', async () => {
@@ -230,9 +247,14 @@ describe('a Pages-shaped deployment', () => {
     writeFiles(dir, c.files);
     writeFiles(
       dir,
-      new Map([
+      new Map<string, string | Uint8Array>([
         ['index.html', SHELL],
         ['analyze/index.html', SHELL],
+        // The generic card is the app's own, from `public/preview`.
+        [
+          'preview/default.png',
+          await real('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>'),
+        ],
       ]),
     );
     const server = pagesServer(dir);

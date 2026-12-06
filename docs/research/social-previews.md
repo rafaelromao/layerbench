@@ -9,11 +9,11 @@ and what has not been checked.
 
 | What | Result |
 | --- | --- |
-| PNG images | 666 (1 generic, 35 layouts, 630 pairs with 35 self-comparisons) |
+| PNG images | 666 (the app's generic card, 35 layouts, 630 pairs with 35 self-comparisons); 665 drawn |
 | Primary ordered pages | 1,260 (35 layout pages, 1,225 ordered pairs) |
-| Catalog size | 31.8 MB, 1,927 files |
-| Whole site (app, corpora, catalog) | 42.7 MB |
-| Drawing everything | 63 s |
+| Catalog size | 31.0 MB, 1,926 files |
+| Whole site (app, corpora, catalog) | 42.3 MB |
+| Drawing everything | 80 s (0.2 s when nothing changed) |
 | Pages served and checked over HTTP | 1,260, each with a 200, an HTTPS image, a canonical, and the slash redirect |
 
 The CI run prints the same numbers in its job summary; compare them with these before raising a
