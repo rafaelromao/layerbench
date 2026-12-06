@@ -94,7 +94,10 @@ export async function decodeInline(
   requireCanonical = false,
 ): Promise<{ ok: true; layout: Layout } | { ok: false; error: string }> {
   try {
-    const inflated = await pipe(base64UrlToBytes(blob), 'inflate', max);
+    const bytes = base64UrlToBytes(blob);
+    if (requireCanonical && bytesToBase64Url(bytes) !== blob)
+      return { ok: false, error: 'noncanonical inline layout' };
+    const inflated = await pipe(bytes, 'inflate', max);
     const text = new TextDecoder('utf-8', { fatal: requireCanonical }).decode(inflated);
     const parsed = safeParseLayout(JSON.parse(text));
     if (!parsed.ok) return { ok: false, error: parsed.error };

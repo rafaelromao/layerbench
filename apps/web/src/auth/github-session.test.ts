@@ -9,6 +9,7 @@ import {
   proposeChange,
   retrySignIn,
   returnFromGitHub,
+  sharingSession,
   signOut,
   submitLayout,
   useGitHubSession,
@@ -90,6 +91,21 @@ afterEach(() => {
 });
 
 describe('the GitHub session in the page', () => {
+  it('binds sharing identity to the exact sealed session even if the displayed login is stale', async () => {
+    localStorage.setItem(SESSION, 'alice-seal');
+    answer = () => reply({ ...SIGNED_IN, accountId: 1 });
+    await initGitHubSession();
+    localStorage.setItem(SESSION, 'bob-seal');
+    answer = (call) =>
+      reply({ ...SIGNED_IN, accountId: call.body?.session === 'bob-seal' ? 2 : 1 });
+    expect(await sharingSession()).toEqual({ kind: 'ready', session: 'bob-seal', accountId: 2 });
+    expect(useGitHubSession.getState().login).toBe('you');
+  });
+  it('asks a session sealed before accounts were recorded to sign in again', async () => {
+    localStorage.setItem(SESSION, 'old-seal');
+    answer = () => reply({ ...SIGNED_IN });
+    expect(await sharingSession()).toEqual({ kind: 'sign-in' });
+  });
   it('knows there is no sign-in on a host that answers with the app instead', async () => {
     answer = () => new Response('<!doctype html>', { headers: { 'Content-Type': 'text/html' } });
     await initGitHubSession();
@@ -636,6 +652,19 @@ describe('the trip to GitHub', () => {
     expect(returnFromGitHub()).toBeNull();
     expect(location.pathname + location.search).toBe('/');
     expect(lastToast()).toBe(FAILED);
+  });
+
+  it('does not interpret callback share parameters as a fresh link', () => {
+    history.replaceState(null, '', '/?code=the-code&state=s&share=xPt0aO');
+    expect(returnFromGitHub()).toBeNull();
+    expect(location.pathname + location.search).toBe('/');
+  });
+
+  it('restores a saved short link instead of callback share parameters', () => {
+    pending('/?share=Ab43Kd');
+    history.replaceState(null, '', '/?code=the-code&state=s&share=xPt0aO');
+    expect(returnFromGitHub()).toEqual({ code: 'the-code', verifier: VERIFIER });
+    expect(location.pathname + location.search).toBe('/?share=Ab43Kd');
   });
 
   it('says so when GitHub refuses the code', async () => {

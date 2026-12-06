@@ -4,6 +4,11 @@ The sign-in Worker also serves LayerBench's snapshot API. The public link is alw
 `https://layerbench.github.io/?share=<id>`; Pages opens it in the browser. Static
 aliases, previews, ordinary Pages routes and portable long links do not use D1.
 
+The browser's snapshot sharing feature is separately disabled by default. Set
+`VITE_SNAPSHOT_SHARING_ENABLED=true` only in a Pages build after the production Worker has been
+deployed and verified on Workers Free. Without that build setting, existing analysis and regular
+portable links continue to work, and no snapshot requests are made.
+
 ## API
 
 - `POST /api/share`, `Content-Type: application/json`, from `ALLOWED_ORIGINS`.

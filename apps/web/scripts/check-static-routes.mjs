@@ -13,6 +13,17 @@ const addressFor = (pathname) => {
 
 const server = createServer((request, response) => {
   const url = new URL(request.url ?? '/', 'http://localhost');
+  if (url.pathname === '/preview/default.png') {
+    const image = resolve(dist, 'preview/default.png');
+    if (!existsSync(image)) {
+      response.writeHead(404);
+      response.end();
+      return;
+    }
+    response.writeHead(200, { 'Content-Type': 'image/png' });
+    response.end(readFileSync(image));
+    return;
+  }
   const file = addressFor(url.pathname);
   if (!existsSync(file)) {
     response.writeHead(404);
@@ -28,6 +39,24 @@ try {
   const address = server.address();
   assert(address && typeof address !== 'string');
   const origin = `http://127.0.0.1:${address.port}`;
+  for (const path of ['/', '/?share=xPt0aO']) {
+    const response = await fetch(`${origin}${path}`);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.equal(html, shell);
+    assert.match(
+      html,
+      /property="og:image" content="https:\/\/layerbench\.github\.io\/preview\/default\.png"/,
+    );
+    assert.match(
+      html,
+      /name="twitter:image" content="https:\/\/layerbench\.github\.io\/preview\/default\.png"/,
+    );
+    assert.doesNotMatch(html, /http-equiv=["']refresh/i);
+  }
+  const preview = await fetch(`${origin}/preview/default.png`);
+  assert.equal(preview.status, 200);
+  assert.equal(preview.headers.get('content-type'), 'image/png');
   for (const route of staticRoutes) {
     const response = await fetch(`${origin}${route}`);
     assert.equal(response.status, 200, `${route} should serve a successful app entry document`);
