@@ -407,7 +407,7 @@ shortest link that reopens it faithfully; you are never asked to choose a format
 bundled or community layout (or two, in Compare) with every setting at its default and the first
 layer shown is copied at once as its public address (see below). Any other view, a changed setting,
 a selected layer, a custom or edited layout or a custom rule set, opens a dialog instead. It holds
-the regular (portable) link to copy, which needs no account, and the option to create a stored link.
+the regular (portable) link to copy, which needs no account, and the option to create a stored (short) link.
 A custom copy of a public layout is still custom, even when its content matches.
 
 The regular link copies the analysis as it stands. It includes the layouts, their selected layers, and the analysis settings: the text, rules,
