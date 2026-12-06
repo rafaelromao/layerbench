@@ -437,7 +437,9 @@ one carried to them the same way), and Onehand, the one-hand rolls both ways, on
 that fit the Doc's labelled 3rolls. The colour is the step's place on the ruler, not a judgement of
 the value: with nine steps the first three are green, the next three amber and the last three red,
 where lower is better (alternation, rolls, one-hand rolls and the in:out roll ratio are the other
-way round). The [glossary](../METRICS.md#bands) lists every band, and says where each comes from.
+way round). Inward and Outward rolls have their own higher-is-better rulers, derived from the
+combined Rolls thresholds at a reference 2:1 split, and appear separately in the Summary.
+The [glossary](../METRICS.md#bands) lists every band, and says where each comes from.
 
 The ruler is part of the rule set. Every rule carries its own, so two sets can rate the same number
 differently, and a custom set keeps the rulers it was saved with and edits them in **Rules**. Click

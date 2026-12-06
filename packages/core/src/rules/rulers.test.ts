@@ -138,6 +138,44 @@ function readAll(layout: ReturnType<typeof eighteenKeys>, text: string, set: Rul
   return (id: string) => report.results.find((r) => r.id === id)!;
 }
 
+describe.each(PRESETS)('Directional rolls in the %s rule set', (_name, preset) => {
+  it('rates each direction without changing the total ruler or score weights', () => {
+    const set = preset();
+    expect(rulerOf(set, 'roll_in')).toEqual({
+      direction: 'higher_is_better',
+      bounds: [25.2, 26.5, 27.7, 28.9, 30.1, 31.3, 32.5, 33.7, 35],
+    });
+    expect(rulerOf(set, 'roll_out')).toEqual({
+      direction: 'higher_is_better',
+      bounds: [12.6, 13.2, 13.8, 14.4, 15.1, 15.7, 16.3, 16.9, 17.5],
+    });
+    expect(rulerOf(set, 'rolls')?.bounds).toEqual([
+      37.8, 39.7, 41.5, 43.3, 45.2, 47, 48.8, 50.6, 52.5,
+    ]);
+    for (const id of ['roll_in', 'roll_out']) {
+      expect(rated(set, id, 0)).toEqual({ label: 'min', quality: 'bad' });
+      expect(rated(set, id, 100)).toEqual({ label: 'max', quality: 'good' });
+    }
+  });
+
+  it.each([FIXTURE_EN, FIXTURE_PT])('rates the existing roll counts on each corpus', (text) => {
+    const set = preset();
+    const read = readAll(eighteenKeys(), text, set);
+    const inward = read('roll_in');
+    const outward = read('roll_out');
+    expect(read('rolls').value as number).toBeCloseTo(
+      (inward.value as number) + (outward.value as number),
+      9,
+    );
+    for (const result of [inward, outward]) {
+      expect(result.value).toBeTypeOf('number');
+      expect(result.band).toEqual(classifyBand(result.value, rulerOf(set, result.id)));
+      expect(result.band.label).not.toBeNull();
+      expect(result.score_weight).toBe(0);
+    }
+  });
+});
+
 describe.each(PRESETS)('Onehand in the %s rule set', (_name, preset) => {
   it('is rated on nine equal steps from 0 to 7.7, higher is better', () => {
     const set = preset();

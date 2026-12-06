@@ -67,6 +67,16 @@ export const BANDS: Record<string, Bands> = {
     direction: 'higher_is_better',
     bounds: [37.8, 39.7, 41.5, 43.3, 45.2, 47.0, 48.8, 50.6, 52.5],
   },
+  // LayerBench's directional rulers: split the total roll bounds at a reference 2:1 in:out
+  // ratio, rounded to tenths. Both reward more rolls; neither adds to the composite score.
+  roll_in: {
+    direction: 'higher_is_better',
+    bounds: [25.2, 26.5, 27.7, 28.9, 30.1, 31.3, 32.5, 33.7, 35],
+  },
+  roll_out: {
+    direction: 'higher_is_better',
+    bounds: [12.6, 13.2, 13.8, 14.4, 15.1, 15.7, 16.3, 16.9, 17.5],
+  },
   in_out: { direction: 'higher_is_better', bounds: [0.8, 1.2, 1.7, 2.1, 2.6, 3.0, 3.5, 3.9, 4.4] },
   sfb: {
     direction: 'lower_is_better',
@@ -405,12 +415,14 @@ export function trigramRules(): Rule[] {
       where: rollWhere('inward'),
       aggregate: 'percent_of_ngrams',
       aggregate_opts: OF_FINGERS,
+      bands: BANDS.roll_in,
     }),
     rule('roll_out', 'Outward rolls', 'trigram', {
       ngram: { n: 3 },
       where: rollWhere('outward'),
       aggregate: 'percent_of_ngrams',
       aggregate_opts: OF_FINGERS,
+      bands: BANDS.roll_out,
     }),
     rule('rolls', 'Rolls (in + out)', 'trigram', {
       description:

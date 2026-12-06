@@ -299,7 +299,7 @@ const CREDIT = 26;
 const SMALL = 22;
 const FOOT = 24;
 
-/** Cells to a row of the Summary table: the page's thirteen numbers go in two rows of seven. */
+/** Cells to a row of the Summary table, with more rows as needed. */
 const SUMMARY_COLUMNS = 7;
 const SUMMARY_ROW = 88;
 const SUMMARY_PAD = 10;
