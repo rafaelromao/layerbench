@@ -104,7 +104,10 @@ describe('directional roll calibration on the Library’s English news', () => {
     const bounds = [10, 20, 30, 40, 50, 60, 70, 80];
     const values = [10.04, 15, 25, 35, 45, 55, 65, 75, 85];
     const counts = populations(values, bounds);
-    const rounded = populations(values.map((value) => Math.round(value * 10) / 10), bounds);
+    const rounded = populations(
+      values.map((value) => Math.round(value * 10) / 10),
+      bounds,
+    );
     expect(counts).not.toEqual(rounded);
     expect(agrees(counts, rounded)).toBe(true);
     expect(agrees([2, 4, 4, 4, 4, 4, 4, 4, 5], [4, 2, 4, 4, 4, 4, 4, 4, 5])).toBe(false);
