@@ -697,6 +697,8 @@ export function composeCard({
       }),
     );
   }
+  y += 32 + PAD;
+
   const height = Math.ceil(y);
   root.setAttribute('width', String(width));
   root.setAttribute('height', String(height));

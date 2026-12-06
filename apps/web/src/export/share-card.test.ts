@@ -1005,4 +1005,20 @@ describe('the link in the footer', () => {
       expect(make(none).svg).not.toContain('layerbench.github.io');
     }
   });
+
+  it('keeps the credit and the link inside the card, above its bottom padding', () => {
+    const short = 'https://layerbench.github.io/?share=Ab3dE9';
+    const long = `https://layerbench.github.io/compare/community-${'a'.repeat(40)}/community-${'b'.repeat(40)}/`;
+    for (const link of [null, short, long]) {
+      const { svg, height } = make(link);
+      const texts = [...parse(svg).getElementsByTagName('text')].filter((t) =>
+        [link, 'Made with LayerBench'].includes(t.textContent),
+      );
+      expect(texts.length).toBe(link ? 2 : 1);
+      for (const t of texts) {
+        // The baseline, with room for descenders, leaves the card's padding below it.
+        expect(Number(t.getAttribute('y')) + 8).toBeLessThanOrEqual(height - 48);
+      }
+    }
+  });
 });
