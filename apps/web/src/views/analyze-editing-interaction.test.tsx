@@ -278,8 +278,8 @@ describe('Edit', () => {
     );
   }, 90_000);
 
-  it('keeps the board first, with the layers under it and Heat; Undo and Redo sit with the tabs', async () => {
-    await openEdit();
+  it('keeps the board first and places Undo and Redo beside the languages in the Summary', async () => {
+    await openMagicRomak();
     const region = screen.getByRole('region', { name: 'Board' });
     const board = within(region).getByRole('group', { name: 'Keyboard layout' });
     const layers = within(region).getByRole('group', { name: 'Layers' });
@@ -290,11 +290,24 @@ describe('Edit', () => {
     for (const control of [layers, heat]) expect(after(board, control)).toBe(true);
     expect(after(layers, heat)).toBe(true);
     expect(layers.closest('.lb-board-tools')).toBeNull();
-    // Undo and Redo are on every tab, so they are not on the board.
+    const summary = within(region).getByRole('region', { name: 'Summary' });
+    const languages = within(summary).getByRole('group', { name: 'Languages it is for' });
+    const undo = within(summary).getByRole('button', { name: 'Undo' });
+    const redo = within(summary).getByRole('button', { name: 'Redo' });
+    const metrics = within(summary).getByRole('list', { name: 'Summary metrics' });
+    expect(undo.parentElement?.parentElement).toBe(languages.parentElement);
+    expect(redo.parentElement).toBe(undo.parentElement);
+    expect(after(languages, undo)).toBe(true);
+    expect(after(redo, metrics)).toBe(true);
     const editor = within(screen.getByRole('region', { name: 'Editor' }));
-    expect(editor.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
-    expect(editor.getByRole('button', { name: 'Redo' })).toBeInTheDocument();
-    expect(within(region).queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(editor.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(editor.queryByRole('button', { name: 'Redo' })).toBeNull();
+
+    // Tabs without a board still have a Summary with the same controls.
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Layers' }));
+    const otherSummary = within(screen.getByRole('region', { name: 'Summary' }));
+    expect(otherSummary.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    expect(otherSummary.getByRole('button', { name: 'Redo' })).toBeInTheDocument();
   });
 
   it('lets the next click through when a drop was followed by no click at all', async () => {
@@ -562,8 +575,8 @@ describe('Edit', () => {
   }, 90_000);
 
   it('leaves the page where it is when Undo or Redo bring a selection back', async () => {
-    // A phone: selecting a key brings its editor, under the board, into view. Undo and Redo are
-    // above the board, and a tap on one is no wish to be taken down to the editor.
+    // A phone: selecting a key brings its editor, under the board, into view. A tap on Undo or
+    // Redo in the Summary is no wish to be taken down to the editor.
     setPointerKind('touch');
     setViewportWidth(390);
     const user = userEvent.setup();
