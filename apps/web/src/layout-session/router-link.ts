@@ -30,6 +30,8 @@ export class RouterLink implements LinkPort {
   private navigation = 0;
   private localPortableFallback: { localRef: string } | null = null;
   private observedHref: string | null = null;
+  /** What this link's own writes put in the address, until the router reports each landing. */
+  private ownWrites: string[] = [];
 
   constructor(
     private ref: string,
@@ -66,7 +68,7 @@ export class RouterLink implements LinkPort {
         accepted = true;
         this.ref = parseParams(next).layoutRef;
         if (needsFallback && localRef) this.localPortableFallback = { localRef };
-        return next;
+        return this.written(next);
       }) as never,
       replace: true,
       resetScroll: false,
@@ -92,7 +94,7 @@ export class RouterLink implements LinkPort {
       toast.error(snapshot.tooLarge ? LAYOUT_TOO_LARGE_MESSAGE : LOCAL_ONLY_TOO_LONG_MESSAGE);
     this.navigate({
       to: '/analyze',
-      search: destination as never,
+      search: this.written(destination) as never,
       replace: true,
       resetScroll: false,
     });
@@ -154,7 +156,7 @@ export class RouterLink implements LinkPort {
         accepted = parseParams(next).layoutRef;
         this.ref = accepted;
         this.localPortableFallback = { localRef: to };
-        return next;
+        return this.written(next);
       }) as never,
       replace: true,
       resetScroll: false,
@@ -246,7 +248,10 @@ export class RouterLink implements LinkPort {
           const tooLong = this.tooLong(candidate);
           if (tooLong || tooLarge) {
             const fallback = savedRef ?? localRef;
-            if (fallback !== null) return this.keepLocalOnly(prev, candidate, fallback, tooLarge);
+            if (fallback !== null) {
+              const kept = this.keepLocalOnly(prev, candidate, fallback, tooLarge);
+              return kept === prev ? kept : this.written(kept);
+            }
             this.ref = parseParams(prev).layoutRef;
             toast.error(tooLarge ? LAYOUT_TOO_LARGE_MESSAGE : DRAFT_TOO_LONG_MESSAGE);
             return prev;
@@ -258,16 +263,16 @@ export class RouterLink implements LinkPort {
             }
           }
           if (draft) queueMicrotask(() => draft.published());
-          return candidate;
+          return this.written(candidate);
         }
         if (how === 'edit') {
           const candidate = { ...prev, layout: ref };
-          if (!this.tooLong(candidate)) return candidate;
+          if (!this.tooLong(candidate)) return this.written(candidate);
           this.ref = parseParams(prev).layoutRef;
           toast.error(DRAFT_TOO_LONG_MESSAGE);
           return prev;
         }
-        return this.openSearch(prev, ref);
+        return this.written(this.openSearch(prev, ref));
       }) as never,
       replace: true,
       resetScroll: false,
@@ -305,9 +310,33 @@ export class RouterLink implements LinkPort {
     return localOnly;
   }
 
+  /** Note a search this link is about to put in the address, so its landing is known for its own. */
+  private written(search: RawSearch): RawSearch {
+    this.ownWrites = [...this.ownWrites, fingerprint(search)].slice(-8);
+    return search;
+  }
+
+  /**
+   * Whether an address the router reports is the landing of a write of this link, which is no
+   * navigation: it takes that write off the list. Only a replacement can be one, and the caller
+   * says so.
+   */
+  acknowledge(search: RawSearch): boolean {
+    const at = this.ownWrites.indexOf(fingerprint(search));
+    if (at < 0) return false;
+    this.ownWrites = this.ownWrites.slice(at + 1);
+    return true;
+  }
+
   /** The reference the link names now, as the router has it. */
-  follow(ref: string, href: string, search: RawSearch, navigation = false): void {
-    if (navigation || (this.observedHref !== null && this.observedHref !== href))
+  follow(
+    ref: string,
+    href: string,
+    search: RawSearch,
+    navigation = false,
+    own = false,
+  ): void {
+    if (navigation || (!own && this.observedHref !== null && this.observedHref !== href))
       this.navigation += 1;
     this.observedHref = href;
     this.search = search;
@@ -317,10 +346,25 @@ export class RouterLink implements LinkPort {
     for (const listener of this.listeners) listener(ref);
   }
 
+  /** Navigation happened: what was written before it no longer stands for what lands next. */
+  forget(): void {
+    this.ownWrites = [];
+  }
+
   subscribe(listener: (ref: string) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
+}
+
+/** A search as the router may hold it, numbers and all, compared as written. */
+function fingerprint(search: RawSearch): string {
+  return JSON.stringify(
+    Object.entries(search)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => [key, String(value)])
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
 }
 
 /** The link of the view this is called in, as a port: one for as long as the view is mounted. */
@@ -335,10 +379,13 @@ export function useRouterLink(): RouterLink {
   const [link] = useState(() => new RouterLink(ref, search, (opts) => navigateNow.current(opts)));
   useEffect(
     () =>
-      router.history.subscribe(() => {
+      router.history.subscribe(({ action }) => {
         const next = router.state.location;
         const nextSearch = next.search as RawSearch;
-        link.follow(parseParams(nextSearch).layoutRef, next.href, nextSearch, true);
+        // A replacement that is a write of the link's own is its acknowledgement, not history.
+        const own = action.type === 'REPLACE' && link.acknowledge(nextSearch);
+        if (!own) link.forget();
+        link.follow(parseParams(nextSearch).layoutRef, next.href, nextSearch, !own, own);
       }),
     [link, router],
   );
