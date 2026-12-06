@@ -101,6 +101,11 @@ describe('the GitHub session in the page', () => {
     expect(await sharingSession()).toEqual({ kind: 'ready', session: 'bob-seal', accountId: 2 });
     expect(useGitHubSession.getState().login).toBe('you');
   });
+  it('asks a session sealed before accounts were recorded to sign in again', async () => {
+    localStorage.setItem(SESSION, 'old-seal');
+    answer = () => reply({ ...SIGNED_IN });
+    expect(await sharingSession()).toEqual({ kind: 'sign-in' });
+  });
   it('knows there is no sign-in on a host that answers with the app instead', async () => {
     answer = () => new Response('<!doctype html>', { headers: { 'Content-Type': 'text/html' } });
     await initGitHubSession();

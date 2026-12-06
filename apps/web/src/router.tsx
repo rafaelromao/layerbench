@@ -11,7 +11,7 @@ import { Shell } from './components/Shell.js';
 import { inlineInFragment } from './url/fragment.js';
 import type { RawSearch } from './url/params.js';
 import { parsePortableTarget } from './url/share-target.js';
-import { snapshotCode } from './url/snapshot-code.js';
+import { isOAuthCallback, snapshotCode } from './url/snapshot-code.js';
 import { openSnapshotTarget } from './url/snapshot-target.js';
 import { LibraryView } from './views/LibraryView.js';
 
@@ -74,10 +74,7 @@ const homeRoute = createRoute({
   path: '/',
   validateSearch: (search: Record<string, unknown>): RawSearch => search as RawSearch,
   beforeLoad: ({ search, location }) => {
-    const params = new URLSearchParams(location.searchStr);
-    const oauth = ['code', 'state', 'error', 'error_description', 'error_uri'].some((key) =>
-      params.has(key),
-    );
+    const oauth = isOAuthCallback(location.searchStr);
     const code = snapshotCode(location.searchStr);
     if (oauth || code.kind === 'absent') throw redirect({ to: '/library', search, replace: true });
     return { snapshotCode: code };

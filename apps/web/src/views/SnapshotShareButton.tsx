@@ -13,6 +13,8 @@ const messages: Record<Exclude<PublishOutcome['kind'], 'created'>, string> = {
 };
 
 type Pending = { target: string; key: string; accountId: number };
+/** Keys the user gave up on: a retry still waiting on sign-in must not send them. */
+const abandonedKeys = new Set<string>();
 const pendingStorageKey = 'layerbench.snapshot.pending';
 let pendingInMemory: Pending | null = null;
 
@@ -143,6 +145,8 @@ export function SnapshotShareButton({
           'The earlier request may have succeeded under another view or account. Return to it, or abandon that retry.',
         );
       }
+      if (requested && abandonedKeys.has(requested.key))
+        throw new Error('That retry was abandoned. Share again to create a new short link.');
       const pending = requested ??
         existing ?? {
           target,
@@ -277,6 +281,7 @@ export function SnapshotShareButton({
               type="button"
               className="btn btn-sm"
               onClick={() => {
+                if (retry.current) abandonedKeys.add(retry.current.key);
                 if (readPending()?.key === retry.current?.key) savePending(null);
                 retry.current = readPending();
                 setCanAbandon(false);

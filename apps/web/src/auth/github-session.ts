@@ -2,6 +2,7 @@ import type { Collection } from '@layerbench/core';
 import { create } from 'zustand';
 import type { SessionAnswer } from '../server/github-auth.js';
 import type { SubmitAnswer } from '../server/submit.js';
+import { isOAuthCallback } from '../url/snapshot-code.js';
 import { toast } from '../state/toasts.js';
 import type { GistIds } from '../storage/gist.js';
 import { type GitHubAccess, timeoutSignal } from '../storage/github-api.js';
@@ -349,8 +350,9 @@ export async function sharingSession(): Promise<
         if (epoch !== signOutEpoch) return { kind: 'sign-in' } as const;
         if (!answer) return { kind: 'unavailable' } as const;
         if (!answer.signedIn) return { kind: 'sign-in' } as const;
+        // A session sealed before accounts were recorded cannot publish: signing in again seals one.
         if (!Number.isSafeInteger(answer.accountId) || !answer.accountId || answer.accountId < 1)
-          return { kind: 'unavailable' } as const;
+          return { kind: 'sign-in' } as const;
         const session = answer.session ?? sent;
         if (answer.session && storedSession() === sent) keepSession(answer.session);
         return { kind: 'ready', session, accountId: answer.accountId } as const;
@@ -488,7 +490,8 @@ export function returnFromGitHub(): SignInReturn | null {
   const params = new URLSearchParams(location.search);
   const state = params.get('state');
   // GitHub comes back to the app's root, always with the state it was sent.
-  if (!state || location.pathname !== import.meta.env.BASE_URL) return null;
+  if (!state || !isOAuthCallback(location.search) || location.pathname !== import.meta.env.BASE_URL)
+    return null;
 
   const pending = takePending();
   const code = params.get('code');
