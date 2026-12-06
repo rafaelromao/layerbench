@@ -50,8 +50,9 @@ test('regular routes and GitHub callbacks do not resolve homepage codes', async 
     requests++;
     await route.abort();
   });
-  await page.goto('/?code=github-code&share=xPt0aO');
+  await page.goto('/?code=github-code&state=github-state&share=xPt0aO');
   await expect(page).toHaveURL(/\/library/);
+  expect(new URL(page.url()).search).toBe('');
   await page.goto('/guide?share=xPt0aO');
   await expect(page).toHaveURL(/\/guide/);
   await page.goto('/no-such-page?share=xPt0aO');
