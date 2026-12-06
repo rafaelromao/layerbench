@@ -1596,6 +1596,140 @@ describe('portable Analyze links', () => {
     expect(new URLSearchParams(source.currentSearch()).has('rulesSnapshot')).toBe(false);
   }, 60_000);
 
+  describe('explicit replacement of embedded custom rules', () => {
+    const sharedRules = { ...getPreset('cyanophage'), id: 'strict', name: 'Shared Strict' };
+    const localSets = async () => {
+      const storage = new MemoryStorage();
+      await storage.put('rulesets', 'strict', {
+        ...getPreset('layouts_doc'),
+        id: 'strict',
+        name: 'Local Strict',
+      });
+      await storage.put('rulesets', 'other', {
+        ...getPreset('layouts_doc'),
+        id: 'other',
+        name: 'Local Other',
+      });
+      return storage;
+    };
+    const openShared = async (storage: MemoryStorage, client: RecordingClient) => {
+      const href = await buildPortableTarget({
+        baseHref: '/analyze',
+        origin: window.location.origin,
+        route: 'analyze',
+        search: {
+          layout: 'qwerty',
+          corpus: 'en-general',
+          sample: '10000',
+          rules: 'custom:strict',
+        },
+        rulesSnapshot: encodeRuleSnapshot(sharedRules),
+      });
+      const source = renderRoute(href.replace(window.location.origin, ''), { client, storage });
+      await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+      await waitFor(() => expect(client.analyses.at(-1)?.settings.rules.name).toBe('Shared Strict'));
+      return source;
+    };
+    const chooseRules = async (value: string) => {
+      const settings = await openSettings();
+      fireEvent.change(within(settings).getByRole('combobox', { name: 'Rule set' }), {
+        target: { value },
+      });
+      fireEvent.click(within(settings).getByRole('button', { name: 'Done' }));
+    };
+    const hasSnapshot = (search: string) => new URLSearchParams(search).has('rulesSnapshot');
+
+    it('replaces the embedded set with another custom set, for good', async () => {
+      const user = userEvent.setup();
+      const storage = await localSets();
+      const client = new RecordingClient();
+      const source = await openShared(storage, client);
+
+      await chooseRules('custom:other');
+      await waitFor(() => {
+        expect(new URLSearchParams(source.currentSearch()).get('rules')).toBe('custom:other');
+        expect(client.analyses.at(-1)?.settings.rules.name).toBe('Local Other');
+      });
+      expect(hasSnapshot(source.currentSearch())).toBe(false);
+
+      // An unrelated change neither brings the embedded set back nor drops the chosen one.
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Heat' }), 'effort');
+      await waitFor(() =>
+        expect(new URLSearchParams(source.currentSearch()).get('heat')).toBe('effort'),
+      );
+      expect(new URLSearchParams(source.currentSearch()).get('rules')).toBe('custom:other');
+      expect(hasSnapshot(source.currentSearch())).toBe(false);
+      expect(client.analyses.at(-1)?.settings.rules.name).toBe('Local Other');
+
+      // A fresh load of the address uses the chosen set.
+      const address = source.currentAddress();
+      source.unmount();
+      const reloadClient = new RecordingClient();
+      renderRoute(address, { client: reloadClient, storage });
+      await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+      await waitFor(() => expect(reloadClient.analyses.length).toBeGreaterThan(0));
+      expect(reloadClient.analyses.every((r) => r.settings.rules.name === 'Local Other')).toBe(
+        true,
+      );
+    }, 60_000);
+
+    it('replaces the embedded set with the recipient-local set of the same id, for good', async () => {
+      const user = userEvent.setup();
+      const storage = await localSets();
+      const client = new RecordingClient();
+      const source = await openShared(storage, client);
+
+      // Embedded rules win until the user chooses: the same-id local set is not read meanwhile.
+      expect(hasSnapshot(source.currentSearch())).toBe(true);
+      await chooseRules('custom:other');
+      await waitFor(() => expect(hasSnapshot(source.currentSearch())).toBe(false));
+      await chooseRules('custom:strict');
+      await waitFor(() => {
+        expect(new URLSearchParams(source.currentSearch()).get('rules')).toBe('custom:strict');
+        expect(client.analyses.at(-1)?.settings.rules.name).toBe('Local Strict');
+      });
+      expect(hasSnapshot(source.currentSearch())).toBe(false);
+
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Heat' }), 'effort');
+      await waitFor(() =>
+        expect(new URLSearchParams(source.currentSearch()).get('heat')).toBe('effort'),
+      );
+      expect(hasSnapshot(source.currentSearch())).toBe(false);
+      expect(client.analyses.at(-1)?.settings.rules.name).toBe('Local Strict');
+
+      const address = source.currentAddress();
+      source.unmount();
+      const reloadClient = new RecordingClient();
+      renderRoute(address, { client: reloadClient, storage });
+      await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+      await waitFor(() => expect(reloadClient.analyses.length).toBeGreaterThan(0));
+      expect(reloadClient.analyses.every((r) => r.settings.rules.name === 'Local Strict')).toBe(
+        true,
+      );
+    }, 60_000);
+
+    it('reports a missing local set on a fresh load after the explicit choice', async () => {
+      const storage = await localSets();
+      const client = new RecordingClient();
+      const source = await openShared(storage, client);
+      await chooseRules('custom:other');
+      await waitFor(() => expect(client.analyses.at(-1)?.settings.rules.name).toBe('Local Other'));
+      const address = source.currentAddress();
+      expect(address).not.toContain('rulesSnapshot');
+      source.unmount();
+
+      // The recipient no longer has the set: the embedded one is not resurrected in its place.
+      const reloadClient = new RecordingClient();
+      renderRoute(address, { client: reloadClient, storage: new MemoryStorage() });
+      await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+      const settings = await openSettings();
+      await within(settings).findByRole('option', { name: 'other (not saved here)' });
+      expect(reloadClient.analyses.map((r) => r.settings.rules.name)).not.toContain(
+        'Shared Strict',
+      );
+    }, 60_000);
+  });
+
   it('keeps shared custom rules when a custom Analyze layout is selected', async () => {
     const user = userEvent.setup();
     const sharedRules = {
