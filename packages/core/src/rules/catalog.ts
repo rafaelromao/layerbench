@@ -67,6 +67,17 @@ export const BANDS: Record<string, Bands> = {
     direction: 'higher_is_better',
     bounds: [37.8, 39.7, 41.5, 43.3, 45.2, 47.0, 48.8, 50.6, 52.5],
   },
+  // LayerBench's directional rulers: independent ninths of the bundled layouts on English news.
+  // Both reward rolls; the in:out ratio measures directional preference separately.
+  // See docs/research/directional-roll-bands.md.
+  roll_in: {
+    direction: 'higher_is_better',
+    bounds: [21.05, 23.3, 24.7, 25.65, 26.15, 28.05, 30.05, 33.2],
+  },
+  roll_out: {
+    direction: 'higher_is_better',
+    bounds: [13.95, 15.2, 16.5, 19.85, 21.5, 22.9, 24.25, 25],
+  },
   in_out: { direction: 'higher_is_better', bounds: [0.8, 1.2, 1.7, 2.1, 2.6, 3.0, 3.5, 3.9, 4.4] },
   sfb: {
     direction: 'lower_is_better',
@@ -405,12 +416,14 @@ export function trigramRules(): Rule[] {
       where: rollWhere('inward'),
       aggregate: 'percent_of_ngrams',
       aggregate_opts: OF_FINGERS,
+      bands: BANDS.roll_in,
     }),
     rule('roll_out', 'Outward rolls', 'trigram', {
       ngram: { n: 3 },
       where: rollWhere('outward'),
       aggregate: 'percent_of_ngrams',
       aggregate_opts: OF_FINGERS,
+      bands: BANDS.roll_out,
     }),
     rule('rolls', 'Rolls (in + out)', 'trigram', {
       description:

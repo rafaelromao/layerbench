@@ -446,6 +446,14 @@ describe('rule references', () => {
     expect(ruler('layer_taps_per_100').map((r) => r.locator)).toEqual([
       expect.stringMatching(/^Layer taps ruler — .*LayerBench addition$/),
     ]);
+    for (const [id, name] of [
+      ['roll_in', 'Inward'],
+      ['roll_out', 'Outward'],
+    ]) {
+      expect(ruler(id).map((r) => r.locator)).toEqual([
+        `${name} ruler — by place among bundled layouts on English news: LayerBench addition`,
+      ]);
+    }
     expect(ruler('onehand').map((r) => r.locator)).toEqual([
       expect.stringMatching(/^Onehand ruler — .*the Doc’s 3roll cells.*LayerBench addition$/),
     ]);

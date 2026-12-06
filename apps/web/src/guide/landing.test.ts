@@ -57,29 +57,6 @@ function pngSize(file: string): { width: number; height: number } {
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
 
-/** A JPEG's pixel size, from its Start of Frame segment (including progressive JPEGs). */
-function jpegSize(file: string): { width: number; height: number } {
-  const bytes = readFileSync(file);
-  if (bytes.readUInt16BE(0) !== 0xffd8) throw new Error(`Not a JPEG: ${file}`);
-  let offset = 2;
-  while (offset < bytes.length) {
-    if (bytes[offset++] !== 0xff) break;
-    while (bytes[offset] === 0xff) offset++;
-    const marker = bytes[offset++];
-    // Stop before entropy-coded image data or the end of the image.
-    if (marker === 0xda || marker === 0xd9 || offset + 2 > bytes.length) break;
-    const length = bytes.readUInt16BE(offset);
-    if (length < 2 || offset + length > bytes.length) break;
-    // SOF markers exclude DHT (C4), JPG (C8), and DAC (CC).
-    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
-      if (length < 8) break;
-      return { width: bytes.readUInt16BE(offset + 5), height: bytes.readUInt16BE(offset + 3) };
-    }
-    offset += length;
-  }
-  throw new Error(`JPEG has no valid Start of Frame: ${file}`);
-}
-
 describe('the landing page', () => {
   it('declares a policy that loads nothing from elsewhere, and keeps to it', () => {
     const policy = attr(
@@ -267,11 +244,11 @@ describe('the app page', () => {
     expect(content('meta[name="twitter:card"]')).toBe('summary_large_image');
 
     const image = new URL(content('meta[property="og:image"]'));
-    expect(image.href).toBe('https://layerbench.github.io/og-preview-v2.jpg');
-    expect(content('meta[property="og:image:type"]')).toBe('image/jpeg');
+    expect(image.href).toBe('https://layerbench.github.io/preview/default.png');
+    expect(content('meta[property="og:image:type"]')).toBe('image/png');
     const file = resolve(process.cwd(), 'public', image.pathname.slice(1));
     expect(existsSync(file), image.href).toBe(true);
-    const size = jpegSize(file);
+    const size = pngSize(file);
     expect(size.width).toBe(Number(content('meta[property="og:image:width"]')));
     expect(size.height).toBe(Number(content('meta[property="og:image:height"]')));
     expect(content('meta[property="og:image:alt"]')).not.toBe('');

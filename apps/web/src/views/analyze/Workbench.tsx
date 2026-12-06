@@ -21,6 +21,7 @@ import { type useNavigate, useRouter } from '@tanstack/react-router';
 import {
   memo,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useMemo,
@@ -452,8 +453,8 @@ export function Workbench({
 
   // On a phone the tabs and the board fill the screen, so the editor of a key just selected opens
   // below it: bring it into view, as little as it takes. Undo and Redo bring the selection of a
-  // snapshot back with its layout, and leave the page where it is: their buttons are above the
-  // board, and a tap on one is no wish to be taken down to the editor.
+  // snapshot back with its layout, and leave the page where it is: a tap on one in the Summary
+  // is no wish to be taken down to the editor.
   const restoresSeen = useRef(state.restores);
   useEffect(() => {
     const restored = restoresSeen.current !== state.restores;
@@ -1567,6 +1568,30 @@ export function Workbench({
       params={params}
       corpusName={corpusName}
       languages={languageChips}
+      historyControls={
+        <div className="join shrink-0 ml-auto">
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost join-item"
+            aria-label="Undo"
+            title="Undo (Ctrl+Z)"
+            disabled={state.past.length === 0}
+            onClick={() => undo(false)}
+          >
+            ↶
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost join-item"
+            aria-label="Redo"
+            title="Redo (Ctrl+Shift+Z)"
+            disabled={state.future.length === 0}
+            onClick={() => undo(true)}
+          >
+            ↷
+          </button>
+        </div>
+      }
       onText={(corpus) => setParams({ corpus, corpus2: null })}
       languageGap={languageGap}
       onSelect={selectMetric}
@@ -1732,28 +1757,6 @@ export function Workbench({
               value={state.panel}
               onChange={(panel) => send({ type: 'setPanel', panel })}
             />
-            <div className="join shrink-0 ml-auto">
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost join-item"
-                aria-label="Undo"
-                title="Undo (Ctrl+Z)"
-                disabled={state.past.length === 0}
-                onClick={() => undo(false)}
-              >
-                ↶
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-ghost join-item"
-                aria-label="Redo"
-                title="Redo (Ctrl+Shift+Z)"
-                disabled={state.future.length === 0}
-                onClick={() => undo(true)}
-              >
-                ↷
-              </button>
-            </div>
             <HelpLink help={PANELS.find(([p]) => p === state.panel)?.[2] ?? HELP.panels} />
           </div>
           <p aria-live="polite" className="sr-only">
@@ -1794,7 +1797,7 @@ export function Workbench({
                       }
                     >
                       {/* The board first, with nothing above it; the layers centred under it, as on a
-                    Library card; then Heat and Undo and Redo, in a row of their own. */}
+                    Library card; then Heat. */}
                       <div ref={boardArea} className="lb-board-area flex flex-col gap-2 min-w-0">
                         <Board
                           ref={keyboard}
@@ -2080,6 +2083,7 @@ function SummaryCard({
   params,
   corpusName,
   languages,
+  historyControls,
   onText,
   languageGap,
   onSelect,
@@ -2094,6 +2098,7 @@ function SummaryCard({
   corpusName: string;
   /** What the layout can write of each language it is for, as its list has them. */
   languages: LanguageCoverage[];
+  historyControls: ReactNode;
   /** Put the page on this corpus alone. */
   onText: (corpus: string) => void;
   languageGap: { name: string; missingRequired: string[] } | null;
@@ -2126,7 +2131,10 @@ function SummaryCard({
           </div>
 
           {/* A chip puts the page on its language's text. */}
-          <LanguageChips coverage={languages} text={params} onText={onText} />
+          <div className="flex items-center gap-2 min-w-0">
+            <LanguageChips coverage={languages} text={params} onText={onText} className="flex-1" />
+            {historyControls}
+          </div>
 
           {stale && progress && progress.total > 0 && (
             <progress

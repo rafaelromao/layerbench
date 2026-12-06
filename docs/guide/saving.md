@@ -424,6 +424,44 @@ Snapshots are kept after the `#` in the address, not sent to the site as part of
 the whole address, including everything after the `#`, so the layouts and rule snapshot are not
 lost.
 
+When short links are enabled, **Short link** in Analyze or Compare offers the regular link and asks
+before creating a short snapshot link. Sign in with GitHub to create one; opening it needs no sign-in.
+Short links are public and unlisted: anyone with the link can open them, so never use one for private
+information. You can create ten a day (UTC). Inactive short links are removed in a monthly sweep
+after a year; the regular link remains available if the service is unavailable or the snapshot is
+too large. Custom corpus text cannot be shared by either link.
+
+JavaScript opens a short link's shared view. Its social preview is the generic LayerBench card, not
+a layout-specific card, and the homepage does not send a server redirect to the shared view.
+
+### Public layout and comparison links
+
+A bundled or community layout has a readable address on `layerbench.github.io`, and so has a
+comparison of two:
+
+- `https://layerbench.github.io/layout/magic-romak/`
+- `https://layerbench.github.io/compare/magic-romak/graphite/`
+
+A community layout is named `community:<id>`, as in `/layout/community:my-board/`, and may be mixed
+with a bundled one. A comparison keeps the order of its two layouts, and a layout may be compared with
+itself. Each id is written as it is, letters, digits, `_` and `-` and nothing else, and the address is case
+sensitive: an address with anything more, a percent escape or a different shape is refused, never
+opened as another layout.
+
+These links name a layout, not an analysis. They open **Analyze** or **Compare** on the layout's first
+layer with the default settings, whatever you last used, and ignore any settings, `?share=` code or
+`#` added to them. They follow the layout as published now, so if it changes, the link shows the
+change; they are not snapshots, need no sign-in and never expire or use the short-link quota. A
+community layout that later joins the bundled ones keeps working under the same id. A layout that
+has been removed shows that no layout is published under that name; no other layout is opened in its
+place. Your own saved layouts, even of the same name, are never opened by these links.
+
+The social preview of a public link is specific to the layout or the pair, and its address is only
+shared once the static page that carries it is published; until then, **Share link** gives the
+portable link above. A short link's `/?share=<id>` is different: it is a snapshot that keeps your
+settings and custom layouts, and its preview is always the generic card. All of these addresses stay
+on `layerbench.github.io`; the sign-in server is an internal service no link names.
+
 ## Sharing an image
 
 A link opens LayerBench; where a link will not do, such as a post on Reddit or a message in Discord,

@@ -1,3 +1,4 @@
+import { parsePublicPath } from '@layerbench/core';
 import {
   createRootRoute,
   createRoute,
@@ -6,10 +7,19 @@ import {
   redirect,
 } from '@tanstack/react-router';
 import { type ComponentType, lazy, Suspense } from 'react';
-import { NotFoundScreen, RouteErrorScreen, RouteLoadingScreen } from './components/RouteScreens.js';
+import {
+  NotFoundScreen,
+  PublicLayoutNotFound,
+  RouteErrorScreen,
+  RouteLoadingScreen,
+} from './components/RouteScreens.js';
 import { Shell } from './components/Shell.js';
 import { inlineInFragment } from './url/fragment.js';
 import type { RawSearch } from './url/params.js';
+import { resolvePublicRef } from './url/public-layout.js';
+import { parsePortableTarget } from './url/share-target.js';
+import { isOAuthCallback, snapshotCode } from './url/snapshot-code.js';
+import { openSnapshotTarget } from './url/snapshot-target.js';
 import { LibraryView } from './views/LibraryView.js';
 
 const AnalyzeView = lazy(() =>
@@ -35,6 +45,7 @@ const RulesView = lazy(() =>
 function parseSearch(searchStr: string): RawSearch {
   const out: RawSearch = {};
   for (const [k, v] of new URLSearchParams(searchStr)) out[k] = v;
+  if (new URLSearchParams(searchStr).getAll('share').length > 1) out.share = '!';
   return out;
 }
 
@@ -69,10 +80,85 @@ const homeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
   validateSearch: (search: Record<string, unknown>): RawSearch => search as RawSearch,
-  beforeLoad: ({ search }) => {
-    throw redirect({ to: '/library', search, replace: true });
+  beforeLoad: ({ search, location }) => {
+    const oauth = isOAuthCallback(location.searchStr);
+    const code = snapshotCode(location.searchStr);
+    if (oauth || code.kind === 'absent') throw redirect({ to: '/library', search, replace: true });
+    return { snapshotCode: code };
   },
-  component: () => null,
+  loader: async ({ context }) => {
+    const code = context.snapshotCode;
+    if (code.kind !== 'code' || import.meta.env.VITE_SNAPSHOT_SHARING_ENABLED !== 'true')
+      return { status: code.kind === 'invalid' ? 'invalid' : 'unavailable' };
+    let target: string | undefined;
+    try {
+      const response = await fetch(
+        `${import.meta.env.VITE_AUTH_ORIGIN ?? ''}/api/share/${code.code}`,
+        {
+          credentials: 'omit',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(10_000),
+        },
+      );
+      if (!response.headers.get('Content-Type')?.includes('application/json'))
+        return { status: 'unavailable' };
+      const body: unknown = await response.json();
+      if (
+        response.status === 404 &&
+        body !== null &&
+        typeof body === 'object' &&
+        'error' in body &&
+        body.error === 'not-found'
+      )
+        return { status: 'not-found' };
+      if (
+        response.ok &&
+        body !== null &&
+        typeof body === 'object' &&
+        'target' in body &&
+        typeof body.target === 'string'
+      )
+        target = body.target;
+    } catch {
+      return { status: 'unavailable' };
+    }
+    if (!target) return { status: 'unavailable' };
+    const verified = await openSnapshotTarget(target, window.location.origin);
+    if (!verified.ok) return { status: 'invalid' };
+    const parsed = parsePortableTarget(target, window.location.origin, true, true);
+    if (!parsed.ok) return { status: 'invalid' };
+    throw redirect({ to: `/${parsed.route}`, search: parsed.search, replace: true });
+  },
+  component: () => {
+    const { status } = homeRoute.useLoaderData();
+    return (
+      <section className="lb-route-screen card bg-base-100 p-4 sm:p-6">
+        <h1 className="text-2xl font-semibold">
+          {status === 'invalid'
+            ? 'Invalid share link'
+            : status === 'not-found'
+              ? 'Share link not found or expired'
+              : 'Sharing is temporarily unavailable'}
+        </h1>
+        <p>
+          {status === 'invalid'
+            ? 'Check the link and try again.'
+            : status === 'not-found'
+              ? 'Ask for a new link.'
+              : 'Please try this link again later.'}
+        </p>
+        {status === 'unavailable' && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => window.location.reload()}
+          >
+            Retry
+          </button>
+        )}
+      </section>
+    );
+  },
 });
 
 /** Every view route reads the same raw search object; each view parses what it needs. */
@@ -97,6 +183,44 @@ const libraryRoute = view('/library', LibraryView);
 const guideRoute = view('/guide', GuideView);
 const guidePageRoute = view('/guide/$page', GuideView);
 
+/**
+ * A layout or a comparison by a readable public address, `/layout/<ref>/` and `/compare/<a>/<b>/`
+ * (`parsePublicPath`). It opens Analyze or Compare with the link's defaults and the named layouts
+ * only, whatever the query or the `#` says: a public address carries no settings and no snapshot.
+ * The layouts are the build's and the public community source's, never a lookup that could reach a
+ * custom layout of the same name. What no layout answers to is said, and no other is opened.
+ */
+function publicRoute(path: '/layout/$ref' | '/compare/$a/$b') {
+  const route = createRoute({
+    getParentRoute: () => rootRoute,
+    path,
+    // Dropped: only the path names what opens.
+    validateSearch: (): RawSearch => ({}),
+    loader: async ({ location }) => {
+      const parsed = parsePublicPath(location.pathname);
+      if (!parsed) return { reason: 'invalid' as const, name: '' };
+      if (parsed.route === 'layout') {
+        const found = await resolvePublicRef(parsed.ref);
+        if (found.ok)
+          throw redirect({ to: '/analyze', search: { layout: found.ref }, replace: true });
+        return found;
+      }
+      const [a, b] = await Promise.all([resolvePublicRef(parsed.a), resolvePublicRef(parsed.b)]);
+      if (a.ok && b.ok)
+        throw redirect({ to: '/compare', search: { layout: a.ref, b: b.ref }, replace: true });
+      return a.ok ? b : a;
+    },
+    component: () => {
+      const missing = route.useLoaderData();
+      return <PublicLayoutNotFound reason={missing.reason} name={missing.name} />;
+    },
+  });
+  return route;
+}
+
+const publicLayoutRoute = publicRoute('/layout/$ref');
+const publicCompareRoute = publicRoute('/compare/$a/$b');
+
 const routeTree = rootRoute.addChildren([
   homeRoute,
   analyzeRoute,
@@ -106,6 +230,8 @@ const routeTree = rootRoute.addChildren([
   libraryRoute,
   guideRoute,
   guidePageRoute,
+  publicLayoutRoute,
+  publicCompareRoute,
 ]);
 
 export function createAppRouter(

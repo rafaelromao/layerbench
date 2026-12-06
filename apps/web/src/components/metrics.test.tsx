@@ -213,6 +213,26 @@ describe('the badge of Effort and SFB', () => {
 });
 
 describe('the summary strip', () => {
+  it.each(['layouts_doc', 'cyanophage'])('shows both directional roll bands in %s', (preset) => {
+    const { results } = analyze(
+      qwertyAsWritten(),
+      normalizeText('the quick brown fox jumps over the lazy dog; sad dread', { caseMode: 'fold' }),
+      { caseMode: 'fold', ruleSet: getPreset(preset) },
+    );
+    render(<SummaryStrip results={results} />);
+    for (const [id, label] of [
+      ['roll_in', 'Inward'],
+      ['roll_out', 'Outward'],
+    ]) {
+      const result = results.find((r) => r.id === id)!;
+      const stat = screen.getByText(label).closest('.lb-stat') as HTMLElement;
+      expect(result.band.label).not.toBeNull();
+      expect(within(stat).getByText(humanBand(result.band.label))).toBeInTheDocument();
+      const { container } = render(<MetricCard result={result} />);
+      expect(within(container).getByText(humanBand(result.band.label))).toBeInTheDocument();
+    }
+  });
+
   it('shows Onehand as the one-hand rolls both ways, with its band', () => {
     const { results } = analyze(
       qwertyAsWritten(),

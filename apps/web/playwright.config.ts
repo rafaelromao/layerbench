@@ -56,6 +56,8 @@ export default defineConfig({
       : []),
   ],
   webServer: {
+    // Exercise snapshot flows against a stubbed Worker without enabling production builds.
+    env: { VITE_SNAPSHOT_SHARING_ENABLED: 'true' },
     command: PREVIEW
       ? `pnpm exec vite preview --port ${PORT} --strictPort`
       : `pnpm exec vite --port ${PORT} --strictPort`,

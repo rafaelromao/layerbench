@@ -100,8 +100,14 @@ describe('Onehand in the Summary', () => {
     });
     expect(onehand.band.label).not.toBeNull();
     expect(cells.map((c) => c.id)).not.toContain('onehand_in');
-    // HSB and Layer taps carry their rulers' names too.
-    for (const id of ['hsb', 'layer_taps_per_100']) {
+    // The directional rolls, HSB and Layer taps carry their rulers' names too.
+    const rollsIndex = cells.findIndex((c) => c.id === 'rolls');
+    expect(cells.map((c) => c.id).slice(rollsIndex, rollsIndex + 3)).toEqual([
+      'rolls',
+      'roll_in',
+      'roll_out',
+    ]);
+    for (const id of ['roll_in', 'roll_out', 'hsb', 'layer_taps_per_100']) {
       const cell = cells.find((c) => c.id === id);
       expect(cell, id).toBeDefined();
       expect(cell?.band, id).toBeTruthy();
