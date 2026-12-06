@@ -9,7 +9,16 @@ layouts; they are not absolute ergonomic ratings.
 The [review of PR #241](https://github.com/rafaelromao/layerbench/pull/241#pullrequestreview-6212090539)
 reported the engine's Inward and Outward percentages for all 35 bundled layouts on English news,
 using the Library's settings (Layouts Doc rules). The measurements below are transcribed at the
-review's precision of one decimal place; no new corpus run is claimed here.
+review's precision of one decimal place. A subsequent review confirmed the same band
+populations with unrounded measurements.
+
+Run `pnpm roll-bands` to reproduce the measurements, proposed bounds and band populations using
+the shipped corpus and current bundled layouts. The normal core test suite runs the same
+measurement and fails if the rounded-sample cut points drift from the checked-in rulers or the
+unrounded values no longer give the same band populations as the rounded sample. This makes
+recalibration an explicit decision: after relevant layout or engine changes, inspect the new
+measurements and, if the rulers change, update their documented bounds and regression tests and
+run `pnpm goldens`. The reference table below records the original calibration sample.
 
 The original 2:1 split of combined Rolls thresholds did not fit this sample: median in:out ratio
 1.24, median inward share 0.55. Independent rulers avoid imposing that split.

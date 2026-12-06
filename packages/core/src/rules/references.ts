@@ -152,7 +152,10 @@ export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>>
   roll_out: [
     TRIGRAMS,
     kld('§15.1 In-rolls & out-rolls'),
-    glossary('bands', `Outward ruler — by place among bundled layouts on English news: ${ADDITION}`),
+    glossary(
+      'bands',
+      `Outward ruler — by place among bundled layouts on English news: ${ADDITION}`,
+    ),
     NO_THUMB_TRIGRAM,
   ],
   rolls: [TRIGRAMS, ROLLS_AND_REDIRECTS, THRESHOLDS, NO_THUMB_TRIGRAM],

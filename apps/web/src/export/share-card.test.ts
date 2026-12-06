@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { shortLabel } from '../components/format.js';
+import { SUMMARY_IDS } from '../components/Metrics.js';
 import { creditOf } from './credits.js';
 import {
   CARD_WIDTH,
@@ -737,8 +739,14 @@ describe('the Summary table under a board', () => {
     quality: 'good',
     ...over,
   });
-  /** The sixteen numbers of the page's Summary. */
-  const sixteen = Array.from({ length: 16 }, (_, i) => cell(`m${i}`, { label: `M${i}` }));
+  /** The real summary captions, including the longest, and representative full values and bands. */
+  const full = SUMMARY_IDS.map((id, i) =>
+    cell(id, {
+      label: shortLabel(id, id),
+      value: id === 'effort' ? '1054.23' : '25.42%',
+      band: ['very high', 'very low', 'mid high'][i % 3],
+    }),
+  );
   const compose = (summary: SummaryCell[]) =>
     composeCard({
       boards: [cardBoard({ summary })],
@@ -759,16 +767,29 @@ describe('the Summary table under a board', () => {
     }
   });
 
-  it('puts the sixteen in two rows, and eight in one: a table, not a pile', () => {
+  it('puts sixteen metrics in three rows of at most seven, without squeezing the text', () => {
+    expect(full).toHaveLength(16);
     const none = compose([]);
-    const one = compose(sixteen.slice(0, 8));
-    const two = compose(sixteen);
+    const one = compose(full.slice(0, 7));
+    const two = compose(full.slice(0, 14));
+    const three = compose(full);
     expect(one.height).toBeGreaterThan(none.height + 80);
     expect(two.height - one.height).toBe(88);
-    // A single frame, and a rule between the two rows.
-    expect(two.svg.match(/rx="14"/g)).toHaveLength(1);
+    expect(three.height - two.height).toBe(88);
+    // One frame, and one rule between each pair of rows.
+    expect(three.svg.match(/rx="14"/g)).toHaveLength(1);
     expect(one.svg).not.toMatch(/<line[^>]*stroke-width="1.5"/);
-    expect(two.svg).toMatch(/<line[^>]*stroke-width="1.5"/);
+    expect(three.svg.match(/<line[^>]*stroke-width="1.5"/g)).toHaveLength(2);
+  });
+
+  it('keeps the real summary captions, four-digit Effort and long band names intact', () => {
+    const { svg } = compose(full);
+    const labels = Array.from(parse(svg).querySelectorAll('text'), (node) => node.textContent);
+    for (const metric of full) {
+      expect(labels, metric.id).toContain(metric.label);
+      expect(labels, metric.id).toContain(metric.value);
+      expect(labels, metric.id).toContain(metric.band);
+    }
   });
 
   it('draws nothing for a layout with no Summary, as the page draws none', () => {
