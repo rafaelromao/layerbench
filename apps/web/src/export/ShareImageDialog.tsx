@@ -1,6 +1,6 @@
 import type { CompiledLayout, Layout } from '@layerbench/core';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useGitHubSession } from '../auth/github-session.js';
+import { signIn, useGitHubSession } from '../auth/github-session.js';
 import { HelpLink } from '../components/HelpLink.js';
 import { Keyboard, typingCombos } from '../components/Keyboard.js';
 import { formatShare } from '../engine/heat.js';
@@ -8,6 +8,7 @@ import { HELP } from '../guide/help.js';
 import { toast } from '../state/toasts.js';
 import { creditOf, EDITOR_MAX, editorName, imageFileName, loginName } from './credits.js';
 import { rememberEditor, rememberedEditor } from './editor-name.js';
+import { createdImageLink, createImageLink } from './image-link.js';
 import { plain } from './plain-text.js';
 import {
   type Composed,
@@ -170,6 +171,23 @@ function allLayersHint(boards: ShareBoard[], on: boolean): string {
   return `${several ? 'Only the first layer of each layout is drawn' : 'Only the first layer is drawn'}. Tick to draw ${several ? 'each layout’s layers, side by side' : 'every layer, one under another'} (${which}).${note}`;
 }
 
+/** What the page offers for the link on the image. */
+export interface ShareLinkSource {
+  /** The portable address of exactly the view the image shows, or a reason it has none. */
+  createTarget: () => Promise<string | null>;
+  /**
+   * The static public address of the view, when it is one that needs no publication (an unchanged
+   * public layout on default settings, on a page that is deployed). Null when it is not.
+   */
+  publicUrl?: () => string | null;
+}
+
+/** What the dialog knows of the link the image can carry, frozen when it opened. */
+type Frozen =
+  | { state: 'pending' }
+  | { state: 'ready'; target: string; publicUrl: string | null }
+  | { state: 'none'; reason: string };
+
 /**
  * The boards copied off the stage, by layout and layer, and whether they are every layer: the card
  * is made from this, not from the choice as it stands, so a choice just changed never meets the
@@ -187,7 +205,19 @@ type Prepared = { palette: Palette; boards: SVGSVGElement[][]; all: boolean };
  * The boards are drawn here, out of sight, by the same component the page draws them with, then
  * copied into the image (`inlineBoard`), so what is saved is what the page shows.
  */
-export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClose: () => void }) {
+export function ShareImageDialog({
+  image,
+  onClose,
+  linkSource,
+}: {
+  image: ShareImage;
+  onClose: () => void;
+  /**
+   * Where the image's link comes from: the page's own Share target, built from what is on show when
+   * the dialog opens. Without it the image carries no link.
+   */
+  linkSource?: ShareLinkSource;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const probes = useRef<SVGSVGElement>(null);
@@ -210,6 +240,59 @@ export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClos
       : image.boards.length > 1
         ? 'These layouts have'
         : 'This layout has';
+
+  // The link the image can carry is fixed when the dialog opens, with the image, and is not made
+  // again for the colours, the credits or the layers chosen here: those do not change the view.
+  const [frozen, setFrozen] = useState<Frozen>(
+    linkSource ? { state: 'pending' } : { state: 'none', reason: '' },
+  );
+  const [madeLink, setMadeLink] = useState<string | null>(null);
+  const [includeLink, setIncludeLink] = useState(false);
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const sessionStatus = useGitHubSession((s) => s.status);
+  const sharingEnabled = import.meta.env.VITE_SNAPSHOT_SHARING_ENABLED === 'true';
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the source is read once, as the dialog opens
+  useEffect(() => {
+    if (!linkSource) return;
+    let cancelled = false;
+    linkSource.createTarget().then(
+      (target) => {
+        if (cancelled) return;
+        if (!target) {
+          setFrozen({ state: 'none', reason: 'The view changed while the image was prepared.' });
+          return;
+        }
+        const publicUrl = linkSource.publicUrl?.() ?? null;
+        setFrozen({ state: 'ready', target, publicUrl });
+        setMadeLink(publicUrl ?? createdImageLink(target));
+      },
+      (e) => {
+        if (!cancelled)
+          setFrozen({
+            state: 'none',
+            reason: e instanceof Error ? e.message : 'This view cannot be shared.',
+          });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  /** The address printed on the image: only one the user chose, and only the one made for this view. */
+  const printedLink = includeLink && madeLink ? madeLink : null;
+  const needsPublishing = frozen.state === 'ready' && !frozen.publicUrl;
+  const makeLink = async () => {
+    if (frozen.state !== 'ready' || linkBusy) return;
+    setLinkBusy(true);
+    setLinkError(null);
+    const result = await createImageLink(frozen.target);
+    setLinkBusy(false);
+    if (result.ok) {
+      setMadeLink(result.url);
+      setIncludeLink(true);
+    } else setLinkError(result.error);
+  };
 
   // Every layer, not only the first: offered where a layout has more than one.
   const multiple = image.boards.some((b) => b.layers.length > 1);
@@ -272,13 +355,14 @@ export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClos
         heat: image.heat,
         heatNote: image.heatNote,
         settings: image.settings,
+        link: printedLink,
         palette: prepared.palette,
       });
       return { card: composed, preview: svgDataUrl(composed.svg) };
     } catch (e) {
       return { error: e instanceof Error ? e.message : String(e) };
     }
-  }, [prepared, image, editor]);
+  }, [prepared, image, editor, printedLink]);
   const card = made && 'card' in made ? made.card : null;
   const preview = made && 'card' in made ? made.preview : null;
   // Made for what it is made from, not on every render: it names every layout and its credit.
@@ -398,6 +482,75 @@ export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClos
               author. Leave it empty to name no one.
             </p>
           </div>
+        )}
+
+        {linkSource && (
+          <fieldset
+            className="form-control min-w-0 space-y-1"
+            aria-busy={frozen.state === 'pending'}
+          >
+            <legend className="label-text text-xs">Link on the image</legend>
+            {frozen.state === 'pending' && <p className="text-xs opacity-70">Checking the link…</p>}
+            {frozen.state === 'none' && (
+              <p className="text-xs opacity-70" role="status">
+                {frozen.reason ? `${frozen.reason} ` : ''}The image is exported without a link.
+              </p>
+            )}
+            {frozen.state === 'ready' && (
+              <>
+                <label className="label cursor-pointer justify-start gap-2 py-0">
+                  <input
+                    type="checkbox"
+                    className="checkbox checkbox-sm"
+                    checked={includeLink}
+                    disabled={!madeLink}
+                    onChange={(e) => setIncludeLink(e.target.checked)}
+                  />
+                  <span className="label-text text-sm">Print the link to this view</span>
+                </label>
+                {madeLink ? (
+                  <p className="break-all text-xs opacity-70">{madeLink}</p>
+                ) : needsPublishing ? (
+                  <>
+                    <p className="text-xs opacity-70">
+                      This view needs a short link, which is stored on LayerBench’s server. Anyone
+                      with the link can open it; links are public and unlisted, not for private
+                      information. Nothing is published unless you create it here.
+                    </p>
+                    {!sharingEnabled || sessionStatus === 'unavailable' ? (
+                      <p className="text-xs opacity-70" role="status">
+                        Short links are unavailable on this site. The image is exported without a
+                        link.
+                      </p>
+                    ) : sessionStatus !== 'signed-in' ? (
+                      <div className="flex items-center gap-2">
+                        <button type="button" className="btn btn-sm" onClick={() => void signIn()}>
+                          Sign in with GitHub
+                        </button>
+                        <span className="text-xs opacity-70">
+                          or export the image without a link.
+                        </span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-sm w-fit"
+                        disabled={linkBusy}
+                        onClick={() => void makeLink()}
+                      >
+                        {linkBusy ? 'Creating…' : 'Create short link'}
+                      </button>
+                    )}
+                  </>
+                ) : null}
+              </>
+            )}
+            {linkError && (
+              <p role="alert" className="text-xs">
+                {linkError} The image can still be exported without a link.
+              </p>
+            )}
+          </fieldset>
         )}
 
         {problem !== null && (

@@ -3,7 +3,7 @@ import { sharingSession, signIn, useGitHubSession } from '../auth/github-session
 import { type PublishOutcome, publishSnapshot } from '../url/snapshot-api.js';
 import { openSnapshotTarget } from '../url/snapshot-target.js';
 
-const messages: Record<Exclude<PublishOutcome['kind'], 'created'>, string> = {
+export const snapshotMessages: Record<Exclude<PublishOutcome['kind'], 'created'>, string> = {
   'sign-in': 'Sign in again to create a short link.',
   'account-quota': 'You have created ten links today. Try again tomorrow (UTC).',
   'rate-limited': 'Too many requests. Try again shortly.',
@@ -132,9 +132,9 @@ export function SnapshotShareButton({
       const session = await sharingSession();
       if (session.kind === 'sign-in') {
         setNeedsSignIn(true);
-        throw new Error(messages['sign-in']);
+        throw new Error(snapshotMessages['sign-in']);
       }
-      if (session.kind === 'unavailable') throw new Error(messages.unavailable);
+      if (session.kind === 'unavailable') throw new Error(snapshotMessages.unavailable);
       const existing = readPending();
       if (
         (requested && (requested.target !== target || requested.accountId !== session.accountId)) ||
@@ -174,7 +174,7 @@ export function SnapshotShareButton({
           savePending(null);
         }
       } else {
-        setError(messages[result.kind]);
+        setError(snapshotMessages[result.kind]);
         if (result.kind === 'sign-in') setNeedsSignIn(true);
       }
     } catch (e) {

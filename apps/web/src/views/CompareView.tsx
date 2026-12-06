@@ -605,7 +605,13 @@ function ComparePage({
         </div>
       </div>
 
-      {sharing && <ShareImageDialog image={sharing} onClose={() => setSharing(null)} />}
+      {sharing && (
+        <ShareImageDialog
+          image={sharing}
+          linkSource={{ createTarget: shareLink }}
+          onClose={() => setSharing(null)}
+        />
+      )}
 
       {params.without.length > 0 && (
         <div className="alert text-sm py-2" role="status">

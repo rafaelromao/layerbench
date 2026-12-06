@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { textWidth } from '../components/fit-label.js';
 import { shortLabel } from '../components/format.js';
 import { SUMMARY_IDS } from '../components/Metrics.js';
 import { creditOf } from './credits.js';
@@ -188,10 +189,11 @@ describe('composeCard', () => {
       'busiest key',
       'English · Default rules',
       'Made with LayerBench',
-      'layerbench.github.io',
     ]) {
       expect(text).toContain(part);
     }
+    // No link was chosen: no address, not even the homepage.
+    expect(text).not.toContain('layerbench.github.io');
   });
 
   it('names who made the edits of a version nobody has saved, and marks it unsaved', () => {
@@ -517,7 +519,7 @@ describe('two layouts side by side', () => {
     );
   const credit = (name: string, unsaved = false) =>
     creditOf({ name, author: 'Ana' }, { unsaved, editor: '' });
-  const spec = (boards: CardBoard[], over: { sideBySide?: boolean } = {}) => ({
+  const spec = (boards: CardBoard[], over: { sideBySide?: boolean; link?: string } = {}) => ({
     boards,
     heat: 'Usage',
     heatNote: 'one scale for both layouts',
@@ -639,7 +641,9 @@ describe('two layouts side by side', () => {
   it('keeps the scale, the settings and the credit to LayerBench to the width of the whole card', () => {
     const { svg } = compose();
     expect(textOf(svg, 'Made with LayerBench')?.getAttribute('x')).toBe('48');
-    expect(textOf(svg, 'layerbench.github.io')?.getAttribute('x')).toBe(String(cardWidth(2) - 48));
+    const link = 'https://layerbench.github.io/?share=Ab3dE9';
+    const linked = composeCard(spec(two(), { sideBySide: true, link }));
+    expect(textOf(linked.svg, link)?.getAttribute('x')).toBe(String(cardWidth(2) - 48));
     const gradient = [...parse(svg).getElementsByTagName('rect')].find(
       (r) => r.getAttribute('fill') === 'url(#lb-heat-scale)',
     );
@@ -960,5 +964,45 @@ describe('svgDataUrl', () => {
     expect(url.startsWith('data:image/svg+xml;charset=utf-8,')).toBe(true);
     expect(decodeURIComponent(url.slice(url.indexOf(',') + 1))).toContain('é & ');
     expect(SVG_NS).toContain('svg');
+  });
+});
+
+describe('the link in the footer', () => {
+  const textOf = (svg: string, content: string) =>
+    [...parse(svg).getElementsByTagName('text')].find((t) => t.textContent === content);
+  const make = (link?: string | null) =>
+    composeCard({
+      boards: [cardBoard()],
+      heat: 'Usage',
+      heatNote: null,
+      settings: '',
+      link,
+      palette,
+    });
+
+  it('prints a short link whole, beside the credit', () => {
+    const link = 'https://layerbench.github.io/?share=Ab3dE9';
+    const el = textOf(make(link).svg, link);
+    expect(el?.getAttribute('x')).toBe(String(CARD_WIDTH - 48));
+    expect(el?.getAttribute('font-size')).toBe('24');
+  });
+
+  it('puts a long static path on a line of its own, whole and inside the card', () => {
+    const link = `https://layerbench.github.io/compare/community-${'a'.repeat(40)}/community-${'b'.repeat(40)}/`;
+    const plainCard = make(null);
+    const card = make(link);
+    const el = textOf(card.svg, link);
+    expect(el?.getAttribute('x')).toBe('48');
+    expect(Number(el?.getAttribute('font-size'))).toBeLessThanOrEqual(24);
+    expect(textWidth(link, Number(el?.getAttribute('font-size')))).toBeLessThanOrEqual(
+      CARD_WIDTH - 96,
+    );
+    expect(card.height).toBeGreaterThan(plainCard.height);
+  });
+
+  it('prints no address at all without a link', () => {
+    for (const none of [undefined, null, '']) {
+      expect(make(none).svg).not.toContain('layerbench.github.io');
+    }
   });
 });

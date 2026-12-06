@@ -1645,7 +1645,13 @@ export function Workbench({
         <SubmitDialog layout={submitted} dirty={state.dirty} onClose={() => setSubmitting(false)} />
       )}
 
-      {sharing && <ShareImageDialog image={sharing} onClose={() => setSharing(null)} />}
+      {sharing && (
+        <ShareImageDialog
+          image={sharing}
+          linkSource={{ createTarget: shareLink }}
+          onClose={() => setSharing(null)}
+        />
+      )}
 
       {choosing && (
         <ProposeDialog

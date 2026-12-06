@@ -473,6 +473,14 @@ picture about as high as one layout's. It also holds:
   layout has its own table.
 - **What the numbers were made on.** The text, the rule set and the switches, as the line beside
   **Settings** says them, so a picture of one text is not read as a picture of another.
+- **A link, if you choose one.** The footer names LayerBench and, when you tick **Print the link to
+  this view**, the whole address of exactly what the image shows, in the preview and in every
+  downloaded or copied picture. Opening the dialog or downloading never creates a link. A view that
+  needs a short link (`/?share=<id>`) asks you first, says it is public and unlisted, and needs you
+  signed in; a link you made before for the same view is reused, and an edit, a swap of sides or a
+  changed setting needs a new one. If the view cannot have a link (a custom text, no sign-in, no
+  connection, today's limit reached), the dialog says so and the image is made without one, with
+  no address in its footer.
 
 The image is made in your browser and goes nowhere until you post it: **Download PNG** saves it, and
 **Copy image**, where the browser allows it, puts it on the clipboard to paste into a post or a
