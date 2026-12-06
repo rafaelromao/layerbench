@@ -12,13 +12,20 @@ using the Library's settings (Layouts Doc rules). The measurements below are tra
 review's precision of one decimal place. A subsequent review confirmed the same band
 populations with unrounded measurements.
 
-Run `pnpm roll-bands` to reproduce the measurements, proposed bounds and band populations using
-the shipped corpus and current bundled layouts. The normal core test suite runs the same
-measurement and fails if the rounded-sample cut points drift from the checked-in rulers or the
-unrounded values no longer give the same band populations as the rounded sample. This makes
-recalibration an explicit decision: after relevant layout or engine changes, inspect the new
-measurements and, if the rulers change, update their documented bounds and regression tests and
-run `pnpm goldens`. The reference table below records the original calibration sample.
+Run `pnpm roll-bands` to reproduce the measurements, current band populations and proposed
+bounds using the shipped corpus and current bundled layouts. The normal core test suite measures
+the populations on the **checked-in** rulers, not freshly computed cut points. Each of the nine
+bands must have a population within two layouts of the ideal (the Library size divided by nine,
+rounded to the nearest integer, with at least one layout per band). For 34–36 layouts, this is
+2–6 layouts per band. Both the unrounded and rounded measurements must meet that tolerance;
+their populations may differ by at most one layout per band, to allow an ordinary edit near a
+rounding boundary. Routine additions, removals and small layout edits therefore do not require
+new thresholds merely because the exact percentiles moved.
+
+When the tolerance is exceeded, run the measurement command and review its proposed cut points.
+If the rulers need recalibration, update the documented bounds and regression tests and run
+`pnpm goldens`. Recalibration stays an explicit, reviewed decision, not an automatic part of
+Library edits. The reference table below records the original calibration sample.
 
 The original 2:1 split of combined Rolls thresholds did not fit this sample: median in:out ratio
 1.24, median inward share 0.55. Independent rulers avoid imposing that split.
