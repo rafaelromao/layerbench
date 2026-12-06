@@ -1,0 +1,149 @@
+name: site
+
+# The one way the site at https://layerbench.github.io is published: the built app and the catalog of
+# social previews and public pages, together, as one coherent tree. It runs
+#   - for a push to main, called by ci.yml once its checks pass, with that commit;
+#   - when the community index workflow on `layerbench-data` finishes: an accepted, changed or
+#     removed community layout, with no release of the app, builds main again with the data as it is;
+#   - by hand, to publish again.
+# Every run builds the whole site and replaces it, so no run can leave a part of another's work:
+# the app and the catalog it carries are from one build, and the community data from one checkout.
+on:
+  workflow_call:
+    inputs:
+      sha:
+        description: The commit of main to build.
+        type: string
+        required: true
+  workflow_run:
+    workflows: ['community index']
+    types: [completed]
+    branches: [layerbench-data]
+  workflow_dispatch:
+
+# The job token never writes: the site is another repository, with a deploy key of its own.
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    # A failed index run published nothing new.
+    if: >-
+      github.repository == 'rafaelromao/layerbench' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # One at a time, in the order they were asked, none cancelled: a release and a community change
+    # queue behind each other, and each starts from the site as the last left it. Only main may use
+    # the `app` environment, which holds the deploy key.
+    concurrency:
+      group: site-publish
+      cancel-in-progress: false
+    environment:
+      name: app
+      url: https://layerbench.github.io/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha || 'main' }}
+          # The history says whether a build is older than what the site has.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: layerbench-data
+          path: data
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: layerbench/layerbench.github.io
+          ref: main
+          ssh-key: ${{ secrets.APP_DEPLOY_KEY }}
+          path: site
+      - id: revisions
+        run: |
+          echo "app=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "data=$(git -C data rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # Never publish an older app over a newer one, nor the same pair again.
+      - id: fresh
+        env:
+          APP: ${{ steps.revisions.outputs.app }}
+          DATA: ${{ steps.revisions.outputs.data }}
+        run: |
+          current=
+          currentData=
+          if [ -f site/preview/manifest.json ]; then
+            current=$(jq -r '.app // empty' site/preview/manifest.json)
+            currentData=$(jq -r '.community // empty' site/preview/manifest.json)
+          fi
+          if [ "$current" = "$APP" ] && [ "$currentData" = "$DATA" ]; then
+            echo "The site already has this app and this community data."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          elif [ -n "$current" ] && [ "$current" != "$APP" ] && git merge-base --is-ancestor "$APP" "$current" 2>/dev/null; then
+            echo "The site has a newer app ($current) than this build ($APP)."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.fresh.outputs.publish == 'true'
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - if: steps.fresh.outputs.publish == 'true'
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - if: steps.fresh.outputs.publish == 'true'
+        run: pnpm install --frozen-lockfile
+      # The cards are drawn with DejaVu Sans, whose file is part of their fingerprint.
+      - if: steps.fresh.outputs.publish == 'true'
+        run: sudo apt-get install -y --no-install-recommends fonts-dejavu-core fontconfig
+      - if: steps.fresh.outputs.publish == 'true'
+        env:
+          AUTH_ORIGIN: ${{ vars.AUTH_ORIGIN }}
+        run: test -n "$AUTH_ORIGIN" || { echo "Set the AUTH_ORIGIN repository variable first."; exit 1; }
+      # The build knows which commit it is made from (see ci.yml).
+      - if: steps.fresh.outputs.publish == 'true'
+        run: pnpm build
+        env:
+          VITE_AUTH_ORIGIN: ${{ vars.AUTH_ORIGIN }}
+          VITE_BUILD_COMMIT: ${{ steps.revisions.outputs.app }}
+      # The complete site, in a directory of its own: the app, the catalog, the manifest. It fails,
+      # and nothing is published, when a community document cannot be read, the catalog is over its
+      # budget (README → Social previews), or a page or image is not served as it should be.
+      - if: steps.fresh.outputs.publish == 'true'
+        run: pnpm --filter @layerbench/web run catalog
+        env:
+          PREVIEW_DIST: ${{ github.workspace }}/apps/web/dist
+          PREVIEW_OUT: ${{ runner.temp }}/site-build
+          PREVIEW_DATA: ${{ github.workspace }}/data
+          PREVIEW_SITE: ${{ github.workspace }}/site
+          PREVIEW_APP_REVISION: ${{ steps.revisions.outputs.app }}
+          PREVIEW_DATA_REVISION: ${{ steps.revisions.outputs.data }}
+          PREVIEW_REPORT: ${{ runner.temp }}/catalog-report.json
+      - if: steps.fresh.outputs.publish == 'true'
+        run: |
+          echo "### Catalog" >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/catalog-report.json" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      # The bundles of the deploy before stay one more round, and older ones go: Pages lets a browser
+      # keep a page for ten minutes, and a page asks for the bundles it was built with.
+      - if: steps.fresh.outputs.publish == 'true'
+        run: node apps/web/scripts/publish-assets.mjs "$RUNNER_TEMP/site-build" site
+      - if: steps.fresh.outputs.publish == 'true'
+        env:
+          APP: ${{ steps.revisions.outputs.app }}
+          DATA: ${{ steps.revisions.outputs.data }}
+        run: |
+          cd site
+          git add -A
+          if git diff --cached --quiet; then
+            echo "The site already has this build."
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "Deploy rafaelromao/layerbench@${APP} with community data ${DATA}"
+          # A push refused because the site moved is a failed run: the site stays as it is, and the
+          # next run, which starts from the site as it is, publishes.
+          git push origin HEAD:main

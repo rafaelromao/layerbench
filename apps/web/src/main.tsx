@@ -8,6 +8,7 @@ import { createAppRouter } from './router.js';
 import { useSession } from './state/session.js';
 import { applyTheme, watchSystemTheme } from './state/theme.js';
 import { StorageProvider } from './storage/use-storage.js';
+import { parsePublicPath, publicEntrySearch } from './url/public-route.js';
 
 /**
  * Never inside another site's frame, where clicks could be steered: the page can hold a GitHub
@@ -23,6 +24,14 @@ if (!framed) {
   // Before the router reads the address: back to the page the user signed in from.
   const back = returnFromGitHub();
   void initGitHubSession(back);
+
+  // A public page (`/layout/<id>/`, `/compare/<a>/<b>/`) is a static document for crawlers; the
+  // browser opens the matching interactive view with default settings, with no redirect.
+  const publicPath = parsePublicPath(window.location.pathname);
+  if (publicPath && !window.location.search) {
+    const entry = publicEntrySearch(publicPath);
+    window.history.replaceState(null, '', `${entry.pathname}${entry.search}`);
+  }
 
   const router = createAppRouter();
 
