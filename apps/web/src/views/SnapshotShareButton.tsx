@@ -61,6 +61,8 @@ export function SnapshotShareButton({
   const shortInput = useRef<HTMLInputElement>(null);
   const opening = useRef(0);
   const retry = useRef<Pending | null>(readPending());
+  /** The attempt a conflict names: Abandon ends exactly this one. */
+  const conflict = useRef<string | null>(null);
   const status = useGitHubSession((state) => state.status);
   const [regular, setRegular] = useState<string | null>(null);
   const [short, setShort] = useState<string | null>(null);
@@ -115,6 +117,7 @@ export function SnapshotShareButton({
         );
       }
       if (retry.current && retry.current.target !== target) {
+        conflict.current = retry.current.key;
         setCanAbandon(true);
         throw new Error(
           'The earlier request may have succeeded. Reopen the original view to retry it, or abandon that retry to share this view.',
@@ -140,6 +143,7 @@ export function SnapshotShareButton({
             existing.accountId !== session.accountId ||
             (requested && existing.key !== requested.key)))
       ) {
+        conflict.current = (existing ?? requested)?.key ?? null;
         setCanAbandon(true);
         throw new Error(
           'The earlier request may have succeeded under another view or account. Return to it, or abandon that retry.',
@@ -281,8 +285,12 @@ export function SnapshotShareButton({
               type="button"
               className="btn btn-sm"
               onClick={() => {
-                if (retry.current) abandonedKeys.add(retry.current.key);
-                if (readPending()?.key === retry.current?.key) savePending(null);
+                const key = conflict.current;
+                conflict.current = null;
+                if (key) {
+                  abandonedKeys.add(key);
+                  if (readPending()?.key === key) savePending(null);
+                }
                 retry.current = readPending();
                 setCanAbandon(false);
                 setError(null);

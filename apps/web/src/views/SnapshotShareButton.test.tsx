@@ -280,6 +280,49 @@ describe('short-link dialog', () => {
     vi.unstubAllEnvs();
   });
 
+  it('abandons the attempt a conflict found after sign-in names, in one click', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    sessionStorage.clear();
+    let release!: (value: Awaited<ReturnType<typeof auth.sharingSession>>) => void;
+    const session = vi.spyOn(auth, 'sharingSession').mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ id: 'xPt0aO' }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    const createTarget = async () =>
+      `${location.origin}/analyze?corpus=pt-br-general&layout=qwerty&share=1`;
+    const user = userEvent.setup();
+    render(<SnapshotShareButton createTarget={createTarget} />);
+    await user.click(screen.getByRole('button', { name: 'Short link' }));
+    await screen.findByLabelText('Regular link');
+    await user.click(screen.getByRole('button', { name: 'Create short link' }));
+    // Another view saves its own attempt while this one waits on sign-in.
+    const other = `${Date.now()}.${crypto.randomUUID()}`;
+    sessionStorage.setItem(
+      'layerbench.snapshot.pending',
+      JSON.stringify({ target: '/analyze?layout=other', key: other, accountId: 1 }),
+    );
+    release({ kind: 'ready', session: 'sealed', accountId: 1 });
+    await user.click(await screen.findByRole('button', { name: 'Abandon previous retry' }));
+    expect(sessionStorage.getItem('layerbench.snapshot.pending')).toBeNull();
+    expect(fetcher).not.toHaveBeenCalled();
+    session.mockResolvedValue({ kind: 'ready', session: 'sealed', accountId: 1 });
+    await user.click(screen.getByRole('button', { name: 'Create short link' }));
+    await screen.findByLabelText('Short link to copy');
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body)).idempotencyKey).not.toBe(other);
+    fetcher.mockRestore();
+    session.mockRestore();
+    auth.useGitHubSession.setState({ status: 'unknown' });
+    vi.unstubAllEnvs();
+  });
+
   it('does not replay a pending request under a different account', async () => {
     vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
     auth.useGitHubSession.setState({ status: 'signed-in' });
