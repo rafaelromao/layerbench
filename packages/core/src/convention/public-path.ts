@@ -1,3 +1,5 @@
+import { isDocumentId } from '../storage/ids.js';
+
 /**
  * The readable public addresses of a layout and of a comparison, one parser and one serializer for
  * the app and for the static catalog that publishes their pages:
@@ -6,7 +8,7 @@
  * - `/compare/<a>/<b>/`
  *
  * `<ref>` is a bundled layout's id, or `community:<id>` for a community layout, and nothing else.
- * An id is lowercase words joined by dashes; the colon only ever follows `community`, which no
+ * An id is a document id (letters, digits, `_`, `-`); the colon only ever follows `community`, which no
  * bundled id equals, so two layouts never share a segment. Nothing is percent-encoded: a segment
  * with a `%` is refused, so no layout has a second spelling, and `.`, `..` and empty segments, the
  * ways up and out of a path, are refused with it.
@@ -19,12 +21,15 @@ export type PublicPath =
   | { route: 'compare'; a: PublicRef; b: PublicRef };
 
 const COMMUNITY_PREFIX = 'community:';
-const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MAX_ID_LENGTH = 64;
-const RESERVED = new Set(['index']);
 
+/**
+ * Exactly the ids a document may have (`isDocumentId`), so every layout the Library can hold has an
+ * address: letters, digits, `_` and `-`, all URL-safe. Paths are case-sensitive, so `A` and `a` are
+ * two layouts and each still has one spelling.
+ */
 function validId(id: string): boolean {
-  return id.length <= MAX_ID_LENGTH && ID.test(id) && !RESERVED.has(id);
+  return id.length <= MAX_ID_LENGTH && isDocumentId(id);
 }
 
 /** The path segment that names a layout, or null when its id has no public form. */

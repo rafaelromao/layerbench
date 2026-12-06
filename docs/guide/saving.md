@@ -444,8 +444,9 @@ comparison of two:
 
 A community layout is named `community:<id>`, as in `/layout/community:my-board/`, and may be mixed
 with a bundled one. A comparison keeps the order of its two layouts, and a layout may be compared with
-itself. Each address is lowercase words joined by dashes and nothing else: an address with anything
-more, a percent escape or a different shape is refused, never opened as another layout.
+itself. Each id is written as it is, letters, digits, `_` and `-` and nothing else, and the address is case
+sensitive: an address with anything more, a percent escape or a different shape is refused, never
+opened as another layout.
 
 These links name a layout, not an analysis. They open **Analyze** or **Compare** on the layout's first
 layer with the default settings, whatever you last used, and ignore any settings, `?share=` code or

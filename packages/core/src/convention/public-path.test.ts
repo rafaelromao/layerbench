@@ -61,14 +61,8 @@ describe('public paths', () => {
     '/layout/%2e%2e',
     '/layout/community%3Aabc',
     '/layout/a%2Fb',
-    '/layout/Magic-Romak',
-    '/layout/a_b',
-    '/layout/-a',
-    '/layout/a-',
-    '/layout/a--b',
     '/layout/community:',
     '/layout/community:community:a',
-    '/layout/community:A',
     '/layout/index',
     '/layout/a b',
     '/layout/a\\b',
@@ -81,8 +75,20 @@ describe('public paths', () => {
     expect(parsePublicPath(path)).toBeNull();
   });
 
+  it('gives every document id a path, mixed case, underscores and dashes included', () => {
+    for (const id of ['item-Ab_3x', 'item--x', 'a_b', 'Magic-Romak', '-a', 'a-']) {
+      const path = publicLayoutPath(community(id));
+      expect(path, id).toBe(`/layout/community:${id}/`);
+      expect(parsePublicPath(path as string)).toEqual({ route: 'layout', ref: community(id) });
+    }
+    expect(parsePublicPath('/layout/community:A')).toEqual({
+      route: 'layout',
+      ref: community('A'),
+    });
+  });
+
   it('gives no path to an id that has no public form', () => {
-    expect(publicLayoutPath(bundled('Bad_Id'))).toBeNull();
+    expect(publicLayoutPath(bundled('bad.id'))).toBeNull();
     expect(publicComparePath(bundled('ok'), community('../x'))).toBeNull();
   });
 });
