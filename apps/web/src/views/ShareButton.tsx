@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
 import { sharingSession, signIn, useGitHubSession } from '../auth/github-session.js';
 import { type PublishOutcome, publishSnapshot } from '../url/snapshot-api.js';
+import type { ShareTarget, SnapshotReason } from '../url/share-decision.js';
 import { openSnapshotTarget } from '../url/snapshot-target.js';
+import { toast } from '../state/toasts.js';
 
 const messages: Record<Exclude<PublishOutcome['kind'], 'created'>, string> = {
   'sign-in': 'Sign in again to create a short link.',
@@ -51,11 +53,18 @@ function savePending(value: Pending | null) {
   }
 }
 
-export function SnapshotShareButton({
-  createTarget,
-}: {
-  createTarget: () => Promise<string | null>;
-}) {
+const reasonText: Record<SnapshotReason, string> = {
+  custom: 'This view includes a custom layout or rule set, so it has no public page.',
+  settings: 'This view uses settings other than the defaults of a public page.',
+  unpublished: 'The public page for this view is not published yet.',
+};
+
+/**
+ * The one Share entry point. An unchanged public layout (or two) on every default is copied as its
+ * public address at once; any other view opens the dialog, where its portable link is always at
+ * hand and a stored link is made only after explicit consent.
+ */
+export function ShareButton({ createTarget }: { createTarget: () => Promise<ShareTarget | null> }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const regularInput = useRef<HTMLInputElement>(null);
   const shortInput = useRef<HTMLInputElement>(null);
@@ -65,6 +74,11 @@ export function SnapshotShareButton({
   const conflict = useRef<string | null>(null);
   const status = useGitHubSession((state) => state.status);
   const [regular, setRegular] = useState<string | null>(null);
+  const [publicLink, setPublicLink] = useState<string | null>(null);
+  const [reason, setReason] = useState<SnapshotReason | null>(null);
+  const [consent, setConsent] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const publicInput = useRef<HTMLInputElement>(null);
   const [short, setShort] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -74,32 +88,59 @@ export function SnapshotShareButton({
 
   const open = async () => {
     const capture = ++opening.current;
+    setSharing(true);
+    let target: ShareTarget | null;
+    try {
+      target = await createTarget();
+    } catch (e) {
+      if (capture === opening.current) {
+        toast.error(e instanceof Error ? e.message : 'This view cannot be shared.');
+        setSharing(false);
+      }
+      return;
+    }
+    if (capture !== opening.current) return;
+    setSharing(false);
+    if (!target) {
+      toast.error('The view changed. Try sharing again.');
+      return;
+    }
     setRegular(null);
     setShort(null);
     setError(null);
     setNeedsSignIn(false);
     setCanAbandon(false);
+    setConsent(false);
+    setPublicLink(null);
+    setReason(null);
     retry.current = readPending();
-    dialog.current?.showModal();
-    try {
-      const target = await createTarget();
-      if (capture !== opening.current) return;
-      if (target) setRegular(target);
-      else setError('The view changed. Close and open sharing again.');
-    } catch (e) {
-      if (capture !== opening.current) return;
-      setError(e instanceof Error ? e.message : 'This view cannot be shared.');
+    if (target.decision.kind === 'public') {
+      const url = target.decision.url;
+      try {
+        if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+        await navigator.clipboard.writeText(url);
+        toast.info('Copied the public link. It follows the current public version.');
+        return;
+      } catch {
+        setPublicLink(url);
+        dialog.current?.showModal();
+        return;
+      }
     }
+    setReason(target.decision.reason);
+    setRegular(target.portable);
+    dialog.current?.showModal();
   };
 
   const publish = async () => {
-    if (!regular || busy) return;
+    if (!regular || busy || !consent) return;
     const requested = retry.current;
     setBusy(true);
     setError(null);
     try {
-      const current = await createTarget();
-      if (current !== regular) throw new Error('The view changed. Close and open sharing again.');
+      const current = (await createTarget())?.portable ?? null;
+      if (current !== regular || !current)
+        throw new Error('The view changed. Close and open sharing again.');
       const address = new URL(current);
       const base = new URL(import.meta.env.BASE_URL, location.origin);
       if (address.origin !== location.origin || !address.pathname.startsWith(base.pathname))
@@ -199,8 +240,10 @@ export function SnapshotShareButton({
       <button
         type="button"
         className="btn btn-sm btn-outline shrink-0 max-sm:px-1"
-        aria-label="Short link"
-        title="Create a short link"
+        aria-label={sharing ? 'Preparing share link' : 'Share link'}
+        aria-busy={sharing}
+        disabled={sharing}
+        title="Copy a share link"
         onClick={() => void open()}
       >
         <svg
@@ -213,10 +256,12 @@ export function SnapshotShareButton({
           strokeLinecap="round"
           strokeLinejoin="round"
         >
-          <path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1l-1.1 1.1" />
-          <path d="M14 11a5 5 0 0 0-7.1 0l-2 2a5 5 0 0 0 7.1 7.1l1.1-1.1" />
+          <circle cx="18" cy="5" r="3" />
+          <circle cx="6" cy="12" r="3" />
+          <circle cx="18" cy="19" r="3" />
+          <path d="m8.7 10.7 6.6-4.4m-6.6 7 6.6 4.4" />
         </svg>
-        <span className="hidden sm:inline">Short link</span>
+        <span className="hidden sm:inline">{sharing ? 'Copying…' : 'Share link'}</span>
       </button>
       <dialog
         ref={dialog}
@@ -228,12 +273,40 @@ export function SnapshotShareButton({
       >
         <div className="modal-box space-y-3">
           <h2 id="snapshot-share-title" className="font-semibold">
-            Share a snapshot
+            Share this view
           </h2>
-          <p>
-            Anyone with the link can open it. Links are public and unlisted, not for private
-            information. Inactive links are removed monthly after a year.
-          </p>
+          {publicLink && (
+            <div>
+              <label>
+                Public link
+                <input
+                  ref={publicInput}
+                  aria-label="Public link to copy manually"
+                  className="input input-bordered w-full"
+                  value={publicLink}
+                  readOnly
+                  autoFocus
+                  onFocus={(e) => e.currentTarget.select()}
+                />
+              </label>
+              <p className="text-xs opacity-70">
+                Copy it to share. The public link follows the current public version.
+              </p>
+            </div>
+          )}
+          {reason && (
+            <>
+              <p>{reasonText[reason]}</p>
+              <p>
+                The regular link below holds this exact view and needs no account. A stored link is
+                for this specific view, while a public link follows the current public version.
+              </p>
+              <p>
+                Stored links are public and unlisted: anyone with the link can open them. They are
+                not for private information, and inactive links are removed monthly after a year.
+              </p>
+            </>
+          )}
           {regular && (
             <div>
               <label>
@@ -280,6 +353,17 @@ export function SnapshotShareButton({
             </div>
           )}
           {error && <p role="alert">{error}</p>}
+          {regular && (
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                className="checkbox checkbox-sm"
+                checked={consent}
+                onChange={(e) => setConsent(e.target.checked)}
+              />
+              I agree to publish this view as a public, unlisted stored link
+            </label>
+          )}
           {canAbandon && (
             <button
               type="button"
@@ -299,7 +383,7 @@ export function SnapshotShareButton({
               Abandon previous retry
             </button>
           )}
-          {!enabled || status === 'unavailable' ? (
+          {!regular ? null : !enabled || status === 'unavailable' ? (
             <p>Short links are unavailable on this site.</p>
           ) : status !== 'signed-in' || needsSignIn ? (
             <button type="button" className="btn btn-sm" onClick={() => void signIn()}>
@@ -309,7 +393,7 @@ export function SnapshotShareButton({
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              disabled={!regular || busy || !!short}
+              disabled={!regular || busy || !!short || !consent}
               onClick={() => void publish()}
             >
               {busy ? 'Creating…' : retry.current ? 'Retry' : 'Create short link'}

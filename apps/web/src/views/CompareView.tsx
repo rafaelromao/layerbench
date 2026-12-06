@@ -49,8 +49,9 @@ import { AnalyzeDestination } from './AnalyzeDestination.js';
 import { compareRows } from './compare-rows.js';
 import { LayoutOptions } from './LayoutOptions.js';
 import { SettingsDialog, settingsSummary } from './SettingsDialog.js';
-import { ShareLinkButton } from './ShareLinkButton.js';
-import { SnapshotShareButton } from './SnapshotShareButton.js';
+import { decideShare, type ShareTarget } from '../url/share-decision.js';
+import { publishedCatalog } from '../url/published-catalog.js';
+import { ShareButton } from './ShareButton.js';
 import { useAnalysisSettings } from './useAnalysisSettings.js';
 import { useCorporaState } from './useCorpora.js';
 import { type LayoutState, useLayout, useTypedLayout } from './useLayout.js';
@@ -455,7 +456,8 @@ function ComparePage({
   const setLayerA = useCallback((layer: number) => setParams({ layerA: layer }), [setParams]);
   const setLayerB = useCallback((layer: number) => setParams({ layerB: layer }), [setParams]);
 
-  const shareLink = async () => {
+  const shareLink = async (): Promise<ShareTarget | null> => {
+    const catalog = await publishedCatalog();
     if (!corporaLoaded)
       throw new Error('Wait for the available texts to finish loading before sharing.');
     const corpusError = portableCorpusError(params.corpus, params.corpus2, corpora);
@@ -489,13 +491,25 @@ function ComparePage({
       ...(layerB > 0 && { layerB: String(layerB) }),
     };
     const baseHref = router.buildLocation({ to: '/compare', search: {} as never }).publicHref;
-    return buildPortableTarget({
+    const portable = await buildPortableTarget({
       baseHref,
       origin: window.location.origin,
       route: 'compare',
       search: searchForTarget,
       ...(rulesSnapshot !== undefined && { rulesSnapshot }),
     });
+    // Eligibility is read from the captured sides and settings, never from the address bar.
+    return {
+      portable,
+      decision: decideShare(
+        {
+          route: 'compare',
+          search: searchForTarget,
+          ...(rulesSnapshot !== undefined && { rulesSnapshot }),
+        },
+        catalog,
+      ),
+    };
   };
 
   // The Legend's lists, for each side that is open, on the layer it shows: a layer past the end,
@@ -599,8 +613,7 @@ function ComparePage({
             >
               Analyze B
             </AnalyzeDestination>
-            <ShareLinkButton createTarget={shareLink} />
-            <SnapshotShareButton createTarget={shareLink} />
+            <ShareButton createTarget={shareLink} />
           </div>
         </div>
       </div>
