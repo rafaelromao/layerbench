@@ -37,6 +37,7 @@
     "generate": "GENERATE=1 vitest run src/generate/run.test.ts",
     "keymap": "KEYMAP=1 vitest run src/layouts/magic-romak-source.test.ts",
     "languages": "LANGUAGES=1 vitest run src/lang/write.test.ts",
+    "roll-bands": "ROLL_BANDS=1 vitest run src/rules/directional-roll-bands.test.ts",
     "library-edit": "LIBRARY_EDIT=1 vitest run src/layouts/library-edit/write.test.ts",
     "library-retitle": "vitest run src/layouts/library-edit/retitle-write.test.ts",
     "community-cleanup": "vitest run src/layouts/library-edit/cleanup-write.test.ts",
