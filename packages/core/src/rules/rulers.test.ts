@@ -143,11 +143,11 @@ describe.each(PRESETS)('Directional rolls in the %s rule set', (_name, preset) =
     const set = preset();
     expect(rulerOf(set, 'roll_in')).toEqual({
       direction: 'higher_is_better',
-      bounds: [25.2, 26.5, 27.7, 28.9, 30.1, 31.3, 32.5, 33.7, 35],
+      bounds: [21.05, 23.3, 24.7, 25.65, 26.15, 28.05, 30.05, 33.2],
     });
     expect(rulerOf(set, 'roll_out')).toEqual({
       direction: 'higher_is_better',
-      bounds: [12.6, 13.2, 13.8, 14.4, 15.1, 15.7, 16.3, 16.9, 17.5],
+      bounds: [13.95, 15.2, 16.5, 19.85, 21.5, 22.9, 24.25, 25],
     });
     expect(rulerOf(set, 'rolls')?.bounds).toEqual([
       37.8, 39.7, 41.5, 43.3, 45.2, 47, 48.8, 50.6, 52.5,
@@ -156,6 +156,24 @@ describe.each(PRESETS)('Directional rolls in the %s rule set', (_name, preset) =
       expect(rated(set, id, 0)).toEqual({ label: 'min', quality: 'bad' });
       expect(rated(set, id, 100)).toEqual({ label: 'max', quality: 'good' });
     }
+  });
+
+  it('places representative layouts on the calibrated rulers', () => {
+    const set = preset();
+    // English news measurements from the calibration sample, rounded to tenths.
+    for (const [inside, outside, inBand, outBand] of [
+      [20.3, 17.3, 'min', 'mid_low'], // Qwerty
+      [25.9, 21.1, 'mid', 'mid'], // Colemak-DH
+      [24.5, 23.9, 'low', 'high'], // Canary
+      [34.3, 10.3, 'max', 'min'], // Hands Down Vibranium
+      [19.4, 24.5, 'min', 'very_high'], // Bird
+      [28.0, 26.2, 'mid_high', 'max'], // Magic Romak
+    ] as const) {
+      expect(rated(set, 'roll_in', inside).label).toBe(inBand);
+      expect(rated(set, 'roll_out', outside).label).toBe(outBand);
+    }
+    expect(rated(set, 'roll_out', 17.3).quality).toBe('ok');
+    expect(rated(set, 'roll_in', 25.9).quality).toBe('ok');
   });
 
   it.each([FIXTURE_EN, FIXTURE_PT])('rates the existing roll counts on each corpus', (text) => {

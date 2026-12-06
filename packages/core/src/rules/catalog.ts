@@ -67,15 +67,16 @@ export const BANDS: Record<string, Bands> = {
     direction: 'higher_is_better',
     bounds: [37.8, 39.7, 41.5, 43.3, 45.2, 47.0, 48.8, 50.6, 52.5],
   },
-  // LayerBench's directional rulers: split the total roll bounds at a reference 2:1 in:out
-  // ratio, rounded to tenths. Both reward more rolls; neither adds to the composite score.
+  // LayerBench's directional rulers: independent ninths of the bundled layouts on English news.
+  // Both reward rolls; the in:out ratio measures directional preference separately.
+  // See docs/research/directional-roll-bands.md.
   roll_in: {
     direction: 'higher_is_better',
-    bounds: [25.2, 26.5, 27.7, 28.9, 30.1, 31.3, 32.5, 33.7, 35],
+    bounds: [21.05, 23.3, 24.7, 25.65, 26.15, 28.05, 30.05, 33.2],
   },
   roll_out: {
     direction: 'higher_is_better',
-    bounds: [12.6, 13.2, 13.8, 14.4, 15.1, 15.7, 16.3, 16.9, 17.5],
+    bounds: [13.95, 15.2, 16.5, 19.85, 21.5, 22.9, 24.25, 25],
   },
   in_out: { direction: 'higher_is_better', bounds: [0.8, 1.2, 1.7, 2.1, 2.6, 3.0, 3.5, 3.9, 4.4] },
   sfb: {

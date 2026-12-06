@@ -737,8 +737,8 @@ describe('the Summary table under a board', () => {
     quality: 'good',
     ...over,
   });
-  /** The thirteen numbers of the page's Summary. */
-  const thirteen = Array.from({ length: 13 }, (_, i) => cell(`m${i}`, { label: `M${i}` }));
+  /** The sixteen numbers of the page's Summary. */
+  const sixteen = Array.from({ length: 16 }, (_, i) => cell(`m${i}`, { label: `M${i}` }));
   const compose = (summary: SummaryCell[]) =>
     composeCard({
       boards: [cardBoard({ summary })],
@@ -759,10 +759,10 @@ describe('the Summary table under a board', () => {
     }
   });
 
-  it('puts the thirteen in two rows, and fewer in one: a table, not a pile', () => {
+  it('puts the sixteen in two rows, and eight in one: a table, not a pile', () => {
     const none = compose([]);
-    const one = compose(thirteen.slice(0, 7));
-    const two = compose(thirteen);
+    const one = compose(sixteen.slice(0, 8));
+    const two = compose(sixteen);
     expect(one.height).toBeGreaterThan(none.height + 80);
     expect(two.height - one.height).toBe(88);
     // A single frame, and a rule between the two rows.
