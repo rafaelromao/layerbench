@@ -491,8 +491,8 @@ authors and the base layer, no metrics, and no individual link. The homepage, in
 - **IDs.** A public ID is one URL segment, written and read by the one codec in
   `packages/core/src/convention/public-path.ts`, the app's too: `community:<id>` for a community
   layout, and a page is served from the directory of that name. An image file name replaces `:` by
-  `~3A`, and in a pair also `-` by `~2D`, so the `--` between two IDs cannot occur in either. A promoted community
-  layout keeps its `community:` pages, and any layout removed has none: an alias that leads
+  `~3A`, and in a pair also `-` by `~2D`, so the `--` between two IDs cannot occur in either. A community layout moved
+  into the Library keeps its `community:` pages, and any layout removed has none: an alias that leads
   nowhere is dropped, never pointed at another layout.
 - **Publication.** `.github/workflows/site.yml` is the only workflow that pushes the site. ci.yml
   calls it with a pushed commit once its checks pass; the `community index` workflow on
