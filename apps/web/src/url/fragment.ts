@@ -56,6 +56,11 @@ export function toFragment(url: URL): URL {
 
 /** The browser's address to the router's: a fragment made only of inline layouts joins the search. */
 export function fromFragment(url: URL): URL {
+  if (
+    url.pathname === import.meta.env.BASE_URL ||
+    url.pathname === import.meta.env.BASE_URL.replace(/\/$/, '')
+  )
+    return url;
   const entries = [...new URLSearchParams(url.hash.slice(1))] as [string, string][];
   // Anything else after the `#` is an anchor, such as a guide section's, and stays one.
   const portable = url.searchParams.get('share') === '1';

@@ -61,6 +61,7 @@ export interface SessionAnswer {
   /** Public: the page names the app with it when it sends the browser to GitHub. */
   clientId?: string;
   login?: string;
+  accountId?: number;
   token?: string;
   /** Epoch milliseconds; null for a token that does not expire. */
   expiresAt?: number | null;
@@ -271,6 +272,7 @@ async function signedIn(base: SessionAnswer, session: Session): Promise<SessionA
     ...base,
     signedIn: true,
     login: session.login,
+    accountId: session.accountId,
     token: session.access,
     expiresAt: session.accessExpiresAt,
     maintainer: await maintainerOf(session.access),

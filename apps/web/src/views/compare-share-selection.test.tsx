@@ -96,6 +96,16 @@ async function beginBlockedCustomPick() {
 }
 
 describe('asynchronous custom Compare layout picks', () => {
+  it('reports a missing layout rather than saying it is still loading', async () => {
+    const user = userEvent.setup();
+    renderRoute('/compare?layout=custom%3Amissing&b=qwerty&corpus=en-general');
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Short link' }));
+    expect(
+      within(screen.getByRole('dialog', { name: 'Share a snapshot' })).getByRole('alert'),
+    ).not.toHaveTextContent(/wait for both layouts/i);
+    expect(screen.queryByLabelText('Regular link')).not.toBeInTheDocument();
+  });
   it.each(['older', 'newer'])(
     'keeps the latest pick across both sides when the %s read finishes first',
     async (first) => {
