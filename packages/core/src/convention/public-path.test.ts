@@ -88,7 +88,10 @@ describe('public paths', () => {
 });
 
 describe('published catalog', () => {
-  const catalog = { layouts: ['magic-romak', 'community:a'], compares: ['magic-romak/community:a'] };
+  const catalog = {
+    layouts: ['magic-romak', 'community:a'],
+    compares: ['magic-romak/community:a'],
+  };
 
   it('yields a path only for a page that is listed', () => {
     expect(publishedLayoutPath(catalog, bundled('magic-romak'))).toBe('/layout/magic-romak/');

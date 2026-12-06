@@ -1,0 +1,44 @@
+import { expect, test } from '@playwright/test';
+
+/** A signed-out reader opens a public path directly and reloads it, with no Worker involved. */
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/**', (route) => route.abort());
+  // No community layouts: the branch answers an empty index.
+  await page.route('https://raw.githubusercontent.com/**', (route) =>
+    route.fulfill({ json: { layouts: [] } }),
+  );
+});
+
+test('a layout path opens Analyze with the link defaults, with or without the slash', async ({
+  page,
+}) => {
+  await page.goto('/library?corpus=en-general&sample=100000');
+  for (const path of ['/layout/magic-romak/', '/layout/magic-romak']) {
+    await page.goto(path);
+    await expect(page).toHaveURL(/\/analyze\?layout=magic-romak$/);
+    await page.reload();
+    await expect(page).toHaveURL(/\/analyze\?layout=magic-romak$/);
+  }
+});
+
+test('a compare path keeps the order, and a layout can meet itself', async ({ page }) => {
+  await page.goto('/compare/magic-romak/graphite/');
+  await expect(page).toHaveURL(/\/compare\?b=graphite&layout=magic-romak$/);
+  await page.goto('/compare/graphite/magic-romak');
+  await expect(page).toHaveURL(/\/compare\?b=magic-romak&layout=graphite$/);
+  await page.goto('/compare/qwerty/qwerty/');
+  await expect(page).toHaveURL(/\/compare\?b=qwerty&layout=qwerty$/);
+});
+
+test('a layout nobody publishes says so', async ({ page }) => {
+  await page.goto('/layout/community:gone/');
+  await expect(page.getByRole('heading', { name: 'Layout not found' })).toBeVisible();
+  await expect(page).toHaveURL(/\/layout\/community:gone\/$/);
+});
+
+test('the ordinary routes are left as they are', async ({ page }) => {
+  await page.goto('/analyze?layout=qwerty&layer=1');
+  await expect(page).toHaveURL(/layout=qwerty&layer=1|layer=1&layout=qwerty/);
+  await page.goto('/guide/analyzing#metrics');
+  await expect(page).toHaveURL(/\/guide\/analyzing#metrics$/);
+});

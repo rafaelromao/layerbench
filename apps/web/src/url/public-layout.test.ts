@@ -9,12 +9,18 @@ const community = (id: string) => ({ kind: 'community', id }) as const;
 describe('resolving a public layout reference', () => {
   it('opens a bundled layout by its id', async () => {
     setCommunitySource(branchWith());
-    expect(await resolvePublicRef(bundled('magic-romak'))).toEqual({ ok: true, ref: 'magic-romak' });
+    expect(await resolvePublicRef(bundled('magic-romak'))).toEqual({
+      ok: true,
+      ref: 'magic-romak',
+    });
   });
 
   it('never opens a layout of another name or a custom one for an unknown bundled id', async () => {
     setCommunitySource(branchWith(communityDoc('mine', 'Mine')));
-    expect(await resolvePublicRef(bundled('mine'))).toMatchObject({ ok: false, reason: 'not-found' });
+    expect(await resolvePublicRef(bundled('mine'))).toMatchObject({
+      ok: false,
+      reason: 'not-found',
+    });
     expect(await resolvePublicRef(bundled('magic-romak-2'))).toMatchObject({ ok: false });
   });
 
