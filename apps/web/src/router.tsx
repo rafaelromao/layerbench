@@ -1,3 +1,4 @@
+import { parsePublicPath } from '@layerbench/core';
 import {
   createRootRoute,
   createRoute,
@@ -6,10 +7,16 @@ import {
   redirect,
 } from '@tanstack/react-router';
 import { type ComponentType, lazy, Suspense } from 'react';
-import { NotFoundScreen, RouteErrorScreen, RouteLoadingScreen } from './components/RouteScreens.js';
+import {
+  NotFoundScreen,
+  PublicLayoutNotFound,
+  RouteErrorScreen,
+  RouteLoadingScreen,
+} from './components/RouteScreens.js';
 import { Shell } from './components/Shell.js';
 import { inlineInFragment } from './url/fragment.js';
 import type { RawSearch } from './url/params.js';
+import { resolvePublicRef } from './url/public-layout.js';
 import { parsePortableTarget } from './url/share-target.js';
 import { isOAuthCallback, snapshotCode } from './url/snapshot-code.js';
 import { openSnapshotTarget } from './url/snapshot-target.js';
@@ -176,6 +183,44 @@ const libraryRoute = view('/library', LibraryView);
 const guideRoute = view('/guide', GuideView);
 const guidePageRoute = view('/guide/$page', GuideView);
 
+/**
+ * A layout or a comparison by a readable public address, `/layout/<ref>/` and `/compare/<a>/<b>/`
+ * (`parsePublicPath`). It opens Analyze or Compare with the link's defaults and the named layouts
+ * only, whatever the query or the `#` says: a public address carries no settings and no snapshot.
+ * The layouts are the build's and the public community source's, never a lookup that could reach a
+ * custom layout of the same name. What no layout answers to is said, and no other is opened.
+ */
+function publicRoute(path: '/layout/$ref' | '/compare/$a/$b') {
+  const route = createRoute({
+    getParentRoute: () => rootRoute,
+    path,
+    // Dropped: only the path names what opens.
+    validateSearch: (): RawSearch => ({}),
+    loader: async ({ location }) => {
+      const parsed = parsePublicPath(location.pathname);
+      if (!parsed) return { reason: 'invalid' as const, name: '' };
+      if (parsed.route === 'layout') {
+        const found = await resolvePublicRef(parsed.ref);
+        if (found.ok)
+          throw redirect({ to: '/analyze', search: { layout: found.ref }, replace: true });
+        return found;
+      }
+      const [a, b] = await Promise.all([resolvePublicRef(parsed.a), resolvePublicRef(parsed.b)]);
+      if (a.ok && b.ok)
+        throw redirect({ to: '/compare', search: { layout: a.ref, b: b.ref }, replace: true });
+      return a.ok ? b : a;
+    },
+    component: () => {
+      const missing = route.useLoaderData();
+      return <PublicLayoutNotFound reason={missing.reason} name={missing.name} />;
+    },
+  });
+  return route;
+}
+
+const publicLayoutRoute = publicRoute('/layout/$ref');
+const publicCompareRoute = publicRoute('/compare/$a/$b');
+
 const routeTree = rootRoute.addChildren([
   homeRoute,
   analyzeRoute,
@@ -185,6 +230,8 @@ const routeTree = rootRoute.addChildren([
   libraryRoute,
   guideRoute,
   guidePageRoute,
+  publicLayoutRoute,
+  publicCompareRoute,
 ]);
 
 export function createAppRouter(

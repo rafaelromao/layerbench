@@ -21,6 +21,47 @@ export function NotFoundScreen() {
   );
 }
 
+/** A public layout address that no layout answers to: removed, never published, or unreadable. */
+export function PublicLayoutNotFound({
+  reason,
+  name,
+}: {
+  reason: 'not-found' | 'unavailable' | 'invalid';
+  name: string;
+}) {
+  const title =
+    reason === 'unavailable'
+      ? 'Layouts are temporarily unavailable'
+      : reason === 'invalid'
+        ? 'Invalid layout link'
+        : 'Layout not found';
+  return (
+    <section
+      aria-labelledby="public-not-found-title"
+      className="lb-route-screen card bg-base-100 p-4 sm:p-6"
+    >
+      <h1 id="public-not-found-title" className="text-2xl font-semibold">
+        {title}
+      </h1>
+      <p className="max-w-prose [overflow-wrap:anywhere]">
+        {reason === 'unavailable'
+          ? 'The community layouts could not be read just now. Please try this link again later.'
+          : reason === 'invalid'
+            ? 'Check the link and try again.'
+            : `No layout is published as ${name}. It may have been removed or renamed.`}
+      </p>
+      {reason === 'unavailable' && (
+        <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>
+          Retry
+        </button>
+      )}
+      <Link to="/library" className="btn btn-primary mt-2 self-start">
+        Back to the Library
+      </Link>
+    </section>
+  );
+}
+
 export function RouteLoadingScreen() {
   return (
     <p role="status" className="lb-route-screen card bg-base-100 p-4 sm:p-6">
