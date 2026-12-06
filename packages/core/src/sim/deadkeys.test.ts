@@ -169,13 +169,66 @@ describe('a dead key with a shifted accent', () => {
     expect(capital.keys).toEqual(['R1', 'R0', 'LTI', 'R1', 'RHM']);
   });
 
-  it('needs shift, so with case folded it is out of reach, as a shifted symbol is', () => {
+  it('keeps the shifted accent when folding letter case', () => {
     const index = enumerateProducers(compileLayout(shifted), 'fold');
-    expect(index.bySymbol.has('ü')).toBe(false);
-    expect(index.excludedByCase.map((p) => p.id)).toContain(
-      'deadkey:dead/LTI#shifted+direct:base/RHM',
-    );
-    // Still a letter the layout can write: a shift press reaches it.
+    const id = 'deadkey:dead/LTI#shifted+direct:base/RHM';
+    expect(index.bySymbol.get('ü')?.map((p) => p.id)).toContain(id);
+    expect(index.excludedByCase.map((p) => p.id)).not.toContain(id);
+    expect(index.bySymbol.has('Ü')).toBe(false);
     expect(producibleSymbols(compileLayout(shifted)).has('ü')).toBe(true);
+    for (const letter of ['ü', 'Ü']) {
+      const t = trace(shifted, letter);
+      expect(t.out).toBe('ü');
+      expect(t.keys).toEqual(['R1', 'R0', 'LTI', 'RHM']);
+      expect(t.coverage.unproducible.size).toBe(0);
+    }
+  });
+
+  const portuguese = () =>
+    board(
+      { kind: 'sl', layer: 'dead' },
+      {},
+      { LTR: { kind: 'trans' }, LHR: { kind: 'dead_key', diacritic: '^', shifted: '~' } },
+    );
+
+  it('types both circumflex and tilde compositions with case folded', () => {
+    const layout = portuguese();
+    for (const [letter, key] of [
+      ['ã', 'LHP'],
+      ['õ', 'RHI'],
+    ]) {
+      const t = trace(layout, letter);
+      expect(t.out).toBe(letter);
+      expect(t.keys).toEqual(['R1', 'R0', 'LHR', key]);
+      expect(t.coverage.unproducible.size).toBe(0);
+    }
+    expect(trace(layout, 'â').keys).toEqual(['R0', 'LHR', 'LHP']);
+    expect(trace(layout, 'ô').keys).toEqual(['R0', 'LHR', 'RHI']);
+  });
+
+  it('releases a held Shift after the accent in fold mode', () => {
+    const layout = portuguese();
+    layout.keys.shift = { key: 'RBR', kind: 'hold' };
+    layout.layers[0].bindings.R1 = { kind: 'none' };
+    layout.layers[0].bindings.RBR = { kind: 'mod', mod: 'LSHIFT' };
+    const t = trace(layout, 'ã');
+    expect(t.out).toBe('ã');
+    expect(t.kinds).toEqual([
+      'hold_press:RBR',
+      'tap:R0',
+      'tap:LHR',
+      'hold_release:RBR',
+      'tap:LHP',
+    ]);
+  });
+
+  it('cannot type the shifted accent without a reachable Shift', () => {
+    const layout = portuguese();
+    delete layout.keys.shift;
+    layout.layers[0].bindings.R1 = { kind: 'none' };
+    const t = trace(layout, 'ã');
+    expect(t.out).toBe('');
+    expect(t.coverage.unproducible.get('ã')).toBe(1);
+    expect(trace(layout, 'â').out).toBe('â');
   });
 });
