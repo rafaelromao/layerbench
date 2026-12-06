@@ -118,7 +118,7 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   them on the left; brackets on Numbers stay on the left hand. Every board gets the same core, so
   the muscle memory carries over, but for a pair half that leaves its key (see Pairs).
 - **Every symbol is its own `kp`**, on one key, never the `shifted` half of another: fold mode drops
-  outputs that need a modifier.
+  modifier-dependent symbol outputs, but not lowercase letters composed with a shifted dead key.
 - **Thumbs.** A layout's thumbs are its author's, a space key on the outer left thumb where its
   author leaves them to a space bar. Where its keymap holds a layer on a thumb, the thumb holds it
   (`ClassicDef.holds`), and keeps typing what it types: RSTHD holds its Symbols on its inner thumbs, e
@@ -140,7 +140,9 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   layers and Ben Vallack Piano hold their authors' too (`STURDY_MODS`, `HD_MODS`, `PIANO_MODS`), as
   their keymaps hold their layers on the home row. A document carries its own in its JSON. In the
   Shift case mode Shift is part of the word: a capital, or any character typed with Shift, takes it
-  from the cheapest press that gives it, the left or the right Shift, any key or combo, held or
+  from the cheapest press that gives it. Fold mode also makes this choice for shifted dead-key
+  accents, and the same Shift search applies to modifiers required by layer activators. The choice is
+  among the left or the right Shift, any key or combo, held or
   one-shot, ranked as any way of typing it (`cheapest` in `resolver.ts`, which tries the presses
   `holdMod` finds, each time the way asks for Shift on its own, by `shiftPicks`, where
   `shiftKeysOffered` counts more than one). The one-shot Shift keys are one press, the others

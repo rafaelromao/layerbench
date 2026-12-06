@@ -213,13 +213,20 @@ describe('a dead key with a shifted accent', () => {
     layout.layers[0].bindings.RBR = { kind: 'mod', mod: 'LSHIFT' };
     const t = trace(layout, 'ã');
     expect(t.out).toBe('ã');
-    expect(t.kinds).toEqual([
-      'hold_press:RBR',
-      'tap:R0',
-      'tap:LHR',
-      'hold_release:RBR',
-      'tap:LHP',
-    ]);
+    expect(t.kinds).toEqual(['hold_press:RBR', 'tap:R0', 'tap:LHR', 'hold_release:RBR', 'tap:LHP']);
+  });
+
+  it('takes the cheaper of two Shifts for the accent with case folded', () => {
+    // R1 taps Shift on the thumb that also taps the accent layer; RBR holds Shift.
+    const layout = portuguese();
+    layout.layers[0].bindings.RBR = {
+      kind: 'hold_tap',
+      tap: kp('.'),
+      hold: { kind: 'mod', mod: 'LSHIFT' },
+    };
+    const t = trace(layout, 'ã');
+    expect(t.out).toBe('ã');
+    expect(t.kinds).toEqual(['hold_press:RBR', 'tap:R0', 'tap:LHR', 'hold_release:RBR', 'tap:LHP']);
   });
 
   it('cannot type the shifted accent without a reachable Shift', () => {
