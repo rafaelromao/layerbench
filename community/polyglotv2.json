@@ -1,0 +1,165 @@
+{
+  "format": "layerbench/layout@1",
+  "id": "polyglotv2",
+  "name": "PolyglotV2",
+  "author": "Rodrigo Conceição",
+  "languages": [
+    "en",
+    "pt"
+  ],
+  "hostLocale": "symbols",
+  "geometry": {
+    "preset": "3x5+2"
+  },
+  "keys": {
+    "space": "L1",
+    "shift": null
+  },
+  "layers": [
+    {
+      "id": "base",
+      "name": "Base",
+      "bindings": {
+        "L1": {
+          "kind": "kp",
+          "symbol": " "
+        },
+        "RHM": {
+          "kind": "kp",
+          "symbol": "a"
+        },
+        "RHP": {
+          "kind": "kp",
+          "symbol": "o"
+        },
+        "RHR": {
+          "kind": "kp",
+          "symbol": "i"
+        },
+        "R0": {
+          "kind": "kp",
+          "symbol": "e"
+        },
+        "LHR": {
+          "kind": "kp",
+          "symbol": "s"
+        },
+        "LHP": {
+          "kind": "kp",
+          "symbol": "n"
+        },
+        "LHI": {
+          "kind": "kp",
+          "symbol": "t"
+        },
+        "RTC": {
+          "kind": "kp",
+          "symbol": "x"
+        },
+        "RTI": {
+          "kind": "kp",
+          "symbol": "f"
+        },
+        "RTM": {
+          "kind": "kp",
+          "symbol": "'"
+        },
+        "RTP": {
+          "kind": "kp",
+          "symbol": "q"
+        },
+        "RTR": {
+          "kind": "kp",
+          "symbol": "u"
+        },
+        "LHM": {
+          "kind": "kp",
+          "symbol": "r"
+        },
+        "LHC": {
+          "kind": "kp",
+          "symbol": "v"
+        },
+        "LTC": {
+          "kind": "kp",
+          "symbol": "j"
+        },
+        "RHC": {
+          "kind": "kp",
+          "symbol": "k"
+        },
+        "LTI": {
+          "kind": "kp",
+          "symbol": "m"
+        },
+        "LTR": {
+          "kind": "kp",
+          "symbol": "g"
+        },
+        "LTP": {
+          "kind": "kp",
+          "symbol": "p"
+        },
+        "LTM": {
+          "kind": "kp",
+          "symbol": "w"
+        },
+        "LBP": {
+          "kind": "kp",
+          "symbol": "b"
+        },
+        "LBI": {
+          "kind": "kp",
+          "symbol": "d"
+        },
+        "LBR": {
+          "kind": "kp",
+          "symbol": "c"
+        },
+        "LBM": {
+          "kind": "kp",
+          "symbol": "l"
+        },
+        "RBM": {
+          "kind": "kp",
+          "symbol": "/"
+        },
+        "RBR": {
+          "kind": "kp",
+          "symbol": ","
+        },
+        "RHI": {
+          "kind": "kp",
+          "symbol": "h"
+        },
+        "L0": {
+          "kind": "kp",
+          "symbol": "y"
+        },
+        "RBI": {
+          "kind": "kp",
+          "symbol": "z"
+        },
+        "RBC": {
+          "kind": "kp",
+          "symbol": ";"
+        },
+        "RBP": {
+          "kind": "kp",
+          "symbol": "."
+        },
+        "LBC": {
+          "kind": "kp",
+          "symbol": "-"
+        },
+        "R1": {
+          "kind": "kp",
+          "symbol": "~"
+        }
+      }
+    }
+  ],
+  "repeatPolicy": {
+    "doubledLetters": "repeatKey"
+  }
+}
