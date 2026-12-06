@@ -402,8 +402,15 @@ here until you sign in again. What you save while signed out is sent when you si
 
 ## Sharing a link
 
-Use **Share link** in **Analyze** or **Compare** to copy a portable link to the analysis as it
-stands. It includes the layouts, their selected layers, and the analysis settings: the text, rules,
+**Share link** in **Analyze** or **Compare** is the one way to share a view, and it picks the
+shortest link that reopens it faithfully; you are never asked to choose a format. An unchanged
+bundled or community layout (or two, in Compare) with every setting at its default and the first
+layer shown is copied at once as its public address (see below). Any other view, a changed setting,
+a selected layer, a custom or edited layout or a custom rule set, opens a dialog instead. It holds
+the regular (portable) link to copy, which needs no account, and the option to create a stored link.
+A custom copy of a public layout is still custom, even when its content matches.
+
+The regular link copies the analysis as it stands. It includes the layouts, their selected layers, and the analysis settings: the text, rules,
 heat, sample and switches. Bundled and community layouts keep their public references; custom,
 new and edited layouts travel as snapshots, whether saved or not. A recipient can open the link in
 a clean browser without signing in or having your layouts saved. A custom layout they receive is
@@ -424,9 +431,10 @@ Snapshots are kept after the `#` in the address, not sent to the site as part of
 the whole address, including everything after the `#`, so the layouts and rule snapshot are not
 lost.
 
-When short links are enabled, **Short link** in Analyze or Compare offers the regular link and asks
-before creating a short snapshot link. Sign in with GitHub to create one; opening it needs no sign-in.
-Short links are public and unlisted: anyone with the link can open them, so never use one for private
+When stored links are enabled, the dialog also asks you to agree before it creates one; nothing is
+published until you do. Sign in with GitHub to create one; opening it needs no sign-in. A public
+address follows the current public version of the layout, while a stored link is for the specific view
+you shared. Stored links are public and unlisted: anyone with the link can open them, so never use one for private
 information. You can create ten a day (UTC). Inactive short links are removed in a monthly sweep
 after a year; the regular link remains available if the service is unavailable or the snapshot is
 too large. Custom corpus text cannot be shared by either link.
@@ -457,8 +465,8 @@ has been removed shows that no layout is published under that name; no other lay
 place. Your own saved layouts, even of the same name, are never opened by these links.
 
 The social preview of a public link is specific to the layout or the pair, and its address is only
-shared once the static page that carries it is published; until then, **Share link** gives the
-portable link above. A short link's `/?share=<id>` is different: it is a snapshot that keeps your
+shared once the static page that carries it is published; until then, **Share link** offers the
+regular link above, without signing in, and never a public address that might not exist. A short link's `/?share=<id>` is different: it is a snapshot that keeps your
 settings and custom layouts, and its preview is always the generic card. All of these addresses stay
 on `layerbench.github.io`; the sign-in server is an internal service no link names.
 

@@ -2,6 +2,7 @@ import { bundledLayout, toCanonicalJson } from '@layerbench/core';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useToasts } from '../state/toasts.js';
 import { MemoryStorage } from '../test/memory-storage.js';
 import { RecordingClient } from '../test/recording-client.js';
 import { openSettings, renderRoute } from '../test/render.js';
@@ -100,10 +101,14 @@ describe('asynchronous custom Compare layout picks', () => {
     const user = userEvent.setup();
     renderRoute('/compare?layout=custom%3Amissing&b=qwerty&corpus=en-general');
     await screen.findByRole('alert');
-    await user.click(screen.getByRole('button', { name: 'Short link' }));
+    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await waitFor(() => expect(useToasts.getState().toasts.length).toBeGreaterThan(0));
     expect(
-      within(screen.getByRole('dialog', { name: 'Share a snapshot' })).getByRole('alert'),
-    ).not.toHaveTextContent(/wait for both layouts/i);
+      useToasts
+        .getState()
+        .toasts.map(({ text }) => text)
+        .join(' '),
+    ).not.toMatch(/wait for both layouts/i);
     expect(screen.queryByLabelText('Regular link')).not.toBeInTheDocument();
   });
   it.each(['older', 'newer'])(

@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
 import { sharingSession, signIn, useGitHubSession } from '../auth/github-session.js';
-import { type PublishOutcome, publishSnapshot } from '../url/snapshot-api.js';
-import type { ShareTarget, SnapshotReason } from '../url/share-decision.js';
-import { openSnapshotTarget } from '../url/snapshot-target.js';
 import { toast } from '../state/toasts.js';
+import type { ShareTarget, SnapshotReason } from '../url/share-decision.js';
+import { type PublishOutcome, publishSnapshot } from '../url/snapshot-api.js';
+import { openSnapshotTarget } from '../url/snapshot-target.js';
 
 const messages: Record<Exclude<PublishOutcome['kind'], 'created'>, string> = {
   'sign-in': 'Sign in again to create a short link.',
@@ -229,6 +229,7 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
       await navigator.clipboard.writeText(value);
+      toast.info('Copied the link');
     } catch {
       input?.focus();
       input?.select();

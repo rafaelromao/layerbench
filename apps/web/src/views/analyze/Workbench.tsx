@@ -72,8 +72,6 @@ import { libraryLayoutNamed } from '../../proposals/target.js';
 import { useProposalUrl } from '../../proposals/use-proposal.js';
 import { toast } from '../../state/toasts.js';
 import { useCollection, useStorage } from '../../storage/use-storage.js';
-import { publishedCatalog } from '../../url/published-catalog.js';
-import { decideShare, type ShareTarget } from '../../url/share-decision.js';
 import { portableCorpusError } from '../../url/corpus-share.js';
 import {
   DEFAULT_PARAMS,
@@ -82,7 +80,9 @@ import {
   type RawSearch,
   toSearch,
 } from '../../url/params.js';
+import { publishedCatalog } from '../../url/published-catalog.js';
 import { encodeRuleSnapshot } from '../../url/rule-snapshot.js';
+import { decideShare, type ShareTarget } from '../../url/share-decision.js';
 import {
   buildPortableTarget,
   portableSearchTooLong,

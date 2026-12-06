@@ -14,11 +14,11 @@ import { addedText, verdictText } from '../../engine/measure-languages.js';
 import { ProposedBadge } from '../../proposals/ProposedBadge.js';
 import { SyncNote } from '../../storage/SyncNote.js';
 import type { Params } from '../../url/params.js';
+import type { ShareTarget } from '../../url/share-decision.js';
 import { SampleSelect, SettingsFields } from '../AnalysisSelects.js';
 import { TextAreaField, TextField } from '../edit/inspector/controls.js';
 import { LayoutOptions } from '../LayoutOptions.js';
 import { SettingsDialog, settingsSummary } from '../SettingsDialog.js';
-import type { ShareTarget } from '../../url/share-decision.js';
 import { ShareButton } from '../ShareButton.js';
 import type { AnalysisSettingsState } from '../useAnalysisSettings.js';
 

@@ -37,7 +37,9 @@ import { toast } from '../state/toasts.js';
 import { useCollection, useStorage } from '../storage/use-storage.js';
 import { portableCorpusError } from '../url/corpus-share.js';
 import { type Params, parseParams, type RawSearch, settingsOf, toSearch } from '../url/params.js';
+import { publishedCatalog } from '../url/published-catalog.js';
 import { encodeRuleSnapshot } from '../url/rule-snapshot.js';
+import { decideShare, type ShareTarget } from '../url/share-decision.js';
 import {
   buildPortableTarget,
   parsePortableSearch,
@@ -49,8 +51,6 @@ import { AnalyzeDestination } from './AnalyzeDestination.js';
 import { compareRows } from './compare-rows.js';
 import { LayoutOptions } from './LayoutOptions.js';
 import { SettingsDialog, settingsSummary } from './SettingsDialog.js';
-import { decideShare, type ShareTarget } from '../url/share-decision.js';
-import { publishedCatalog } from '../url/published-catalog.js';
 import { ShareButton } from './ShareButton.js';
 import { useAnalysisSettings } from './useAnalysisSettings.js';
 import { useCorporaState } from './useCorpora.js';

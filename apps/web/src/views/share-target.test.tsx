@@ -117,6 +117,28 @@ function holdNextDecompression() {
   return { started, release, finished };
 }
 
+/**
+ * Press Share. A view that has no public address opens the dialog, whose regular link is the
+ * portable one: copy it, as a person who wants the long link would.
+ */
+async function pressShare(user: ReturnType<typeof userEvent.setup>, held = false) {
+  await user.click(screen.getByRole('button', { name: 'Share link' }));
+  if (held) return;
+  await copyRegular(user);
+}
+
+/** Wait for a pending Share to finish, then copy the dialog's regular link if it opened. */
+async function copyRegular(user: ReturnType<typeof userEvent.setup>) {
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: /share link/i })).not.toHaveAttribute(
+      'aria-busy',
+      'true',
+    ),
+  );
+  const copy = screen.queryByRole('button', { name: 'Copy regular link' });
+  if (copy) await user.click(copy);
+}
+
 describe('portable Analyze links', () => {
   it('copies a same-site target that restores the bundled layout and analysis settings', async () => {
     const user = userEvent.setup();
@@ -132,7 +154,7 @@ describe('portable Analyze links', () => {
     );
 
     await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await pressShare(user);
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
 
     const target = new URL(writeText.mock.calls[0]?.[0] ?? '');
@@ -224,7 +246,7 @@ describe('portable Analyze links', () => {
     await waitFor(() => expect(shownLayer()).toBe('Alpha 2'));
     source.back();
     await waitFor(() => expect(shownLayer()).toBe('Alpha 1'));
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await pressShare(user);
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     let shared = new URL(writeText.mock.calls[0]?.[0] ?? '');
     expect(new URLSearchParams(shared.hash.slice(1)).get('layout')).toMatch(/^inline:/);
@@ -232,7 +254,7 @@ describe('portable Analyze links', () => {
 
     source.forward();
     await waitFor(() => expect(shownLayer()).toBe('Alpha 2'));
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await pressShare(user);
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
     shared = new URL(writeText.mock.calls[1]?.[0] ?? '');
     expect(new URLSearchParams(shared.hash.slice(1)).get('layout')).toMatch(/^inline:/);
@@ -311,13 +333,14 @@ describe('portable Analyze links', () => {
     await screen.findByText('unsaved');
     await compression.started;
     try {
-      await user.click(screen.getByRole('button', { name: 'Share link' }));
+      await pressShare(user, true);
       await user.click(screen.getByRole('button', { name: 'Next layer' }));
       await waitFor(() => expect(shownLayer()).not.toBe('Alpha 2'));
     } finally {
       compression.release();
     }
     await compression.finished;
+    await copyRegular(user);
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     const shared = new URL(writeText.mock.calls[0]?.[0] ?? '');
     expect(shared.searchParams.get('layer')).toBe('2');
@@ -341,7 +364,7 @@ describe('portable Analyze links', () => {
     await screen.findByText('unsaved');
     await compression.started;
     try {
-      await user.click(screen.getByRole('button', { name: 'Share link' }));
+      await pressShare(user, true);
       source.back();
       await waitFor(() => {
         expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe('qwerty');
@@ -377,7 +400,7 @@ describe('portable Analyze links', () => {
     await screen.findByText('unsaved');
     await compression.started;
     try {
-      await user.click(screen.getByRole('button', { name: 'Share link' }));
+      await pressShare(user, true);
       compression.release();
       await compression.finished;
       await decompression.started;
@@ -417,7 +440,7 @@ describe('portable Analyze links', () => {
     await screen.findByText('unsaved');
     await compression.started;
     try {
-      await user.click(screen.getByRole('button', { name: 'Share link' }));
+      await pressShare(user, true);
       compression.release();
       await compression.finished;
       await decompression.started;
@@ -523,7 +546,7 @@ describe('portable Analyze links', () => {
     await screen.findByText('unsaved');
     await compression.started;
     try {
-      await user.click(screen.getByRole('button', { name: 'Share link' }));
+      await pressShare(user, true);
       source.back();
       await waitFor(() => {
         const search = new URLSearchParams(source.currentSearch());
@@ -589,7 +612,7 @@ describe('portable Analyze links', () => {
 
     await dragKey('LTP', 'LTR');
     await screen.findByText('unsaved');
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await pressShare(user);
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     const edited = sourceClient.analyses.at(-1)?.layout;
     expect(edited).toBeDefined();
@@ -638,7 +661,7 @@ describe('portable Analyze links', () => {
     await compression.finished;
     expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe('qwerty');
 
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await pressShare(user);
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     const target = new URL(writeText.mock.calls[0]?.[0] ?? '');
     const layoutRef =
@@ -659,11 +682,9 @@ describe('portable Analyze links', () => {
 
     await dragKey('LTP', 'LTR');
     await screen.findByText('unsaved');
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await pressShare(user);
 
-    const link = (await screen.findByRole('textbox', {
-      name: 'Share link to copy manually',
-    })) as HTMLInputElement;
+    const link = (await screen.findByLabelText('Regular link')) as HTMLInputElement;
     await waitFor(() => expect(link.value).toContain('#layout=inline%3A'));
     expect(writeText).toHaveBeenCalledOnce();
     expect(link).toHaveFocus();
@@ -690,7 +711,7 @@ describe('portable Analyze links', () => {
       },
     );
     await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await pressShare(user);
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
 
     const target = new URL(writeText.mock.calls[0]?.[0] ?? '');
@@ -2355,7 +2376,7 @@ describe('portable Analyze links', () => {
         get.mock.calls.filter(([collection, id]) => collection === 'rulesets' && id === 'strict'),
       ).toHaveLength(0);
 
-      await user.click(screen.getByRole('button', { name: 'Share link' }));
+      await pressShare(user);
       expect(await screen.findByRole('alert')).toHaveTextContent(
         /custom corpus text stays on this device/i,
       );
@@ -2490,7 +2511,7 @@ describe('portable Analyze links', () => {
           ),
         ).toBe(true),
       );
-      await user.click(screen.getByRole('button', { name: 'Share link' }));
+      await pressShare(user);
       expect(await screen.findByRole('alert')).toHaveTextContent(
         /custom corpus text stays on this device/i,
       );
@@ -2654,7 +2675,7 @@ describe('portable Analyze links', () => {
     await showLayer(user, 'Alpha 2', 'Layers of A');
     await showLayer(user, 'Symbols', 'Layers of B');
 
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await pressShare(user);
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     const target = new URL(writeText.mock.calls[0]?.[0] ?? '');
     expect(target.searchParams.get('layout')).toBe('magic-romak');
@@ -2701,7 +2722,7 @@ describe('portable Analyze links', () => {
     await screen.findByText('A: Left custom');
     await screen.findByText('B: Right custom');
 
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await pressShare(user);
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     const target = new URL(writeText.mock.calls[0]?.[0] ?? '');
     expect((target.pathname + target.search).length).toBeLessThan(7_900);
@@ -2772,7 +2793,7 @@ describe('portable Analyze links', () => {
     });
 
     vi.stubGlobal('DecompressionStream', NativeDecompressionStream);
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await pressShare(user);
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     const target = new URL(writeText.mock.calls[0]?.[0] ?? '');
     expect(new URLSearchParams(target.hash.slice(1)).get('layout')).toMatch(/^inline:/);
@@ -2809,7 +2830,7 @@ describe('portable Analyze links', () => {
     ).not.toHaveLength(0);
     await user.click(within(dialog).getByRole('button', { name: 'Done' }));
 
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await pressShare(user);
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     const target = new URL(writeText.mock.calls[0]?.[0] ?? '');
     expect(target.searchParams.get('rules')).toBe('custom:strict');
@@ -2860,7 +2881,7 @@ describe('portable Analyze links', () => {
     ).not.toHaveLength(0);
     await user.click(within(settings).getByRole('button', { name: 'Done' }));
 
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await pressShare(user);
     expect(await screen.findByRole('alert')).toHaveTextContent(
       /custom corpus text stays on this device/i,
     );
@@ -2887,7 +2908,7 @@ describe('portable Analyze links', () => {
     ).not.toHaveLength(0);
     await user.click(within(settings).getByRole('button', { name: 'Done' }));
 
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await pressShare(user);
     expect(await screen.findByRole('alert')).toHaveTextContent(
       /custom corpus text stays on this device/i,
     );
