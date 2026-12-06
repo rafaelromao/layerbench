@@ -81,31 +81,32 @@ describe('Analyze history across layout snapshot transitions', () => {
     KINDS.filter((to) => to !== from).map((to) => ({ from, to })),
   );
 
-  it.each(pairs)('restores each entry from $from to $to, Back then Forward', async ({
-    from,
-    to,
-  }) => {
-    const first = await entry(from, 3);
-    const second = await entry(to, 1);
-    const source = renderRoute(second.href, {
-      client: new RecordingClient(),
-      storage: await seeded(),
-      historyEntries: [first.href, second.href],
-    });
-    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
-    expect(shownLayer()).toBe(second.shows);
+  it.each(pairs)(
+    'restores each entry from $from to $to, Back then Forward',
+    async ({ from, to }) => {
+      const first = await entry(from, 3);
+      const second = await entry(to, 1);
+      const source = renderRoute(second.href, {
+        client: new RecordingClient(),
+        storage: await seeded(),
+        historyEntries: [first.href, second.href],
+      });
+      await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+      expect(shownLayer()).toBe(second.shows);
 
-    source.back();
-    await waitFor(() => expect(shownLayer()).toBe(first.shows));
-    const backAddress = source.currentAddress();
-    source.forward();
-    await waitFor(() => expect(shownLayer()).toBe(second.shows));
-    const forwardAddress = source.currentAddress();
-    source.unmount();
+      source.back();
+      await waitFor(() => expect(shownLayer()).toBe(first.shows));
+      const backAddress = source.currentAddress();
+      source.forward();
+      await waitFor(() => expect(shownLayer()).toBe(second.shows));
+      const forwardAddress = source.currentAddress();
+      source.unmount();
 
-    expect(await reopened(backAddress)).toBe(first.shows);
-    expect(await reopened(forwardAddress)).toBe(second.shows);
-  }, 60_000);
+      expect(await reopened(backAddress)).toBe(first.shows);
+      expect(await reopened(forwardAddress)).toBe(second.shows);
+    },
+    60_000,
+  );
 
   it('keeps Undo across a layer change within the same reference', async () => {
     const { href } = await entry('inline', 0);

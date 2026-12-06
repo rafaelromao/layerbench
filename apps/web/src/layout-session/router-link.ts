@@ -329,13 +329,7 @@ export class RouterLink implements LinkPort {
   }
 
   /** The reference the link names now, as the router has it. */
-  follow(
-    ref: string,
-    href: string,
-    search: RawSearch,
-    navigation = false,
-    own = false,
-  ): void {
+  follow(ref: string, href: string, search: RawSearch, navigation = false, own = false): void {
     if (navigation || (!own && this.observedHref !== null && this.observedHref !== href))
       this.navigation += 1;
     this.observedHref = href;
