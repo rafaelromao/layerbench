@@ -174,7 +174,9 @@ test('the Board tab holds the Key hint and A word, typed over the board, whose c
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
-test('Undo and Redo share the language row, to the right and above the metrics', async ({ page }) => {
+test('Undo and Redo share the language row, to the right and above the metrics', async ({
+  page,
+}) => {
   await openEdit(page);
   const summary = page.getByRole('region', { name: 'Summary' });
   const languages = summary.getByRole('group', { name: 'Languages it is for' });
