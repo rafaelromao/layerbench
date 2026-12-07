@@ -141,13 +141,13 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   their keymaps hold their layers on the home row. A document carries its own in its JSON. In the
   Shift case mode Shift is part of the word: a capital, or any character typed with Shift, takes it
   from the cheapest press that gives it. Fold mode also makes this choice for shifted dead-key
-  accents, and the same Shift search applies to modifiers required by layer activators. The choice is
-  among the left or the right Shift, any key or combo, held or one-shot, ranked as any way of
+  accents, and the same Shift search applies to modifiers required by layer activators. The choice
+  is among the left or the right Shift, any key or combo, held or one-shot, ranked as any way of
   typing it (`cheapest` in `resolver.ts`, which tries the presses `holdMod` finds, each time the way
-  asks for Shift on its own, by `shiftPicks`, where `shiftKeysOffered` counts more than one). The one-shot Shift keys are one press, the others
-  standing in for it (`offerShiftStandIns`), so which of them the word taps is chosen with the
-  whole word at its end, as a layer key is (`chooseKeys`); a held Shift, or a combo, with the word
-  so far. Never
+  asks for Shift on its own, by `shiftPicks`, where `shiftKeysOffered` counts more than one). The
+  one-shot Shift keys are one press, the others standing in for it (`offerShiftStandIns`), so which
+  of them the word taps is chosen with the whole word at its end, as a layer key is (`chooseKeys`);
+  a held Shift, or a combo, with the word so far. Never
   a key it presses, the one that reaches its layer included, nor held on a thumb of a hand whose
   thumb presses one, nor a key that holds other modifiers with it; on a tie the shift key,
   then a thumb, then the other hand's, then the typing hand's. A declared `typingRules.shift` takes
