@@ -308,7 +308,9 @@ it has one.
 By default capitals count as lower case and the space key is left out of the counts, as the
 Keyboard Layouts Doc does. **Shift** types capitals with Shift instead, each through the cheapest
 key that gives it, the shift key, a one-shot or a held Shift, a home row mod among them, the Shift
-press weighed as part of the word; where the layout has no key that gives Shift, no capital at all; and **Space** keeps the space key in. Both are among the feature switches, in **Settings**. **Counts**
+press weighed as part of the word; where the layout has no key that gives Shift, no capital at all.
+Even with **Shift** off, a shifted dead key can still require Shift to type a lowercase accented
+letter. **Space** keeps the space key in. Both are among the feature switches, in **Settings**. **Counts**
 says what of the text is counted: letters only, the default, or numbers and symbols as well. The
 symbols are those a symbol layer carries and those the bundled texts use. Curly quotes, German's
 `„ ‚` among them, dashes and the ellipsis count as their plain forms, and a language's own

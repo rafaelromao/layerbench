@@ -191,8 +191,8 @@ export class Simulator {
    */
   private readonly modAvoid = new Set<number>();
   /**
-   * Whether the key a capital takes its Shift from is a choice of the word: in model case, on a
-   * layout with more than one key or combo that gives Shift. A way that asks for Shift is then
+   * Whether the key a producer takes its Shift from is a choice of the word: on a layout with
+   * more than one key or combo that gives Shift. A way that asks for Shift is then
    * tried with each of them, and the cheapest is kept (`cheapest`).
    */
   private readonly shiftChoice: boolean;
@@ -275,7 +275,7 @@ export class Simulator {
   ) {
     this.machine = new Machine(compiled);
     this.fold = options.caseMode === 'fold';
-    this.shiftChoice = !this.fold && shiftKeysOffered(compiled.layout) > 1;
+    this.shiftChoice = shiftKeysOffered(compiled.layout) > 1;
     const namesShift = (b: Binding) => JSON.stringify(b).includes('SHIFT');
     this.allKeys = compiled.keys.map((_, pos) => pos);
     this.shiftKeys = this.allKeys.filter((pos) =>

@@ -632,11 +632,9 @@ export function enumerateProducers(
       add(p);
     }
   }
-  for (const p of deadKeyProducers(compiled, bySymbol, fold, blocked)) {
-    // A shifted accent needs a modifier, like a shifted symbol: out of reach when case is folded.
-    if (fold && p.deadMods?.length) excludedByCase.push(p);
-    else add(p);
-  }
+  // Folding letter case does not fold accents: Shift may still be needed to select a dead key's
+  // accent for a lowercase letter.
+  for (const p of deadKeyProducers(compiled, bySymbol, fold, blocked)) add(p);
   // Default ordering: a typing combo's own ways first, since it is not weighed against the rest,
   // and a dead key's last, since it is used only where nothing types the letter whole (as the
   // resolver's tiers have them); then cheapest first, then non-dynamic before dynamic.
