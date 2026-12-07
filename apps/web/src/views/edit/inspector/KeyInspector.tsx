@@ -169,8 +169,8 @@ function Inspector({
 
         {blocked && (
           <p role="note" className="text-xs text-warning">
-            Unreachable on {activeLayer.name}: this thumb is busy keeping the layer active. Move
-            the binding to a free key or change how the layer is reached.
+            Unreachable on {activeLayer.name}: this thumb is busy keeping the layer active. Move the
+            binding to a free key or change how the layer is reached.
           </p>
         )}
 
