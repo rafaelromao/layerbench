@@ -1,5 +1,6 @@
 import {
   type Binding,
+  blockedThumbs,
   type CompiledLayout,
   describeReach,
   type GeometryKey,
@@ -401,6 +402,7 @@ function modelKeys(compiled: CompiledLayout, layerIdx: number, opts: ModelOption
   const activeLayer = compiled.layers[layerIdx];
   const origin = opts.origin ?? { ox: 0, oy: 0 };
   let numbered = 0;
+  const blocked = new Set(blockedThumbs(compiled, layerIdx));
   return compiled.keys.map((k, idx) => {
     const binding = activeLayer.bindings[idx];
     const l = legend(compiled, binding);
@@ -460,6 +462,7 @@ function modelKeys(compiled: CompiledLayout, layerIdx: number, opts: ModelOption
       pressed: opts.pressed?.has(idx) ?? false,
       selected: opts.selected === k.id || (opts.alsoSelected?.includes(k.id) ?? false),
       reach,
+      blocked: blocked.has(idx) && (!reach || !silent),
       /** The band shows how the key reaches the layer, not a hold of its own. */
       reachBand: reachWord !== null,
     };
@@ -772,9 +775,10 @@ export function Keyboard({
           : k.share === null
             ? ''
             : `${formatKeyShare(k.share)} of presses${shareUpdating ? ' (updating)' : ''}`;
+        const blockedReason = k.blocked ? 'Unreachable: this thumb is holding the layer' : '';
         const label = `Key ${k.key.id}: ${spokenLegend(k.legend, k.tap)}${reachSpoken}${
           used ? `, ${used}` : ''
-        }${heated ? `, ${heated}` : ''}`;
+        }${heated ? `, ${heated}` : ''}${blockedReason ? `, ${blockedReason}` : ''}`;
         const tapY = (k.holdFit ? -BAND / 2 : 0) + (k.shiftedFit ? TOP / 2 : 0) + 1;
         const hot = k.pressed || k.heat >= HOT_HEAT;
         // A hot key's legends are all drawn in its text colour (see `HOT_HEAT`), layer colour too.
@@ -786,7 +790,9 @@ export function Keyboard({
             : k.legend.layerIn === 'hold'
               ? k.colour
               : undefined;
-        const title = [k.legend.detail, k.reach?.text, used, heated].filter(Boolean).join('; ');
+        const title = [k.legend.detail, k.reach?.text, used, heated, blockedReason]
+          .filter(Boolean)
+          .join('; ');
         return (
           // biome-ignore lint/a11y/noStaticElementInteractions: it takes a button role and tab stop whenever it is interactive
           <g
@@ -803,6 +809,7 @@ export function Keyboard({
               .join(' ')}
             data-key={k.key.id}
             data-reach={k.reach?.how}
+            data-unreachable={k.blocked || undefined}
             ref={(el) => {
               nodes.current[k.key.id] = el;
             }}
@@ -847,6 +854,16 @@ export function Keyboard({
                 rx="6"
                 className="lb-key-reach"
                 style={!hot && shownColour ? { stroke: shownColour } : undefined}
+              />
+            )}
+            {k.blocked && (
+              <path
+                d={`M ${fmt(-k.w / 2 + 3)} -5 v 10`}
+                className="text-warning"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+                pointerEvents="none"
               />
             )}
             {title && <title>{title}</title>}

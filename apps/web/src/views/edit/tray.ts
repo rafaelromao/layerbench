@@ -17,6 +17,8 @@ export function spoken(c: string): string {
 export interface TrayChar {
   char: string;
   count?: number;
+  /** The only mapped producers are on thumb positions blocked by a layer hold. */
+  unreachable?: true;
 }
 
 /**
@@ -32,12 +34,14 @@ export function missingKeys({
   required,
   strays,
   producible,
+  unreachable,
   reportCurrent = false,
 }: {
   unproducible: readonly (readonly [string, number])[];
   required: readonly string[];
   strays: readonly string[];
   producible: ReadonlySet<string>;
+  unreachable?: ReadonlySet<string>;
   /** The report is of the layout as it is now, so what it found missing is missing. */
   reportCurrent?: boolean;
 }): TrayChar[] {
@@ -47,7 +51,9 @@ export function missingKeys({
     const found = count !== undefined && reportCurrent;
     if (seen.has(char) || (!found && producible.has(char))) return;
     seen.add(char);
-    out.push(count === undefined ? { char } : { char, count });
+    const entry: TrayChar = count === undefined ? { char } : { char, count };
+    if (unreachable?.has(char) && !producible.has(char)) entry.unreachable = true;
+    out.push(entry);
   };
   for (const [char, count] of unproducible) add(char, count);
   for (const char of required) add(char);

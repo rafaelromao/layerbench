@@ -4,7 +4,12 @@ import { compileLayout } from '../layout/compile.js';
 import type { Layout } from '../layout/types.js';
 import { bundledLayout, classicLayout } from '../layouts/index.js';
 import { simulate } from '../sim/resolver.js';
-import { layoutLanguageCoverage, layoutLanguages, producibleSymbols } from './coverage.js';
+import {
+  layoutLanguageCoverage,
+  layoutLanguages,
+  producibleSymbols,
+  unreachableThumbSymbols,
+} from './coverage.js';
 import {
   declaredLanguages,
   languageKeep,
@@ -159,5 +164,53 @@ describe('text classes', () => {
     expect(normalizeText(es, { caseMode: 'fold', keepAlso: ['¿', '¡'] })).toBe(
       '¿cómo estás? ¡bien!',
     );
+  });
+});
+
+describe('blocked thumb mapping diagnostics', () => {
+  it('distinguishes Polyglot-style held accents from missing and reachable characters', () => {
+    for (const symbol of ['ß', 'ç']) {
+      for (const kind of ['mo', 'sl', 'tog'] as const) {
+        const layout: Layout = {
+          format: 'layerbench/layout@1',
+          name: 'Accent thumbs',
+          hostLocale: 'symbols',
+          geometry: { preset: '3x6+3' },
+          keys: { space: 'L1' },
+          layers: [
+            {
+              id: 'base',
+              bindings: { L0: { kind, layer: 'accent' }, L1: { kind: 'kp', symbol: ' ' } },
+            },
+            {
+              id: 'accent',
+              bindings: {
+                L1: { kind: 'kp', symbol },
+                R1: { kind: 'kp', symbol: 'é' },
+              },
+            },
+          ],
+        };
+        const compiled = compileLayout(layout);
+        const missing = unreachableThumbSymbols(compiled);
+        expect(missing.has(symbol)).toBe(kind === 'mo');
+        expect(missing.has('é')).toBe(false);
+        expect(missing.has('ψ')).toBe(false);
+        const report = simulate(compiled, symbol, { caseMode: 'fold', crossWord: 'reset' });
+        expect(report.coverage.unproducible.has(symbol)).toBe(kind === 'mo');
+
+        const alternative = compileLayout({
+          ...layout,
+          layers: [
+            layout.layers[0],
+            {
+              ...layout.layers[1],
+              bindings: { ...layout.layers[1].bindings, R1: { kind: 'kp', symbol } },
+            },
+          ],
+        });
+        expect(unreachableThumbSymbols(alternative).has(symbol)).toBe(false);
+      }
+    }
   });
 });

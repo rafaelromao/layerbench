@@ -534,6 +534,8 @@ export const pressesCombo = (p: Producer) => p.kind === 'combo';
 export function enumerateProducers(
   compiled: CompiledLayout,
   caseMode: 'fold' | 'model',
+  /** For mapping diagnostics only, never for simulation. */
+  includeBlockedThumbs = false,
 ): ProducerIndex {
   const bySymbol = new Map<string, Producer[]>();
   const byId = new Map<string, Producer>();
@@ -545,7 +547,9 @@ export function enumerateProducers(
     bySymbol.set(p.symbols, list);
   };
   const fold = caseMode === 'fold';
-  const blocked = blockedByLayer(compiled);
+  const blocked = includeBlockedThumbs
+    ? compiled.layers.map(() => new Set<number>())
+    : blockedByLayer(compiled);
   const excluded = (p: Producer): boolean =>
     fold &&
     (p.symbols !== p.symbols.toLowerCase() ||

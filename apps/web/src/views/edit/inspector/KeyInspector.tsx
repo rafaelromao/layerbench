@@ -1,5 +1,6 @@
 import {
   type Binding,
+  blockedThumbs,
   describeReach,
   keyBinding,
   layerDefault,
@@ -99,6 +100,13 @@ function Inspector({
     const text = describeReach(compiled, layer, k);
     return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
   }, [compiled, layer, pos]);
+  const blockedThumb = useMemo(
+    () => blockedThumbs(compiled, layer).includes(pos),
+    [compiled, layer, pos],
+  );
+  // Like the board, leave a silent layer activator marked as held, not unreachable.
+  const silent = shown.kind === 'trans' || drawn.kind === 'none';
+  const blocked = blockedThumb && (!reach || !silent);
 
   const commit = (binding: Binding) => {
     // A change that changes nothing gives the key's binding back, and is no edit: it would mark
@@ -158,6 +166,13 @@ function Inspector({
             ✕
           </button>
         </header>
+
+        {blocked && (
+          <p role="note" className="text-xs text-warning">
+            Unreachable on {activeLayer.name}: this thumb is busy keeping the layer active. Move the
+            binding to a free key or change how the layer is reached.
+          </p>
+        )}
 
         {/* The moves come first: they are what a key is edited with most. */}
         <div className="lb-key-actions">

@@ -148,6 +148,27 @@ describe('the missing-keys tray', () => {
     expect(missingKeys({ ...args, producible, reportCurrent: false })).toEqual([]);
   });
 
+  it('labels only mapped, blocked characters as unreachable and preserves their counts', () => {
+    expect(
+      missingKeys({
+        unproducible: [
+          ['ß', 4],
+          ['ç', 2],
+          ['ψ', 1],
+        ],
+        required: [],
+        strays: [],
+        producible: new Set(['ç']),
+        unreachable: new Set(['ß', 'ç']),
+        reportCurrent: true,
+      }),
+    ).toEqual([
+      { char: 'ß', count: 4, unreachable: true },
+      { char: 'ç', count: 2 },
+      { char: 'ψ', count: 1 },
+    ]);
+  });
+
   it('leaves out whatever the layout types now', () => {
     const tray = missingKeys({
       unproducible: [['a', 3]],
