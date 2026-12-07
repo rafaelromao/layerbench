@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeText } from '../corpus/normalize.js';
+import { producibleSymbols } from '../lang/coverage.js';
 import { compileLayout } from '../layout/compile.js';
 import type { Binding, Layout, Mod } from '../layout/types.js';
-import { producibleSymbols } from '../lang/coverage.js';
 import { explain, simulate } from './resolver.js';
 
 const kp = (symbol: string): Binding => ({ kind: 'kp', symbol });
@@ -16,9 +16,7 @@ function board(bindings: Record<string, Binding>, modifier = sticky('LSHIFT')): 
     hostLocale: 'symbols',
     geometry: { preset: '3x5+2' },
     keys: { space: 'L0' },
-    layers: [
-      { id: 'base', bindings: { L0: kp(' '), R1: modifier, LHM: kp('a'), ...bindings } },
-    ],
+    layers: [{ id: 'base', bindings: { L0: kp(' '), R1: modifier, LHM: kp('a'), ...bindings } }],
   };
 }
 
@@ -45,7 +43,17 @@ describe('case folding and physical modifiers', () => {
       const t = trace(board(shifted, modifier), 'A!@:£q');
       expect(t.out).toBe('a!@:£q');
       expect(t.keys).toEqual([
-        'LHM', 'R1', 'LHP', 'R1', 'LHR', 'R1', 'LHI', 'R1', 'RHI', 'R1', 'RHM',
+        'LHM',
+        'R1',
+        'LHP',
+        'R1',
+        'LHR',
+        'R1',
+        'LHI',
+        'R1',
+        'RHI',
+        'R1',
+        'RHM',
       ]);
       expect(t.presses).toBe(11);
       expect(t.coverage.unproducible.size).toBe(0);
@@ -78,7 +86,11 @@ describe('case folding and physical modifiers', () => {
     });
     const t = trace(layout, 'XYZ');
     expect(t.out).toBe('');
-    expect([...t.coverage.unproducible]).toEqual([['x', 1], ['y', 1], ['z', 1]]);
+    expect([...t.coverage.unproducible]).toEqual([
+      ['x', 1],
+      ['y', 1],
+      ['z', 1],
+    ]);
     expect(trace(layout, 'XYZZ', 'model').out).toBe('XYZZ');
   });
 
