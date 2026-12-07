@@ -52,7 +52,7 @@ function memoryHarness(start: string): Harness {
 async function routerHarness(
   start: string,
   extraQuery = '',
-): Promise<Harness & { search(): RawSearch }> {
+): Promise<Harness & { search(): RawSearch; replace(layout: string): Promise<void> }> {
   let link: LinkPort | null = null;
   function Probe() {
     link = useRouterLink();
@@ -89,6 +89,11 @@ async function routerHarness(
     },
     async settled() {
       await waitFor(() => expect(search().layout).toBe(link?.current()));
+    },
+    async replace(layout) {
+      await act(() =>
+        router.navigate({ to: '/analyze', search: { layout, layer: '2' } as never, replace: true }),
+      );
     },
   };
 }
@@ -290,6 +295,16 @@ describe('The link through the router', () => {
     expect(h.link.revision?.()).toBe(before);
     await h.follow('dvorak');
     await waitFor(() => expect(h.link.revision?.()).toBeGreaterThan(before ?? 0));
+  });
+
+  it('counts an outside replacement as navigation when an earlier write of the same address never landed', async () => {
+    const h = await routerHarness('qwerty');
+    h.link.write('qwerty', 'edit');
+    await h.settled();
+    await act(async () => {});
+    const before = h.link.revision?.() ?? 0;
+    await h.replace('qwerty');
+    await waitFor(() => expect(h.link.revision?.()).toBeGreaterThan(before));
   });
 
   it('counts Back as navigation even when the reference it reaches is the one written last', async () => {
