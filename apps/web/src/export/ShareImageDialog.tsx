@@ -6,6 +6,7 @@ import { Keyboard, typingCombos } from '../components/Keyboard.js';
 import { formatShare } from '../engine/heat.js';
 import { HELP } from '../guide/help.js';
 import { toast } from '../state/toasts.js';
+import type { ShareTarget } from '../url/share-decision.js';
 import { creditOf, EDITOR_MAX, editorName, imageFileName, loginName } from './credits.js';
 import { rememberEditor, rememberedEditor } from './editor-name.js';
 import { createdImageLink, createImageLink } from './image-link.js';
@@ -173,13 +174,11 @@ function allLayersHint(boards: ShareBoard[], on: boolean): string {
 
 /** What the page offers for the link on the image. */
 export interface ShareLinkSource {
-  /** The portable address of exactly the view the image shows, or a reason it has none. */
-  createTarget: () => Promise<string | null>;
   /**
-   * The static public address of the view, when it is one that needs no publication (an unchanged
-   * public layout on default settings, on a page that is deployed). Null when it is not.
+   * Share's own target for exactly the view the image shows: its portable address, and the decision
+   * on how it is shared (a static public page needs no publication). Null when the view changed.
    */
-  publicUrl?: () => string | null;
+  createTarget: () => Promise<ShareTarget | null>;
 }
 
 /** What the dialog knows of the link the image can carry, frozen when it opened. */
@@ -263,9 +262,9 @@ export function ShareImageDialog({
           setFrozen({ state: 'none', reason: 'The view changed while the image was prepared.' });
           return;
         }
-        const publicUrl = linkSource.publicUrl?.() ?? null;
-        setFrozen({ state: 'ready', target, publicUrl });
-        setMadeLink(publicUrl ?? createdImageLink(target));
+        const publicUrl = target.decision.kind === 'public' ? target.decision.url : null;
+        setFrozen({ state: 'ready', target: target.portable, publicUrl });
+        setMadeLink(publicUrl ?? createdImageLink(target.portable));
       },
       (e) => {
         if (!cancelled)

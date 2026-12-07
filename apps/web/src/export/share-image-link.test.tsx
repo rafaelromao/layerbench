@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGitHubSession } from '../auth/github-session.js';
+import type { ShareTarget } from '../url/share-decision.js';
 import * as links from './image-link.js';
 import { type ShareImage, ShareImageDialog, type ShareLinkSource } from './ShareImageDialog.js';
 import * as card from './share-card.js';
@@ -44,7 +45,11 @@ const image: ShareImage = {
   heatNote: null,
   settings: 'English',
 };
-const TARGET = 'https://layerbench.github.io/analyze?share=1';
+const PORTABLE = 'https://layerbench.github.io/analyze?share=1';
+const TARGET: ShareTarget = {
+  portable: PORTABLE,
+  decision: { kind: 'snapshot', reason: 'custom' },
+};
 const SHORT = 'https://layerbench.github.io/?share=Ab3dE9';
 
 const open = (source: ShareLinkSource | undefined) =>
@@ -86,7 +91,7 @@ describe('the link on an exported image', () => {
     vi.mocked(links.createImageLink).mockResolvedValue({ ok: true, url: SHORT });
     open(source());
     await userEvent.click(await screen.findByRole('button', { name: 'Create short link' }));
-    expect(links.createImageLink).toHaveBeenCalledExactlyOnceWith(TARGET);
+    expect(links.createImageLink).toHaveBeenCalledExactlyOnceWith(PORTABLE);
     await waitFor(async () => expect(await previewSvg()).toContain(SHORT));
     await waitFor(() => expect(lastLink()).toBe(SHORT));
     // The PNG offered is the one of the card that shows the link.
@@ -115,7 +120,11 @@ describe('the link on an exported image', () => {
   it('prints a static public address with no sign-in or publication', async () => {
     useGitHubSession.setState({ status: 'signed-out' });
     const pub = 'https://layerbench.github.io/compare/qwerty/colemak/';
-    open(source({ publicUrl: () => pub }));
+    open(
+      source({
+        createTarget: async () => ({ portable: PORTABLE, decision: { kind: 'public', url: pub } }),
+      }),
+    );
     await userEvent.click(await screen.findByRole('checkbox', { name: /Print the link/ }));
     await waitFor(async () => expect(await previewSvg()).toContain(pub));
     expect(links.createImageLink).not.toHaveBeenCalled();

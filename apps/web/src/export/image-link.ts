@@ -1,7 +1,7 @@
 import { sharingSession } from '../auth/github-session.js';
 import { publishSnapshot } from '../url/snapshot-api.js';
 import { openSnapshotTarget } from '../url/snapshot-target.js';
-import { snapshotMessages } from '../views/SnapshotShareButton.js';
+import { snapshotMessages } from '../views/ShareButton.js';
 
 export type ImageLinkResult = { ok: true; url: string } | { ok: false; error: string };
 
