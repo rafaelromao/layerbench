@@ -1627,7 +1627,9 @@ describe('portable Analyze links', () => {
       });
       const source = renderRoute(href.replace(window.location.origin, ''), { client, storage });
       await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
-      await waitFor(() => expect(client.analyses.at(-1)?.settings.rules.name).toBe('Shared Strict'));
+      await waitFor(() =>
+        expect(client.analyses.at(-1)?.settings.rules.name).toBe('Shared Strict'),
+      );
       return source;
     };
     const chooseRules = async (value: string) => {
