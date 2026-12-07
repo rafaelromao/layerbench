@@ -688,8 +688,8 @@ describe('combos that do more than type a character', () => {
     const t = trace(shifted, '3#', { caseMode: 'model' });
     expect(t.out).toBe('3#');
     expect(t.keys).toEqual(['combo:hash', 'R1', 'combo:hash']);
-    // Folded, a modifier is out of reach, for a combo as for a key.
-    expect(trace(shifted, '#').out).toBe('');
+    // Folding case does not disable the modifier needed to produce a distinct symbol.
+    expect(trace(shifted, '#')).toMatchObject({ out: '#', keys: ['R1', 'combo:hash'] });
   });
 
   it('taps a combo that gives a sticky Shift when no key gives one, for a capital', () => {
