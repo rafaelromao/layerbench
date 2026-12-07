@@ -28,7 +28,7 @@ export interface ProducerStep {
 
 export interface Producer {
   id: string;
-  /** Output string produced (lowercase in fold mode). */
+  /** Text actually emitted by this producer, before corpus normalization. */
   symbols: string;
   kind: ProducerKind;
   steps: ProducerStep[];
@@ -81,7 +81,7 @@ export function staticOutputs(b: Binding, depth = 0): StaticOutput[] {
           taps: 1,
           kind: 'direct',
           suffix: '#shifted',
-          mods: [['LSHIFT']],
+          mods: [['LSHIFT', 'RSHIFT']],
           dynamic: false,
         });
       return out;
@@ -96,7 +96,7 @@ export function staticOutputs(b: Binding, depth = 0): StaticOutput[] {
           taps: 1,
           kind: 'direct',
           suffix: '#shifted',
-          mods: [['LSHIFT']],
+          mods: [['LSHIFT', 'RSHIFT']],
           dynamic: false,
         });
       return out;
@@ -505,7 +505,7 @@ export interface ProducerIndex {
   maxLen: number;
   /** First graphemes of multi-grapheme producer strings. */
   multiStarts: Set<string>;
-  /** Producers requiring explicit modifiers or uppercase context (excluded in fold mode). */
+  /** Producers whose output or symbol context requires uppercase text in fold mode. */
   excludedByCase: Producer[];
 }
 
@@ -546,6 +546,12 @@ export function enumerateProducers(
   };
   const fold = caseMode === 'fold';
   const blocked = blockedByLayer(compiled);
+  const excluded = (p: Producer): boolean =>
+    fold &&
+    (p.symbols !== p.symbols.toLowerCase() ||
+      (compiled.hostLocale === 'symbols' &&
+        !!p.afterAny?.length &&
+        p.afterAny.every((a) => a !== a.toLowerCase())));
 
   for (const layer of compiled.layers) {
     for (let pos = 0; pos < compiled.keys.length; pos++) {
@@ -567,7 +573,7 @@ export function enumerateProducers(
         const mods = heldChoices({ choices: o.mods ?? [], forbid: o.forbid ?? [] });
         if (mods === null) continue;
         const id = `${base}:${layer.id}/${keyId}${o.suffix}`;
-        const symbols = fold ? o.symbols.toLowerCase() : o.symbols;
+        const symbols = o.symbols;
         const p: Producer = {
           id,
           symbols,
@@ -579,12 +585,7 @@ export function enumerateProducers(
           cost: o.taps + (layer.idx === 0 ? 0 : 1) + (mods.length ? 1 : 0),
           dynamic: o.dynamic,
         };
-        if (fold && mods.length) {
-          excludedByCase.push(p);
-          continue;
-        }
-        if (fold && o.afterAny?.every((a) => a !== a.toLowerCase()) && o.afterAny.length) {
-          // Trigger only reachable after an uppercase symbol → unreachable in fold mode.
+        if (excluded(p)) {
           excludedByCase.push(p);
           continue;
         }
@@ -614,7 +615,7 @@ export function enumerateProducers(
       };
       const p: Producer = {
         id: `combo:${c.id}${o.suffix}`,
-        symbols: fold ? o.symbols.toLowerCase() : o.symbols,
+        symbols: o.symbols,
         kind: 'combo',
         steps: [step],
         afterAny: o.afterAny,
@@ -625,7 +626,7 @@ export function enumerateProducers(
         dynamic: o.dynamic,
         ...(o.kind === 'direct' ? {} : { via: o.kind }),
       };
-      if (fold && mods.length) {
+      if (excluded(p)) {
         excludedByCase.push(p);
         continue;
       }
@@ -715,7 +716,7 @@ function deadKeyProducers(
   const out: Producer[] = [];
   for (const { id, step, dk, cost } of sources) {
     const accents: [string, string, ModChoice[]][] = [[dk.diacritic, '', []]];
-    if (dk.shifted !== undefined) accents.push([dk.shifted, '#shifted', [['LSHIFT']]]);
+    if (dk.shifted !== undefined) accents.push([dk.shifted, '#shifted', [['LSHIFT', 'RSHIFT']]]);
     for (const [diacritic, suffix, deadMods] of accents) {
       for (const [base, composed] of deadKeyCompositions(diacritic)) {
         if (fold && base !== base.toLowerCase()) continue;
@@ -725,7 +726,7 @@ function deadKeyProducers(
           if (letter.steps.some((s) => s.mode === 'hold' || s.held)) continue;
           out.push({
             id: `deadkey:${id}${suffix}+${letter.id}`,
-            symbols: fold ? composed.toLowerCase() : composed,
+            symbols: composed,
             kind: 'deadkey',
             steps: [step, ...letter.steps],
             mods: [],

@@ -6,9 +6,12 @@ import { coverLanguage, declaredLanguages } from './profiles.js';
 /**
  * Every single character the layout can type, in either case.
  *
- * Built from the producer index, so it counts anything the simulator would actually reach: plain
- * keys, macros, adaptive branches, combos and typing combos alike. Multi-character producers
- * contribute their graphemes, because a word needing `ã` is satisfied by the `ão` macro.
+ * This is theoretical, case-insensitive language coverage, built from the modeled-case producer
+ * index. It includes plain keys, macros, adaptive branches and typing combos without proving their
+ * modifier or layer prerequisites can be met in a particular typing state. Multi-character
+ * producers contribute their graphemes; this does not guarantee they can type each in isolation.
+ * Effective coverage for the selected corpus and analysis settings is the simulator's
+ * unproducible/softDropped report, not this inventory.
  */
 export function producibleSymbols(compiled: CompiledLayout): Set<string> {
   const out = new Set<string>();
@@ -22,19 +25,16 @@ export function producibleSymbols(compiled: CompiledLayout): Set<string> {
   for (const [symbol, producers] of index.bySymbol) {
     if (producers.length > 0) add(symbol);
   }
-  // A producer excluded in fold mode still exists on the keymap; a shift press reaches it.
-  for (const p of index.excludedByCase) add(p.symbols);
   return out;
 }
 
 /**
  * What the layout cannot type of a given language.
  *
- * This reflects what the *resolver* can reach. A `dead_key` binding counts, with every letter it
+ * This reflects the producer inventory, not a simulated typing path. A `dead_key` binding counts, with every letter it
  * composes with on the layout; a keycode-only `kp` does not, since producer enumeration knows
  * nothing of host locales. So a layout relying on the host's US-International or ABNT2 dead keys
- * still reports those accents as missing. Keeping coverage and simulation in agreement matters more
- * than flattering the report.
+ * still reports those accents as missing. Use simulation for effective missing characters.
  */
 export function layoutLanguageCoverage(
   compiled: CompiledLayout,

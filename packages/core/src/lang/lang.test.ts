@@ -82,7 +82,7 @@ describe('language profiles', () => {
       softSymbols: [...DEFAULT_SOFT, ...languageSoft('es')],
     });
     // Still unwritten, but reported as punctuation this board lacks rather than a missing letter —
-    // joining `?` and `!`, which Qwerty also cannot reach without a modifier in fold mode.
+    // joining `?` and `!` when this layout has no reachable way to type them.
     expect([...soft.coverage.unproducible.keys()]).toEqual(['ó', 'á']);
     expect([...soft.coverage.softDropped.keys()].sort()).toEqual(['!', '?', '¡', '¿']);
   });

@@ -89,10 +89,9 @@ type ModPress = { type: 'tap' | 'hold'; pos: number } | { type: 'chord'; combo: 
 const isShiftMod = (mod: Mod) => mod === 'LSHIFT' || mod === 'RSHIFT';
 const asksForShift = (choice: readonly Mod[]) => choice.some(isShiftMod);
 
-/** Whether a choice of modifiers is met by those held, either Shift standing for a Shift. */
+/** A choice names the modifiers that actually satisfy it. Generic Shift names both sides. */
 function choiceMet(choice: ModChoice, held: ReadonlySet<Mod>): boolean {
-  if (modsMet(choice, held)) return true;
-  return asksForShift(choice) && (held.has('LSHIFT') || held.has('RSHIFT'));
+  return modsMet(choice, held);
 }
 
 /** A press of the word another key could make: where it is, and every key's event for it. */
@@ -166,6 +165,7 @@ export class Simulator {
   readonly machine: Machine;
   readonly index: ProducerIndex;
   private readonly activators: Map<number, ActivatorCandidate[]>;
+  private readonly shiftActivation: boolean;
   /** For each layer tap, the keys after it that could make the same tap. */
   private readonly peers: Map<ActivatorCandidate, ActivatorCandidate[]>;
   /** What a choice between keys is measured by. */
@@ -273,7 +273,7 @@ export class Simulator {
     readonly compiled: CompiledLayout,
     readonly options: SimulateOptions,
   ) {
-    this.machine = new Machine(compiled);
+    this.machine = new Machine(compiled, options.caseMode === 'fold');
     this.fold = options.caseMode === 'fold';
     this.shiftChoice = shiftKeysOffered(compiled.layout) > 1;
     const namesShift = (b: Binding) => JSON.stringify(b).includes('SHIFT');
@@ -303,6 +303,9 @@ export class Simulator {
     this.activators = discoverActivators(
       compiled,
       options.activators ?? compiled.layout.activators ?? {},
+    );
+    this.shiftActivation = [...this.activators.values()].some((candidates) =>
+      candidates.some((candidate) => candidate.requiredMods?.some(asksForShift)),
     );
     this.peers = standInPeers(this.activators);
     // Effort of a press at each position, a chord's keys at their shares, on cyanophage's own grid.
@@ -366,7 +369,7 @@ export class Simulator {
   private repeatsLast(token: string): boolean {
     const last = this.machine.state.lastSymbol;
     if (last === null) return false;
-    return (this.fold ? last.toLowerCase() : last) === token;
+    return last === token;
   }
 
   private tiersFor(
@@ -408,7 +411,7 @@ export class Simulator {
           out.push({
             ...p,
             id: `${p.id}+shift`,
-            mods: [...(p.mods ?? []), ['LSHIFT']],
+            mods: [...(p.mods ?? []), ['LSHIFT', 'RSHIFT']],
             cost: p.cost + 1,
           });
         }
@@ -538,10 +541,14 @@ export class Simulator {
         }
       }
       if (ok && m.isLayerActive(target)) {
-        // Held modifiers that only select the activator's part are released after the producer step.
-        for (const pos of modHolds) this.plannerHolds.add(pos);
         if (beforeTap && tapKind && tapped) {
           this.offerStandIns(tapped, tapKind, this.peers.get(cand) ?? [], beforeTap, top);
+        }
+        // A held modifier acquired only for the activator need not affect the lowercase
+        // output. Producer modifiers were acquired separately and remain held.
+        for (const pos of modHolds) {
+          if (this.fold) events.push(...m.perform({ type: 'hold_release', pos }));
+          else this.plannerHolds.add(pos);
         }
         return true;
       }
@@ -681,7 +688,7 @@ export class Simulator {
         const eventsAt = events.length;
         const holdsAt = holdsOut.length;
         if (
-          this.holdMod(choice[i], events, holdsOut, pressed, heldFor) &&
+          this.holdMod(choice[i], events, holdsOut, pressed, heldFor, choice) &&
           choiceMet(choice, m.activeMods())
         ) {
           took = i;
@@ -726,6 +733,7 @@ export class Simulator {
     holdsOut: number[],
     pressed: ReadonlySet<number>,
     heldFor: ReadonlySet<number>,
+    choice: ModChoice,
   ): boolean {
     const m = this.machine;
     const { keys, positions } = this.compiled;
@@ -734,8 +742,9 @@ export class Simulator {
     for (const pos of [...pressed, ...this.modAvoid]) if (keys[pos].thumb) busy.add(keys[pos].hand);
     const holdable = (pos: number) => free(pos) && !(keys[pos].thumb && busy.has(keys[pos].hand));
     const isShift = isShiftMod(mod);
-    // Either Shift gives a Shift.
-    const sameMod = (other: Mod) => other === mod || (isShift && isShiftMod(other));
+    // A generic Shift accepts both sides; a side-specific mod morph need not.
+    const eitherShift = isShift && choice.every(isShiftMod) && choice.length > 1;
+    const sameMod = (other: Mod) => other === mod || (eitherShift && isShiftMod(other));
     const sk = this.compiled.shiftKey;
     // The presses that give the modifier, in the order below. Where Shift is a choice of the word,
     // every one is found, and the way takes the one `shiftPicks` says; otherwise the first. The
@@ -753,6 +762,11 @@ export class Simulator {
       if (type === 'tap' && isShift && this.shiftChoice) {
         for (const f of found) {
           if (f.type !== 'tap') continue;
+          if (this.fold) {
+            const a = peelBinding(m, m.resolve(f.pos).binding, 'tap');
+            const b = peelBinding(m, m.resolve(pos).binding, 'tap');
+            if (a.kind !== 'sk' || b.kind !== 'sk' || a.mod !== b.mod) continue;
+          }
           if (!others.includes(pos)) others.push(pos);
           return;
         }
@@ -766,10 +780,11 @@ export class Simulator {
       const peeled = peelBinding(m, r.binding, kind === 'hold' ? 'hold' : 'tap');
       if (
         kind === 'sk' &&
-        (peeled.kind === 'sk' || peeled.kind === 'mod_morph' || peeled.kind === 'adaptive')
+        ((peeled.kind === 'sk' && sameMod(peeled.mod)) ||
+          (eitherShift && (peeled.kind === 'mod_morph' || peeled.kind === 'adaptive')))
       )
         add('tap', sk.key);
-      else if (kind === 'hold' && peeled.kind === 'mod') add('hold', sk.key);
+      else if (kind === 'hold' && peeled.kind === 'mod' && sameMod(peeled.mod)) add('hold', sk.key);
       // Else the shift key is no shift on this layer: another key, or a combo, may give it.
     };
     /**
@@ -859,7 +874,7 @@ export class Simulator {
       const evs = m.perform({ type: 'tap', pos });
       if (evs.length !== 1 || evs[0].symbols !== '') continue;
       const sticky = m.state.stickyMods;
-      if (sticky.length === after.stickyMods.length)
+      if (!this.fold && sticky.length === after.stickyMods.length)
         sticky.forEach((s, i) => {
           const planned = after.stickyMods[i].mod;
           if (s.mod !== planned && isShiftMod(s.mod) && isShiftMod(planned))
@@ -1019,7 +1034,8 @@ export class Simulator {
     for (const pos of modHolds) events.push(...m.perform({ type: 'hold_release', pos }));
     if (ok) {
       const emitted = events.map((e) => e.symbols).join('');
-      ok = this.fold ? emitted.toLowerCase() === token : emitted === token;
+      // The corpus was already normalized. A different physical output is not a match.
+      ok = emitted === token;
     }
     // No key is pressed while a modifier is held on it, or on a thumb of its hand: a way that pressed
     // one is tried again with the modifier held elsewhere.
@@ -1354,7 +1370,11 @@ export class Simulator {
   /** Whether the key this way takes Shift from is a choice of the word (`shiftChoice`). */
   private asksShift(p: Producer): boolean {
     if (!this.shiftChoice) return false;
-    return (p.mods?.some(asksForShift) ?? false) || (p.deadMods?.some(asksForShift) ?? false);
+    return (
+      (p.mods?.some(asksForShift) ?? false) ||
+      (p.deadMods?.some(asksForShift) ?? false) ||
+      (this.fold && this.shiftActivation && p.steps.some((step) => step.layer !== 0))
+    );
   }
 
   /**

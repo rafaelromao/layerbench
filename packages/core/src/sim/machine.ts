@@ -329,7 +329,10 @@ export class Machine {
   /** How a key is pressed under this machine's state, tapped and held, for `peelBinding`. */
   readonly pressed: Readonly<Record<'tap' | 'hold', Choosing>>;
 
-  constructor(readonly compiled: CompiledLayout) {
+  constructor(
+    readonly compiled: CompiledLayout,
+    private readonly foldedContext = false,
+  ) {
     this.recomputeMask();
     const machine = this;
     const pressed = (press: 'tap' | 'hold'): Choosing => ({
@@ -681,7 +684,7 @@ export class Machine {
       if (last === null) return false;
       const lower = last.toLowerCase();
       for (const a of afterAny) {
-        if (a === last || a.toLowerCase() === lower) return true;
+        if (a === last || (!this.foldedContext && a.toLowerCase() === lower)) return true;
       }
       return false;
     }
