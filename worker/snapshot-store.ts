@@ -68,14 +68,26 @@ interface CreationRow {
  * Every limit shared by all accounts is an abuse signal for a service with a couple of users a
  * day. Reaching one blocks creation and resolution until the owner clears it (README).
  */
-export async function tripBlock(db: SnapshotDb, reason: string): Promise<void> {
-  await db
+export type OnBlock = (reason: string, blockedAt: number) => void;
+
+export async function tripBlock(db: SnapshotDb, reason: string, onBlock?: OnBlock): Promise<void> {
+  // RETURNING makes the one request that moves the row from unblocked to blocked the only one
+  // that sees a row back, so it alone reports the block, under concurrent requests too.
+  const { results } = await db
     .prepare(
       `UPDATE snapshot_budget SET blocked_at = unixepoch(), block_reason = ?
-       WHERE singleton = 1 AND blocked_at IS NULL`,
+       WHERE singleton = 1 AND blocked_at IS NULL RETURNING blocked_at`,
     )
     .bind(reason)
-    .all();
+    .all<{ blocked_at: number }>();
+  const row = results[0];
+  if (row) {
+    try {
+      onBlock?.(reason, row.blocked_at);
+    } catch {
+      // A notification never changes the block.
+    }
+  }
 }
 
 export async function createSnapshot(
@@ -83,6 +95,7 @@ export async function createSnapshot(
   account: number,
   key: string,
   target: string,
+  onBlock?: OnBlock,
 ): Promise<Creation> {
   // Try at most three independent IDs in the same statement as admission. A collision does not
   // repeat quota reads or spend a write; the primary key still guards against reassignment.
@@ -114,7 +127,7 @@ export async function createSnapshot(
     return { status: matching.status };
   if (matching.status === 'daily-limit' || matching.status === 'capacity') {
     // The refusal stands even if recording the block fails; the next request records it.
-    await tripBlock(db, matching.status).catch(() => {});
+    await tripBlock(db, matching.status, onBlock).catch(() => {});
     return { status: 'blocked' };
   }
   return { status: 'unavailable' };
@@ -136,7 +149,11 @@ const lookup = `SELECT s.target AS target, coalesce(s.access_day >= ${dayInSql},
 
 type Resolution = { target: string } | { error: 'not-found' | 'blocked' | 'unavailable' };
 
-export async function openSnapshot(db: SnapshotDb, id: string): Promise<Resolution> {
+export async function openSnapshot(
+  db: SnapshotDb,
+  id: string,
+  onBlock?: OnBlock,
+): Promise<Resolution> {
   const existing = await db.prepare(lookup).bind(id).first<OpenRow>();
   if (!existing) return { error: 'unavailable' };
   if (existing.blocked !== null) return { error: 'blocked' };
@@ -160,7 +177,7 @@ export async function openSnapshot(db: SnapshotDb, id: string): Promise<Resoluti
   if (!row || row.target === null) return { error: 'not-found' };
   if (row.recorded) return { target: row.target };
   // Only the daily access limit refuses a cold link's first access: block sharing.
-  await tripBlock(db, 'access-limit').catch(() => {});
+  await tripBlock(db, 'access-limit', onBlock).catch(() => {});
   return { error: 'blocked' };
 }
 

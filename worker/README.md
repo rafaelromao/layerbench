@@ -119,7 +119,7 @@ block in `snapshot_budget` and refuses **every** creation and resolution with
 
 A single account's 10 creations per day (`429 account-quota`) and the per-location rate
 limits (`429 rate-limited`) are not triggers. Pages falls back to ordinary long links, and
-auth and the monthly cleanup keep running. Nothing notifies the owner yet (#237). To inspect and clear a block after investigating:
+auth and the monthly cleanup keep running. To inspect and clear a block after investigating:
 
 ```sh
 pnpm dlx wrangler@4 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
@@ -127,6 +127,30 @@ pnpm dlx wrangler@4 d1 execute layerbench-shares --remote -c worker/wrangler.jso
 pnpm dlx wrangler@4 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
   --command "UPDATE snapshot_budget SET blocked_at = NULL, block_reason = NULL"
 ```
+
+#### Email alert
+
+The Worker can email the owner once when the block trips. It is optional: with nothing
+configured the Worker behaves as without it. The one request whose `UPDATE ... WHERE blocked_at
+IS NULL RETURNING` records the block sends the message, after its response (`waitUntil`), so
+concurrent requests send at most one email per block, ordinary requests add no D1 writes or CPU,
+and a failed send changes neither the response nor the block. The message holds only the reason,
+the time and a link to this section.
+
+It needs a domain in the Cloudflare account with Email Routing enabled and a verified
+destination address (free on Workers Free). Add a `send_email` binding named `BLOCK_ALERT` to
+`wrangler.jsonc`, restricted to the destination, and set both addresses as variables:
+
+```jsonc
+"send_email": [{ "name": "BLOCK_ALERT", "destination_address": "owner@example.com" }],
+// in "vars":
+"BLOCK_ALERT_TO": "owner@example.com",
+"BLOCK_ALERT_FROM": "layerbench@your-domain.example"
+```
+
+Without such a domain, leave all three unset and check `blocked_at` as above, or choose another
+channel. The real-email check on a Workers Free staging Worker is still to be done by the owner:
+trip a block with the SQL in the staging run below, read the email, then clear the block.
 
 Reproduce local workerd/D1 metrics from the repo root:
 
