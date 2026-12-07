@@ -33,7 +33,10 @@ function inventory(compiled: CompiledLayout, includeBlockedThumbs: boolean): Set
   return out;
 }
 
-/** Characters mapped on blocked thumbs with no other producer in the coverage inventory. */
+/**
+ * Characters mapped on blocked thumbs with no other producer in the coverage inventory.
+ * May enumerate producers a second time, so callers should memoize this layout diagnostic.
+ */
 export function unreachableThumbSymbols(
   compiled: CompiledLayout,
   producible = producibleSymbols(compiled),

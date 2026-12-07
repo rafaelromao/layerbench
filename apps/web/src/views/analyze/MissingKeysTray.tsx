@@ -39,8 +39,8 @@ export function MissingKeysTray({
       </p>
       {chars.some((c) => c.unreachable) && (
         <p className="text-warning">
-          Unreachable: mapped on a thumb that is busy holding its layer. Move it to a free key
-          or change how the layer is reached.
+          Unreachable: mapped on a thumb that is busy holding its layer. Move it to a free key or
+          change how the layer is reached.
         </p>
       )}
       <ul
@@ -85,7 +85,7 @@ export function MissingKeysTray({
               }}
             >
               {charLabel(char)}
-              {unreachable && <span>unreachable</span>}
+              {unreachable && <span aria-hidden="true">⚠</span>}
               {count !== undefined && (
                 <span className="opacity-70"> ×{count.toLocaleString('en-US')}</span>
               )}

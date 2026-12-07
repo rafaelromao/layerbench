@@ -178,6 +178,11 @@ or tap it and then tap the key, and the key types that character instead. Whatev
 before joins the tray, unless another key still types it. Each placement is one change, so one
 **Undo** brings the old key back, and the tray with it. `Escape` puts down a character tapped.
 
+Warning chips mark characters mapped only on unreachable thumbs: a thumb that must stay held to
+keep a layer active cannot press another key. The board marks those unavailable positions, and the
+key inspector explains the restriction. Move the character to a free key or change how the layer
+is reached. A one-shot or toggle that lets the thumb go does not block its other keys.
+
 ## Layers
 
 The layer navigator under the board switches between layers: ‹ and › step through them, the

@@ -790,7 +790,9 @@ export function Keyboard({
             : k.legend.layerIn === 'hold'
               ? k.colour
               : undefined;
-        const title = [k.legend.detail, k.reach?.text, used, heated, blockedReason].filter(Boolean).join('; ');
+        const title = [k.legend.detail, k.reach?.text, used, heated, blockedReason]
+          .filter(Boolean)
+          .join('; ');
         return (
           // biome-ignore lint/a11y/noStaticElementInteractions: it takes a button role and tab stop whenever it is interactive
           <g
@@ -856,7 +858,7 @@ export function Keyboard({
             )}
             {k.blocked && (
               <path
-                d={`M ${fmt(-k.w / 2 + 5)} ${fmt(k.h / 2 - 5)} L ${fmt(-k.w / 2 + 15)} ${fmt(k.h / 2 - 15)}`}
+                d={`M ${fmt(-k.w / 2 + 3)} -5 v 10`}
                 className="text-warning"
                 stroke="currentColor"
                 strokeWidth="3"

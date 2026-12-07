@@ -87,7 +87,6 @@ function Inspector({
   const activeLayer = compiled.layers[layer];
   const pos = compiled.keyIndex.get(keyId) as number;
   const drawn = activeLayer.bindings[pos];
-  const blocked = useMemo(() => blockedThumbs(compiled, layer).includes(pos), [compiled, layer, pos]);
   const shown = legend(compiled, drawn);
   const authored = keyBinding(layout, layer, keyId);
   // A key with nothing of its own takes the layer's default, which is what editing starts from.
@@ -101,6 +100,13 @@ function Inspector({
     const text = describeReach(compiled, layer, k);
     return `${text.charAt(0).toUpperCase()}${text.slice(1)}.`;
   }, [compiled, layer, pos]);
+  const blockedThumb = useMemo(
+    () => blockedThumbs(compiled, layer).includes(pos),
+    [compiled, layer, pos],
+  );
+  // Like the board, leave a silent layer activator marked as held, not unreachable.
+  const silent = shown.kind === 'trans' || drawn.kind === 'none';
+  const blocked = blockedThumb && (!reach || !silent);
 
   const commit = (binding: Binding) => {
     // A change that changes nothing gives the key's binding back, and is no edit: it would mark
@@ -163,9 +169,8 @@ function Inspector({
 
         {blocked && (
           <p role="note" className="text-xs text-warning">
-            Unreachable while holding {activeLayer.name}: this thumb is busy holding the layer.
-            A binding here will not be typed by the analysis. Move it to a free key or change
-            how the layer is reached.
+            Unreachable on {activeLayer.name}: this thumb is busy keeping the layer active. Move
+            the binding to a free key or change how the layer is reached.
           </p>
         )}
 
