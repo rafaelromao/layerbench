@@ -52,7 +52,7 @@ function memoryHarness(start: string): Harness {
 async function routerHarness(
   start: string,
   extraQuery = '',
-): Promise<Harness & { search(): RawSearch }> {
+): Promise<Harness & { search(): RawSearch; replace(layout: string): Promise<void> }> {
   let link: LinkPort | null = null;
   function Probe() {
     link = useRouterLink();
@@ -89,6 +89,11 @@ async function routerHarness(
     },
     async settled() {
       await waitFor(() => expect(search().layout).toBe(link?.current()));
+    },
+    async replace(layout) {
+      await act(() =>
+        router.navigate({ to: '/analyze', search: { layout, layer: '2' } as never, replace: true }),
+      );
     },
   };
 }
@@ -279,5 +284,74 @@ describe('The link through the router', () => {
       rules: 'custom:strict',
       rulesSnapshot: 'v1.encoded',
     });
+  });
+
+  it('does not count the landing of its own write as navigation', async () => {
+    const h = await routerHarness('qwerty');
+    const before = h.link.revision?.();
+    h.link.write('colemak', 'edit');
+    await h.settled();
+    await act(async () => {});
+    expect(h.link.revision?.()).toBe(before);
+    await h.follow('dvorak');
+    await waitFor(() => expect(h.link.revision?.()).toBeGreaterThan(before ?? 0));
+  });
+
+  it('counts an outside replacement as navigation when an earlier write of the same address never landed', async () => {
+    const h = await routerHarness('qwerty');
+    h.link.write('qwerty', 'edit');
+    await h.settled();
+    await act(async () => {});
+    const before = h.link.revision?.() ?? 0;
+    await h.replace('qwerty');
+    await waitFor(() => expect(h.link.revision?.()).toBeGreaterThan(before));
+  });
+
+  it('counts Back as navigation even when the reference it reaches is the one written last', async () => {
+    const h = await routerHarness('qwerty');
+    await h.follow('colemak');
+    h.link.write('colemak', 'edit');
+    await h.settled();
+    const before = h.link.revision?.() ?? 0;
+    await h.back();
+    await waitFor(() => expect(h.link.revision?.()).toBeGreaterThan(before));
+    expect(h.link.current()).toBe('qwerty');
+  });
+
+  it('drops a saved pick still reading when Back navigates, and keeps the entry Back reached', async () => {
+    const h = await routerHarness('qwerty');
+    await h.follow('colemak');
+    const storage = new MemoryStorage();
+    await storage.put(
+      'layouts',
+      'mine',
+      toCanonicalJson({ ...bundledLayout('dvorak')!, id: 'mine' }),
+    );
+    const session = createLayoutSession({
+      storage: () => storage,
+      drafts: webDrafts(null),
+      link: h.link,
+    });
+    try {
+      await waitFor(() => expect(session.getState().status).toBe('open'));
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const get = storage.get.bind(storage);
+      vi.spyOn(storage, 'get').mockImplementation(async (collection, id) => {
+        await held;
+        return get(collection, id);
+      });
+      const picking = session.open('custom:mine');
+      await h.back();
+      release();
+      await act(() => picking);
+      await waitFor(() => expect(session.getState().status).toBe('open'));
+      expect(h.link.current()).toBe('qwerty');
+      expect(h.search().layout).toBe('qwerty');
+    } finally {
+      session.dispose();
+    }
   });
 });
