@@ -34,6 +34,35 @@ describe('Keyboard', () => {
     expect(screen.getByRole('group', { name: 'Keyboard layout' })).toBeInTheDocument();
   });
 
+  it('marks a mapped thumb blocked by holding its layer without disabling editing', () => {
+    const compiled = compileLayout({
+      format: 'layerbench/layout@1',
+      name: 'Accent thumbs',
+      hostLocale: 'symbols',
+      geometry: { preset: '3x6+3' },
+      keys: { space: 'L1' },
+      layers: [
+        { id: 'base', bindings: { L0: { kind: 'mo', layer: 'accent' } } },
+        {
+          id: 'accent',
+          bindings: {
+            L1: { kind: 'kp', symbol: 'ß' },
+            R1: { kind: 'kp', symbol: 'ç' },
+          },
+        },
+      ],
+    });
+    const onKeyClick = vi.fn();
+    render(<Keyboard compiled={compiled} layer={1} onKeyClick={onKeyClick} />);
+    const blocked = screen.getByRole('button', { name: /Key L1: ß.*Unreachable/ });
+    expect(blocked).toHaveAttribute('data-unreachable', 'true');
+    expect(screen.getByRole('button', { name: /^Key R1: ç/ })).not.toHaveAttribute(
+      'data-unreachable',
+    );
+    fireEvent.click(blocked);
+    expect(onKeyClick).toHaveBeenCalledWith('L1', { add: false });
+  });
+
   it('reports hold legends in the accessible name', () => {
     render(<Keyboard compiled={romak} />);
     // The right inner thumb taps to a layer and holds for another.

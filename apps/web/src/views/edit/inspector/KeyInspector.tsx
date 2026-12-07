@@ -1,5 +1,6 @@
 import {
   type Binding,
+  blockedThumbs,
   describeReach,
   keyBinding,
   layerDefault,
@@ -86,6 +87,7 @@ function Inspector({
   const activeLayer = compiled.layers[layer];
   const pos = compiled.keyIndex.get(keyId) as number;
   const drawn = activeLayer.bindings[pos];
+  const blocked = useMemo(() => blockedThumbs(compiled, layer).includes(pos), [compiled, layer, pos]);
   const shown = legend(compiled, drawn);
   const authored = keyBinding(layout, layer, keyId);
   // A key with nothing of its own takes the layer's default, which is what editing starts from.
@@ -158,6 +160,14 @@ function Inspector({
             ✕
           </button>
         </header>
+
+        {blocked && (
+          <p role="note" className="text-xs text-warning">
+            Unreachable while holding {activeLayer.name}: this thumb is busy holding the layer.
+            A binding here will not be typed by the analysis. Move it to a free key or change
+            how the layer is reached.
+          </p>
+        )}
 
         {/* The moves come first: they are what a key is edited with most. */}
         <div className="lb-key-actions">

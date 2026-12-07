@@ -15,6 +15,7 @@ import {
   type RuleSet,
   sameName,
   toCanonicalJson,
+  unreachableThumbSymbols,
   withAddedLanguages,
 } from '@layerbench/core';
 import { type useNavigate, useRouter } from '@tanstack/react-router';
@@ -1385,6 +1386,10 @@ export function Workbench({
       return c ? [c] : [];
     });
   }, [typedCompiled, producible, state.compiled, layoutLanguages]);
+  const unreachable = useMemo(
+    () => unreachableThumbSymbols(typedCompiled, producible),
+    [typedCompiled, producible],
+  );
   const tray = useMemo(
     () =>
       missingKeys({
@@ -1392,9 +1397,10 @@ export function Workbench({
         required: languageGap?.missingRequired ?? [],
         strays: state.strays,
         producible,
+        unreachable,
         reportCurrent: current || provisional,
       }),
-    [shown, current, provisional, languageGap, state.strays, producible],
+    [shown, current, provisional, languageGap, state.strays, producible, unreachable],
   );
   /** What share of the text, typed or not, a character the layout cannot type is. */
   const share = (n: number) => {

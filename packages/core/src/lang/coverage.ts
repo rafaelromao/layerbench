@@ -1,4 +1,5 @@
 import type { CompiledLayout } from '../layout/compile.js';
+import { blockedThumbs } from '../sim/activators.js';
 import { enumerateProducers } from '../sim/producers.js';
 import type { LanguageCoverage } from './profiles.js';
 import { coverLanguage, declaredLanguages } from './profiles.js';
@@ -14,8 +15,12 @@ import { coverLanguage, declaredLanguages } from './profiles.js';
  * unproducible/softDropped report, not this inventory.
  */
 export function producibleSymbols(compiled: CompiledLayout): Set<string> {
+  return inventory(compiled, false);
+}
+
+function inventory(compiled: CompiledLayout, includeBlockedThumbs: boolean): Set<string> {
   const out = new Set<string>();
-  const index = enumerateProducers(compiled, 'model');
+  const index = enumerateProducers(compiled, 'model', includeBlockedThumbs);
   const add = (symbols: string) => {
     for (const g of symbols.normalize('NFC')) {
       out.add(g);
@@ -26,6 +31,21 @@ export function producibleSymbols(compiled: CompiledLayout): Set<string> {
     if (producers.length > 0) add(symbol);
   }
   return out;
+}
+
+/** Characters mapped on blocked thumbs with no other producer in the coverage inventory. */
+export function unreachableThumbSymbols(
+  compiled: CompiledLayout,
+  producible = producibleSymbols(compiled),
+): Set<string> {
+  const hasBlockedBinding = compiled.layers.some((l) =>
+    blockedThumbs(compiled, l.idx).some((pos) => {
+      const kind = l.bindings[pos].kind;
+      return kind !== 'trans' && kind !== 'none';
+    }),
+  );
+  if (!hasBlockedBinding) return new Set();
+  return new Set([...inventory(compiled, true)].filter((char) => !producible.has(char)));
 }
 
 /**
