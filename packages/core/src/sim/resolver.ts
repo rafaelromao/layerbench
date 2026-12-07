@@ -165,6 +165,7 @@ export class Simulator {
   readonly machine: Machine;
   readonly index: ProducerIndex;
   private readonly activators: Map<number, ActivatorCandidate[]>;
+  private readonly shiftActivation: boolean;
   /** For each layer tap, the keys after it that could make the same tap. */
   private readonly peers: Map<ActivatorCandidate, ActivatorCandidate[]>;
   /** What a choice between keys is measured by. */
@@ -302,6 +303,9 @@ export class Simulator {
     this.activators = discoverActivators(
       compiled,
       options.activators ?? compiled.layout.activators ?? {},
+    );
+    this.shiftActivation = [...this.activators.values()].some((candidates) =>
+      candidates.some((candidate) => candidate.requiredMods?.some(asksForShift)),
     );
     this.peers = standInPeers(this.activators);
     // Effort of a press at each position, a chord's keys at their shares, on cyanophage's own grid.
@@ -537,10 +541,14 @@ export class Simulator {
         }
       }
       if (ok && m.isLayerActive(target)) {
-        // Held modifiers that only select the activator's part are released after the producer step.
-        for (const pos of modHolds) this.plannerHolds.add(pos);
         if (beforeTap && tapKind && tapped) {
           this.offerStandIns(tapped, tapKind, this.peers.get(cand) ?? [], beforeTap, top);
+        }
+        // A held modifier acquired only for the activator need not affect the lowercase
+        // output. Producer modifiers were acquired separately and remain held.
+        for (const pos of modHolds) {
+          if (this.fold) events.push(...m.perform({ type: 'hold_release', pos }));
+          else this.plannerHolds.add(pos);
         }
         return true;
       }
@@ -1362,7 +1370,11 @@ export class Simulator {
   /** Whether the key this way takes Shift from is a choice of the word (`shiftChoice`). */
   private asksShift(p: Producer): boolean {
     if (!this.shiftChoice) return false;
-    return (p.mods?.some(asksForShift) ?? false) || (p.deadMods?.some(asksForShift) ?? false);
+    return (
+      (p.mods?.some(asksForShift) ?? false) ||
+      (p.deadMods?.some(asksForShift) ?? false) ||
+      (this.fold && this.shiftActivation && p.steps.some((step) => step.layer !== 0))
+    );
   }
 
   /**

@@ -141,6 +141,22 @@ describe('case folding and physical modifiers', () => {
     expect(trace(layout, 'q')).toMatchObject({ out: 'q', keys: ['RHR', 'LHP', 'RHI'] });
   });
 
+  it('releases a held activator modifier before typing the lowercase output', () => {
+    const layout = board({
+      LHP: {
+        kind: 'mod_morph',
+        mods: ['LSHIFT'],
+        default: kp(','),
+        morphed: { kind: 'sl', layer: 'up' },
+      },
+      RHR: { kind: 'mod', mod: 'LSHIFT' },
+    });
+    layout.layers.push({ id: 'up', bindings: { '*': { kind: 'trans' }, RHI: kp('q') } });
+    expect(trace(layout, 'q')).toMatchObject({ out: 'q', keys: ['RHR', 'LHP', 'RHI'] });
+    delete layout.layers[0].bindings.RHR;
+    expect(trace(layout, 'q').coverage.unproducible.get('q')).toBe(1);
+  });
+
   it('keeps Counts independent and counts actual modifier presses in corpus simulation', () => {
     const compiled = compileLayout(board(shifted));
     const letters = normalizeText('A!@:', options);
