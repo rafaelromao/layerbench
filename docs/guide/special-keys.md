@@ -210,8 +210,9 @@ These are among the editor's other tiles, under **More** on a phone:
   written on. A letter some key, macro or combo types whole is typed there, wherever it works,
   however many presses it takes: the dead key is only for the letters nothing else types.
   **Shifted** gives the key a second accent for when shift is on, as US-International has `¨`
-  over `´`; it is drawn at the top of the key. Like a shifted symbol, it is typed only when
-  **Shift** is on, since with capitals folded no shift is pressed.
+  over `´`; it is drawn at the top of the key. Even with **Shift** off in the analysis, a lowercase
+  letter that needs the shifted accent is typed with Shift for the dead key, then the letter
+  without Shift. Those modifier presses count: folding capitals does not fold accents.
   In ZMK a dead key is the host's own, sent with `&kp`, so the host's keyboard layout must have
   it, as US-International and ABNT2 do.
 

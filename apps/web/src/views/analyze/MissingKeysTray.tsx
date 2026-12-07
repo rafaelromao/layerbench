@@ -37,6 +37,12 @@ export function MissingKeysTray({
         <span className="font-semibold">Missing keys</span>{' '}
         <span className="opacity-70">— drag one onto a key, or tap it and then the key.</span>
       </p>
+      {chars.some((c) => c.unreachable) && (
+        <p className="text-warning">
+          Unreachable: mapped on a thumb that is busy holding its layer. Move it to a free key or
+          change how the layer is reached.
+        </p>
+      )}
       <ul
         className="flex flex-wrap gap-1"
         aria-label="Missing keys"
@@ -48,23 +54,29 @@ export function MissingKeysTray({
           onDisarm();
         }}
       >
-        {chars.map(({ char, count }) => (
+        {chars.map(({ char, count, unreachable }) => (
           <li key={char}>
             <button
               type="button"
               className={`lb-tray-chip btn btn-xs font-mono gap-1 ${
-                placing === char ? 'btn-primary' : 'btn-outline btn-error'
+                placing === char
+                  ? 'btn-primary'
+                  : unreachable
+                    ? 'btn-outline btn-warning'
+                    : 'btn-outline btn-error'
               }`}
               aria-pressed={placing === char}
               aria-label={
-                count === undefined
+                (count === undefined
                   ? spoken(char)
-                  : `${spoken(char)}, ${count.toLocaleString('en-US')} times in the text, ${share(count)}`
+                  : `${spoken(char)}, ${count.toLocaleString('en-US')} times in the text, ${share(count)}`) +
+                (unreachable ? ', mapped but unreachable' : '')
               }
               title={
-                count === undefined
+                (unreachable ? 'Mapped but unreachable: thumb holding the layer. ' : '') +
+                (count === undefined
                   ? why(char)
-                  : `In the text ${count.toLocaleString('en-US')} times · ${share(count)}`
+                  : `In the text ${count.toLocaleString('en-US')} times · ${share(count)}`)
               }
               {...drag.handlers(char)}
               onClick={() => {
@@ -73,6 +85,7 @@ export function MissingKeysTray({
               }}
             >
               {charLabel(char)}
+              {unreachable && <span aria-hidden="true">⚠</span>}
               {count !== undefined && (
                 <span className="opacity-70"> ×{count.toLocaleString('en-US')}</span>
               )}

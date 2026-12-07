@@ -17,6 +17,19 @@ import { showLayer, shownLayer } from '../test/layers.js';
 import { setPointerKind, setViewportWidth } from '../test/setup.js';
 
 describe('Edit', () => {
+  it('agrees with the board about blocked thumbs and the silent layer activator', async () => {
+    const user = userEvent.setup();
+    await openMagicRomak();
+    await showLayer(user, 'Symbols');
+    expect(svgKey('R0')).not.toHaveAttribute('data-unreachable');
+    await user.click(svgKey('R0'));
+    expect(within(await inspector('R0')).queryByText(/Unreachable on/)).toBeNull();
+
+    expect(svgKey('R1')).toHaveAttribute('data-unreachable', 'true');
+    await user.click(svgKey('R1'));
+    expect(within(await inspector('R1')).getByText(/Unreachable on Symbols/)).toBeInTheDocument();
+  });
+
   it('makes a home-row mod out of a letter', async () => {
     const user = userEvent.setup();
     await openEditWithDefaults();

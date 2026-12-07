@@ -20,7 +20,7 @@ test('signed-out readers open a custom Analyze snapshot and can refresh and go b
   await page.goto('/library?sample=1000');
   await page.goto('/?share=xPt0aO&utm=discard');
   await expect(page).toHaveURL(/\/analyze\?/);
-  await expect(page.getByRole('button', { name: 'Short link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
   expect(new URL(page.url()).hash).toContain('layout=inline%3A');
   expect(page.url()).not.toContain('utm=');
   await page.reload();
@@ -38,7 +38,7 @@ test('signed-out readers open two-layout Compare snapshots', async ({ page }) =>
   );
   await page.goto('/?share=Ab43Kd');
   await expect(page).toHaveURL(/\/compare\?/);
-  await expect(page.getByRole('button', { name: 'Short link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
   const hash = new URLSearchParams(new URL(page.url()).hash.slice(1));
   expect(hash.get('layout')).toMatch(/^inline:/);
   expect(hash.get('b')).toMatch(/^inline:/);
@@ -50,8 +50,9 @@ test('regular routes and GitHub callbacks do not resolve homepage codes', async 
     requests++;
     await route.abort();
   });
-  await page.goto('/?code=github-code&share=xPt0aO');
+  await page.goto('/?code=github-code&state=github-state&share=xPt0aO');
   await expect(page).toHaveURL(/\/library/);
+  expect(new URL(page.url()).search).toBe('');
   await page.goto('/guide?share=xPt0aO');
   await expect(page).toHaveURL(/\/guide/);
   await page.goto('/no-such-page?share=xPt0aO');

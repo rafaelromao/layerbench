@@ -191,7 +191,7 @@ as an adaptive key.
 _Avoid_: magic, advanced key, extra feature
 
 **Short link**:
-A public, unlisted link to a snapshot of an Analyze layout or Compare pair and its analysis settings.
+Also called a stored link. It is made from **Share link** only after the user agrees to publish it, and is a public, unlisted link to a snapshot of an Analyze layout or Compare pair and its analysis settings.
 Anyone with the link can open it; inactive links are removed monthly after a year.
 _Avoid_: private link
 
