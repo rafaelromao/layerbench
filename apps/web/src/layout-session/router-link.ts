@@ -31,7 +31,8 @@ export class RouterLink implements LinkPort {
   private localPortableFallback: { localRef: string } | null = null;
   private observedHref: string | null = null;
   /** What this link's own writes put in the address, until the router reports each landing. */
-  private ownWrites: string[] = [];
+  private ownWrites: { fingerprint: string }[] = [];
+  private collecting: { fingerprint: string }[] | null = null;
 
   constructor(
     private ref: string,
@@ -45,7 +46,7 @@ export class RouterLink implements LinkPort {
 
   restore(snapshot: { ref: string; tooLarge: boolean }, layer: number, localRef?: string): boolean {
     let accepted = false;
-    this.navigate({
+    this.go({
       to: '/analyze',
       search: ((previous: RawSearch) => {
         const destination = (ref: string) => {
@@ -92,7 +93,7 @@ export class RouterLink implements LinkPort {
     this.ref = useLocal ? localRef : snapshot.ref;
     if (useLocal)
       toast.error(snapshot.tooLarge ? LAYOUT_TOO_LARGE_MESSAGE : LOCAL_ONLY_TOO_LONG_MESSAGE);
-    this.navigate({
+    this.go({
       to: '/analyze',
       search: this.written(destination) as never,
       replace: true,
@@ -146,7 +147,7 @@ export class RouterLink implements LinkPort {
     const current = parseParams(this.search).layoutRef;
     if (current !== from && current !== customId(from)) return true;
     let accepted: string | null = null;
-    await this.navigate({
+    await this.go({
       to: '/analyze',
       search: ((previous: RawSearch) => {
         if (revision !== this.revision() || parseParams(previous).layoutRef !== current)
@@ -188,7 +189,7 @@ export class RouterLink implements LinkPort {
     if (this.localPortableFallback && (how === 'open' || customId(ref) !== null)) {
       this.localPortableFallback = customId(ref) !== null ? { localRef: ref } : null;
     }
-    this.navigate({
+    this.go({
       to: '/analyze',
       // Written onto whatever the link holds by then, so settings changed meanwhile stay. A layout
       // picked starts on its first layer.
@@ -312,8 +313,28 @@ export class RouterLink implements LinkPort {
 
   /** Note a search this link is about to put in the address, so its landing is known for its own. */
   private written(search: RawSearch): RawSearch {
-    this.ownWrites = [...this.ownWrites, fingerprint(search)].slice(-8);
+    const entry = { fingerprint: fingerprint(search) };
+    this.ownWrites = [...this.ownWrites, entry].slice(-8);
+    this.collecting?.push(entry);
     return search;
+  }
+
+  /**
+   * Navigate, and once the router has settled what was asked, forget the writes it made: one that
+   * left the address as it was never lands, and must not stand for a later replacement.
+   */
+  private go(opts: Parameters<Navigate>[0]): Promise<unknown> {
+    const made: { fingerprint: string }[] = [];
+    this.collecting = made;
+    let result: unknown;
+    try {
+      result = this.navigate(opts);
+    } finally {
+      this.collecting = null;
+    }
+    return Promise.resolve(result).finally(() => {
+      this.ownWrites = this.ownWrites.filter((entry) => !made.includes(entry));
+    });
   }
 
   /**
@@ -322,7 +343,7 @@ export class RouterLink implements LinkPort {
    * says so.
    */
   acknowledge(search: RawSearch): boolean {
-    const at = this.ownWrites.indexOf(fingerprint(search));
+    const at = this.ownWrites.findIndex((entry) => entry.fingerprint === fingerprint(search));
     if (at < 0) return false;
     this.ownWrites = this.ownWrites.slice(at + 1);
     return true;
