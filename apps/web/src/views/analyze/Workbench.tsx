@@ -81,7 +81,9 @@ import {
   type RawSearch,
   toSearch,
 } from '../../url/params.js';
+import { publishedCatalog } from '../../url/published-catalog.js';
 import { encodeRuleSnapshot } from '../../url/rule-snapshot.js';
+import { decideShare, type ShareTarget } from '../../url/share-decision.js';
 import {
   buildPortableTarget,
   portableSearchTooLong,
@@ -903,8 +905,9 @@ export function Workbench({
     });
   };
 
-  const shareLink = async () => {
+  const shareLink = async (): Promise<ShareTarget | null> => {
     const opening = session.opening;
+    const catalog = await publishedCatalog();
     const history = historyRevision.current;
     if (!corporaLoaded)
       throw new Error('Wait for the available texts to finish loading before sharing.');
@@ -924,13 +927,22 @@ export function Workbench({
     if (ref === null || historyRevision.current !== history) return null;
     const layer = editorState.current.layer;
     const baseHref = router.buildLocation({ to: '/analyze', search: {} as never }).publicHref;
-    const target = await buildPortableTarget({
+    const search = toSearch(params, { layoutRef: ref, layer });
+    const portable = await buildPortableTarget({
       baseHref,
       origin: window.location.origin,
       route: 'analyze',
-      search: toSearch(params, { layoutRef: ref, layer }),
+      search,
       ...(rulesSnapshot !== undefined && { rulesSnapshot }),
     });
+    // Eligibility is read from the captured layout and settings, never from the address bar.
+    const target: ShareTarget = {
+      portable,
+      decision: decideShare(
+        { route: 'analyze', search, ...(rulesSnapshot !== undefined && { rulesSnapshot }) },
+        catalog,
+      ),
+    };
     return session.isCurrentOpening(opening) && historyRevision.current === history ? target : null;
   };
 

@@ -14,12 +14,12 @@ import { addedText, verdictText } from '../../engine/measure-languages.js';
 import { ProposedBadge } from '../../proposals/ProposedBadge.js';
 import { SyncNote } from '../../storage/SyncNote.js';
 import type { Params } from '../../url/params.js';
+import type { ShareTarget } from '../../url/share-decision.js';
 import { SampleSelect, SettingsFields } from '../AnalysisSelects.js';
 import { TextAreaField, TextField } from '../edit/inspector/controls.js';
 import { LayoutOptions } from '../LayoutOptions.js';
 import { SettingsDialog, settingsSummary } from '../SettingsDialog.js';
-import { ShareLinkButton } from '../ShareLinkButton.js';
-import { SnapshotShareButton } from '../SnapshotShareButton.js';
+import { ShareButton } from '../ShareButton.js';
 import type { AnalysisSettingsState } from '../useAnalysisSettings.js';
 
 /**
@@ -93,7 +93,7 @@ export function LayoutBar({
   settings: AnalysisSettingsState;
   onParams: (overrides: Partial<Params>) => void;
   onCompare: () => void;
-  onShareLink: () => Promise<string | null>;
+  onShareLink: () => Promise<ShareTarget | null>;
   /** Whether the board draws the combos that type; absent when the layout has none. */
   showCombos?: { on: boolean; onChange: (on: boolean) => void };
 }) {
@@ -275,8 +275,7 @@ export function LayoutBar({
             </span>
             <span className="max-sm:hidden">Compare</span>
           </button>
-          <ShareLinkButton createTarget={onShareLink} />
-          <SnapshotShareButton createTarget={onShareLink} />
+          <ShareButton createTarget={onShareLink} />
         </div>
       </div>
     </section>
