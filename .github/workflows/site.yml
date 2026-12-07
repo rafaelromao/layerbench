@@ -33,8 +33,11 @@ jobs:
       (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # One at a time, in the order they were asked, none cancelled: a release and a community change
-    # queue behind each other, and each starts from the site as the last left it. Only main may use
+    # One at a time, none cancelled while it runs: a release and a community change queue behind
+    # each other, and each starts from the site as the last left it. GitHub keeps one waiting run
+    # in a group and replaces it with a newer one, which is harmless here: every run builds main and
+    # the community data as they are when it starts, so the newest carries what the replaced would
+    # have. Only main may use
     # the `app` environment, which holds the deploy key.
     concurrency:
       group: site-publish
@@ -147,3 +150,52 @@ jobs:
           # A push refused because the site moved is a failed run: the site stays as it is, and the
           # next run, which starts from the site as it is, publishes.
           git push origin HEAD:main
+
+  # A community layout promoted into the Library is moved: once a publication that bundles it is out,
+  # its file goes from the layerbench-data branch, so the Library lists it once. It follows the
+  # publication itself, whichever run made it, and not a deploy of ci.yml: a publication waiting
+  # behind another is replaced by a newer one, which carries what it would have, and the cleanup
+  # must not be lost with it. The GitHub App
+  # pushes it (repository variable LAYERBENCH_APP_ID, secret LAYERBENCH_APP_PRIVATE_KEY), so the
+  # branch's index workflow runs on the push; the job token still writes nothing.
+  community-cleanup:
+    needs: publish
+    if: needs.publish.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        id: app
+        with:
+          app-id: ${{ vars.LAYERBENCH_APP_ID }}
+          private-key: ${{ secrets.LAYERBENCH_APP_PRIVATE_KEY }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha || 'main' }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: layerbench-data
+          path: data
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm community-cleanup
+        env:
+          COMMUNITY_CLEANUP: ${{ github.workspace }}/data
+      - env:
+          TOKEN: ${{ steps.app.outputs.token }}
+        run: |
+          cd data
+          git add -A community
+          if git diff --cached --quiet; then
+            echo "No community layout was moved into the Library."
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "Community: the layouts rafaelromao/layerbench@$(git -C .. rev-parse HEAD) bundles leave"
+          git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:layerbench-data

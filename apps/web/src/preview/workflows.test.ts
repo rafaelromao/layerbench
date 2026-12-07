@@ -23,7 +23,7 @@ describe('publication workflows', () => {
     expect(ci).not.toMatch(/git push origin HEAD:main/);
   });
 
-  it('serializes publications without cancelling one, and never lets a run write with the job token', () => {
+  it('serializes publications, never cancels a running one, and never lets a run write with the job token', () => {
     expect(site).toMatch(/concurrency:\s+group: site-publish\s+cancel-in-progress: false/);
     expect(site).toMatch(/^permissions:\n {2}contents: read$/m);
     expect(site).not.toMatch(/contents: write/);
@@ -40,5 +40,17 @@ describe('publication workflows', () => {
     );
     expect(site).toMatch(/runs-on: ubuntu-latest/);
     expect(site).not.toMatch(/self-hosted|larger|ubuntu-latest-/);
+  });
+
+  it('moves a promoted community layout out after a publication, not after one deploy job', () => {
+    // A publication waiting behind another is replaced by a newer one: the cleanup follows
+    // whichever run publishes, so it is not lost with the replaced one.
+    expect(ci).not.toMatch(/community-cleanup:/);
+    expect(site).toMatch(
+      /community-cleanup:\s+needs: publish\s+if: needs\.publish\.result == 'success'/,
+    );
+    expect(site.indexOf('community-cleanup:')).toBeGreaterThan(
+      site.indexOf('git push origin HEAD:main'),
+    );
   });
 });
