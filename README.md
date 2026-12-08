@@ -339,6 +339,9 @@ Set up once:
    and give it the private half, `lb-deploy`, as the secret `APP_DEPLOY_KEY`. Delete both files.
 4. Add the repository variable `AUTH_ORIGIN`, the sign-in Worker's address (below). A push to main
    fails without it rather than publishing an app that cannot sign in.
+5. Short links are disabled by default. Follow the [production activation and rollback
+   runbook](worker/README.md#activate-short-links-on-the-production-site) to verify the Worker,
+   set `VITE_SNAPSHOT_SHARING_ENABLED`, and force a configuration-only site rebuild.
 
 ### Repository settings
 
