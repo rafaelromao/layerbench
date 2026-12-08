@@ -6,48 +6,25 @@ import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { encodeInline } from '../url/inline.js';
-import { encodeRuleSnapshot } from '../url/rule-snapshot.js';
-import { buildPortableTarget } from '../url/share-target.js';
+import { encodeShareTarget } from '../url/share-contract.js';
 import { publishSnapshot } from '../url/snapshot-api.js';
-import { openSnapshotTarget } from '../url/snapshot-target.js';
 
 const origin = 'https://layerbench.github.io';
 const worker = 'https://worker.example';
-const target = '/analyze?corpus=en-general&layout=qwerty&share=1';
+const target = '/analyze?layout=qwerty&share=1';
 const root = fileURLToPath(new URL('../../../..', import.meta.url));
 let runtime: Miniflare;
+let bundle = '';
 let createdCount = 0;
 
-async function compareTarget(targetBytes: number) {
-  function layered(id: string) {
-    const original = bundledLayout(id)!;
-    const base = original.layers[0]!;
-    const more = Array.from({ length: 14 }, (_, index) => ({
-      ...base,
-      id: `test-${index}`,
-      name: `Test layer ${index}`,
-    }));
-    return encodeInline({ ...original, layers: [...original.layers, ...more] });
-  }
-  const rules = Array.from({ length: 100 }, (_, index) => ({
-    id: `test-${index}`,
-    ngram: { n: 2 as const },
-    where: { same_finger: true },
-  }));
-  const fragment = new URLSearchParams({
-    b: `inline:${await layered('colemak')}`,
-    layout: `inline:${await layered('qwerty')}`,
-    rulesSnapshot: encodeRuleSnapshot({ globals: {}, rules }),
-  });
-  const prefix = '/compare?corpus=en-general&rules=custom%3Atest&share=1#';
-  const padding =
-    Math.floor((targetBytes - prefix.length - fragment.toString().length) * 0.75) - 32;
-  if (padding > 0)
-    fragment.set(
-      'rulesSnapshot',
-      encodeRuleSnapshot({ description: 'x'.repeat(padding), globals: {}, rules }),
-    );
-  return `${prefix}${fragment}`;
+/** A Compare target of two inline layouts, `targetBytes` long: the Worker never opens them. */
+function compareTarget(targetBytes: number) {
+  const prefix = '/compare?share=1#b=inline%3A';
+  const middle = '&layout=inline%3A';
+  const blob = (targetBytes - prefix.length - middle.length) / 2;
+  return `${prefix}${'A'.repeat(Math.max(1, Math.floor(blob)))}${middle}${'B'.repeat(
+    Math.max(1, Math.ceil(blob)),
+  )}`;
 }
 
 beforeAll(async () => {
@@ -129,9 +106,10 @@ beforeAll(async () => {
     format: 'esm',
     write: false,
   });
+  bundle = outputFiles[0]?.text ?? '';
   runtime = new Miniflare({
     modules: true,
-    script: outputFiles[0]?.text ?? '',
+    script: bundle,
     compatibilityDate: '2026-06-01',
     unsafeTriggerHandlers: true,
     d1Databases: ['SHARES'],
@@ -228,19 +206,14 @@ it('opens a newly created snapshot immediately from Pages without a session', as
   expect(await opened.json()).toEqual({ target });
 });
 
-it('accepts browser-built snapshot targets with custom layouts and rules', async () => {
+it('accepts the targets the browser writes for custom layouts, through the shortening client', async () => {
   const session = await signIn('contract-481');
   const ref = `inline:${await encodeInline(bundledLayout('qwerty')!)}`;
-  const href = await buildPortableTarget({
+  const relative = encodeShareTarget({
     route: 'compare',
-    baseHref: '/compare',
-    origin,
-    search: { corpus: 'en-general', layout: ref, b: ref, rules: 'custom:test' },
-    rulesSnapshot: encodeRuleSnapshot({ globals: {}, rules: [] }),
+    a: { ref, layer: 1 },
+    b: { ref: 'community:shared-1', layer: 2 },
   });
-  const url = new URL(href);
-  const relative = `${url.pathname}${url.search}${url.hash}`;
-  expect((await openSnapshotTarget(relative, origin)).ok).toBe(true);
   const transport: typeof fetch = async (input, init) => {
     const response = await runtime.dispatchFetch(String(input), {
       method: init?.method,
@@ -268,13 +241,25 @@ it('accepts browser-built snapshot targets with custom layouts and rules', async
   expect(await (await resolve(result.id)).json()).toEqual({ target: relative });
 });
 
-it('rejects targets outside the portable structure', async () => {
+it('rejects every target the contract does not write', async () => {
   const session = await signIn();
   const invalid = [
     `${origin}${target}`,
-    '/analyze?corpus=custom%3Aprivate&layout=qwerty&share=1',
-    '/analyze?corpus=en-general&layout=qwerty&share=1&text=private',
-    '/analyze?corpus=en-general&share=1#layout=inline%3A%25%25',
+    '/analyze?corpus=en-general&layout=qwerty&share=1',
+    '/analyze?layout=qwerty&share=1&text=private',
+    '/analyze?layout=qwerty&rules=custom%3Aprivate&share=1',
+    '/analyze?layout=qwerty&share=1#rulesSnapshot=v1.e30',
+    '/analyze?layout=custom%3Amine&share=1',
+    '/analyze?share=1&layout=qwerty',
+    '/analyze/?layout=qwerty&share=1',
+    '/analyze?layout=qwerty&layout=colemak&share=1',
+    '/analyze?layer=0&layout=qwerty&share=1',
+    '/analyze?layer=32&layout=qwerty&share=1',
+    '/analyze?b=colemak&layout=qwerty&share=1',
+    '/compare?layout=qwerty&share=1',
+    '/analyze?share=1#layout=inline%3A%25%25',
+    '/analyze?share=1#layout=qwerty',
+    '/analyze?layout=qwerty',
     `${target}#layout=${'x'.repeat(65_536)}`,
   ];
   for (const destination of invalid) expect((await create(session, destination)).status).toBe(400);
@@ -282,20 +267,16 @@ it('rejects targets outside the portable structure', async () => {
   expect((await resolve('bad')).status).toBe(400);
 });
 
-it('leaves layout and rule contents to the browser without inflating or decoding them', async () => {
+it('leaves layout contents to the browser without inflating or decoding them', async () => {
   const session = await signIn('contents-83');
   const extraLayoutData = deflateSync(
     JSON.stringify({ ...toCanonicalJson(bundledLayout('qwerty')!), corpusText: 'private' }),
   ).toString('base64url');
-  const extraRuleData = Buffer.from(
-    JSON.stringify({ globals: {}, rules: [], corpus: 'private' }),
-  ).toString('base64url');
   const inflated = deflateSync(Buffer.alloc(4 * 1024 * 1024, 0x61)).toString('base64url');
   const unchecked = [
-    '/analyze?corpus=en-general&share=1#layout=inline%3Abogus',
-    `/analyze?corpus=en-general&share=1#layout=inline%3A${extraLayoutData}`,
-    `/analyze?corpus=en-general&layout=qwerty&rules=custom%3Atest&share=1#rulesSnapshot=v1.${extraRuleData}`,
-    `/analyze?corpus=en-general&share=1#layout=inline%3A${inflated}`,
+    '/analyze?share=1#layout=inline%3Abogus',
+    `/analyze?share=1#layout=inline%3A${extraLayoutData}`,
+    `/analyze?share=1#layout=inline%3A${inflated}`,
   ];
   for (const destination of unchecked) {
     const created = await create(session, destination);
@@ -305,8 +286,21 @@ it('leaves layout and rule contents to the browser without inflating or decoding
   }
 });
 
-it('stores a near-limit Compare link carrying two inline layouts and custom rules', async () => {
-  const destination = await compareTarget(48 * 1024);
+it('checks a target by its shape alone: nothing in the Worker inflates a layout', () => {
+  expect(bundle).not.toContain('DecompressionStream');
+});
+
+it('accepts a structurally valid target of exactly 48 KiB and refuses one byte more', async () => {
+  const session = await signIn('bound-84');
+  const prefix = '/analyze?share=1#layout=inline%3A';
+  const fits = `${prefix}${'A'.repeat(48 * 1024 - prefix.length)}`;
+  expect(fits.length).toBe(48 * 1024);
+  expect((await create(session, fits)).status).toBe(201);
+  expect((await create(session, `${fits}A`)).status).toBe(400);
+});
+
+it('stores a near-limit Compare link carrying two inline layouts', async () => {
+  const destination = compareTarget(48 * 1024);
   expect(destination.length).toBeGreaterThan(46 * 1024);
   const start = performance.now();
   const created = await create(await signIn(), destination);
@@ -316,23 +310,10 @@ it('stores a near-limit Compare link carrying two inline layouts and custom rule
   if (process.env.SHARING_METRICS) console.info({ compareRoundTripMs: performance.now() - start });
 });
 
-it('accepts and preserves Pages directory URLs for Analyze and Compare', async () => {
-  const session = await signIn('directories-82');
-  for (const destination of [
-    target.replace('/analyze?', '/analyze/?'),
-    (await compareTarget(0)).replace('/compare?', '/compare/?'),
-  ]) {
-    const created = await create(session, destination);
-    expect(created.status).toBe(201);
-    const { id } = (await created.json()) as { id: string };
-    expect(await (await resolve(id)).json()).toEqual({ target: destination });
-  }
-});
-
 it('stores highly compressible data as it is, in one bounded D1 batch', async () => {
   const session = await signIn('compressed-81');
   const inflated = deflateSync(Buffer.alloc(4 * 1024 * 1024, 0x61)).toString('base64url');
-  const destination = `/analyze?corpus=en-general&share=1#layout=inline%3A${inflated}`;
+  const destination = `/analyze?share=1#layout=inline%3A${inflated}`;
   await collectMetrics();
   const start = performance.now();
   expect((await create(session, destination)).status).toBe(201);
@@ -348,7 +329,7 @@ it('atomically replays keys and caps concurrent successful creations by GitHub a
   expect(copies.map((response) => response.status).sort()).toEqual([200, 201]);
   const links = await Promise.all(copies.map((response) => response.json()));
   expect(links[0]).toEqual(links[1]);
-  const changed = await create(session, `${target}&text=sym`, key);
+  const changed = await create(session, '/analyze?layer=1&layout=qwerty&share=1', key);
   expect(changed.status).toBe(409);
   const stale = await create(
     session,
@@ -529,7 +510,7 @@ it('keeps the global capacity check atomic across different accounts', async () 
 
 it('drains a full eligible population in five indexed, bounded cleanup batches', async () => {
   const db = await runtime.getD1Database('SHARES');
-  const destination = await compareTarget(39 * 1024);
+  const destination = compareTarget(39 * 1024);
   await db
     .prepare(`
     WITH RECURSIVE records(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM records WHERE n < 2500)
@@ -556,7 +537,7 @@ it('drains a full eligible population in five indexed, bounded cleanup batches',
 
 it('bounds D1 row reads and writes for creation, replay, quota refusal and resolution', async () => {
   const session = await signIn('metrics-80');
-  const destination = await compareTarget(48 * 1024);
+  const destination = compareTarget(48 * 1024);
   await collectMetrics();
   const key = `${Date.now()}.${crypto.randomUUID()}`;
   const saved = await create(session, destination, key);
