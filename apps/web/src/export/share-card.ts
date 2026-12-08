@@ -173,6 +173,11 @@ export interface CardSpec {
   heatNote: string | null;
   /** The text, the rules and the switches the numbers are made on. */
   settings: string;
+  /**
+   * The full address the image points to, printed in the footer. With none the footer names the tool
+   * only: no address is better than one that is not the view the image shows.
+   */
+  link?: string | null;
   palette: Palette;
 }
 
@@ -551,6 +556,7 @@ export function composeCard({
   heat,
   heatNote,
   settings,
+  link,
   palette: p,
 }: CardSpec): Composed {
   // The serializer writes the namespace itself: one written by hand would be declared twice.
@@ -675,13 +681,22 @@ export function composeCard({
   y += 10;
   body.append(
     label('Made with LayerBench', PAD, y + 22, { size: FOOT, weight: 600, fill: p.text }),
-    label('layerbench.github.io', width - PAD, y + 22, {
-      size: FOOT,
-      anchor: 'end',
-      fill: p.text,
-      opacity: MUTED,
-    }),
   );
+  if (link) {
+    // The whole address, never cut: beside the credit where it fits, else on a line of its own,
+    // and smaller where even that is too narrow.
+    const beside = textWidth(link, FOOT) <= inner - textWidth('Made with LayerBench', FOOT) - 48;
+    if (!beside) y += 34;
+    const size = Math.min(FOOT, Math.floor((FOOT * inner) / Math.max(1, textWidth(link, FOOT))));
+    body.append(
+      label(link, beside ? width - PAD : PAD, y + 22, {
+        size,
+        ...(beside && { anchor: 'end' as const }),
+        fill: p.text,
+        opacity: MUTED,
+      }),
+    );
+  }
   y += 32 + PAD;
 
   const height = Math.ceil(y);
