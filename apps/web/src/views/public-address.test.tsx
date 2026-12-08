@@ -47,9 +47,12 @@ describe('the address bar of a public view', () => {
     const real = globalThis.fetch;
     const fetched = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) =>
       String(input).includes('/api/share/')
-        ? new Response(JSON.stringify({ target: '/analyze?corpus=pt-br-general&layout=qwerty&share=1' }), {
-            headers: { 'Content-Type': 'application/json' },
-          })
+        ? new Response(
+            JSON.stringify({ target: '/analyze?corpus=pt-br-general&layout=qwerty&share=1' }),
+            {
+              headers: { 'Content-Type': 'application/json' },
+            },
+          )
         : real(input, init),
     );
     const route = renderRoute('/?share=xPt0aO', { storage: new MemoryStorage() });
