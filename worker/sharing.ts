@@ -1,5 +1,6 @@
 import { type AuthEnv, sharingAccount } from '../apps/web/src/server/github-auth.js';
 import { parsePortableTarget } from '../apps/web/src/url/share-target.js';
+import { type BlockAlertEnv, sendBlockAlert } from './block-alert.js';
 import {
   createSnapshot,
   expireSnapshots,
@@ -7,7 +8,7 @@ import {
   type SnapshotDb,
 } from './snapshot-store.js';
 
-export interface SharingEnv extends AuthEnv {
+export interface SharingEnv extends AuthEnv, BlockAlertEnv {
   SHARING_ENABLED?: string;
   SHARES?: SnapshotDb;
   SHARE_LOOKUP_IP?: RateLimit;
@@ -88,7 +89,11 @@ function validTarget(target: string, origin: string): boolean {
   );
 }
 
-export async function handleSharing(request: Request, env: SharingEnv): Promise<Response> {
+export async function handleSharing(
+  request: Request,
+  env: SharingEnv,
+  ctx?: { waitUntil(promise: Promise<unknown>): void },
+): Promise<Response> {
   const url = new URL(request.url);
   const origin = request.headers.get('Origin');
   const headers = { 'Cache-Control': 'no-store', Vary: 'Origin' };
@@ -120,6 +125,11 @@ export async function handleSharing(request: Request, env: SharingEnv): Promise<
   }
 
   // Cloudflare supplies this header at ingress. It is used only in an ephemeral edge limiter.
+  // Sent after the response, and only by the request that records the block.
+  const onBlock = (reason: string, blockedAt: number) => {
+    const sent = sendBlockAlert(env, reason, blockedAt);
+    ctx?.waitUntil(sent);
+  };
   const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
   try {
     if (request.method === 'POST' && url.pathname === '/api/share' && origin) {
@@ -133,7 +143,7 @@ export async function handleSharing(request: Request, env: SharingEnv): Promise<
       if (!account) return reply({ error: 'sign-in-required' }, 401);
       if (typeof body.target !== 'string' || !validTarget(body.target, origin))
         return reply({ error: 'invalid-target' }, 400);
-      const result = await createSnapshot(db, account, body.idempotencyKey, body.target);
+      const result = await createSnapshot(db, account, body.idempotencyKey, body.target, onBlock);
       switch (result.status) {
         case 'created':
         case 'replay':
@@ -155,7 +165,7 @@ export async function handleSharing(request: Request, env: SharingEnv): Promise<
       !(await SHARE_LOOKUP_SITE.limit({ key: 'lookup' })).success
     )
       return reply({ error: 'rate-limited' }, 429);
-    const opened = await openSnapshot(db, id);
+    const opened = await openSnapshot(db, id, onBlock);
     if ('target' in opened) return reply(opened, 200);
     return reply(opened, opened.error === 'not-found' ? 404 : 503);
   } catch {
