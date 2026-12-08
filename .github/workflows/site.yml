@@ -33,6 +33,9 @@ jobs:
       (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # The revision this run built, for the cleanup: not whatever main is by then.
+    outputs:
+      app: ${{ steps.revisions.outputs.app }}
     # One at a time, none cancelled while it runs: a release and a community change queue behind
     # each other, and each starts from the site as the last left it. GitHub keeps one waiting run
     # in a group and replaces it with a newer one, which is harmless here: every run builds main and
@@ -170,7 +173,7 @@ jobs:
           private-key: ${{ secrets.LAYERBENCH_APP_PRIVATE_KEY }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.sha || 'main' }}
+          ref: ${{ needs.publish.outputs.app }}
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -49,6 +49,11 @@ describe('publication workflows', () => {
     expect(site).toMatch(
       /community-cleanup:\s+needs: publish\s+if: needs\.publish\.result == 'success'/,
     );
+    // It checks out the revision the publication built, never main as it is by then.
+    expect(site).toMatch(/outputs:\s+app: \$\{\{ steps\.revisions\.outputs\.app \}\}/);
+    const cleanup = site.slice(site.indexOf('community-cleanup:'));
+    expect(cleanup).toMatch(/ref: \$\{\{ needs\.publish\.outputs\.app \}\}/);
+    expect(cleanup).not.toMatch(/ref: \$\{\{ inputs\.sha \|\| 'main' \}\}/);
     expect(site.indexOf('community-cleanup:')).toBeGreaterThan(
       site.indexOf('git push origin HEAD:main'),
     );
