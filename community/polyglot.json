@@ -318,7 +318,8 @@
           "symbol": "ê"
         },
         "L0": {
-          "kind": "none"
+          "kind": "sk",
+          "mod": "LSHIFT"
         }
       }
     },
@@ -363,16 +364,34 @@
           "symbol": "ò"
         },
         "LHI": {
-          "kind": "kp",
-          "symbol": "ß"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "ß"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LSHIFT"
+          }
         },
         "LHM": {
           "kind": "kp",
           "symbol": "œ"
         },
         "RHI": {
-          "kind": "kp",
-          "symbol": "ä"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "ä"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LSHIFT"
+          }
+        },
+        "R1": {
+          "kind": "mod",
+          "mod": "LSHIFT"
         }
       }
     },
