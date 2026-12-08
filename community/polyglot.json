@@ -179,9 +179,7 @@
           }
         },
         "R1": {
-          "kind": "tog",
-          "layer": "math-operators",
-          "mode": "flip"
+          "kind": "none"
         },
         "RBC": {
           "kind": "kp",
@@ -197,11 +195,13 @@
           "symbol": "'"
         },
         "L1": {
-          "kind": "none"
-        },
-        "R2": {
           "kind": "kp",
           "symbol": "."
+        },
+        "R2": {
+          "kind": "tog",
+          "layer": "math-operators",
+          "mode": "flip"
         }
       }
     },
