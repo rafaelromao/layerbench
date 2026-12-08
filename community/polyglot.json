@@ -3,7 +3,7 @@
   "id": "polyglot",
   "name": "PolyGLoT",
   "author": "Rodrigo Conceição",
-  "description": "Polyglot is a multilingual ergonomic keyboard layout. It prioritizes low same-finger usage, efficient hand alternation, comfortable inward rolls, and fewer outward rolls, redirects, and awkward transitions.\n\nIts modular design also introduces a standard for creating language-specific branches, allowing the layout to evolve and adapt to individual languages while preserving a shared ergonomic foundation.",
+  "description": "PolyGLoT is a multilingual ergonomic keyboard layout. It prioritizes low same-finger usage, efficient hand alternation, comfortable inward rolls, and fewer outward rolls, redirects, and awkward transitions.\n\nIts modular design also introduces a standard for creating language-specific branches, allowing the layout to evolve and adapt to individual languages while preserving a shared ergonomic foundation.",
   "languages": [
     "en",
     "pt",
