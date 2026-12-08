@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import type { Corpus, CorpusLoader, StorageAdapter } from '@layerbench/core';
 import { nodeCorpusLoader } from '@layerbench/core/node';
-import { createMemoryHistory, RouterProvider } from '@tanstack/react-router';
+import { createBrowserHistory, createMemoryHistory, RouterProvider } from '@tanstack/react-router';
 import { type RenderResult, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { customId } from '../custom/ref.js';
@@ -106,7 +106,13 @@ export async function rankingSays(text: RegExp, timeout?: number): Promise<HTMLE
  */
 export function renderRoute(
   path: string,
-  opts: { client?: AnalysisClient; storage?: StorageAdapter; historyEntries?: string[] } = {},
+  opts: {
+    client?: AnalysisClient;
+    storage?: StorageAdapter;
+    historyEntries?: string[];
+    /** Use the window's own history, which the address bar is, as the memory one never is. */
+    browser?: boolean;
+  } = {},
 ): RenderResult & {
   client: AnalysisClient;
   currentSearch: () => string;
@@ -121,7 +127,10 @@ export function renderRoute(
 } {
   const client = opts.client ?? testClient();
   toastsShown.length = 0;
-  const history = createMemoryHistory({ initialEntries: opts.historyEntries ?? [path] });
+  if (opts.browser) window.history.replaceState(null, '', path);
+  const history = opts.browser
+    ? createBrowserHistory()
+    : createMemoryHistory({ initialEntries: opts.historyEntries ?? [path] });
   const router = createAppRouter({
     history,
     basepath: '/',
@@ -142,7 +151,10 @@ export function renderRoute(
     client,
     currentSearch: () => router.state.location.searchStr,
     currentPath: () => router.state.location.pathname,
-    currentAddress: () => history.location.href,
+    currentAddress: () =>
+      opts.browser
+        ? `${window.location.pathname}${window.location.search}${window.location.hash}`
+        : history.location.href,
     push: (next) => history.push(next),
     back: () => history.back(),
     forward: () => history.forward(),
