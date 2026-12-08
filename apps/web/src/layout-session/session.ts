@@ -19,6 +19,7 @@ import {
 } from '../custom/save-new.js';
 import { forgetProposal } from '../proposals/proposals.js';
 import { CompositeStorage } from '../storage/composite.js';
+import { holdAddress } from '../url/address-hold.js';
 import type { Drafts } from './drafts.js';
 import {
   carriedLayout,
@@ -259,6 +260,7 @@ export function createLayoutSession(
   const delay = opts.linkDelayMs ?? LINK_DELAY_MS;
   const listeners = new Set<() => void>();
   let disposed = false;
+  const addressHolder = Symbol('layout session');
 
   let state: SessionState = { status: 'opening', opening: 0 };
   /** What the link holds when nothing is unsaved. */
@@ -532,6 +534,8 @@ export function createLayoutSession(
       )
         return;
       editor = { layout, unsaved, draft };
+      // At once, not with the draft a moment later: the public address names the clean layout.
+      holdAddress(addressHolder, unsaved);
       const revision = ++editorRevision;
       cancelPending();
       if (!unsaved) {
@@ -734,6 +738,7 @@ export function createLayoutSession(
 
     dispose() {
       disposed = true;
+      holdAddress(addressHolder, false);
       cancelPending();
       unsubscribe();
     },
