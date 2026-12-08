@@ -290,9 +290,9 @@ describe('the repository', () => {
     expect(settings.description.length).toBeLessThanOrEqual(350);
   });
 
-  it('has the app as its homepage, where CI publishes it', () => {
-    const ci = readFileSync(resolve(ROOT, '.github/workflows/ci.yml'), 'utf8');
-    const app = /name: app\s+url: (\S+)/.exec(ci)?.[1];
+  it('has the app as its homepage, where the site workflow publishes it', () => {
+    const site = readFileSync(resolve(ROOT, '.github/workflows/site.yml'), 'utf8');
+    const app = /name: app\s+url: (\S+)/.exec(site)?.[1];
     expect(app).toBeDefined();
     expect(settings.homepage.replace(/\/$/, '')).toBe(app?.replace(/\/$/, ''));
   });

@@ -8,7 +8,7 @@ const DATA = process.env.COMMUNITY_CLEANUP;
 
 /**
  * Not a test: after a deploy, the cleanup of the community files whose layouts are bundled now (see
- * `.github/workflows/ci.yml`, job `community-cleanup`). `COMMUNITY_CLEANUP` is a checkout of the
+ * `.github/workflows/site.yml`, job `community-cleanup`). `COMMUNITY_CLEANUP` is a checkout of the
  * `layerbench-data` branch; the files are deleted there, and listed, for the job to commit.
  *
  *   COMMUNITY_CLEANUP=<checkout> pnpm community-cleanup

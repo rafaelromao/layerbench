@@ -12,7 +12,8 @@
     "test:coverage": "vitest run --passWithNoTests --coverage",
     "e2e": "playwright test",
     "e2e:chunks": "pnpm run build && E2E_PREVIEW=1 E2E_PORT=4022 playwright test e2e/chunk-loading.spec.ts",
-    "shots": "playwright test -c playwright.shots.config.ts"
+    "shots": "playwright test -c playwright.shots.config.ts",
+    "catalog": "CATALOG=1 vitest run src/preview/write.test.ts"
   },
   "dependencies": {
     "@layerbench/core": "workspace:*",
@@ -37,6 +38,7 @@
     "fake-indexeddb": "^6.2.5",
     "jsdom": "^30.0.1",
     "miniflare": "4.20260730.0",
+    "sharp": "0.35.2",
     "tailwindcss": "^4.3.3",
     "vite": "^8.3.7"
   }

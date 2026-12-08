@@ -50,20 +50,17 @@ describe('deployment assets', () => {
     expect(readFileSync(join(site, '.nojekyll'), 'utf8')).toBe('');
   });
 
-  it('checks out the publisher before downloading and publishing the deploy artifact', () => {
+  it('checks out the publisher and the site before building and publishing the catalog', () => {
     const repository = resolve('../..');
-    const workflow = readFileSync(join(repository, '.github/workflows/ci.yml'), 'utf8');
-    const deployStart = workflow.indexOf('\n  deploy:\n');
-    const deployEnd = workflow.indexOf('\n  community-cleanup:\n', deployStart);
-    const deploy = workflow.slice(deployStart, deployEnd);
-    const sourceCheckout = deploy.indexOf(`ref: \${{ github.sha }}`);
-    const artifactDownload = deploy.indexOf('actions/download-artifact@');
-    const siteCheckout = deploy.indexOf('path: site');
-    const publisher = deploy.indexOf('node apps/web/scripts/publish-assets.mjs dist site');
+    const workflow = readFileSync(join(repository, '.github/workflows/site.yml'), 'utf8');
+    const sourceCheckout = workflow.indexOf("ref: ${{ inputs.sha || 'main' }}");
+    const siteCheckout = workflow.indexOf('path: site');
+    const build = workflow.indexOf('run: pnpm build');
+    const publisher = workflow.indexOf('node apps/web/scripts/publish-assets.mjs');
 
     expect(sourceCheckout).toBeGreaterThanOrEqual(0);
-    expect(artifactDownload).toBeGreaterThan(sourceCheckout);
-    expect(siteCheckout).toBeGreaterThan(artifactDownload);
-    expect(publisher).toBeGreaterThan(siteCheckout);
+    expect(siteCheckout).toBeGreaterThan(sourceCheckout);
+    expect(build).toBeGreaterThan(siteCheckout);
+    expect(publisher).toBeGreaterThan(build);
   });
 });

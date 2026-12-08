@@ -475,6 +475,50 @@ Actions**, and the repository variable `APP_ORIGIN`, the app's address
 (`https://layerbench.github.io`). The page links to the app's views by path; the workflow rewrites
 those links to name it.
 
+### Social previews and public pages
+
+The same deploy publishes a catalog (`apps/web/src/preview/`, written by `pnpm catalog`): a
+generic card at `/preview/default.png`, a 1200 × 630 card for each layout at
+`/preview/layout/<key>.png`, one for each unordered pair at `/preview/compare/<key>--<key>.png`, and
+a static page for each layout (`/layout/<id>/`) and each ordered pair (`/compare/<a>/<b>/`), which is
+the app's own entry document with that page's title, description, canonical and Open Graph and
+Twitter tags in its HTML. Both orders of a comparison share one image. `/preview/manifest.json`
+says which commits built it and which layouts it publishes: the app's Share offers a public link
+only for pages `publishedLayoutPath` and `publishedComparePath` find there (`layouts` and `compares`), and a portable link otherwise. The cards show names,
+authors and the base layer, no metrics, and no individual link. The homepage, including every
+`/?share=` link, keeps its generic card.
+
+- **IDs.** A public ID is one URL segment, written and read by the one codec in
+  `packages/core/src/convention/public-path.ts`, the app's too: `community:<id>` for a community
+  layout, and a page is served from the directory of that name. An image file name replaces `:` by
+  `~3A`, and in a pair also `-` by `~2D`, so the `--` between two IDs cannot occur in either. A community layout moved
+  into the Library keeps its `community:` pages, and any layout removed has none: an alias that leads
+  nowhere is dropped, never pointed at another layout.
+- **Publication.** `.github/workflows/site.yml` is the only workflow that pushes the site. ci.yml
+  calls it with a pushed commit once its checks pass; the `community index` workflow on
+  `layerbench-data` finishing, and a manual run, call it with main. One run at a time (`site-publish`,
+  never cancelled), each building the whole site from the app and the community data it checked out,
+  skipping a build older than what the site has (`app` in the manifest) and one it already has. The
+  catalog is written, checked against its budget and served as Pages serves it (`verifyServed`)
+  before anything is pushed; a failed run leaves the site as it was, and the next one starts from it.
+  The `app` environment must allow `main`, which is the ref both triggers run on.
+- **Reuse.** An image is drawn again only when its fingerprint changes: the layout's content, the
+  template (`TEMPLATE_VERSION`), the renderer (`RENDERER_VERSION`) and the DejaVu Sans file. Pages are
+  always rewritten. Unchanged images are byte-identical, so Git stores them once.
+- **Measured** (35 layouts, no community layout, `pnpm catalog`, one developer machine): 666 PNGs
+  (665 drawn, plus the generic card) and 1,260 pages, 31.0 MB for the catalog (about 47 KB an image),
+  42.3 MB for the whole site, 80 s to draw everything and 0.2 s to build it again unchanged. Budgets, in `BUDGET` and `write.test.ts`: 300 MB and 20,000 files and 30 minutes for
+  the catalog, 700 MB for the site, against Pages' 1 GB. Pairs grow with the square of the layouts, and
+  pages with it: at 150 layouts the catalog is about 570 MB, so past about 100 layouts the catalog
+  must go lazy (cards for the pairs asked for, from a list in the manifest) or compare cards must
+  share one card per layout.
+- **Latency.** A deploy is a push, and Pages publishes in a minute or two; a community change adds
+  the index workflow and a build, a few minutes in all. Pages sets `Cache-Control: max-age=600`.
+  Social platforms keep a card for far longer, from hours to weeks, and refetch it only when their
+  debugger is asked or the card's URL changes: a card changed in place may show the old one on
+  a link already shared. Discord, WhatsApp, Slack and LinkedIn have not been checked against a
+  published site (it is not deployed yet); `docs/research/social-previews.md` keeps the record.
+
 ## Implementation and attribution
 
 LayerBench independently implements keyboard-layout analysis methods described in the

@@ -106,9 +106,10 @@ describe('the ci workflow', () => {
     expect(build).toContain(
       "VITE_BUILD_COMMIT: ${{ github.event_name == 'push' && github.sha || '' }}",
     );
-    // What is uploaded and deployed is the build of the push, in the same run.
-    expect(indexOfStep(ci, 'run: pnpm build')).toBeLessThan(
-      indexOfStep(ci, 'actions/upload-artifact'),
+    // What is deployed is built again by the one workflow that publishes, from the same commit.
+    const site = read('.github/workflows/site.yml');
+    expect(stepWith(site, 'run: pnpm build')).toContain(
+      'VITE_BUILD_COMMIT: ${{ steps.revisions.outputs.app }}',
     );
   });
 });

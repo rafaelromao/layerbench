@@ -14,6 +14,7 @@ const EXPECTED_WORKFLOWS = [
   'pages.yml',
   'pr-title.yml',
   'release-please.yml',
+  'site.yml',
 ];
 
 function actionsIn(workflow: string) {
@@ -40,7 +41,10 @@ describe('the workflow action pins', () => {
 
   it('pins every action to a full commit and names its version beside the use', () => {
     const files = [...EXPECTED_WORKFLOWS.map((name) => `${WORKFLOWS}/${name}`), COMMUNITY_WORKFLOW];
-    const pins = files.flatMap((path) => actionsIn(readFileSync(path, 'utf8')));
+    // A workflow of this repository, called by its path, is pinned by the commit that calls it.
+    const pins = files
+      .flatMap((path) => actionsIn(readFileSync(path, 'utf8')))
+      .filter(({ reference }) => !reference.startsWith('./'));
 
     expect(pins.length).toBeGreaterThan(0);
     for (const { line, reference, comment } of pins) {
@@ -51,7 +55,10 @@ describe('the workflow action pins', () => {
 
   it('uses one version and commit for each GitHub-owned action', () => {
     const files = [...EXPECTED_WORKFLOWS.map((name) => `${WORKFLOWS}/${name}`), COMMUNITY_WORKFLOW];
-    const pins = files.flatMap((path) => actionsIn(readFileSync(path, 'utf8')));
+    // A workflow of this repository, called by its path, is pinned by the commit that calls it.
+    const pins = files
+      .flatMap((path) => actionsIn(readFileSync(path, 'utf8')))
+      .filter(({ reference }) => !reference.startsWith('./'));
     const githubActions = new Map<string, Set<string>>();
 
     for (const { reference, comment } of pins) {
