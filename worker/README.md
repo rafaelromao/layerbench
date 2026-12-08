@@ -9,6 +9,76 @@ The browser's snapshot sharing feature is separately disabled by default. Set
 deployed and verified on Workers Free. Without that build setting, existing analysis and regular
 portable links continue to work, and no snapshot requests are made.
 
+## Activate short links on the production site
+
+The repository owner performs these steps. The Worker and Pages build have independent
+switches; deploying one does not enable the other. Do not enable the frontend before
+the Workers Free release gate below has passed.
+
+1. From an up-to-date checkout of `main` at the repository root, verify the Cloudflare
+   account and plan in the dashboard. Authenticate Wrangler if necessary
+   (`pnpm dlx wrangler@4 login`) and check `pnpm dlx wrangler@4 whoami`.
+   Verify the D1 binding in `worker/wrangler.jsonc` points at the intended
+   dedicated database. For a new database, follow the provisioning steps below.
+   For an existing database, check and apply migrations:
+
+   ```sh
+   pnpm dlx wrangler@4 d1 migrations list layerbench-shares --remote -c worker/wrangler.jsonc
+   pnpm dlx wrangler@4 d1 migrations apply layerbench-shares --local -c worker/wrangler.jsonc
+   pnpm --filter @layerbench/web test src/server/sharing.worker.test.ts
+   pnpm dlx wrangler@4 d1 migrations apply layerbench-shares --remote -c worker/wrangler.jsonc
+   ```
+
+2. With the Free release gate satisfied and `SHARING_ENABLED: "true"` in the
+   Worker configuration, deploy it:
+
+   ```sh
+   pnpm dlx wrangler@4 deploy -c worker/wrangler.jsonc
+   ```
+
+   Confirm the output shows the expected Worker, database, sharing flag and
+   Pages origin. Verify GitHub sign-in still works. Check public resolution using
+   an unused, well-formed ID and the actual Worker origin:
+
+   ```sh
+   AUTH_ORIGIN=https://layerbench-auth.rafaelromao.workers.dev
+   curl -i -H 'Origin: https://layerbench.github.io' "$AUTH_ORIGIN/api/share/000000"
+   ```
+
+   Expect HTTP 404 with JSON `{"error":"not-found"}`, the allowed Pages
+   origin and `Cache-Control: no-store`. If that ID exists, choose another.
+   A 503 or non-API response is not confirmation of readiness.
+3. In [the source repository's Actions variables](https://github.com/rafaelromao/layerbench/settings/variables/actions),
+   verify `AUTH_ORIGIN` matches the deployed Worker and set the public
+   repository variable `VITE_SNAPSHOT_SHARING_ENABLED` to `true`.
+   The `site` workflow passes it to Vite at build time; missing or any value
+   other than the exact string `true` leaves the frontend disabled. Do not
+   place credentials in these variables.
+4. After the workflow change is on `main`, open
+   [Actions → site](https://github.com/rafaelromao/layerbench/actions/workflows/site.yml),
+   select **Run workflow**, choose `main`, check **force_republish**, and run.
+   This bypasses only the same-revision skip, not the protection against
+   overwriting a newer app. Confirm the build, catalog, push to the site
+   repository and its Pages deployment actually succeed. Merely editing
+   an Actions variable does not rebuild the app.
+5. In a fresh browser session at https://layerbench.github.io, sign in with
+   GitHub, open a valid custom layout, use Share and explicitly consent to
+   publication. Confirm that a real `/?share=<six-character-id>` link is
+   created and opens the expected layout in a separate signed-out session.
+   Repeat for Compare with ordered A/B layouts and for image export.
+   Verify public aliases and regular links still work. A missing-ID response
+   alone does not test creation. Record deployed revisions, results and
+   aggregate Workers/D1 usage without recording credentials or private data.
+6. To roll back, set the frontend variable to `false` and run the same
+   forced publication on `main`. If needed, set `SHARING_ENABLED: "false"`
+   and redeploy the Worker, retaining ordinary sign-in and long-link behavior.
+   The snapshot database can be deliberately recreated by the owner when the
+   sharing contract changes; do not reset it as part of routine activation or
+   rollback. Never delete unrelated resources or GitHub-stored data.
+
+Track the real production check in #263; the implementation PR or a successful
+Worker deploy alone does not complete activation.
+
 ## API
 
 - `POST /api/share`, `Content-Type: application/json`, from `ALLOWED_ORIGINS`.
