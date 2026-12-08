@@ -162,11 +162,14 @@
           "symbol": "z"
         },
         "L0": {
-          "kind": "lt",
-          "layer": "accent-pt-es",
+          "kind": "hold_tap",
           "tap": {
-            "kind": "kp",
-            "symbol": ""
+            "kind": "sl",
+            "layer": "accent-pt-es"
+          },
+          "hold": {
+            "kind": "mo",
+            "layer": "accent-fr-de-it"
           }
         },
         "R1": {
@@ -198,8 +201,7 @@
           }
         },
         "R2": {
-          "kind": "sl",
-          "layer": "accent-fr-de-it"
+          "kind": "none"
         }
       }
     },
@@ -346,15 +348,11 @@
         },
         "RHM": {
           "kind": "kp",
-          "symbol": "î"
+          "symbol": "ÿ"
         },
         "RBM": {
           "kind": "kp",
-          "symbol": "ÿ"
-        },
-        "RTI": {
-          "kind": "kp",
-          "symbol": "ä"
+          "symbol": "î"
         },
         "RTM": {
           "kind": "kp",
@@ -371,6 +369,10 @@
         "LHM": {
           "kind": "kp",
           "symbol": "œ"
+        },
+        "RHI": {
+          "kind": "kp",
+          "symbol": "ä"
         }
       }
     },
