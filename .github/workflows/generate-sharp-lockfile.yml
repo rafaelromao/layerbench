@@ -1,0 +1,19 @@
+name: Generate sharp lockfile patch
+on:
+  push:
+    branches: [fix/sharp-262-lockfile-generation]
+permissions:
+  contents: read
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm exec --yes --package=pnpm@11.11.0 -- pnpm install --lockfile-only --no-frozen-lockfile --ignore-scripts
+      - run: npm exec --yes --package=pnpm@11.11.0 -- pnpm install --lockfile-only --frozen-lockfile --ignore-scripts
+      - run: git diff -- pnpm-lock.yaml
