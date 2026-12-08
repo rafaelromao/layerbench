@@ -17,9 +17,9 @@
     "preset": "3x5+3"
   },
   "keys": {
-    "space": "L1",
+    "space": "L0",
     "shift": {
-      "key": "L1",
+      "key": "L0",
       "kind": "hold"
     }
   },
@@ -29,8 +29,15 @@
       "name": "Base",
       "bindings": {
         "L2": {
-          "kind": "kp",
-          "symbol": "."
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "sl",
+            "layer": "accent-pt-es"
+          },
+          "hold": {
+            "kind": "mo",
+            "layer": "accent-fr-de-it"
+          }
         },
         "RHM": {
           "kind": "kp",
@@ -149,9 +156,8 @@
           "symbol": "y"
         },
         "RBM": {
-          "kind": "tog",
-          "layer": "math-operators",
-          "mode": "flip"
+          "kind": "kp",
+          "symbol": "/"
         },
         "RBR": {
           "kind": "kp",
@@ -164,17 +170,18 @@
         "L0": {
           "kind": "hold_tap",
           "tap": {
-            "kind": "sl",
-            "layer": "accent-pt-es"
+            "kind": "kp",
+            "symbol": " "
           },
           "hold": {
-            "kind": "mo",
-            "layer": "accent-fr-de-it"
+            "kind": "mod",
+            "mod": "LSHIFT"
           }
         },
         "R1": {
-          "kind": "kp",
-          "symbol": "/"
+          "kind": "tog",
+          "layer": "math-operators",
+          "mode": "flip"
         },
         "RBC": {
           "kind": "kp",
@@ -190,18 +197,11 @@
           "symbol": "'"
         },
         "L1": {
-          "kind": "hold_tap",
-          "tap": {
-            "kind": "kp",
-            "symbol": " "
-          },
-          "hold": {
-            "kind": "mod",
-            "mod": "LSHIFT"
-          }
+          "kind": "none"
         },
         "R2": {
-          "kind": "none"
+          "kind": "kp",
+          "symbol": "."
         }
       }
     },
