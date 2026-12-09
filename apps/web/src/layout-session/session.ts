@@ -598,7 +598,7 @@ export function createLayoutSession(
               const fits = () => link.canRename?.(from, to, saved) !== false;
               if (!fits()) {
                 throw new Error(
-                  'The renamed layout would make the analysis URL too long. Use a shorter name or choose a smaller custom rule set, then retry.',
+                  'The renamed layout would make the analysis URL too long. Use a shorter name, then retry.',
                 );
               }
               const revision = link.revision?.();

@@ -97,8 +97,8 @@ describe('Opening a layout', () => {
         name: 'Mine',
         description: 'x'.repeat(2_000_001),
       });
-      const prefix = `${window.location.origin}/analyze?layout=${encodeURIComponent(ref)}#rulesSnapshot=`;
-      const search = { layout: ref, rulesSnapshot: 'x'.repeat(2_097_147 - prefix.length) };
+      const prefix = `${window.location.origin}/analyze?layout=${encodeURIComponent(ref)}#padding=`;
+      const search = { layout: ref, padding: 'x'.repeat(2_097_147 - prefix.length) };
       let address = search;
       const link = new RouterLink(ref, search, (opts) => {
         const update = opts.search as unknown as (prev: typeof search) => typeof search;
@@ -110,9 +110,9 @@ describe('Opening a layout', () => {
       const state = await opened(s);
       expect(await s.save({ ...state.layout, name: `Renamed ${'x'.repeat(120)}` })).toMatchObject({
         ok: false,
-        error: expect.stringMatching(/shorter name|smaller custom rule set/i),
+        error: expect.stringMatching(/shorter name/i),
       });
-      expect(address.rulesSnapshot).toBe(search.rulesSnapshot);
+      expect(address.padding).toBe(search.padding);
       expect((await opened(session(address.layout, { storage }).s)).layout.name).toBe('Mine');
       expect(await ids(storage)).toEqual(['mine']);
       s.dispose();
@@ -124,7 +124,7 @@ describe('Opening a layout', () => {
     async (interrupted) => {
       const storage = new MemoryStorage();
       await seed(storage, 'qwerty', 'mine', { name: 'Mine', description: 'x'.repeat(2_000_001) });
-      let address = { layout: 'custom:mine', rulesSnapshot: 'embedded' };
+      let address = { layout: 'custom:mine', padding: 'embedded' };
       const link = new RouterLink(address.layout, address, (opts) => {
         const update = opts.search as unknown as (prev: typeof address) => typeof address;
         address = update(address);
@@ -135,7 +135,7 @@ describe('Opening a layout', () => {
       const put = storage.put.bind(storage);
       vi.spyOn(storage, 'put').mockImplementation(async (...args) => {
         if (interrupted) {
-          address = { ...address, rulesSnapshot: 'new-embedded' };
+          address = { ...address, padding: 'new-embedded' };
           link.follow(address.layout, '/analyze', address, true);
         }
         return put(...args);
@@ -150,7 +150,7 @@ describe('Opening a layout', () => {
         leftBehind: interrupted,
       });
       expect(deleting).toHaveBeenCalledTimes(interrupted ? 0 : 1);
-      expect(address.rulesSnapshot).toBe(interrupted ? 'new-embedded' : 'embedded');
+      expect(address.padding).toBe(interrupted ? 'new-embedded' : 'embedded');
       const reload = session(address.layout, { storage }).s;
       expect((await opened(reload)).layout.name).toBe(interrupted ? 'Mine' : 'Renamed');
       reload.dispose();

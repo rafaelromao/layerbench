@@ -45,11 +45,7 @@ test('a large Compare snapshot survives the static-host route redirect and reloa
   const encode = (layout: Record<string, unknown>) =>
     `inline:${deflateSync(Buffer.from(JSON.stringify(layout))).toString('base64url')}`;
   const [refA, refB] = [encode(layoutA), encode(layoutB)];
-  const query = canonical([
-    ['corpus', 'en-general'],
-    ['sample', '10000'],
-    ['share', '1'],
-  ]);
+  const query = canonical([['share', '1']]);
   const fragment = canonical([
     ['b', refB],
     ['layout', refA],
@@ -90,7 +86,7 @@ test('a large Compare snapshot survives the static-host route redirect and reloa
         secondLayout: new URLSearchParams(url.hash.slice(1)).get('b')?.startsWith('inline:'),
       };
     })
-    .toEqual({ route: '/compare', share: '1', secondLayout: true });
+    .toEqual({ route: '/compare', share: null, secondLayout: true });
   await expect(page.getByRole('heading', { name: 'A: Large A' })).toBeVisible({
     timeout: 45_000,
   });
@@ -106,4 +102,26 @@ test('a large Compare snapshot survives the static-host route redirect and reloa
     timeout: 45_000,
   });
   await expect(page.getByRole('heading', { name: 'B: Large B' })).toBeVisible();
+});
+
+test('a regular link opens an edited layout on its selected layer, on the reader’s own settings', async ({
+  page,
+}) => {
+  const edited = { ...LAYOUT, name: 'Shared Edit' };
+  const ref = `inline:${deflateSync(Buffer.from(JSON.stringify(edited))).toString('base64url')}`;
+  await page.goto(`/analyze?layer=1&share=1#${canonical([['layout', ref]])}`);
+  await expect(page.getByRole('group', { name: 'Layers' })).toContainText('Alpha 2', {
+    timeout: 45_000,
+  });
+  await expect(page.getByRole('combobox', { name: 'Layout' })).toContainText('Shared Edit');
+  // What the sender looked at is not part of the link, and nothing of it is in the address now.
+  const url = new URL(page.url());
+  expect(url.searchParams.has('share')).toBe(false);
+  expect(url.searchParams.get('layer')).toBe('1');
+  for (const setting of ['corpus', 'rules', 'heat', 'sample'])
+    expect(url.searchParams.has(setting)).toBe(false);
+  await page.reload();
+  await expect(page.getByRole('group', { name: 'Layers' })).toContainText('Alpha 2', {
+    timeout: 45_000,
+  });
 });

@@ -1,13 +1,14 @@
 # Snapshot sharing Worker
 
-The sign-in Worker also serves LayerBench's snapshot API. The public link is always
-`https://layerbench.github.io/?share=<id>`; Pages opens it in the browser. Static
-aliases, previews, ordinary Pages routes and portable long links do not use D1.
+The sign-in Worker also serves LayerBench's share API: it stores the layouts of an Analyze view or
+a Compare pair, never the analysis settings, so a six-character link can stand for them. The public
+link is always `https://layerbench.github.io/?share=<id>`; Pages opens it in the browser. Static
+aliases, previews, ordinary Pages routes and regular long links do not use D1.
 
 The browser's snapshot sharing feature is separately disabled by default. Set
 `VITE_SNAPSHOT_SHARING_ENABLED=true` only in a Pages build after the production Worker has been
-deployed and verified on Workers Free. Without that build setting, existing analysis and regular
-portable links continue to work, and no snapshot requests are made.
+deployed and verified on Workers Free. Without that build setting, regular links
+continue to work, and no snapshot requests are made.
 
 ## Activate short links on the production site
 
@@ -72,9 +73,11 @@ the Workers Free release gate below has passed.
 6. To roll back, set the frontend variable to `false` and run the same
    forced publication on `main`. If needed, set `SHARING_ENABLED: "false"`
    and redeploy the Worker, retaining ordinary sign-in and long-link behavior.
-   The snapshot database can be deliberately recreated by the owner when the
-   sharing contract changes; do not reset it as part of routine activation or
-   rollback. Never delete unrelated resources or GitHub-stored data.
+   The stored layouts follow one contract, and the Worker keeps no other. The
+   owner starts it from a fresh database, created by the steps above, and the
+   Worker never converts what an earlier format stored; do not reset the
+   database as part of routine activation or rollback. Never delete unrelated
+   resources or GitHub-stored data.
 
 Track the real production check in #263; the implementation PR or a successful
 Worker deploy alone does not complete activation.
@@ -82,14 +85,18 @@ Worker deploy alone does not complete activation.
 ## API
 
 - `POST /api/share`, `Content-Type: application/json`, from `ALLOWED_ORIGINS`.
-  Send `{ "session": "...", "target": "/analyze?...&share=1", "idempotencyKey": "..." }`.
-  `target` is the canonical relative Analyze or Compare portable URL, including
-  any fragment. Limit: 48 KiB for the target and 51 KiB for the JSON request.
-  The Worker checks the route, known parameters, canonical order, size and
-  characters. It does not inflate layouts or decode rules, which keeps a create
-  within the Free CPU limit: the browser validates their contents before it
-  creates a link (#217) and again when it opens one. Targets beyond these limits
-  can still be shared as ordinary links when the browser's portable URL limits allow.
+  Send `{ "session": "...", "target": "/analyze?layout=...&share=1", "idempotencyKey": "..." }`.
+  `target` is the canonical relative Analyze or Compare layout-sharing URL, including
+  any fragment: the layouts (a public reference, or a snapshot of a custom one)
+  and the layer each shows, and no other field. Limit: 48 KiB for the target and
+  51 KiB for the JSON request. The Worker checks the route, the fields the contract
+  allows (one definition, `apps/web/src/url/share-contract.ts`, which the
+  browser uses too), canonical order, size and characters, and refuses any other
+  field, a repeated or malformed value and an unknown layer. It does not inflate
+  layouts, which keeps a create within the Free CPU limit: the browser validates
+  their contents before it creates a link (#217) and again when it opens one.
+  Targets beyond these limits can still be shared as regular links when the
+  browser's URL limits allow.
   Sign in again if the existing session predates the GitHub account ID field.
 - Generate the key at explicit publication: `` `${Date.now()}.${crypto.randomUUID()}` ``.
   Keep the exact key and target on retry, including after a lost response and
@@ -232,7 +239,7 @@ Sample D1 `meta.rows_read` / `meta.rows_written` from local workerd: create
 15/5; replay 11/0; account refusal 29/0; first access 7/3; warm 2/0; miss 1/0
 (every resolution also reads the budget row that carries the block).
 One local run took 12 ms wall time for a near-limit Compare round trip with
-two multilayer layouts and 100 custom rules (including stubbed OAuth), and
+two multilayer layouts (including stubbed OAuth), and
 5 ms to store a highly compressible target, which the Worker never inflates.
 The workerd scheduled event sweeps 2,500 eligible records carrying large
 Compare payloads in five 500-record batches: 15,000 reads and 5,000 reported
@@ -252,7 +259,7 @@ the measurements and checking account usage.
 An isolated Worker and D1 database (`layerbench-auth-staging`, `layerbench-shares-staging`)
 on a Workers Free account, with sessions minted under a staging-only `SESSION_SECRET`:
 
-- A 48,980-byte Compare target (two multilayer layouts, 100 rules) was created and resolved
+- A 48,980-byte Compare target (two multilayer layouts) was created and resolved
   without credentials (200, about 49 KB). A same-key retry replayed (200, same ID), a
   conflicting target returned 409, ten creations succeeded and the eleventh returned 429
   `account-quota`. An absolute URL, an oversized target and a malformed compressed layout
@@ -260,7 +267,7 @@ on a Workers Free account, with sessions minted under a staging-only `SESSION_SE
 - The scheduled sweep expired 2,500 seeded records of about 49 KB each (active 2,511 to 11):
   8 ms CPU, 3.56 s wall time, outcome `ok`. The database was 127 MB after seeding.
 - Resolution used 1-2 ms CPU per `wrangler tail`. While the Worker still inflated and
-  validated layouts and rules, creating a near-limit target used 11-56 ms CPU (median about
+  validated layouts, creating a near-limit target used 11-56 ms CPU (median about
   30 ms), above the documented 10 ms Free limit. After validation of contents moved to the
   browser, eight creations of the same 48,980-byte target used 2-8 ms (median 3 ms).
   This is one location and a few isolates, so it does not certify headroom; the hard block

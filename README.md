@@ -46,7 +46,9 @@ you sign in with GitHub to keep it in your own account.
 | `/corpus` | Shipped corpora, and custom ones from pasted or uploaded text |
 | `/guide` | The user guide and the metric glossary, from `docs/` |
 
-`/` opens the Library. A link carries the whole analysis. The layout travels in it too, as
+`/` opens the Library. The address of Analyze and Compare keeps the whole view, so a reload or Back
+returns to it; **Share link** shares the layouts alone, by the contract in
+`apps/web/src/url/share-contract.ts` that the Worker checks too. The layout travels in the address as
 `#layout=inline:…`: after the `#`, which the browser keeps to itself, so a long one cannot make the
 request too long for GitHub Pages to answer (`apps/web/src/url/fragment.ts`). Analyze writes every
 layout it has open into its link that way, a custom one too, with its id inside, so the link can be
@@ -487,7 +489,7 @@ a static page for each layout (`/layout/<id>/`) and each ordered pair (`/compare
 the app's own entry document with that page's title, description, canonical and Open Graph and
 Twitter tags in its HTML. Both orders of a comparison share one image. `/preview/manifest.json`
 says which commits built it and which layouts it publishes: the app's Share offers a public link
-only for pages `publishedLayoutPath` and `publishedComparePath` find there (`layouts` and `compares`), and a portable link otherwise. The cards show names,
+only for pages `publishedLayoutPath` and `publishedComparePath` find there (`layouts` and `compares`), and a regular link otherwise. The cards show names,
 authors and the base layer, no metrics, and no individual link. The homepage, including every
 `/?share=` link, keeps its generic card.
 

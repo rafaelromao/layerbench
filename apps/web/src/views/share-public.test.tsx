@@ -66,13 +66,17 @@ describe('Share on a public view', () => {
     );
   }, 60_000);
 
-  it('opens the dialog instead for a non-default setting', async () => {
-    const writeText = await share('/analyze?layout=qwerty&corpus=pt-br-general&heat=sfb');
-    expect(await screen.findByLabelText('Regular link')).toBeInTheDocument();
-    expect(writeText).not.toHaveBeenCalled();
+  it('copies the public address whatever settings the sender is looking at', async () => {
+    const writeText = await share(
+      '/analyze?layout=qwerty&corpus=pt-br-general&heat=sfb&sample=10000&rules=cyanophage',
+    );
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith('https://layerbench.github.io/layout/qwerty/'),
+    );
+    expect(screen.queryByLabelText('Regular link')).not.toBeInTheDocument();
   }, 60_000);
 
-  it('offers the portable link, not a public one, while the page is not published', async () => {
+  it('offers the regular link, not a public one, while the page is not published', async () => {
     catalog.value = null;
     const writeText = await share('/analyze?layout=qwerty&corpus=pt-br-general');
     expect(await screen.findByLabelText('Regular link')).toBeInTheDocument();
@@ -97,17 +101,12 @@ describe('Share on a public view', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(qwertyUrl));
   }, 60_000);
 
-  it('is not public right after a setting change, and is again once it is restored', async () => {
+  it('stays public after a setting change', async () => {
     const { user, writeText } = await open('/analyze?layout=qwerty&corpus=pt-br-general');
     await user.selectOptions(screen.getByLabelText('Heat'), 'sfb');
     await press(user);
-    expect(await screen.findByLabelText('Regular link')).toBeInTheDocument();
-    expect(writeText).not.toHaveBeenCalledWith(qwertyUrl);
-    await closeDialog(user);
-
-    await user.selectOptions(screen.getByLabelText('Heat'), 'usage');
-    await press(user);
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(qwertyUrl));
+    expect(screen.queryByLabelText('Regular link')).not.toBeInTheDocument();
   }, 60_000);
 
   it('is not public while a Compare side shows another layer, and is again once restored', async () => {

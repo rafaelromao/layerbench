@@ -135,7 +135,9 @@ export function parseShareTarget(target: string): ShareTargetResult {
     queryEntries.some(([key]) => !queryKeys.has(key)) ||
     fragmentEntries.some(([key]) => !fragmentKeys.has(key))
   )
-    return invalid('This share link has unsupported fields: a share link carries layouts and layers only. Create a new link.');
+    return invalid(
+      'This share link has unsupported fields: a share link carries layouts and layers only. Create a new link.',
+    );
   if (repeated(queryEntries) || repeated(fragmentEntries))
     return invalid('This share link repeats a field. Create a new link.');
 

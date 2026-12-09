@@ -64,6 +64,7 @@ import { useRememberSelection } from '../state/selection.js';
 import { useSession } from '../state/session.js';
 import { toast } from '../state/toasts.js';
 import { useCollection, useSettled, useStorage } from '../storage/use-storage.js';
+import { addressTooLong } from '../url/address-budget.js';
 import { encodeInline } from '../url/inline.js';
 import {
   ENGLISH_CORPUS,
@@ -76,7 +77,6 @@ import {
   settingsOf,
   toSearch,
 } from '../url/params.js';
-import { portableSearchTooLong, retainPortableState } from '../url/share-target.js';
 import { AnalyzeDestination } from './AnalyzeDestination.js';
 import { ChangeDialog } from './library/ChangeDialog.js';
 import { HeatControls } from './library/HeatControls.js';
@@ -509,7 +509,7 @@ function NewLayoutDialog({
 }
 
 function reportLongAddress() {
-  toast.error('This URL would be too long. Choose a smaller custom rule set or layout.');
+  toast.error('This URL would be too long. Choose a smaller layout.');
 }
 
 export function LibraryView() {
@@ -554,8 +554,8 @@ export function LibraryView() {
   const search = useSearch({ strict: false }) as RawSearch;
   const params = useMemo(() => parseParams(search, ENGLISH_CORPUS), [search]);
   const ranking = useMemo(() => forRanking(settingsOf(params)), [params]);
-  useRememberSelection(params, search.rulesSnapshot);
-  const settings = useAnalysisSettings(ranking, search.rulesSnapshot);
+  useRememberSelection(params);
+  const settings = useAnalysisSettings(ranking);
   const corpora = useCorpora();
   const corpusName = textName(ranking, corpora);
   const corpusLanguage = textLanguage(ranking, corpora);
@@ -564,16 +564,16 @@ export function LibraryView() {
   const setParams = useCallback(
     (overrides: Partial<Params>) => {
       // No layout is being looked at here; the one `toSearch` always writes would only be noise.
-      const next = retainPortableState(search, toSearch(params, overrides));
+      const next = toSearch(params, overrides);
       const { layout: _layout, ...rest } = next;
-      if (portableSearchTooLong('library', rest, window.location.origin)) {
+      if (addressTooLong('library', rest, window.location.origin)) {
         reportLongAddress();
         return;
       }
       // The same view, written again: the page stays where it was scrolled to.
       navigate({ to: '/library', search: rest as never, replace: true, resetScroll: false });
     },
-    [navigate, params, search],
+    [navigate, params],
   );
   /** A language chip ranks the whole list on its language's text, alone. */
   const rankOn = useCallback((corpus: string) => setParams({ corpus, corpus2: null }), [setParams]);
@@ -587,14 +587,13 @@ export function LibraryView() {
    * from here shows the numbers its card showed.
    */
   const analyzeSearch = useCallback(
-    (layoutRef: string) =>
-      retainPortableState(search, toSearch(params, { layoutRef, sample: ranking.sample })),
-    [params, ranking.sample, search],
+    (layoutRef: string) => toSearch(params, { layoutRef, sample: ranking.sample }),
+    [params, ranking.sample],
   );
   const openInAnalyze = useCallback(
     (ref: string) => {
       const destination = analyzeSearch(ref);
-      if (portableSearchTooLong('analyze', destination, window.location.origin)) {
+      if (addressTooLong('analyze', destination, window.location.origin)) {
         reportLongAddress();
         return;
       }

@@ -7,7 +7,6 @@ import { MemoryStorage } from '../test/memory-storage.js';
 import { RecordingClient } from '../test/recording-client.js';
 import { renderRoute } from '../test/render.js';
 import { encodeInline } from '../url/inline.js';
-import { buildPortableTarget } from '../url/share-target.js';
 
 afterEach(cleanup);
 
@@ -48,21 +47,16 @@ async function entry(kind: Kind, layer: number): Promise<{ href: string; shows: 
         ? 'custom:mine'
         : `inline:${await encodeInline(byName(ORDER.inline))}`;
   const search = {
-    layout,
     corpus: 'en-general',
     sample: '10000',
     ...(layer > 0 && { layer: String(layer) }),
   };
-  // A saved layout's id is no portable link, so its address is written as the app writes it.
+  // A snapshot rides after the `#` of the address, as the app writes it; a name or an id stays in
+  // the query.
   const href =
-    kind === 'compact'
-      ? `/analyze?${new URLSearchParams(search)}`
-      : await buildPortableTarget({
-          baseHref: '/analyze',
-          origin: window.location.origin,
-          route: 'analyze',
-          search,
-        });
+    kind === 'inline'
+      ? `/analyze?${new URLSearchParams(search)}#layout=${encodeURIComponent(layout)}`
+      : `/analyze?${new URLSearchParams({ ...search, layout })}`;
   return { href, shows: ORDER[kind][layer]! };
 }
 

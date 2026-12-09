@@ -190,8 +190,25 @@ macro, an alt repeat or a mod morph. A sentence space, which changes with the ke
 as an adaptive key.
 _Avoid_: magic, advanced key, extra feature
 
+**Share link**:
+The one action that shares what **Analyze** or **Compare** shows. It shares layouts and nothing of the
+analysis: the layout, or the two of a comparison in order, its contents if it is custom or edited, and
+the layer each shows. The text, rule set and every other setting stay with the sender, and whoever opens
+the link uses their own, or the defaults.
+_Avoid_: analysis link, snapshot link
+
+**Regular link**:
+The long address of a **Share link**, on this site, that needs no account. It holds the layouts
+itself, custom ones after the `#`.
+_Avoid_: portable link
+
+**Public link**:
+The readable address on `layerbench.github.io` of an unchanged bundled or community layout, or of a
+comparison of two, on their first layers. It follows the layout as currently published and holds no
+copy of it.
+
 **Short link**:
-Also called a stored link. It is made from **Share link** only after the user agrees to publish it, and is a public, unlisted link to a snapshot of an Analyze layout or Compare pair and its analysis settings.
+Also called a stored link. It is made from **Share link** only after the user agrees to publish it, and is a public, unlisted link to a snapshot of the layouts of an Analyze layout or Compare pair, without their analysis settings.
 Anyone with the link can open it; inactive links are removed monthly after a year.
 _Avoid_: private link
 

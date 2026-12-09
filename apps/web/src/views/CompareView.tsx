@@ -1,6 +1,6 @@
 import { type CorpusManifest, layoutLanguages, toCanonicalJson } from '@layerbench/core';
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Collapsible } from '../components/Collapsible.js';
 import { ErrorAlert } from '../components/ErrorAlert.js';
 import { FamilyFilter, useFamilyShown } from '../components/FamilyFilter.js';
@@ -14,7 +14,7 @@ import { LanguageChips } from '../components/LanguageChips.js';
 import { LegendButton, type LegendEntry } from '../components/LegendDialog.js';
 import { BandBadge, isHeadline, SummaryStrip } from '../components/Metrics.js';
 import { PreviewBoard } from '../components/PreviewBoard.js';
-import { customId, customRef } from '../custom/ref.js';
+import { customRef } from '../custom/ref.js';
 import { useAnalysisClient } from '../engine/client-context.js';
 import {
   effectiveHeat,
@@ -31,21 +31,14 @@ import { type ShareImage, ShareImageDialog } from '../export/ShareImageDialog.js
 import { compareImage, unsavedVersion } from '../export/share-image.js';
 import { HELP, rulerShown } from '../guide/help.js';
 import { tabDrafts } from '../layout-session/drafts.js';
-import { carriedLayout, layoutSnapshot, openLayout, snapshotRef } from '../layout-session/open.js';
+import { carriedLayout, snapshotRef } from '../layout-session/open.js';
 import { useRememberSelection } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
-import { useCollection, useStorage } from '../storage/use-storage.js';
-import { portableCorpusError } from '../url/corpus-share.js';
+import { useCollection } from '../storage/use-storage.js';
+import { addressTooLong } from '../url/address-budget.js';
 import { type Params, parseParams, type RawSearch, settingsOf, toSearch } from '../url/params.js';
 import { publishedCatalog } from '../url/published-catalog.js';
-import { encodeRuleSnapshot } from '../url/rule-snapshot.js';
-import { decideShare, type ShareTarget } from '../url/share-decision.js';
-import {
-  buildPortableTarget,
-  parsePortableSearch,
-  portableSearchTooLong,
-  retainPortableState,
-} from '../url/share-target.js';
+import { captureShareOffer, type ShareOffer } from '../url/share-offer.js';
 import { SampleSelect, SettingsFields } from './AnalysisSelects.js';
 import { AnalyzeDestination } from './AnalyzeDestination.js';
 import { compareRows } from './compare-rows.js';
@@ -53,7 +46,6 @@ import { LayoutOptions } from './LayoutOptions.js';
 import { SettingsDialog, settingsSummary } from './SettingsDialog.js';
 import { ShareButton } from './ShareButton.js';
 import { useAnalysisSettings } from './useAnalysisSettings.js';
-import { useCorporaState } from './useCorpora.js';
 import { type LayoutState, useLayout, useTypedLayout } from './useLayout.js';
 
 const DEFAULT_B = 'qwerty';
@@ -101,7 +93,7 @@ function useCarriedInLink(key: 'layout' | 'b', ref: string, loaded: LayoutState)
         to: '/compare',
         search: ((prev: RawSearch) => {
           const next = { ...prev, [key]: carried };
-          if (portableSearchTooLong('compare', next, window.location.origin)) {
+          if (addressTooLong('compare', next, window.location.origin)) {
             toast.error(
               [
                 'This layout stays on this device because its snapshot would make the',
@@ -139,54 +131,23 @@ function heatSource(
 
 export function CompareView() {
   const search = useSearch({ strict: false }) as RawSearch;
-  const portable = parsePortableSearch('compare', search, window.location.href);
-  if (portable && !portable.ok) return <ErrorAlert message={portable.error} />;
-  return portable?.ok ? (
-    <PortableCompareGate search={portable.search} />
-  ) : (
-    <ComparePage search={search} />
-  );
+  return <ComparePage search={search} />;
 }
 
-function PortableCompareGate({ search }: { search: RawSearch }) {
-  const { corpora, loaded } = useCorporaState();
-  const params = useMemo(() => parseParams(search), [search]);
-  if (!loaded)
-    return (
-      <div role="status" className="flex items-center gap-2 py-4 text-sm">
-        <span className="loading loading-dots loading-xs" />
-        Checking the shared corpus…
-      </div>
-    );
-  const error = portableCorpusError(params.corpus, params.corpus2, corpora);
-  return error ? (
-    <ErrorAlert message={error} />
-  ) : (
-    <ComparePage search={search} sharedCorpora={corpora} />
-  );
-}
-
-function ComparePage({
-  search,
-  sharedCorpora,
-}: {
-  search: RawSearch;
-  sharedCorpora?: CorpusManifest[];
-}) {
+function ComparePage({ search }: { search: RawSearch }) {
   const navigate = useNavigate();
   const router = useRouter();
   const client = useAnalysisClient();
   const params = useMemo(() => parseParams(search), [search]);
   const shown = useFamilyShown();
-  useRememberSelection(params, search.rulesSnapshot);
+  useRememberSelection(params);
   const refB = search.b ?? DEFAULT_B;
 
-  const [corpora, setCorpora] = useState<CorpusManifest[]>(sharedCorpora ?? []);
-  const [corporaLoaded, setCorporaLoaded] = useState(sharedCorpora !== undefined);
+  const [corpora, setCorpora] = useState<CorpusManifest[]>([]);
+  const [, setCorporaLoaded] = useState(false);
   const [hovered, setHovered] = useState<string | null>(null);
 
   useEffect(() => {
-    if (sharedCorpora) return;
     client
       .listCorpora()
       .then((list) => {
@@ -197,25 +158,9 @@ function ComparePage({
         setCorpora([]);
         setCorporaLoaded(true);
       });
-  }, [client, sharedCorpora]);
+  }, [client]);
 
   const custom = useCollection('layouts');
-  const storage = useStorage();
-  // The latest picker intent wins, regardless of which side finishes reading first.
-  const layoutSelection = useRef(0);
-  useEffect(
-    () =>
-      router.history.subscribe(() => {
-        layoutSelection.current += 1;
-      }),
-    [router],
-  );
-  useEffect(
-    () => () => {
-      layoutSelection.current += 1;
-    },
-    [],
-  );
   const a = useLayout(params.layoutRef);
   const b = useLayout(refB);
   useCarriedInLink('layout', params.layoutRef, a);
@@ -228,7 +173,7 @@ function ComparePage({
   // What each side can write of the languages it is for, as its Library card shows them.
   const languagesA = useMemo(() => (a.compiled ? layoutLanguages(a.compiled) : []), [a.compiled]);
   const languagesB = useMemo(() => (b.compiled ? layoutLanguages(b.compiled) : []), [b.compiled]);
-  const settings = useAnalysisSettings(settingsOf(params), search.rulesSnapshot);
+  const settings = useAnalysisSettings(settingsOf(params));
   /** The settings to analyze on: none until the rule set is read, nor when it will not open. */
   const ready = settings.settings;
 
@@ -287,30 +232,9 @@ function ComparePage({
       const selectedB = nextLayerB ?? parsedLayer(currentSearch.layerB);
       if (selectedA > 0) next.layerA = String(selectedA);
       if (selectedB > 0) next.layerB = String(selectedB);
-      const portableRulesUnchanged =
-        rest.preset === undefined || rest.preset === currentParams.preset;
-      const keepSnapshot =
-        currentSearch.rulesSnapshot &&
-        portableRulesUnchanged &&
-        customId(next.rules ?? '') !== null;
-      const canStayPortable =
-        customId(next.layout ?? '') === null &&
-        customId(next.b ?? '') === null &&
-        customId(next.corpus ?? '') === null &&
-        customId(next.corpus2 ?? '') === null &&
-        (!corporaLoaded ||
-          portableCorpusError(
-            next.corpus ?? currentParams.corpus,
-            next.corpus2 ?? null,
-            corpora,
-          ) === null);
-      if (currentSearch.share === '1' && portableRulesUnchanged && canStayPortable) {
-        next.share = '1';
-      }
-      if (keepSnapshot) next.rulesSnapshot = currentSearch.rulesSnapshot;
-      if (portableSearchTooLong('compare', next, window.location.origin)) {
+      if (addressTooLong('compare', next, window.location.origin)) {
         toast.error(
-          'This change would make the shared comparison URL too long. Shorten the layout description or choose a smaller custom rule set; the current comparison is unchanged.',
+          'This change would make the shared comparison URL too long. Shorten the layout description; the current comparison is unchanged.',
         );
         return;
       }
@@ -322,61 +246,14 @@ function ComparePage({
         resetScroll: false,
       });
     },
-    [corpora, corporaLoaded, navigate, router],
+    [navigate, router],
   );
 
   const chooseLayout = useCallback(
-    async (key: 'layout' | 'b', ref: string) => {
-      const sequence = ++layoutSelection.current;
-      const startedWith = {
-        pathname: router.state.location.pathname,
-        search: router.state.location.searchStr,
-        hash: router.state.location.hash,
-      };
-      const isCurrentSelection = () => {
-        const location = router.state.location;
-        return (
-          sequence === layoutSelection.current &&
-          location.pathname === startedWith.pathname &&
-          location.pathname === '/compare' &&
-          location.searchStr === startedWith.search &&
-          location.hash === startedWith.hash
-        );
-      };
-      const id = customId(ref);
-      if (search.share === '1' && id !== null) {
-        try {
-          const opened = await openLayout(ref, storage);
-          if (!isCurrentSelection()) return;
-          if (!opened.ok) {
-            toast.error(`Could not include that layout in the shared link: ${opened.error}`);
-            return;
-          }
-          const { ref: inline, tooLarge } = await layoutSnapshot({
-            ...opened.layout,
-            id: opened.storedId ?? id,
-          });
-          if (!isCurrentSelection()) return;
-          if (tooLarge) {
-            toast.error(
-              'The layout snapshot exceeds the 2 MB limit. Shorten its description and try again.',
-            );
-            return;
-          }
-          setParams(key === 'layout' ? { layoutRef: inline, layerA: 0 } : { b: inline, layerB: 0 });
-        } catch (error) {
-          if (!isCurrentSelection()) return;
-          toast.error(
-            `Could not include that layout in the shared link: ${
-              error instanceof Error ? error.message : String(error)
-            }`,
-          );
-        }
-        return;
-      }
+    (key: 'layout' | 'b', ref: string) => {
       setParams(key === 'layout' ? { layoutRef: ref, layerA: 0 } : { b: ref, layerB: 0 });
     },
-    [router, search.share, setParams, storage],
+    [setParams],
   );
 
   const rows = useMemo(
@@ -456,12 +333,13 @@ function ComparePage({
   const setLayerA = useCallback((layer: number) => setParams({ layerA: layer }), [setParams]);
   const setLayerB = useCallback((layer: number) => setParams({ layerB: layer }), [setParams]);
 
-  const shareLink = async (): Promise<ShareTarget | null> => {
+  /**
+   * What Share offers, from the two layouts loaded now and the layer each shows: A before B, each
+   * on its own layer, and nothing of the texts, the rules or the analysis. Both sides are captured
+   * before anything is encoded, so a pick made meanwhile cannot replace one midway.
+   */
+  const shareLink = async (): Promise<ShareOffer | null> => {
     const catalog = await publishedCatalog();
-    if (!corporaLoaded)
-      throw new Error('Wait for the available texts to finish loading before sharing.');
-    const corpusError = portableCorpusError(params.corpus, params.corpus2, corpora);
-    if (corpusError) throw new Error(corpusError);
     if (a.ref === params.layoutRef && a.error) throw new Error(`Layout A: ${a.error}`);
     if (b.ref === refB && b.error) throw new Error(`Layout B: ${b.error}`);
     const [layoutARef, layoutBRef] = await Promise.all([
@@ -470,46 +348,14 @@ function ComparePage({
     ]);
     if (!layoutARef || !layoutBRef || !a.layout || !b.layout)
       throw new Error('Wait for both layouts to finish loading before sharing.');
-
-    let rulesSnapshot: string | undefined;
-    if (customId(params.preset) !== null) {
-      if (settings.status !== 'read')
-        throw new Error(
-          settings.status === 'failed'
-            ? settings.error
-            : 'Wait for the custom rule set to finish loading before sharing.',
-        );
-      rulesSnapshot = encodeRuleSnapshot(settings.settings.rules);
-    }
-
-    // The loaded documents are captured before any asynchronous encoding. A picker change cannot
-    // replace either side midway through building this target.
-    const searchForTarget: RawSearch = {
-      ...toSearch(params, { layoutRef: layoutARef, layer: 0 }),
-      b: layoutBRef,
-      ...(layerA > 0 && { layerA: String(layerA) }),
-      ...(layerB > 0 && { layerB: String(layerB) }),
-    };
-    const baseHref = router.buildLocation({ to: '/compare', search: {} as never }).publicHref;
-    const portable = await buildPortableTarget({
-      baseHref,
-      origin: window.location.origin,
-      route: 'compare',
-      search: searchForTarget,
-      ...(rulesSnapshot !== undefined && { rulesSnapshot }),
-    });
-    // Eligibility is read from the captured sides and settings, never from the address bar.
-    return {
-      portable,
-      decision: decideShare(
-        {
-          route: 'compare',
-          search: searchForTarget,
-          ...(rulesSnapshot !== undefined && { rulesSnapshot }),
-        },
-        catalog,
-      ),
-    };
+    return captureShareOffer(
+      {
+        route: 'compare',
+        a: { ref: layoutARef, layer: layerA },
+        b: { ref: layoutBRef, layer: layerB },
+      },
+      catalog,
+    );
   };
 
   // The Legend's lists, for each side that is open, on the layer it shows: a layer past the end,
@@ -543,7 +389,7 @@ function ComparePage({
             aria-label="Layout A"
             className="select select-sm select-bordered min-w-44"
             value={pickedA}
-            onChange={(e) => void chooseLayout('layout', e.target.value)}
+            onChange={(e) => chooseLayout('layout', e.target.value)}
           >
             <LayoutOptions custom={custom.entries} current={pickedA} currentName={nameA} />
           </select>
@@ -555,7 +401,7 @@ function ComparePage({
             aria-label="Layout B"
             className="select select-sm select-bordered min-w-44"
             value={pickedB}
-            onChange={(e) => void chooseLayout('b', e.target.value)}
+            onChange={(e) => chooseLayout('b', e.target.value)}
           >
             <LayoutOptions custom={custom.entries} current={pickedB} currentName={nameB} />
           </select>
@@ -590,25 +436,13 @@ function ComparePage({
           {/* Each opens in Analyze on the text, rules and switches compared on. */}
           <div className="flex gap-1 max-sm:flex-1 sm:gap-2">
             <AnalyzeDestination
-              search={retainPortableState(
-                search,
-                toSearch(params, {
-                  layoutRef: params.layoutRef,
-                  ...(search.share === '1' && { layer: layerA }),
-                }),
-              )}
+              search={toSearch(params, { layoutRef: params.layoutRef })}
               className="btn btn-sm btn-outline max-sm:flex-1 max-sm:px-1"
             >
               Analyze A
             </AnalyzeDestination>
             <AnalyzeDestination
-              search={retainPortableState(
-                search,
-                toSearch(params, {
-                  layoutRef: refB,
-                  ...(search.share === '1' && { layer: layerB }),
-                }),
-              )}
+              search={toSearch(params, { layoutRef: refB })}
               className="btn btn-sm btn-outline max-sm:flex-1 max-sm:px-1"
             >
               Analyze B

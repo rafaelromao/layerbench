@@ -1,13 +1,11 @@
 import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { useCallback, useMemo } from 'react';
-import { ErrorAlert } from '../components/ErrorAlert.js';
 import { StillWorking } from '../components/StillWorking.js';
-import { customId } from '../custom/ref.js';
 import { useAnalysisClient } from '../engine/client-context.js';
 import { useLayoutSession } from '../layout-session/use-layout-session.js';
 import { useCarried, useRememberSelection } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
-import { portableCorpusError } from '../url/corpus-share.js';
+import { addressTooLong } from '../url/address-budget.js';
 import {
   DEFAULT_PARAMS,
   type Params,
@@ -16,7 +14,6 @@ import {
   settingsOf,
   toSearch,
 } from '../url/params.js';
-import { parsePortableSearch, portableSearchTooLong } from '../url/share-target.js';
 import { Workbench } from './analyze/Workbench.js';
 import { useAnalysisSettings } from './useAnalysisSettings.js';
 import { useCorporaState } from './useCorpora.js';
@@ -29,42 +26,22 @@ import { useCorporaState } from './useCorpora.js';
  */
 export function AnalyzeView() {
   const search = useSearch({ strict: false }) as RawSearch;
-  const portable = parsePortableSearch('analyze', search, window.location.href);
-  if (portable && !portable.ok) return <ErrorAlert message={portable.error} />;
-  return <AnalyzePage search={portable?.ok ? portable.search : search} />;
-}
-
-function AnalyzePage({ search }: { search: RawSearch }) {
-  const { corpora, loaded } = useCorporaState();
-  const params = useMemo(() => parseParams(search), [search]);
-  if (search.share === '1') {
-    if (!loaded)
-      return (
-        <div role="status" className="flex items-center gap-2 py-4 text-sm">
-          <span className="loading loading-dots loading-xs" />
-          Checking the shared corpus…
-        </div>
-      );
-    const error = portableCorpusError(params.corpus, params.corpus2, corpora);
-    if (error) return <ErrorAlert message={error} />;
-  }
-  return <AnalyzeWorkbench search={search} corpora={corpora} corporaLoaded={loaded} />;
+  const { corpora } = useCorporaState();
+  return <AnalyzeWorkbench search={search} corpora={corpora} />;
 }
 
 function AnalyzeWorkbench({
   search,
   corpora,
-  corporaLoaded,
 }: {
   search: RawSearch;
   corpora: ReturnType<typeof useCorporaState>['corpora'];
-  corporaLoaded: boolean;
 }) {
   const navigate = useNavigate();
   const client = useAnalysisClient();
   const params = useMemo(() => parseParams(search), [search]);
-  useRememberSelection(params, search.rulesSnapshot);
-  const settings = useAnalysisSettings(settingsOf(params), search.rulesSnapshot);
+  useRememberSelection(params);
+  const settings = useAnalysisSettings(settingsOf(params));
   const session = useLayoutSession();
   const { opening, retryDraft } = session;
   const carried = useCarried();
@@ -80,24 +57,11 @@ function AnalyzeWorkbench({
           accepted = false;
           const previous = parseParams(prev);
           const next = toSearch(previous, overrides);
-          const canStayPortable =
-            customId(next.layout ?? '') === null &&
-            customId(next.corpus ?? '') === null &&
-            customId(next.corpus2 ?? '') === null &&
-            (!corporaLoaded ||
-              portableCorpusError(next.corpus ?? previous.corpus, next.corpus2 ?? null, corpora) ===
-                null);
-          const rulesUnchanged =
-            overrides.preset === undefined || overrides.preset === previous.preset;
-          const keepSnapshot =
-            prev.rulesSnapshot && rulesUnchanged && customId(next.rules ?? '') !== null;
-          if (prev.share === '1' && canStayPortable && rulesUnchanged) next.share = '1';
-          if (keepSnapshot) next.rulesSnapshot = prev.rulesSnapshot;
-          if (portableSearchTooLong('analyze', next, window.location.origin)) {
+          if (addressTooLong('analyze', next, window.location.origin)) {
             toast.error(
               [
-                'This change would make the analysis URL too long. Shorten the layout description',
-                'or choose a smaller custom rule set; the current URL is unchanged.',
+                'This change would make the analysis URL too long. Shorten the layout description;',
+                'the current URL is unchanged.',
               ].join(' '),
             );
             return prev;
@@ -113,7 +77,7 @@ function AnalyzeWorkbench({
         await retryDraft(opening);
       return accepted;
     },
-    [corpora, corporaLoaded, navigate, opening, retryDraft],
+    [navigate, opening, retryDraft],
   );
 
   return session.status === 'open' ? (
@@ -121,11 +85,9 @@ function AnalyzeWorkbench({
       key={session.opening}
       session={session}
       params={params}
-      rawSearch={search}
       setParams={setParams}
       settings={settings}
       corpora={corpora}
-      corporaLoaded={corporaLoaded}
       client={client}
       navigate={navigate}
     />

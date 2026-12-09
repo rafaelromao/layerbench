@@ -1,0 +1,129 @@
+import { bundledLayout } from '@layerbench/core';
+import { decodeInline, MAX_INLINE_BYTES } from './inline.js';
+import type { RawSearch } from './params.js';
+import {
+  isInlineRef,
+  parseShareTarget,
+  type ShareSide,
+  type ShareTarget,
+  type ShareTargetResult,
+} from './share-contract.js';
+
+/**
+ * The browser's half of the share contract: the long link on this site, the check of what a share
+ * holds, and the view it opens. The contract itself (`share-contract.ts`) is shared with the Worker.
+ */
+
+function basePath(baseUrl: string, origin: string): string {
+  const { pathname } = new URL(baseUrl, origin);
+  return pathname.endsWith('/') ? pathname : `${pathname}/`;
+}
+
+/** The long link of a target (`/analyze?…`): this site's address for it, which needs no sign-in. */
+export function shareLink(
+  path: string,
+  origin: string,
+  baseUrl: string = import.meta.env.BASE_URL,
+): string {
+  return `${origin}${basePath(baseUrl, origin)}${path.slice(1)}`;
+}
+
+/**
+ * The target an address holds: the long link, absolute or as the router has it. It must be on this
+ * site (the origin and the base path), without credentials, and an Analyze or Compare address. A
+ * static host serves a route's directory with a slash after it; that is the same address.
+ */
+export function shareTargetFromHref(
+  href: string,
+  origin: string,
+  baseUrl: string = import.meta.env.BASE_URL,
+): ShareTargetResult {
+  let url: URL;
+  try {
+    url = new URL(href, origin);
+  } catch {
+    return { ok: false, error: 'This share link is not a valid address.' };
+  }
+  if (url.origin !== new URL(origin).origin || url.username || url.password)
+    return { ok: false, error: 'Share links must stay on this LayerBench site.' };
+  const base = basePath(baseUrl, origin);
+  if (!url.pathname.startsWith(base))
+    return { ok: false, error: 'Share links must stay on this LayerBench site.' };
+  const route = url.pathname.slice(base.length).replace(/\/$/, '');
+  return parseShareTarget(`/${route}${url.search}${url.hash}`);
+}
+
+/** What a share opens in the app: its layouts and layers, which are all it carries. */
+export function openedSearch(target: ShareTarget): RawSearch {
+  const search: RawSearch = { layout: target.a.ref };
+  if (target.route === 'compare') search.b = target.b.ref;
+  const layers: [string, ShareSide][] =
+    target.route === 'analyze'
+      ? [['layer', target.a]]
+      : [
+          ['layerA', target.a],
+          ['layerB', target.b],
+        ];
+  for (const [key, side] of layers) if (side.layer > 0) search[key] = String(side.layer);
+  return search;
+}
+
+/** How many layers the layout a side names has, or null where only opening it can tell. */
+async function layerCount(
+  ref: string,
+  name: string,
+): Promise<{ count: number | null } | { error: string }> {
+  if (isInlineRef(ref)) {
+    const decoded = await decodeInline(ref.slice('inline:'.length), MAX_INLINE_BYTES, true);
+    if (decoded.ok) return { count: decoded.layout.layers.length };
+    return {
+      error:
+        decoded.error === 'inline layout too large'
+          ? `The snapshot of ${name} exceeds the 2 MB limit. Shorten its description or remove some content, then share again.`
+          : `The snapshot of ${name} is not a layout this site can open.`,
+    };
+  }
+  if (ref.startsWith('community:')) return { count: null };
+  const layout = bundledLayout(ref);
+  return layout
+    ? { count: layout.layers.length }
+    : { error: `${name} names a layout, ${ref}, that this site does not have.` };
+}
+
+/**
+ * A parsed share, checked down to its layouts: each snapshot unpacked under a bound as the canonical
+ * document it must be, each bundled layout found, and each layer there. The Worker leaves all this
+ * to the browser, which does it before a short link is made and again once one is opened.
+ */
+async function verifyLayouts(target: ShareTarget): Promise<ShareTargetResult> {
+  const sides: [string, ShareSide][] =
+    target.route === 'analyze'
+      ? [['the layout', target.a]]
+      : [
+          ['Layout A', target.a],
+          ['Layout B', target.b],
+        ];
+  for (const [name, side] of sides) {
+    const found = await layerCount(side.ref, name);
+    if ('error' in found) return { ok: false, error: found.error };
+    if (found.count !== null && side.layer >= found.count)
+      return { ok: false, error: `This share link names a layer ${name} does not have.` };
+  }
+  return { ok: true, target };
+}
+
+/** A target as a short link stores it (`/analyze?…`), read and checked down to its layouts. */
+export async function verifyShareTarget(path: string): Promise<ShareTargetResult> {
+  const parsed = parseShareTarget(path);
+  return parsed.ok ? verifyLayouts(parsed.target) : parsed;
+}
+
+/** The share an address holds, as a long link opened in the browser: read and checked. */
+export async function openShareAddress(
+  href: string,
+  origin: string,
+  baseUrl: string = import.meta.env.BASE_URL,
+): Promise<ShareTargetResult> {
+  const parsed = shareTargetFromHref(href, origin, baseUrl);
+  return parsed.ok ? verifyLayouts(parsed.target) : parsed;
+}
