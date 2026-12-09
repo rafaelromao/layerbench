@@ -74,10 +74,9 @@ the Workers Free release gate below has passed.
    forced publication on `main`. If needed, set `SHARING_ENABLED: "false"`
    and redeploy the Worker, retaining ordinary sign-in and long-link behavior.
    The stored layouts follow one contract, and the Worker keeps no other. The
-   owner starts it from a fresh database, created by the steps above, and the
-   Worker never converts what an earlier format stored; do not reset the
-   database as part of routine activation or rollback. Never delete unrelated
-   resources or GitHub-stored data.
+   owner starts it from a fresh database, created by the steps above; do not
+   reset the database as part of routine activation or rollback. Never delete
+   unrelated resources or GitHub-stored data.
 
 Track the real production check in #263; the implementation PR or a successful
 Worker deploy alone does not complete activation.
