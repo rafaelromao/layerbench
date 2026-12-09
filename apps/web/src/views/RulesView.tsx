@@ -311,7 +311,7 @@ export function RulesView() {
             </form>
 
             <AnalyzeDestination
-              search={carried({ rules: ref, rulesSnapshot: undefined })}
+              search={carried({ rules: ref })}
               className="lb-wide btn btn-sm btn-primary"
             >
               Analyze with this set

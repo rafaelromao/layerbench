@@ -1,9 +1,11 @@
 import { useRef, useState } from 'react';
 import { sharingSession, signIn, useGitHubSession } from '../auth/github-session.js';
 import { toast } from '../state/toasts.js';
-import type { ShareTarget, SnapshotReason } from '../url/share-decision.js';
+import { MAX_STORED_TARGET_CHARS, parseShareTarget } from '../url/share-contract.js';
+import type { LongLinkReason } from '../url/share-decision.js';
+import { verifyShareTarget } from '../url/share-link.js';
+import type { ShareOffer } from '../url/share-offer.js';
 import { type PublishOutcome, publishSnapshot } from '../url/snapshot-api.js';
-import { openSnapshotTarget } from '../url/snapshot-target.js';
 
 export const snapshotMessages: Record<Exclude<PublishOutcome['kind'], 'created'>, string> = {
   'sign-in': 'Sign in again to create a short link.',
@@ -34,7 +36,9 @@ function readPending(): Pending | null {
       typeof value.accountId === 'number' &&
       Number.isSafeInteger(value.accountId) &&
       value.accountId > 0 &&
-      /^\d+\.[0-9a-f-]{36}$/i.test(value.key)
+      /^\d+\.[0-9a-f-]{36}$/i.test(value.key) &&
+      // A pending request whose target is not a valid share is not one to retry.
+      parseShareTarget(value.target).ok
     )
       return { target: value.target, key: value.key, accountId: value.accountId };
   } catch {
@@ -53,18 +57,18 @@ function savePending(value: Pending | null) {
   }
 }
 
-const reasonText: Record<SnapshotReason, string> = {
-  custom: 'This view includes a custom layout or rule set, so it has no public page.',
-  settings: 'This view uses settings other than the defaults of a public page.',
+const reasonText: Record<LongLinkReason, string> = {
+  custom: 'This view includes a custom or edited layout, so it has no public page.',
+  layer: 'This view shows a layer other than the first, which a public page does not open on.',
   unpublished: 'The public page for this view is not published yet.',
 };
 
 /**
- * The one Share entry point. An unchanged public layout (or two) on every default is copied as its
- * public address at once; any other view opens the dialog, where its portable link is always at
- * hand and a stored link is made only after explicit consent.
+ * The one Share entry point. An unchanged public layout (or two) on its first layer is copied as its
+ * public address at once; any other view opens the dialog, where its regular link is always at
+ * hand and a short link is made only after explicit consent.
  */
-export function ShareButton({ createTarget }: { createTarget: () => Promise<ShareTarget | null> }) {
+export function ShareButton({ createTarget }: { createTarget: () => Promise<ShareOffer | null> }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const regularInput = useRef<HTMLInputElement>(null);
   const shortInput = useRef<HTMLInputElement>(null);
@@ -73,9 +77,9 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
   /** The attempt a conflict names: Abandon ends exactly this one. */
   const conflict = useRef<string | null>(null);
   const status = useGitHubSession((state) => state.status);
-  const [regular, setRegular] = useState<string | null>(null);
+  const [offer, setOffer] = useState<ShareOffer | null>(null);
   const [publicLink, setPublicLink] = useState<string | null>(null);
-  const [reason, setReason] = useState<SnapshotReason | null>(null);
+  const [reason, setReason] = useState<LongLinkReason | null>(null);
   const [consent, setConsent] = useState(false);
   const [sharing, setSharing] = useState(false);
   const publicInput = useRef<HTMLInputElement>(null);
@@ -89,9 +93,9 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
   const open = async () => {
     const capture = ++opening.current;
     setSharing(true);
-    let target: ShareTarget | null;
+    let made: ShareOffer | null;
     try {
-      target = await createTarget();
+      made = await createTarget();
     } catch (e) {
       if (capture === opening.current) {
         toast.error(e instanceof Error ? e.message : 'This view cannot be shared.');
@@ -101,11 +105,11 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
     }
     if (capture !== opening.current) return;
     setSharing(false);
-    if (!target) {
+    if (!made) {
       toast.error('The view changed. Try sharing again.');
       return;
     }
-    setRegular(null);
+    setOffer(null);
     setShort(null);
     setError(null);
     setNeedsSignIn(false);
@@ -114,8 +118,8 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
     setPublicLink(null);
     setReason(null);
     retry.current = readPending();
-    if (target.decision.kind === 'public') {
-      const url = target.decision.url;
+    if (made.decision.kind === 'public') {
+      const url = made.decision.url;
       try {
         if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
         await navigator.clipboard.writeText(url);
@@ -127,25 +131,21 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
         return;
       }
     }
-    setReason(target.decision.reason);
-    setRegular(target.portable);
+    setReason(made.decision.reason);
+    setOffer(made);
     dialog.current?.showModal();
   };
 
   const publish = async () => {
-    if (!regular || busy || !consent) return;
+    if (!offer || busy || !consent) return;
     const requested = retry.current;
     setBusy(true);
     setError(null);
     try {
-      const current = (await createTarget())?.portable ?? null;
-      if (current !== regular || !current)
+      const current = (await createTarget())?.path ?? null;
+      if (current !== offer.path || !current)
         throw new Error('The view changed. Close and open sharing again.');
-      const address = new URL(current);
-      const base = new URL(import.meta.env.BASE_URL, location.origin);
-      if (address.origin !== location.origin || !address.pathname.startsWith(base.pathname))
-        throw new Error('This link is not on this LayerBench site.');
-      const target = `/${address.pathname.slice(base.pathname.length)}${address.search}${address.hash}`;
+      const target = offer.path;
       retry.current = requested;
       if (
         retry.current &&
@@ -164,11 +164,11 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
           'The earlier request may have succeeded. Reopen the original view to retry it, or abandon that retry to share this view.',
         );
       }
-      if (target.length > 48 * 1024)
+      if (target.length > MAX_STORED_TARGET_CHARS)
         throw new Error(
-          'This snapshot is too large for a short link. Copy the regular link instead.',
+          'These layouts are too large for a short link. Copy the regular link instead.',
         );
-      const checked = await openSnapshotTarget(target, location.origin);
+      const checked = await verifyShareTarget(target);
       if (!checked.ok) throw new Error(checked.error);
       const session = await sharingSession();
       if (session.kind === 'sign-in') {
@@ -299,16 +299,17 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
             <>
               <p>{reasonText[reason]}</p>
               <p>
-                The regular link below holds this exact view and needs no account. A stored link is
-                for this specific view, while a public link follows the current public version.
+                The regular link below holds the layouts as they are now, and the layer each shows,
+                and needs no account. A short link is for those exact layouts, while a public link
+                follows the current public version.
               </p>
               <p>
-                Stored links are public and unlisted: anyone with the link can open them. They are
+                Short links are public and unlisted: anyone with the link can open them. They are
                 not for private information, and inactive links are removed monthly after a year.
               </p>
             </>
           )}
-          {regular && (
+          {offer && (
             <div>
               <label>
                 Regular link
@@ -316,7 +317,7 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
                   ref={regularInput}
                   aria-label="Regular link"
                   className="input input-bordered w-full"
-                  value={regular}
+                  value={offer.link}
                   readOnly
                   onFocus={(e) => e.currentTarget.select()}
                 />
@@ -324,7 +325,7 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={() => void copy(regular, regularInput.current)}
+                onClick={() => void copy(offer.link, regularInput.current)}
               >
                 Copy regular link
               </button>
@@ -354,7 +355,7 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
             </div>
           )}
           {error && <p role="alert">{error}</p>}
-          {regular && (
+          {offer && (
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -362,7 +363,7 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
                 checked={consent}
                 onChange={(e) => setConsent(e.target.checked)}
               />
-              I agree to publish this view as a public, unlisted stored link
+              I agree to publish these layouts as a public, unlisted short link
             </label>
           )}
           {canAbandon && (
@@ -384,7 +385,7 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
               Abandon previous retry
             </button>
           )}
-          {!regular ? null : !enabled || status === 'unavailable' ? (
+          {!offer ? null : !enabled || status === 'unavailable' ? (
             <p>Short links are unavailable on this site.</p>
           ) : status !== 'signed-in' || needsSignIn ? (
             <button type="button" className="btn btn-sm" onClick={() => void signIn()}>
@@ -394,7 +395,7 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              disabled={!regular || busy || !!short || !consent}
+              disabled={!offer || busy || !!short || !consent}
               onClick={() => void publish()}
             >
               {busy ? 'Creating…' : retry.current ? 'Retry' : 'Create short link'}

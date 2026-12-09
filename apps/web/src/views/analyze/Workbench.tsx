@@ -48,7 +48,7 @@ import { MetricCard, SummaryStrip } from '../../components/Metrics.js';
 import { NameDialog, type TakenLayout } from '../../components/NameDialog.js';
 import { PairBreakdown } from '../../components/PairBreakdown.js';
 import { Tabs, tabId, tabPanelId } from '../../components/Tabs.js';
-import { customId, customRef } from '../../custom/ref.js';
+import { customRef } from '../../custom/ref.js';
 import { freeCopyName, type SaveOptions } from '../../custom/save-new.js';
 import type { useAnalysisClient } from '../../engine/client-context.js';
 import { expandPositions, heatMap, layerShare } from '../../engine/heat.js';
@@ -73,7 +73,7 @@ import { libraryLayoutNamed } from '../../proposals/target.js';
 import { useProposalUrl } from '../../proposals/use-proposal.js';
 import { toast } from '../../state/toasts.js';
 import { useCollection, useStorage } from '../../storage/use-storage.js';
-import { portableCorpusError } from '../../url/corpus-share.js';
+import { addressTooLong } from '../../url/address-budget.js';
 import {
   DEFAULT_PARAMS,
   type Params,
@@ -82,13 +82,7 @@ import {
   toSearch,
 } from '../../url/params.js';
 import { publishedCatalog } from '../../url/published-catalog.js';
-import { encodeRuleSnapshot } from '../../url/rule-snapshot.js';
-import { decideShare, type ShareTarget } from '../../url/share-decision.js';
-import {
-  buildPortableTarget,
-  portableSearchTooLong,
-  retainPortableState,
-} from '../../url/share-target.js';
+import { captureShareOffer, type ShareOffer } from '../../url/share-offer.js';
 import { ComboInspector } from '../edit/inspector/ComboInspector.js';
 import { KeyHint, KeyInspector } from '../edit/inspector/KeyInspector.js';
 import {
@@ -142,13 +136,11 @@ export interface WorkbenchProps {
   /** The layout session, open: the layout as opened, and what is done with it. */
   session: OpenSession;
   params: Params;
-  rawSearch: RawSearch;
   setParams: (overrides: Partial<Params>) => Promise<boolean>;
   /** What the layout is analyzed on, the rule set read. */
   /** What the numbers are made on, as far as their rule set is read. */
   settings: AnalysisSettingsState;
   corpora: CorpusManifest[];
-  corporaLoaded: boolean;
   client: ReturnType<typeof useAnalysisClient>;
   navigate: ReturnType<typeof useNavigate>;
 }
@@ -162,11 +154,9 @@ export interface WorkbenchProps {
 export function Workbench({
   session,
   params,
-  rawSearch,
   setParams,
   settings,
   corpora,
-  corporaLoaded,
   client,
   navigate,
 }: WorkbenchProps) {
@@ -175,25 +165,18 @@ export function Workbench({
   const layerHistoryRevision = useRef(0);
   const [layerHistory, setLayerHistory] = useState(0);
   useEffect(() => {
-    const signature = (search: RawSearch) => ({
-      settings: JSON.stringify(
+    const signature = (search: RawSearch) =>
+      JSON.stringify(
         toSearch(parseParams(search), {
           layoutRef: DEFAULT_PARAMS.layoutRef,
           layer: DEFAULT_PARAMS.layer,
         }),
-      ),
-      rulesSnapshot: search.rulesSnapshot,
-    });
+      );
     let previous = signature(router.state.location.search as RawSearch);
     return router.history.subscribe(({ action }) => {
       const next = signature(router.state.location.search as RawSearch);
       if (action.type !== 'REPLACE') setLayerHistory(++layerHistoryRevision.current);
-      if (
-        action.type !== 'REPLACE' ||
-        previous.settings !== next.settings ||
-        previous.rulesSnapshot !== next.rulesSnapshot
-      )
-        historyRevision.current += 1;
+      if (action.type !== 'REPLACE' || previous !== next) historyRevision.current += 1;
       previous = next;
     });
   }, [router]);
@@ -221,13 +204,9 @@ export function Workbench({
         if (
           next.layout !== current.layout &&
           params.layer >= next.compiled.layers.length &&
-          portableSearchTooLong(
-            'analyze',
-            retainPortableState(search, toSearch(params, { layer: next.layer })),
-            window.location.origin,
-          )
+          addressTooLong('analyze', toSearch(params, { layer: next.layer }), window.location.origin)
         ) {
-          toast.error('This layer change would make the URL too long. Choose a smaller rule set.');
+          toast.error('This layer change would make the URL too long. Choose a smaller layout.');
           return;
         }
       }
@@ -850,12 +829,12 @@ export function Workbench({
     const layer = editorState.current.layer;
     const next = toSearch(params, { layoutRef: ref, layer });
     const { layer: _layer, ...compareSearch } = next;
-    const destination = retainPortableState(rawSearch, {
+    const destination: RawSearch = {
       ...compareSearch,
       b: 'qwerty',
       ...(layer > 0 && { layerA: String(layer) }),
-    });
-    if (tooLarge || portableSearchTooLong('compare', destination, window.location.origin)) {
+    };
+    if (tooLarge || addressTooLong('compare', destination, window.location.origin)) {
       const localRef =
         !editorState.current.dirty && session.storedId !== null
           ? customRef(session.storedId)
@@ -875,12 +854,11 @@ export function Workbench({
         return;
       }
       const localOnly: RawSearch = { ...destination, layout: localRef };
-      delete localOnly.share;
-      if (portableSearchTooLong('compare', localOnly, window.location.origin)) {
+      if (addressTooLong('compare', localOnly, window.location.origin)) {
         toast.error(
           [
             'This comparison is too long to open, even with the saved layout reference.',
-            'Shorten the layout description or choose a smaller custom rule set; Analyze is unchanged.',
+            'Shorten the layout description; Analyze is unchanged.',
           ].join(' '),
         );
         return;
@@ -905,45 +883,27 @@ export function Workbench({
     });
   };
 
-  const shareLink = async (): Promise<ShareTarget | null> => {
+  /**
+   * What Share offers, from the layout in the editor now and the layer on show, and nothing else:
+   * neither the address bar, nor the texts and rules loaded, nor an analysis. An edit made a moment
+   * ago is in it, written out before it is read.
+   */
+  const shareLink = async (): Promise<ShareOffer | null> => {
     const opening = session.opening;
     const catalog = await publishedCatalog();
     const history = historyRevision.current;
-    if (!corporaLoaded)
-      throw new Error('Wait for the available texts to finish loading before sharing.');
-    const corpusError = portableCorpusError(params.corpus, params.corpus2, corpora);
-    if (corpusError) throw new Error(corpusError);
-    let rulesSnapshot: string | undefined;
-    if (customId(params.preset) !== null) {
-      if (settings.status !== 'read')
-        throw new Error(
-          settings.status === 'failed'
-            ? settings.error
-            : 'Wait for the custom rule set to finish loading before sharing.',
-        );
-      rulesSnapshot = encodeRuleSnapshot(settings.settings.rules);
-    }
-    const ref = await session.link(opening);
-    if (ref === null || historyRevision.current !== history) return null;
+    const snapshot = await session.linkSnapshot(opening);
+    if (snapshot === null || historyRevision.current !== history) return null;
+    if (snapshot.tooLarge)
+      throw new Error(
+        'This layout exceeds the 2 MB limit. Shorten its description or remove some content, then share again.',
+      );
     const layer = editorState.current.layer;
-    const baseHref = router.buildLocation({ to: '/analyze', search: {} as never }).publicHref;
-    const search = toSearch(params, { layoutRef: ref, layer });
-    const portable = await buildPortableTarget({
-      baseHref,
-      origin: window.location.origin,
-      route: 'analyze',
-      search,
-      ...(rulesSnapshot !== undefined && { rulesSnapshot }),
-    });
-    // Eligibility is read from the captured layout and settings, never from the address bar.
-    const target: ShareTarget = {
-      portable,
-      decision: decideShare(
-        { route: 'analyze', search, ...(rulesSnapshot !== undefined && { rulesSnapshot }) },
-        catalog,
-      ),
-    };
-    return session.isCurrentOpening(opening) && historyRevision.current === history ? target : null;
+    const offer = await captureShareOffer(
+      { route: 'analyze', a: { ref: snapshot.ref, layer } },
+      catalog,
+    );
+    return session.isCurrentOpening(opening) && historyRevision.current === history ? offer : null;
   };
 
   // ------------------------------------------------------------------ outlines and playback

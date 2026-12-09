@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGitHubSession } from '../auth/github-session.js';
-import type { ShareTarget } from '../url/share-decision.js';
+import type { ShareOffer } from '../url/share-offer.js';
 import * as links from './image-link.js';
 import { type ShareImage, ShareImageDialog, type ShareLinkSource } from './ShareImageDialog.js';
 import * as card from './share-card.js';
@@ -45,10 +45,11 @@ const image: ShareImage = {
   heatNote: null,
   settings: 'English',
 };
-const PORTABLE = 'https://layerbench.github.io/analyze?share=1';
-const TARGET: ShareTarget = {
-  portable: PORTABLE,
-  decision: { kind: 'snapshot', reason: 'custom' },
+const PATH = '/analyze?layout=qwerty&share=1';
+const TARGET: ShareOffer = {
+  path: PATH,
+  link: `https://layerbench.github.io${PATH}`,
+  decision: { kind: 'long', reason: 'custom' },
 };
 const SHORT = 'https://layerbench.github.io/?share=Ab3dE9';
 
@@ -91,7 +92,7 @@ describe('the link on an exported image', () => {
     vi.mocked(links.createImageLink).mockResolvedValue({ ok: true, url: SHORT });
     open(source());
     await userEvent.click(await screen.findByRole('button', { name: 'Create short link' }));
-    expect(links.createImageLink).toHaveBeenCalledExactlyOnceWith(PORTABLE);
+    expect(links.createImageLink).toHaveBeenCalledExactlyOnceWith(PATH);
     await waitFor(async () => expect(await previewSvg()).toContain(SHORT));
     await waitFor(() => expect(lastLink()).toBe(SHORT));
     // The PNG offered is the one of the card that shows the link.
@@ -122,7 +123,7 @@ describe('the link on an exported image', () => {
     const pub = 'https://layerbench.github.io/compare/qwerty/colemak/';
     open(
       source({
-        createTarget: async () => ({ portable: PORTABLE, decision: { kind: 'public', url: pub } }),
+        createTarget: async () => ({ ...TARGET, decision: { kind: 'public', url: pub } }),
       }),
     );
     await userEvent.click(await screen.findByRole('checkbox', { name: /Print the link/ }));

@@ -6,7 +6,7 @@ import { Keyboard, typingCombos } from '../components/Keyboard.js';
 import { formatShare } from '../engine/heat.js';
 import { HELP } from '../guide/help.js';
 import { toast } from '../state/toasts.js';
-import type { ShareTarget } from '../url/share-decision.js';
+import type { ShareOffer } from '../url/share-offer.js';
 import { creditOf, EDITOR_MAX, editorName, imageFileName, loginName } from './credits.js';
 import { rememberEditor, rememberedEditor } from './editor-name.js';
 import { createdImageLink, createImageLink } from './image-link.js';
@@ -175,10 +175,10 @@ function allLayersHint(boards: ShareBoard[], on: boolean): string {
 /** What the page offers for the link on the image. */
 export interface ShareLinkSource {
   /**
-   * Share's own target for exactly the view the image shows: its portable address, and the decision
-   * on how it is shared (a static public page needs no publication). Null when the view changed.
+   * Share's own offer for exactly the view the image shows: its target, and the decision on how it
+   * is shared (a static public page needs no publication). Null when the view changed.
    */
-  createTarget: () => Promise<ShareTarget | null>;
+  createTarget: () => Promise<ShareOffer | null>;
 }
 
 /** What the dialog knows of the link the image can carry, frozen when it opened. */
@@ -256,15 +256,15 @@ export function ShareImageDialog({
     if (!linkSource) return;
     let cancelled = false;
     linkSource.createTarget().then(
-      (target) => {
+      (offer) => {
         if (cancelled) return;
-        if (!target) {
+        if (!offer) {
           setFrozen({ state: 'none', reason: 'The view changed while the image was prepared.' });
           return;
         }
-        const publicUrl = target.decision.kind === 'public' ? target.decision.url : null;
-        setFrozen({ state: 'ready', target: target.portable, publicUrl });
-        setMadeLink(publicUrl ?? createdImageLink(target.portable));
+        const publicUrl = offer.decision.kind === 'public' ? offer.decision.url : null;
+        setFrozen({ state: 'ready', target: offer.path, publicUrl });
+        setMadeLink(publicUrl ?? createdImageLink(offer.path));
       },
       (e) => {
         if (!cancelled)

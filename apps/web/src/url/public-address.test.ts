@@ -104,10 +104,10 @@ describe('the public address of an Analyze view', () => {
     }
   });
 
-  it('leaves a portable share link as it was opened', async () => {
+  it('shows a share link opened on a public layout as any such view: the marker is not kept', async () => {
     const { bar, sync } = await open('/analyze?layout=qwerty&share=1');
     sync();
-    expect(bar.href).toContain('share=1');
+    expect(bar.href).toBe('/layout/qwerty/');
   });
 });
 

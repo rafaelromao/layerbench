@@ -7,10 +7,7 @@ vi.mock('../url/snapshot-api.js', () => api);
 
 import { createdImageLink, createImageLink, resetImageLinks } from './image-link.js';
 
-const target = (layout = 'qwerty') => {
-  const url = new URL(import.meta.env.BASE_URL, location.origin);
-  return `${url.href}analyze?corpus=pt-br-general&layout=${layout}&share=1`;
-};
+const target = (layout = 'qwerty') => `/analyze?layout=${layout}&share=1`;
 
 beforeEach(() => {
   resetImageLinks();
@@ -32,11 +29,11 @@ describe('createImageLink', () => {
     expect(createdImageLink(target())).toBe(first.ok ? first.url : null);
   });
 
-  it('never reuses a link for another target (an edit, a swap or a setting)', async () => {
+  it('never reuses a link for another target (an edit or a swap)', async () => {
     api.publishSnapshot.mockResolvedValue({ kind: 'created', id: 'Ab3dE9' });
     await createImageLink(target());
-    expect(createdImageLink(target('colemak-dh'))).toBeNull();
-    await createImageLink(target('colemak-dh'));
+    expect(createdImageLink(target('colemak'))).toBeNull();
+    await createImageLink(target('colemak'));
     expect(api.publishSnapshot).toHaveBeenCalledTimes(2);
   });
 
@@ -61,8 +58,8 @@ describe('createImageLink', () => {
     expect(quota).toEqual({ ok: false, error: expect.stringMatching(/ten links today/) });
   });
 
-  it('refuses a target on another site', async () => {
-    const result = await createImageLink('https://example.com/analyze/?share=1');
+  it('refuses an address that is not a share target', async () => {
+    const result = await createImageLink('https://example.com/analyze?layout=qwerty&share=1');
     expect(result.ok).toBe(false);
     expect(api.publishSnapshot).not.toHaveBeenCalled();
   });

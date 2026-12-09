@@ -14,7 +14,7 @@ import { addedText, verdictText } from '../../engine/measure-languages.js';
 import { ProposedBadge } from '../../proposals/ProposedBadge.js';
 import { SyncNote } from '../../storage/SyncNote.js';
 import type { Params } from '../../url/params.js';
-import type { ShareTarget } from '../../url/share-decision.js';
+import type { ShareOffer } from '../../url/share-offer.js';
 import { SampleSelect, SettingsFields } from '../AnalysisSelects.js';
 import { TextAreaField, TextField } from '../edit/inspector/controls.js';
 import { LayoutOptions } from '../LayoutOptions.js';
@@ -93,7 +93,7 @@ export function LayoutBar({
   settings: AnalysisSettingsState;
   onParams: (overrides: Partial<Params>) => void;
   onCompare: () => void;
-  onShareLink: () => Promise<ShareTarget | null>;
+  onShareLink: () => Promise<ShareOffer | null>;
   /** Whether the board draws the combos that type; absent when the layout has none. */
   showCombos?: { on: boolean; onChange: (on: boolean) => void };
 }) {

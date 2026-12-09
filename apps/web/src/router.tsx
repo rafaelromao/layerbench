@@ -7,6 +7,7 @@ import {
   redirect,
 } from '@tanstack/react-router';
 import { type ComponentType, lazy, Suspense } from 'react';
+import { ErrorAlert } from './components/ErrorAlert.js';
 import {
   NotFoundScreen,
   PublicLayoutNotFound,
@@ -17,9 +18,8 @@ import { Shell } from './components/Shell.js';
 import { inlineInFragment } from './url/fragment.js';
 import type { RawSearch } from './url/params.js';
 import { resolvePublicRef } from './url/public-layout.js';
-import { parsePortableTarget } from './url/share-target.js';
+import { openedSearch, openShareAddress, verifyShareTarget } from './url/share-link.js';
 import { isOAuthCallback, snapshotCode } from './url/snapshot-code.js';
-import { openSnapshotTarget } from './url/snapshot-target.js';
 import { LibraryView } from './views/LibraryView.js';
 
 const AnalyzeView = lazy(() =>
@@ -123,11 +123,14 @@ const homeRoute = createRoute({
       return { status: 'unavailable' };
     }
     if (!target) return { status: 'unavailable' };
-    const verified = await openSnapshotTarget(target, window.location.origin);
+    // A stored target is read by the same contract and checked as a pasted address is.
+    const verified = await verifyShareTarget(target);
     if (!verified.ok) return { status: 'invalid' };
-    const parsed = parsePortableTarget(target, window.location.origin, true, true);
-    if (!parsed.ok) return { status: 'invalid' };
-    throw redirect({ to: `/${parsed.route}`, search: parsed.search, replace: true });
+    throw redirect({
+      to: `/${verified.target.route}`,
+      search: openedSearch(verified.target),
+      replace: true,
+    });
   },
   component: () => {
     const { status } = homeRoute.useLoaderData();
@@ -175,9 +178,40 @@ function view(path: string, Component: ComponentType) {
   });
 }
 
-const analyzeRoute = view('/analyze', AnalyzeView);
+/**
+ * Analyze and Compare, which a long link opens. An address with `share` in it is a share: it is read
+ * by the share contract alone and checked down to its layouts, then the view opens on those layouts
+ * and layers with the reader's own analysis settings, the link's marker left behind. One that is
+ * not a share, or not a valid one, opens nothing.
+ */
+function shareView(path: '/analyze' | '/compare', Component: ComponentType) {
+  const route = createRoute({
+    getParentRoute: () => rootRoute,
+    path,
+    validateSearch: (search: Record<string, unknown>): RawSearch => search as RawSearch,
+    beforeLoad: async ({ search, location }) => {
+      if (search.share === undefined) return { shareError: null };
+      const opened = await openShareAddress(location.publicHref, window.location.origin);
+      if (!opened.ok) return { shareError: opened.error };
+      throw redirect({ to: path, search: openedSearch(opened.target), replace: true });
+    },
+    component: () => {
+      const { shareError } = route.useRouteContext();
+      return shareError ? (
+        <ErrorAlert message={shareError} />
+      ) : (
+        <Suspense fallback={<RouteLoadingScreen />}>
+          <Component />
+        </Suspense>
+      );
+    },
+  });
+  return route;
+}
+
+const analyzeRoute = shareView('/analyze', AnalyzeView);
 const rulesRoute = view('/rules', RulesView);
-const compareRoute = view('/compare', CompareView);
+const compareRoute = shareView('/compare', CompareView);
 const corpusRoute = view('/corpus', CorpusView);
 const libraryRoute = view('/library', LibraryView);
 const guideRoute = view('/guide', GuideView);

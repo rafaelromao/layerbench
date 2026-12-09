@@ -2,13 +2,19 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import * as auth from '../auth/github-session.js';
-import type { ShareTarget } from '../url/share-decision.js';
+import { MAX_STORED_TARGET_CHARS } from '../url/share-contract.js';
+import type { ShareOffer } from '../url/share-offer.js';
 import { ShareButton as SharePress } from './ShareButton.js';
 
-const snapshot = (portable: string): ShareTarget => ({
-  portable,
-  decision: { kind: 'snapshot', reason: 'settings' },
-});
+/** The offer of a long link: its target is the same address, relative to the site. */
+const longLink = (link: string): ShareOffer => {
+  const { pathname, search, hash } = new URL(link);
+  return {
+    path: `${pathname}${search}${hash}`,
+    link,
+    decision: { kind: 'long', reason: 'custom' },
+  };
+};
 
 /** Consent is explicit: tick it, as a person would, then press the publish button. */
 async function publish(user: ReturnType<typeof userEvent.setup>, name: string) {
@@ -17,29 +23,29 @@ async function publish(user: ReturnType<typeof userEvent.setup>, name: string) {
   await user.click(screen.getByRole('button', { name }));
 }
 
-/** The snapshot flow, fed plain portable links. */
+/** The stored-link flow, fed plain long links. */
 function ShareButton({ createTarget }: { createTarget: () => Promise<string | null> }) {
   return (
     <SharePress
       createTarget={async () => {
-        const portable = await createTarget();
-        return portable === null ? null : snapshot(portable);
+        const link = await createTarget();
+        return link === null ? null : longLink(link);
       }}
     />
   );
 }
 
 describe('short-link dialog', () => {
-  it('does not publish on opening and offers the regular portable link', async () => {
+  it('does not publish on opening and offers the regular link', async () => {
     const createTarget = vi
       .fn()
-      .mockResolvedValue('https://example.com/analyze?corpus=pt-br-general&layout=qwerty&share=1');
+      .mockResolvedValue('https://example.com/analyze?layout=qwerty&share=1');
     const fetcher = vi.spyOn(globalThis, 'fetch');
     render(<ShareButton createTarget={createTarget} />);
     await userEvent.click(screen.getByRole('button', { name: 'Share link' }));
     expect(await screen.findByText(/anyone with the link/i)).toBeInTheDocument();
     expect(screen.getByLabelText('Regular link')).toHaveValue(
-      'https://example.com/analyze?corpus=pt-br-general&layout=qwerty&share=1',
+      'https://example.com/analyze?layout=qwerty&share=1',
     );
     expect(fetcher.mock.calls.some(([url]) => String(url).includes('/api/share'))).toBe(false);
     fetcher.mockRestore();
@@ -59,7 +65,7 @@ describe('short-link dialog', () => {
     );
     const createTarget = vi
       .fn()
-      .mockResolvedValue(`${location.origin}/analyze?corpus=pt-br-general&layout=qwerty&share=1`);
+      .mockResolvedValue(`${location.origin}/analyze?layout=qwerty&share=1`);
     render(<ShareButton createTarget={createTarget} />);
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Share link' }));
@@ -76,15 +82,35 @@ describe('short-link dialog', () => {
     vi.unstubAllEnvs();
   });
 
+  it('refuses a target over the stored limit before it asks the service for anything', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    const session = vi
+      .spyOn(auth, 'sharingSession')
+      .mockResolvedValue({ kind: 'ready', session: 'sealed', accountId: 1 });
+    const fetcher = vi.spyOn(globalThis, 'fetch');
+    const head = `${location.origin}/analyze?layout=qwerty&share=1#layout=`;
+    const over = `${head}${'A'.repeat(MAX_STORED_TARGET_CHARS - (head.length - location.origin.length) + 1)}`;
+    expect(over.length - location.origin.length).toBe(MAX_STORED_TARGET_CHARS + 1);
+    render(<ShareButton createTarget={async () => over} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await screen.findByLabelText('Regular link');
+    await publish(user, 'Create short link');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/too large for a short link/i);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(session).not.toHaveBeenCalled();
+    fetcher.mockRestore();
+    session.mockRestore();
+    auth.useGitHubSession.setState({ status: 'unknown' });
+    vi.unstubAllEnvs();
+  });
+
   it('selects the regular link if clipboard copying fails', async () => {
     const user = userEvent.setup();
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
     render(
-      <ShareButton
-        createTarget={async () =>
-          `${location.origin}/analyze?corpus=pt-br-general&layout=qwerty&share=1`
-        }
-      />,
+      <ShareButton createTarget={async () => `${location.origin}/analyze?layout=qwerty&share=1`} />,
     );
     await user.click(screen.getByRole('button', { name: 'Share link' }));
     const input = (await screen.findByLabelText('Regular link')) as HTMLInputElement;
@@ -98,11 +124,7 @@ describe('short-link dialog', () => {
     vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
     auth.useGitHubSession.setState({ status: 'unavailable' });
     render(
-      <ShareButton
-        createTarget={async () =>
-          `${location.origin}/analyze?corpus=pt-br-general&layout=qwerty&share=1`
-        }
-      />,
+      <ShareButton createTarget={async () => `${location.origin}/analyze?layout=qwerty&share=1`} />,
     );
     await userEvent.click(screen.getByRole('button', { name: 'Share link' }));
     expect(screen.getByText('Short links are unavailable on this site.')).toBeInTheDocument();
@@ -133,11 +155,7 @@ describe('short-link dialog', () => {
         }),
       );
     render(
-      <ShareButton
-        createTarget={async () =>
-          `${location.origin}/analyze?corpus=pt-br-general&layout=qwerty&share=1`
-        }
-      />,
+      <ShareButton createTarget={async () => `${location.origin}/analyze?layout=qwerty&share=1`} />,
     );
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Share link' }));
@@ -179,8 +197,7 @@ describe('short-link dialog', () => {
           headers: { 'Content-Type': 'application/json' },
         }),
       );
-    const createTarget = async () =>
-      `${location.origin}/analyze?corpus=pt-br-general&layout=qwerty&share=1`;
+    const createTarget = async () => `${location.origin}/analyze?layout=qwerty&share=1`;
     const user = userEvent.setup();
     const view = render(<ShareButton createTarget={createTarget} />);
     await user.click(screen.getByRole('button', { name: 'Share link' }));
@@ -218,8 +235,7 @@ describe('short-link dialog', () => {
         }),
       );
     let layout = 'qwerty';
-    const createTarget = async () =>
-      `${location.origin}/analyze?corpus=pt-br-general&layout=${layout}&share=1`;
+    const createTarget = async () => `${location.origin}/analyze?layout=${layout}&share=1`;
     const user = userEvent.setup();
     render(<ShareButton createTarget={createTarget} />);
     await user.click(screen.getByRole('button', { name: 'Share link' }));
@@ -260,8 +276,7 @@ describe('short-link dialog', () => {
         }),
       );
     let layout = 'qwerty';
-    const createTarget = async () =>
-      `${location.origin}/analyze?corpus=pt-br-general&layout=${layout}&share=1`;
+    const createTarget = async () => `${location.origin}/analyze?layout=${layout}&share=1`;
     const user = userEvent.setup();
     render(<ShareButton createTarget={createTarget} />);
     await user.click(screen.getByRole('button', { name: 'Share link' }));
@@ -301,8 +316,7 @@ describe('short-link dialog', () => {
         headers: { 'Content-Type': 'application/json' },
       }),
     );
-    const createTarget = async () =>
-      `${location.origin}/analyze?corpus=pt-br-general&layout=qwerty&share=1`;
+    const createTarget = async () => `${location.origin}/analyze?layout=qwerty&share=1`;
     const user = userEvent.setup();
     render(<ShareButton createTarget={createTarget} />);
     await user.click(screen.getByRole('button', { name: 'Share link' }));
@@ -312,7 +326,7 @@ describe('short-link dialog', () => {
     const other = `${Date.now()}.${crypto.randomUUID()}`;
     sessionStorage.setItem(
       'layerbench.snapshot.pending',
-      JSON.stringify({ target: '/analyze?layout=other', key: other, accountId: 1 }),
+      JSON.stringify({ target: '/analyze?layout=other&share=1', key: other, accountId: 1 }),
     );
     release({ kind: 'ready', session: 'sealed', accountId: 1 });
     await user.click(await screen.findByRole('button', { name: 'Abandon previous retry' }));
@@ -347,11 +361,7 @@ describe('short-link dialog', () => {
       );
     const user = userEvent.setup();
     render(
-      <ShareButton
-        createTarget={async () =>
-          `${location.origin}/analyze?corpus=pt-br-general&layout=qwerty&share=1`
-        }
-      />,
+      <ShareButton createTarget={async () => `${location.origin}/analyze?layout=qwerty&share=1`} />,
     );
     await user.click(screen.getByRole('button', { name: 'Share link' }));
     await screen.findByLabelText('Regular link');
@@ -393,7 +403,7 @@ describe('short-link dialog', () => {
       );
     const user = userEvent.setup();
     const target = (name: string) => async () =>
-      `${location.origin}/analyze?corpus=pt-br-general&layout=${name}&share=1`;
+      `${location.origin}/analyze?layout=${name}&share=1`;
     const first = render(<ShareButton createTarget={target('qwerty')} />);
     await user.click(screen.getByRole('button', { name: 'Share link' }));
     await screen.findByLabelText('Regular link');
@@ -451,8 +461,7 @@ describe('short-link dialog', () => {
       .spyOn(globalThis, 'fetch')
       .mockReturnValueOnce(firstResponse)
       .mockResolvedValueOnce(ok());
-    const target = async () =>
-      `${location.origin}/analyze?corpus=pt-br-general&layout=qwerty&share=1`;
+    const target = async () => `${location.origin}/analyze?layout=qwerty&share=1`;
     const user = userEvent.setup();
     const first = render(<ShareButton createTarget={target} />);
     await user.click(screen.getByRole('button', { name: 'Share link' }));
@@ -486,11 +495,7 @@ describe('short-link dialog', () => {
     const session = vi.spyOn(auth, 'sharingSession').mockResolvedValue({ kind: 'unavailable' });
     const fetcher = vi.spyOn(globalThis, 'fetch');
     render(
-      <ShareButton
-        createTarget={async () =>
-          `${location.origin}/analyze?corpus=pt-br-general&layout=qwerty&share=1`
-        }
-      />,
+      <ShareButton createTarget={async () => `${location.origin}/analyze?layout=qwerty&share=1`} />,
     );
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Share link' }));
@@ -506,9 +511,49 @@ describe('short-link dialog', () => {
   });
 });
 
+describe('a pending retry', () => {
+  it('is dropped when its target is not a valid share', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    sessionStorage.setItem(
+      'layerbench.snapshot.pending',
+      JSON.stringify({
+        target: '/library?layout=qwerty&share=1',
+        key: `${Date.now()}.${crypto.randomUUID()}`,
+        accountId: 1,
+      }),
+    );
+    const user = userEvent.setup();
+    render(
+      <ShareButton createTarget={async () => `${location.origin}/analyze?layout=qwerty&share=1`} />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await screen.findByLabelText('Regular link');
+    expect(screen.getByRole('button', { name: 'Create short link' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    sessionStorage.clear();
+    auth.useGitHubSession.setState({ status: 'unknown' });
+    vi.unstubAllEnvs();
+  });
+});
+
+describe('the dialog copy', () => {
+  it('describes what is shared as layouts, with nothing said of an analysis', async () => {
+    const user = userEvent.setup();
+    render(
+      <ShareButton createTarget={async () => `${location.origin}/analyze?layout=qwerty&share=1`} />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent(/layouts as they are now, and the layer each shows/i);
+    expect(dialog).not.toHaveTextContent(/setting|corpus|rule|analysis/i);
+  });
+});
+
 describe('one Share button', () => {
-  const publicTarget: ShareTarget = {
-    portable: 'https://example.com/analyze?corpus=pt-br-general&layout=qwerty&share=1',
+  const publicTarget: ShareOffer = {
+    path: '/analyze?layout=qwerty&share=1',
+    link: 'https://example.com/analyze?layout=qwerty&share=1',
     decision: { kind: 'public', url: 'https://layerbench.github.io/layout/qwerty/' },
   };
 
@@ -540,19 +585,19 @@ describe('one Share button', () => {
     );
   });
 
-  it('offers the portable link without sign-in when the page is not published', async () => {
+  it('offers the regular link without sign-in when the page is not published', async () => {
     auth.useGitHubSession.setState({ status: 'signed-out' });
     const user = userEvent.setup();
     render(
       <SharePress
         createTarget={async () => ({
           ...publicTarget,
-          decision: { kind: 'snapshot', reason: 'unpublished' },
+          decision: { kind: 'long', reason: 'unpublished' },
         })}
       />,
     );
     await user.click(screen.getByRole('button', { name: 'Share link' }));
-    expect(await screen.findByLabelText('Regular link')).toHaveValue(publicTarget.portable);
+    expect(await screen.findByLabelText('Regular link')).toHaveValue(publicTarget.link);
     expect(screen.getByText(/not published yet/i)).toBeInTheDocument();
     expect(screen.getByText(/follows the current public version/i)).toBeInTheDocument();
   });
@@ -561,7 +606,7 @@ describe('one Share button', () => {
     vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
     auth.useGitHubSession.setState({ status: 'signed-in' });
     const user = userEvent.setup();
-    render(<ShareButton createTarget={async () => publicTarget.portable} />);
+    render(<ShareButton createTarget={async () => publicTarget.link} />);
     await user.click(screen.getByRole('button', { name: 'Share link' }));
     const create = await screen.findByRole('button', { name: 'Create short link' });
     expect(create).toBeDisabled();

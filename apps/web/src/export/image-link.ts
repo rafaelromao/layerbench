@@ -1,11 +1,12 @@
 import { sharingSession } from '../auth/github-session.js';
+import { MAX_STORED_TARGET_CHARS } from '../url/share-contract.js';
+import { verifyShareTarget } from '../url/share-link.js';
 import { publishSnapshot } from '../url/snapshot-api.js';
-import { openSnapshotTarget } from '../url/snapshot-target.js';
 import { snapshotMessages } from '../views/ShareButton.js';
 
 export type ImageLinkResult = { ok: true; url: string } | { ok: false; error: string };
 
-/** Links already made, by the exact portable target they open: reused, never made twice. */
+/** Links already made, by the exact share target they open: reused, never made twice. */
 const created = new Map<string, string>();
 /** The idempotency key of a request that has not answered, so a retry is the same request. */
 const keys = new Map<string, string>();
@@ -22,22 +23,18 @@ export function resetImageLinks(): void {
 }
 
 /**
- * Make the snapshot link of `target` (the portable address the image was frozen with), after the
- * user chose to. It is the Share flow's own steps: the same checks on the target, the same session,
- * the same service and the same messages. A link made before for this target is returned as it is.
+ * Make the stored link of `target` (the share the image was frozen with, as the site's relative
+ * address), after the user chose to. It is the Share flow's own steps: the same checks on the target,
+ * the same session, the same service and the same messages. A link made before for this target is
+ * returned as it is.
  */
 export async function createImageLink(target: string): Promise<ImageLinkResult> {
   const known = created.get(target);
   if (known) return { ok: true, url: known };
   try {
-    const address = new URL(target);
-    const base = new URL(import.meta.env.BASE_URL, location.origin);
-    if (address.origin !== location.origin || !address.pathname.startsWith(base.pathname))
-      return { ok: false, error: 'This link is not on this LayerBench site.' };
-    const path = `/${address.pathname.slice(base.pathname.length)}${address.search}${address.hash}`;
-    if (path.length > 48 * 1024)
-      return { ok: false, error: 'This view is too large for a short link.' };
-    const checked = await openSnapshotTarget(path, location.origin);
+    if (target.length > MAX_STORED_TARGET_CHARS)
+      return { ok: false, error: 'These layouts are too large for a short link.' };
+    const checked = await verifyShareTarget(target);
     if (!checked.ok) return { ok: false, error: checked.error };
     const session = await sharingSession();
     if (session.kind === 'sign-in') return { ok: false, error: snapshotMessages['sign-in'] };
@@ -47,7 +44,7 @@ export async function createImageLink(target: string): Promise<ImageLinkResult> 
     const result = await publishSnapshot(
       import.meta.env.VITE_AUTH_ORIGIN ?? '',
       session.session,
-      path,
+      target,
       key,
     );
     if (result.kind !== 'created') {

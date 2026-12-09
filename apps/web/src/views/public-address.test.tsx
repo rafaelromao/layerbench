@@ -42,24 +42,22 @@ describe('the address bar of a public view', () => {
     await waitFor(() => expect(address()).toBe('/compare/colemak/qwerty/'));
   }, 60_000);
 
-  it('leaves a resolved share link as it opened, and mints no code', async () => {
+  it('opens a resolved short link on the reader’s own settings, with no share marker, and mints no code', async () => {
     vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
     const real = globalThis.fetch;
     const fetched = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) =>
       String(input).includes('/api/share/')
-        ? new Response(
-            JSON.stringify({ target: '/analyze?corpus=pt-br-general&layout=qwerty&share=1' }),
-            {
-              headers: { 'Content-Type': 'application/json' },
-            },
-          )
+        ? new Response(JSON.stringify({ target: '/analyze?layout=qwerty&share=1' }), {
+            headers: { 'Content-Type': 'application/json' },
+          })
         : real(input, init),
     );
     const route = renderRoute('/?share=xPt0aO', { storage: new MemoryStorage() });
-    await waitFor(() => expect(route.currentPath()).toBe('/analyze'));
+    await waitFor(() => expect(route.currentPath()).not.toBe('/'));
     await shareButton();
-    expect(route.currentAddress()).toContain('layout=qwerty');
-    expect(route.currentAddress()).not.toMatch(/^\/layout\//);
+    expect(route.currentAddress()).not.toContain('share');
+    expect(route.currentAddress()).not.toContain('corpus');
+    expect(route.currentAddress()).not.toContain('rules');
     expect(fetched.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
   }, 60_000);
 

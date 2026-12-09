@@ -12,7 +12,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { MemoryLink } from '../test/memory-link.js';
 import { MemoryStorage } from '../test/memory-storage.js';
 import { parseParams, type RawSearch } from '../url/params.js';
-import { isPortableLayoutRef } from '../url/share-target.js';
 import { webDrafts } from './drafts.js';
 import { layoutSnapshot } from './open.js';
 import { useRouterLink } from './router-link.js';
@@ -264,26 +263,6 @@ describe('The link through the router', () => {
     h.link.write('dvorak', 'open');
     await h.settled();
     expect(h.search().layer).toBeUndefined();
-  });
-
-  it('keeps portable rule snapshots when a public layout is opened', async () => {
-    const h = await routerHarness(
-      'qwerty',
-      'share=1&rules=custom%3Astrict&rulesSnapshot=v1.encoded',
-    );
-    expect(String(h.search().share)).toBe('1');
-    expect(h.search().rulesSnapshot).toBe('v1.encoded');
-    expect(isPortableLayoutRef('qwerty')).toBe(true);
-
-    h.link.write('qwerty', 'open');
-    await h.settled();
-
-    expect(h.search()).toMatchObject({
-      layout: 'qwerty',
-      share: '1',
-      rules: 'custom:strict',
-      rulesSnapshot: 'v1.encoded',
-    });
   });
 
   it('does not count the landing of its own write as navigation', async () => {

@@ -1,6 +1,7 @@
 import type { PublishedCatalog } from '@layerbench/core';
 import type { AppRouter } from '../router.js';
-import type { RawSearch } from './params.js';
+import { DEFAULT_PARAMS, type RawSearch } from './params.js';
+import { isPublicRef, type ShareTarget } from './share-contract.js';
 import { decideShare } from './share-decision.js';
 
 /** The address the browser shows, read and replaced in place; the one seam to `window`. */
@@ -28,6 +29,35 @@ export const browserAddress: AddressPort = {
 
 const trim = (path: string) => (path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path);
 
+const VIEW_KEYS = new Set(['layout', 'b', 'layer', 'layerA', 'layerB']);
+
+/**
+ * The public page the address may show, for the view the router holds: unlike a share, which carries
+ * layouts and layers only, an address is also the view's own state, so it names a public page only
+ * while every setting is what a bare public page opens with. A reload must open what is on screen.
+ */
+function publicAddress(
+  route: 'analyze' | 'compare',
+  search: RawSearch,
+  catalog: PublishedCatalog | null,
+): string | null {
+  const settings = Object.entries(search).filter(
+    ([key, value]) => value !== undefined && !VIEW_KEYS.has(key),
+  );
+  if (!settings.every(([key, value]) => key === 'corpus' && value === DEFAULT_PARAMS.corpus))
+    return null;
+  if (['layer', 'layerA', 'layerB'].some((key) => (search[key] ?? '0') !== '0')) return null;
+  const { layout, b } = search;
+  if (layout === undefined || !isPublicRef(layout)) return null;
+  let target: ShareTarget = { route: 'analyze', a: { ref: layout, layer: 0 } };
+  if (route === 'compare') {
+    if (b === undefined || !isPublicRef(b)) return null;
+    target = { route, a: target.a, b: { ref: b, layer: 0 } };
+  }
+  const decision = decideShare(target, catalog);
+  return decision.kind === 'public' ? decision.url : null;
+}
+
 /** Whether two addresses are the same page, the query in any order: the router writes it sorted. */
 function sameAddress(a: string, b: string): boolean {
   const canonical = (href: string) => {
@@ -40,7 +70,7 @@ function sameAddress(a: string, b: string): boolean {
 
 /**
  * Show the readable public path for an Analyze or Compare view the Share button would share by one
- * (`decideShare`: the same decision, so the two never disagree), and the ordinary long address for
+ * (`decideShare`, once the view is at the defaults a bare public page opens with), and the ordinary long address for
  * every other. Only the two addresses this view can have are ever replaced, its long one and its
  * public one: whatever else is there, an OAuth callback's parameters or a fragment of someone
  * else's, is left alone. Nothing here navigates, so no history entry is added and nothing remounts.
@@ -64,17 +94,15 @@ export function syncPublicAddress(opts: {
     search: location.search as never,
     ...(location.hash ? { hash: location.hash } : {}),
   } as never).publicHref;
-  const decision = location.hash
+  const url = location.hash
     ? null
-    : decideShare(
-        {
-          route: route === '/analyze' ? 'analyze' : 'compare',
-          search: location.search as RawSearch,
-        },
+    : publicAddress(
+        route === '/analyze' ? 'analyze' : 'compare',
+        location.search as RawSearch,
         catalog,
       );
   const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-  const alias = decision?.kind === 'public' ? `${base}${new URL(decision.url).pathname}` : null;
+  const alias = url !== null ? `${base}${new URL(url).pathname}` : null;
   const wanted = alias !== null && !held ? alias : long;
   const current = port.current();
   if (sameAddress(current, wanted)) return null;

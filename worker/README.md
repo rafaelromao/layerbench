@@ -1,13 +1,14 @@
 # Snapshot sharing Worker
 
-The sign-in Worker also serves LayerBench's snapshot API. The public link is always
-`https://layerbench.github.io/?share=<id>`; Pages opens it in the browser. Static
-aliases, previews, ordinary Pages routes and portable long links do not use D1.
+The sign-in Worker also serves LayerBench's share API: it stores the layouts of an Analyze view or
+a Compare pair, never the analysis settings, so a six-character link can stand for them. The public
+link is always `https://layerbench.github.io/?share=<id>`; Pages opens it in the browser. Static
+aliases, previews, ordinary Pages routes and regular long links do not use D1.
 
 The browser's snapshot sharing feature is separately disabled by default. Set
 `VITE_SNAPSHOT_SHARING_ENABLED=true` only in a Pages build after the production Worker has been
-deployed and verified on Workers Free. Without that build setting, existing analysis and regular
-portable links continue to work, and no snapshot requests are made.
+deployed and verified on Workers Free. Without that build setting, regular links
+continue to work, and no snapshot requests are made.
 
 ## Activate short links on the production site
 
@@ -72,9 +73,10 @@ the Workers Free release gate below has passed.
 6. To roll back, set the frontend variable to `false` and run the same
    forced publication on `main`. If needed, set `SHARING_ENABLED: "false"`
    and redeploy the Worker, retaining ordinary sign-in and long-link behavior.
-   The snapshot database can be deliberately recreated by the owner when the
-   sharing contract changes; do not reset it as part of routine activation or
-   rollback. Never delete unrelated resources or GitHub-stored data.
+   The stored layouts follow one contract, and the Worker keeps no other. The
+   owner starts it from a fresh database, created by the steps above; do not
+   reset the database as part of routine activation or rollback. Never delete
+   unrelated resources or GitHub-stored data.
 
 Track the real production check in #263; the implementation PR or a successful
 Worker deploy alone does not complete activation.
@@ -82,14 +84,18 @@ Worker deploy alone does not complete activation.
 ## API
 
 - `POST /api/share`, `Content-Type: application/json`, from `ALLOWED_ORIGINS`.
-  Send `{ "session": "...", "target": "/analyze?...&share=1", "idempotencyKey": "..." }`.
-  `target` is the canonical relative Analyze or Compare portable URL, including
-  any fragment. Limit: 48 KiB for the target and 51 KiB for the JSON request.
-  The Worker checks the route, known parameters, canonical order, size and
-  characters. It does not inflate layouts or decode rules, which keeps a create
-  within the Free CPU limit: the browser validates their contents before it
-  creates a link (#217) and again when it opens one. Targets beyond these limits
-  can still be shared as ordinary links when the browser's portable URL limits allow.
+  Send `{ "session": "...", "target": "/analyze?layout=...&share=1", "idempotencyKey": "..." }`.
+  `target` is the canonical relative Analyze or Compare layout-sharing URL, including
+  any fragment: the layouts (a public reference, or a snapshot of a custom one)
+  and the layer each shows, and no other field. Limit: 48 KiB for the target and
+  51 KiB for the JSON request. The Worker checks the route, the fields the contract
+  allows (one definition, `apps/web/src/url/share-contract.ts`, which the
+  browser uses too), canonical order, size and characters, and refuses any other
+  field, a repeated or malformed value and an unknown layer. It does not inflate
+  layouts, which keeps a create within the Free CPU limit: the browser validates
+  their contents before it creates a link (#217) and again when it opens one.
+  Targets beyond these limits can still be shared as regular links when the
+  browser's URL limits allow.
   Sign in again if the existing session predates the GitHub account ID field.
 - Generate the key at explicit publication: `` `${Date.now()}.${crypto.randomUUID()}` ``.
   Keep the exact key and target on retry, including after a lost response and
@@ -110,7 +116,9 @@ Worker deploy alone does not complete activation.
 
 Status: the gate passed on 2026-12-03 (the staging run below), `layerbench-shares` was
 provisioned with both migrations, and `wrangler.jsonc` sets `SHARING_ENABLED: "true"` with
-its binding, so a deploy of this Worker enables sharing. Staging was removed afterwards. To
+its binding, so a deploy of this Worker enables sharing. Staging was removed afterwards. That
+run covered the Worker as it was then, not the validator now in this repository, whose CPU on
+Workers Free is still to be measured (see Validator CPU below). To
 set up another account, or to repeat the check, follow the steps in order; before provisioning
 or enabling,
 verify in the Cloudflare dashboard that the account hosting `layerbench-auth`
@@ -231,9 +239,10 @@ SHARING_METRICS=1 pnpm --filter @layerbench/web test src/server/sharing.worker.t
 Sample D1 `meta.rows_read` / `meta.rows_written` from local workerd: create
 15/5; replay 11/0; account refusal 29/0; first access 7/3; warm 2/0; miss 1/0
 (every resolution also reads the budget row that carries the block).
-One local run took 12 ms wall time for a near-limit Compare round trip with
-two multilayer layouts and 100 custom rules (including stubbed OAuth), and
-5 ms to store a highly compressible target, which the Worker never inflates.
+One local run (2026-12-09, with the validator in this repository) took 13 ms wall
+time for a Compare round trip of a structurally valid 48 KiB target of two padded
+blobs (including stubbed OAuth), and 5 ms to store a highly compressible target;
+the Worker opens neither.
 The workerd scheduled event sweeps 2,500 eligible records carrying large
 Compare payloads in five 500-record batches: 15,000 reads and 5,000 reported
 writes. For headroom, budget conservatively
@@ -247,10 +256,23 @@ or no D1 work; this calculation reserves no number of Worker invocations.
 D1/Worker failures fail closed. Do not widen these envelopes without rerunning
 the measurements and checking account usage.
 
+### Validator CPU, not yet measured on Workers Free
+
+The validator checks a target by its shape alone: `parseShareTarget` in
+`apps/web/src/url/share-contract.ts`, on at most 48 KiB, with no inflation. Timed under
+Node 22.16 on a development machine (not a Workers isolate), on a maximal 48 KiB Compare
+target, over 2,000 calls: median 0.68 ms, 99th percentile at most 1.3 ms; the first call
+of a fresh process, the nearest stand-in for a cold isolate, took 4.1 to 4.5 ms in three
+runs. That is a share of the 10 ms Free CPU limit worth checking, and it is not a Workers
+measurement. Before relying on this validator on Workers Free, repeat the staging check
+below with it and read the CPU of creating a near-limit target and of a cold first call.
+
 ### Workers Free staging run (2026-12-03)
 
-An isolated Worker and D1 database (`layerbench-auth-staging`, `layerbench-shares-staging`)
-on a Workers Free account, with sessions minted under a staging-only `SESSION_SECRET`:
+A record of the checks run on that date, on the Worker as it was then; the validator
+above was not part of it. An isolated Worker and D1 database
+(`layerbench-auth-staging`, `layerbench-shares-staging`) on a Workers Free account, with
+sessions minted under a staging-only `SESSION_SECRET`:
 
 - A 48,980-byte Compare target (two multilayer layouts, 100 rules) was created and resolved
   without credentials (200, about 49 KB). A same-key retry replayed (200, same ID), a

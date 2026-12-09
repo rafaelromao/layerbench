@@ -1,83 +1,79 @@
 import { describe, expect, it } from 'vitest';
 import { communityRef } from '../community/ref.js';
+import type { ShareTarget } from './share-contract.js';
 import { decideShare } from './share-decision.js';
 
 const catalog = {
   layouts: ['qwerty', 'community:ada'],
   compares: ['qwerty/community:ada', 'qwerty/qwerty'],
 };
-const analyze = (search: Record<string, string>, rulesSnapshot?: string) =>
-  decideShare(
-    { route: 'analyze', search: { corpus: 'pt-br-general', ...search }, rulesSnapshot },
-    catalog,
-  );
-const compare = (search: Record<string, string>) =>
-  decideShare({ route: 'compare', search: { corpus: 'pt-br-general', ...search } }, catalog);
+const side = (ref: string, layer = 0) => ({ ref, layer });
+const analyze = (ref: string, layer = 0): ShareTarget => ({
+  route: 'analyze',
+  a: side(ref, layer),
+});
+const compare = (a: string, b: string, layerA = 0, layerB = 0): ShareTarget => ({
+  route: 'compare',
+  a: side(a, layerA),
+  b: side(b, layerB),
+});
 
 describe('decideShare', () => {
   it('shares an unchanged bundled layout by its public address', () => {
-    expect(analyze({ layout: 'qwerty' })).toEqual({
+    expect(decideShare(analyze('qwerty'), catalog)).toEqual({
       kind: 'public',
       url: 'https://layerbench.github.io/layout/qwerty/',
     });
   });
 
   it('keeps the community namespace', () => {
-    expect(analyze({ layout: communityRef('ada') })).toEqual({
+    expect(decideShare(analyze(communityRef('ada')), catalog)).toEqual({
       kind: 'public',
       url: 'https://layerbench.github.io/layout/community:ada/',
     });
   });
 
   it('shares two public layouts in order, even the same one twice', () => {
-    expect(compare({ layout: 'qwerty', b: communityRef('ada') })).toEqual({
+    expect(decideShare(compare('qwerty', communityRef('ada')), catalog)).toEqual({
       kind: 'public',
       url: 'https://layerbench.github.io/compare/qwerty/community:ada/',
     });
-    expect(compare({ layout: 'qwerty', b: 'qwerty' })).toMatchObject({ kind: 'public' });
-    expect(compare({ layout: communityRef('ada'), b: 'qwerty' })).toEqual({
-      kind: 'snapshot',
+    expect(decideShare(compare('qwerty', 'qwerty'), catalog)).toMatchObject({ kind: 'public' });
+    expect(decideShare(compare(communityRef('ada'), 'qwerty'), catalog)).toEqual({
+      kind: 'long',
       reason: 'unpublished',
     });
   });
 
-  it.each([
-    ['corpus', { corpus: 'en-general' }],
-    ['mix', { corpus2: 'en-general', mix: '30' }],
-    ['rules', { rules: 'other' }],
-    ['case', { case: 'model' }],
-    ['text', { text: 'num' }],
-    ['space', { space: '1' }],
-    ['sample', { sample: '300000' }],
-    ['features', { off: 'combos' }],
-    ['heat', { heat: 'sfb' }],
-    ['layer', { layer: '1' }],
-  ])('uses a snapshot for a non-default %s', (_name, extra) => {
-    expect(analyze({ layout: 'qwerty', ...extra })).toEqual({
-      kind: 'snapshot',
-      reason: 'settings',
+  it('needs a long link for a layer other than the first, which a public page would lose', () => {
+    expect(decideShare(analyze('qwerty', 1), catalog)).toEqual({ kind: 'long', reason: 'layer' });
+    expect(decideShare(compare('qwerty', 'qwerty', 0, 2), catalog)).toEqual({
+      kind: 'long',
+      reason: 'layer',
+    });
+    expect(decideShare(compare('qwerty', 'qwerty', 3, 0), catalog)).toEqual({
+      kind: 'long',
+      reason: 'layer',
     });
   });
 
-  it('uses a snapshot for a selected Compare layer', () => {
-    expect(compare({ layout: 'qwerty', b: 'qwerty', layerB: '2' })).toMatchObject({
-      kind: 'snapshot',
-      reason: 'settings',
+  it('needs a long link for a custom copy or an edit, on either side', () => {
+    expect(decideShare(analyze('inline:abc'), catalog)).toEqual({ kind: 'long', reason: 'custom' });
+    expect(decideShare(compare('qwerty', 'inline:abc'), catalog)).toEqual({
+      kind: 'long',
+      reason: 'custom',
     });
-  });
-
-  it('treats a custom copy, an edit or a custom rule set as custom', () => {
-    expect(analyze({ layout: 'inline:abc' })).toEqual({ kind: 'snapshot', reason: 'custom' });
-    expect(analyze({ layout: 'custom:mine' })).toEqual({ kind: 'snapshot', reason: 'custom' });
-    expect(analyze({ layout: 'qwerty' }, 'snap')).toEqual({ kind: 'snapshot', reason: 'custom' });
-    expect(compare({ layout: 'qwerty', b: 'inline:abc' })).toMatchObject({ reason: 'custom' });
+    expect(decideShare(compare('inline:abc', 'qwerty', 2), catalog)).toEqual({
+      kind: 'long',
+      reason: 'custom',
+    });
   });
 
   it('never emits a public address for an unpublished page', () => {
-    expect(analyze({ layout: 'colemak' })).toEqual({ kind: 'snapshot', reason: 'unpublished' });
-    expect(decideShare({ route: 'analyze', search: { layout: 'qwerty' } }, null)).toEqual({
-      kind: 'snapshot',
+    expect(decideShare(analyze('colemak'), catalog)).toEqual({
+      kind: 'long',
       reason: 'unpublished',
     });
+    expect(decideShare(analyze('qwerty'), null)).toEqual({ kind: 'long', reason: 'unpublished' });
   });
 });

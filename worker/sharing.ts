@@ -1,5 +1,5 @@
 import { type AuthEnv, sharingAccount } from '../apps/web/src/server/github-auth.js';
-import { parsePortableTarget } from '../apps/web/src/url/share-target.js';
+import { MAX_STORED_TARGET_CHARS, parseShareTarget } from '../apps/web/src/url/share-contract.js';
 import { type BlockAlertEnv, sendBlockAlert } from './block-alert.js';
 import {
   createSnapshot,
@@ -20,8 +20,7 @@ interface RateLimit {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
-const maxTargetBytes = 48 * 1024;
-const maxBodyBytes = maxTargetBytes + 3 * 1024;
+const maxBodyBytes = MAX_STORED_TARGET_CHARS + 3 * 1024;
 const idempotencyKey = /^\d{13}\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const dayMs = 86_400_000;
 
@@ -70,23 +69,13 @@ async function readCreation(request: Request): Promise<Record<string, unknown> |
 }
 
 /**
- * The structure of a portable target: route, known parameters, canonical order, size and
- * characters. The Worker does not inflate layouts or decode rules, which keeps a create within
- * the Free CPU limit. The browser checks the contents before it creates a link and again when
- * it opens one, so a stored target is only ever a request the app validates itself.
+ * The shape of a share target: the one contract the browser writes (`share-contract.ts`), in its
+ * one canonical spelling, within the size bound. The Worker does not inflate the layouts or look
+ * for a public one, which keeps a create within the Free CPU limit. The browser checks the contents
+ * before it creates a link and again when it opens one.
  */
-function validTarget(target: string, origin: string): boolean {
-  if (
-    target.length > maxTargetBytes ||
-    !/^[!-~]+$/.test(target) ||
-    !/^\/(?:analyze|compare)\/?\?/.test(target)
-  )
-    return false;
-  const portable = parsePortableTarget(target, origin, true, true, false);
-  if (!portable.ok) return false;
-  return [portable.fragment.layout, portable.fragment.b].every(
-    (value) => value === undefined || /^inline:[A-Za-z0-9_-]+$/.test(value),
-  );
+function validTarget(target: string): boolean {
+  return target.length <= MAX_STORED_TARGET_CHARS && parseShareTarget(target).ok;
 }
 
 export async function handleSharing(
@@ -141,7 +130,7 @@ export async function handleSharing(
         return reply({ error: 'bad-request' }, 400);
       const account = await sharingAccount(body.session, env.SESSION_SECRET ?? '');
       if (!account) return reply({ error: 'sign-in-required' }, 401);
-      if (typeof body.target !== 'string' || !validTarget(body.target, origin))
+      if (typeof body.target !== 'string' || !validTarget(body.target))
         return reply({ error: 'invalid-target' }, 400);
       const result = await createSnapshot(db, account, body.idempotencyKey, body.target, onBlock);
       switch (result.status) {

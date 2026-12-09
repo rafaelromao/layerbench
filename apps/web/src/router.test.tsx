@@ -82,12 +82,9 @@ describe('homepage snapshot links', () => {
   it('opens a verified public target when sharing is enabled', async () => {
     vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
     const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
-        JSON.stringify({ target: '/analyze?corpus=pt-br-general&layout=qwerty&share=1' }),
-        {
-          headers: { 'Content-Type': 'application/json' },
-        },
-      ),
+      new Response(JSON.stringify({ target: '/analyze?layout=qwerty&share=1' }), {
+        headers: { 'Content-Type': 'application/json' },
+      }),
     );
     const route = renderRoute('/?share=xPt0aO&utm=discard&__duplicateShare=1#share=other');
     await waitFor(() => expect(route.currentPath()).toBe('/analyze'));
@@ -114,7 +111,7 @@ describe('homepage snapshot links', () => {
     const inline = encodeURIComponent(`inline:${blob}`);
     const fragment = view === 'compare' ? `b=${inline}&layout=${inline}` : `layout=${inline}`;
     const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({ target: `/${view}?corpus=en-general&share=1#${fragment}` }), {
+      new Response(JSON.stringify({ target: `/${view}?share=1#${fragment}` }), {
         headers: { 'Content-Type': 'application/json' },
       }),
     );

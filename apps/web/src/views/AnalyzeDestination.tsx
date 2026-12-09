@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { toast } from '../state/toasts.js';
+import { addressTooLong } from '../url/address-budget.js';
 import type { RawSearch } from '../url/params.js';
-import { portableSearchTooLong } from '../url/share-target.js';
 
 export function AnalyzeDestination({
   search,
@@ -14,15 +14,13 @@ export function AnalyzeDestination({
   children: string;
   className: string;
 }) {
-  if (portableSearchTooLong('analyze', search, window.location.origin))
+  if (addressTooLong('analyze', search, window.location.origin))
     return (
       <button
         type="button"
         className={className}
         aria-label={label}
-        onClick={() =>
-          toast.error('This URL would be too long. Choose a smaller custom rule set or layout.')
-        }
+        onClick={() => toast.error('This URL would be too long. Choose a smaller layout.')}
       >
         {children}
       </button>
