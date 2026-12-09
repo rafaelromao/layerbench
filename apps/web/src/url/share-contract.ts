@@ -34,6 +34,12 @@ export type ShareTargetResult = { ok: true; target: ShareTarget } | { ok: false;
 /** Chromium refuses an address of 2 Mi characters; the origin and path take a little of it. */
 export const MAX_SHARE_TARGET_CHARS = 2_000_000;
 
+/**
+ * The most a stored (short) link keeps: the browser refuses a larger target before it asks, and the
+ * Worker refuses it again. A target is printable ASCII, so its characters are its bytes.
+ */
+export const MAX_STORED_TARGET_CHARS = 48 * 1024;
+
 /** The marker of the contract, and its one value. */
 const MARKER = 'share';
 const VERSION = '1';

@@ -116,7 +116,9 @@ Worker deploy alone does not complete activation.
 
 Status: the gate passed on 2026-12-03 (the staging run below), `layerbench-shares` was
 provisioned with both migrations, and `wrangler.jsonc` sets `SHARING_ENABLED: "true"` with
-its binding, so a deploy of this Worker enables sharing. Staging was removed afterwards. To
+its binding, so a deploy of this Worker enables sharing. Staging was removed afterwards. That
+run covered the Worker as it was then, not the validator now in this repository, whose CPU on
+Workers Free is still to be measured (see Validator CPU below). To
 set up another account, or to repeat the check, follow the steps in order; before provisioning
 or enabling,
 verify in the Cloudflare dashboard that the account hosting `layerbench-auth`
@@ -237,9 +239,10 @@ SHARING_METRICS=1 pnpm --filter @layerbench/web test src/server/sharing.worker.t
 Sample D1 `meta.rows_read` / `meta.rows_written` from local workerd: create
 15/5; replay 11/0; account refusal 29/0; first access 7/3; warm 2/0; miss 1/0
 (every resolution also reads the budget row that carries the block).
-One local run took 12 ms wall time for a near-limit Compare round trip with
-two multilayer layouts (including stubbed OAuth), and
-5 ms to store a highly compressible target, which the Worker never inflates.
+One local run (2026-12-09, with the validator in this repository) took 13 ms wall
+time for a Compare round trip of a structurally valid 48 KiB target of two padded
+blobs (including stubbed OAuth), and 5 ms to store a highly compressible target;
+the Worker opens neither.
 The workerd scheduled event sweeps 2,500 eligible records carrying large
 Compare payloads in five 500-record batches: 15,000 reads and 5,000 reported
 writes. For headroom, budget conservatively
@@ -253,12 +256,25 @@ or no D1 work; this calculation reserves no number of Worker invocations.
 D1/Worker failures fail closed. Do not widen these envelopes without rerunning
 the measurements and checking account usage.
 
+### Validator CPU, not yet measured on Workers Free
+
+The validator checks a target by its shape alone: `parseShareTarget` in
+`apps/web/src/url/share-contract.ts`, on at most 48 KiB, with no inflation. Timed under
+Node 22.16 on a development machine (not a Workers isolate), on a maximal 48 KiB Compare
+target, over 2,000 calls: median 0.68 ms, 99th percentile at most 1.3 ms; the first call
+of a fresh process, the nearest stand-in for a cold isolate, took 4.1 to 4.5 ms in three
+runs. That is a share of the 10 ms Free CPU limit worth checking, and it is not a Workers
+measurement. Before relying on this validator on Workers Free, repeat the staging check
+below with it and read the CPU of creating a near-limit target and of a cold first call.
+
 ### Workers Free staging run (2026-12-03)
 
-An isolated Worker and D1 database (`layerbench-auth-staging`, `layerbench-shares-staging`)
-on a Workers Free account, with sessions minted under a staging-only `SESSION_SECRET`:
+A record of the checks run on that date, on the Worker as it was then; the validator
+above was not part of it. An isolated Worker and D1 database
+(`layerbench-auth-staging`, `layerbench-shares-staging`) on a Workers Free account, with
+sessions minted under a staging-only `SESSION_SECRET`:
 
-- A 48,980-byte Compare target (two multilayer layouts) was created and resolved
+- A 48,980-byte Compare target (two multilayer layouts, 100 rules) was created and resolved
   without credentials (200, about 49 KB). A same-key retry replayed (200, same ID), a
   conflicting target returned 409, ten creations succeeded and the eleventh returned 429
   `account-quota`. An absolute URL, an oversized target and a malformed compressed layout
@@ -266,7 +282,7 @@ on a Workers Free account, with sessions minted under a staging-only `SESSION_SE
 - The scheduled sweep expired 2,500 seeded records of about 49 KB each (active 2,511 to 11):
   8 ms CPU, 3.56 s wall time, outcome `ok`. The database was 127 MB after seeding.
 - Resolution used 1-2 ms CPU per `wrangler tail`. While the Worker still inflated and
-  validated layouts, creating a near-limit target used 11-56 ms CPU (median about
+  validated layouts and rules, creating a near-limit target used 11-56 ms CPU (median about
   30 ms), above the documented 10 ms Free limit. After validation of contents moved to the
   browser, eight creations of the same 48,980-byte target used 2-8 ms (median 3 ms).
   This is one location and a few isolates, so it does not certify headroom; the hard block

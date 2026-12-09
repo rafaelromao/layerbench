@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { sharingSession, signIn, useGitHubSession } from '../auth/github-session.js';
 import { toast } from '../state/toasts.js';
-import { parseShareTarget } from '../url/share-contract.js';
+import { MAX_STORED_TARGET_CHARS, parseShareTarget } from '../url/share-contract.js';
 import type { LongLinkReason } from '../url/share-decision.js';
 import { verifyShareTarget } from '../url/share-link.js';
 import type { ShareOffer } from '../url/share-offer.js';
@@ -37,7 +37,7 @@ function readPending(): Pending | null {
       Number.isSafeInteger(value.accountId) &&
       value.accountId > 0 &&
       /^\d+\.[0-9a-f-]{36}$/i.test(value.key) &&
-      // A request made for a link this contract no longer writes is not one to retry.
+      // A pending request whose target is not a valid share is not one to retry.
       parseShareTarget(value.target).ok
     )
       return { target: value.target, key: value.key, accountId: value.accountId };
@@ -66,7 +66,7 @@ const reasonText: Record<LongLinkReason, string> = {
 /**
  * The one Share entry point. An unchanged public layout (or two) on its first layer is copied as its
  * public address at once; any other view opens the dialog, where its regular link is always at
- * hand and a stored link is made only after explicit consent.
+ * hand and a short link is made only after explicit consent.
  */
 export function ShareButton({ createTarget }: { createTarget: () => Promise<ShareOffer | null> }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -164,7 +164,7 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
           'The earlier request may have succeeded. Reopen the original view to retry it, or abandon that retry to share this view.',
         );
       }
-      if (target.length > 48 * 1024)
+      if (target.length > MAX_STORED_TARGET_CHARS)
         throw new Error(
           'These layouts are too large for a short link. Copy the regular link instead.',
         );
@@ -300,11 +300,11 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
               <p>{reasonText[reason]}</p>
               <p>
                 The regular link below holds the layouts as they are now, and the layer each shows,
-                and needs no account. A stored link is for those exact layouts, while a public link
+                and needs no account. A short link is for those exact layouts, while a public link
                 follows the current public version.
               </p>
               <p>
-                Stored links are public and unlisted: anyone with the link can open them. They are
+                Short links are public and unlisted: anyone with the link can open them. They are
                 not for private information, and inactive links are removed monthly after a year.
               </p>
             </>
@@ -363,7 +363,7 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
                 checked={consent}
                 onChange={(e) => setConsent(e.target.checked)}
               />
-              I agree to publish these layouts as a public, unlisted stored link
+              I agree to publish these layouts as a public, unlisted short link
             </label>
           )}
           {canAbandon && (

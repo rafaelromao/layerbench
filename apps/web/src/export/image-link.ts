@@ -1,4 +1,5 @@
 import { sharingSession } from '../auth/github-session.js';
+import { MAX_STORED_TARGET_CHARS } from '../url/share-contract.js';
 import { verifyShareTarget } from '../url/share-link.js';
 import { publishSnapshot } from '../url/snapshot-api.js';
 import { snapshotMessages } from '../views/ShareButton.js';
@@ -31,7 +32,7 @@ export async function createImageLink(target: string): Promise<ImageLinkResult> 
   const known = created.get(target);
   if (known) return { ok: true, url: known };
   try {
-    if (target.length > 48 * 1024)
+    if (target.length > MAX_STORED_TARGET_CHARS)
       return { ok: false, error: 'These layouts are too large for a short link.' };
     const checked = await verifyShareTarget(target);
     if (!checked.ok) return { ok: false, error: checked.error };

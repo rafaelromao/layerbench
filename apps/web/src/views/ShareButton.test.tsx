@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import * as auth from '../auth/github-session.js';
+import { MAX_STORED_TARGET_CHARS } from '../url/share-contract.js';
 import type { ShareOffer } from '../url/share-offer.js';
 import { ShareButton as SharePress } from './ShareButton.js';
 
@@ -75,6 +76,30 @@ describe('short-link dialog', () => {
       `${location.origin}/?share=xPt0aO`,
     );
     expect(fetcher).toHaveBeenCalledOnce();
+    fetcher.mockRestore();
+    session.mockRestore();
+    auth.useGitHubSession.setState({ status: 'unknown' });
+    vi.unstubAllEnvs();
+  });
+
+  it('refuses a target over the stored limit before it asks the service for anything', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    const session = vi
+      .spyOn(auth, 'sharingSession')
+      .mockResolvedValue({ kind: 'ready', session: 'sealed', accountId: 1 });
+    const fetcher = vi.spyOn(globalThis, 'fetch');
+    const head = `${location.origin}/analyze?layout=qwerty&share=1#layout=`;
+    const over = `${head}${'A'.repeat(MAX_STORED_TARGET_CHARS - (head.length - location.origin.length) + 1)}`;
+    expect(over.length - location.origin.length).toBe(MAX_STORED_TARGET_CHARS + 1);
+    render(<ShareButton createTarget={async () => over} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await screen.findByLabelText('Regular link');
+    await publish(user, 'Create short link');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/too large for a short link/i);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(session).not.toHaveBeenCalled();
     fetcher.mockRestore();
     session.mockRestore();
     auth.useGitHubSession.setState({ status: 'unknown' });
@@ -486,14 +511,14 @@ describe('short-link dialog', () => {
   });
 });
 
-describe('a retry left from before', () => {
-  it('is dropped when it was made for a link the contract no longer writes', async () => {
+describe('a pending retry', () => {
+  it('is dropped when its target is not a valid share', async () => {
     vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
     auth.useGitHubSession.setState({ status: 'signed-in' });
     sessionStorage.setItem(
       'layerbench.snapshot.pending',
       JSON.stringify({
-        target: '/analyze?corpus=en-general&layout=qwerty&share=1',
+        target: '/library?layout=qwerty&share=1',
         key: `${Date.now()}.${crypto.randomUUID()}`,
         accountId: 1,
       }),
@@ -510,7 +535,9 @@ describe('a retry left from before', () => {
     auth.useGitHubSession.setState({ status: 'unknown' });
     vi.unstubAllEnvs();
   });
+});
 
+describe('the dialog copy', () => {
   it('describes what is shared as layouts, with nothing said of an analysis', async () => {
     const user = userEvent.setup();
     render(

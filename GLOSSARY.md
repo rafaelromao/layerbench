@@ -206,6 +206,7 @@ _Avoid_: portable link
 The readable address on `layerbench.github.io` of an unchanged bundled or community layout, or of a
 comparison of two, on their first layers. It follows the layout as currently published and holds no
 copy of it.
+_Avoid_: public alias, static link
 
 **Short link**:
 Also called a stored link. It is made from **Share link** only after the user agrees to publish it, and is a public, unlisted link to a snapshot of the layouts of an Analyze layout or Compare pair, without their analysis settings.

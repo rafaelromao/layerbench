@@ -1,5 +1,5 @@
 import { type AuthEnv, sharingAccount } from '../apps/web/src/server/github-auth.js';
-import { parseShareTarget } from '../apps/web/src/url/share-contract.js';
+import { MAX_STORED_TARGET_CHARS, parseShareTarget } from '../apps/web/src/url/share-contract.js';
 import { type BlockAlertEnv, sendBlockAlert } from './block-alert.js';
 import {
   createSnapshot,
@@ -20,8 +20,7 @@ interface RateLimit {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
-const maxTargetBytes = 48 * 1024;
-const maxBodyBytes = maxTargetBytes + 3 * 1024;
+const maxBodyBytes = MAX_STORED_TARGET_CHARS + 3 * 1024;
 const idempotencyKey = /^\d{13}\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const dayMs = 86_400_000;
 
@@ -76,7 +75,7 @@ async function readCreation(request: Request): Promise<Record<string, unknown> |
  * before it creates a link and again when it opens one.
  */
 function validTarget(target: string): boolean {
-  return target.length <= maxTargetBytes && parseShareTarget(target).ok;
+  return target.length <= MAX_STORED_TARGET_CHARS && parseShareTarget(target).ok;
 }
 
 export async function handleSharing(

@@ -134,7 +134,7 @@ function holdNextDecompression() {
 
 /**
  * Press Share. A view that has no public address opens the dialog, whose regular link is the
- * portable one: copy it, as a person who wants the long link would.
+ * regular one: copy it, as a person who wants the regular link would.
  */
 async function pressShare(user: ReturnType<typeof userEvent.setup>, held = false) {
   await user.click(screen.getByRole('button', { name: 'Share link' }));
@@ -633,7 +633,7 @@ describe('Analyze and Compare share links', () => {
 
     const target = new URL(writeText.mock.calls[0]?.[0] ?? '');
     const inline = new URLSearchParams(target.hash.slice(1)).get('layout');
-    const { id: _id, ...portableLayout } = edited ?? {};
+    const { id: _id, ...shareableLayout } = edited ?? {};
     source.unmount();
     const reloadClient = new RecordingClient();
     renderRoute(`${target.pathname}${target.search}${target.hash}`, {
@@ -645,7 +645,7 @@ describe('Analyze and Compare share links', () => {
     expect(decoded.ok).toBe(true);
     if (decoded.ok) {
       expect(toCanonicalJson(decoded.layout)).toEqual(
-        toCanonicalJson(portableLayout as unknown as Layout),
+        toCanonicalJson(shareableLayout as unknown as Layout),
       );
       expect(reloadClient.analyses[0]?.layout).toEqual(toCanonicalJson(decoded.layout));
     }
@@ -1563,6 +1563,49 @@ describe('Analyze and Compare share links', () => {
     expect(shared.searchParams.get('layer')).toBe('1');
     expect(shared.hash).toBe('');
   }, 60_000);
+
+  const MIXED = 'corpus=custom:missing&corpus2=custom:other&mix=40&rules=custom:missing';
+  it.each([
+    ['analyze', 'a custom text that is missing', 'corpus=custom:missing'],
+    ['analyze', 'a missing text mixed with another and a missing rule set', MIXED],
+    ['compare', 'a rule set that is missing', 'rules=custom:missing'],
+    ['compare', 'a custom text that is missing', 'corpus=custom:missing'],
+    ['compare', 'a missing text mixed with another and a missing rule set', MIXED],
+  ] as const)(
+    'shares the loaded layouts and layers of %s while the sender has %s, holding no setting',
+    async (route, _state, settings) => {
+      const user = userEvent.setup();
+      const writeText = vi.fn(async (_text: string) => {});
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+      const analyze = route === 'analyze';
+      renderRoute(
+        analyze
+          ? `/analyze?layout=magic-romak&layer=1&${settings}&sample=10000&heat=effort`
+          : `/compare?layout=magic-romak&b=rsthd&layerA=1&layerB=1&${settings}&sample=10000&heat=effort`,
+        { client: new RecordingClient(), storage: new MemoryStorage() },
+      );
+      if (analyze) {
+        await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+        await waitFor(() => expect(shownLayer()).toBe('Alpha 2'));
+      } else {
+        await screen.findByRole('group', { name: 'Layers of A' }, { timeout: 25_000 });
+        await screen.findByRole('group', { name: 'Layers of B' });
+        await waitFor(() => expect(shownLayer('Layers of A')).toBe('Alpha 2'));
+        expect(shownLayer('Layers of B')).toBe('Symbols');
+      }
+
+      await pressShare(user);
+      await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+      const shared = new URL(writeText.mock.calls[0]?.[0] ?? '');
+      expect([...shared.searchParams.keys()].sort()).toEqual(
+        analyze ? ['layer', 'layout', 'share'] : ['b', 'layerA', 'layerB', 'layout', 'share'],
+      );
+      expect(shared.searchParams.get('layout')).toBe('magic-romak');
+      if (!analyze) expect(shared.searchParams.get('b')).toBe('rsthd');
+      expect(shared.hash).toBe('');
+    },
+    60_000,
+  );
 
   it('opens a shared edit with its layer on the reader’s own defaults, whatever the sender chose', async () => {
     const user = userEvent.setup();
