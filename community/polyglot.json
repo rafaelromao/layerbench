@@ -4,6 +4,7 @@
   "name": "PolyGLoT",
   "author": "Rodrigo Conceição",
   "description": "PolyGLoT is a multilingual ergonomic keyboard layout. It prioritizes low same-finger usage, efficient hand alternation, comfortable inward rolls, and fewer outward rolls, redirects, and awkward transitions.\n\nIts modular design also introduces a standard for creating language-specific branches, allowing the layout to evolve and adapt to individual languages while preserving a shared ergonomic foundation.",
+  "link": "https://github.com/judalabs/polyglot-keyboard-layout",
   "languages": [
     "en",
     "pt",
@@ -14,7 +15,7 @@
   ],
   "hostLocale": "symbols",
   "geometry": {
-    "preset": "3x5+3"
+    "preset": "3x6+3"
   },
   "keys": {
     "space": "L0",
@@ -29,15 +30,8 @@
       "name": "Base",
       "bindings": {
         "L2": {
-          "kind": "hold_tap",
-          "tap": {
-            "kind": "sl",
-            "layer": "accent-pt-es"
-          },
-          "hold": {
-            "kind": "sl",
-            "layer": "accent-fr-de-it"
-          }
+          "kind": "mo",
+          "layer": "accent-pt-es"
         },
         "RHM": {
           "kind": "kp",
@@ -126,7 +120,7 @@
         },
         "RTI": {
           "kind": "kp",
-          "symbol": "f"
+          "symbol": "y"
         },
         "LTC": {
           "kind": "kp",
@@ -153,11 +147,12 @@
         },
         "RBI": {
           "kind": "kp",
-          "symbol": "y"
+          "symbol": "f"
         },
         "RBM": {
-          "kind": "kp",
-          "symbol": "/"
+          "kind": "tog",
+          "layer": "math-operators",
+          "mode": "flip"
         },
         "RBR": {
           "kind": "kp",
@@ -178,9 +173,6 @@
             "mod": "LSHIFT"
           }
         },
-        "R1": {
-          "kind": "none"
-        },
         "RBC": {
           "kind": "kp",
           "symbol": "-"
@@ -198,10 +190,23 @@
           "kind": "kp",
           "symbol": "."
         },
+        "LHO": {
+          "kind": "mod",
+          "mod": "LSHIFT"
+        },
+        "RBO": {
+          "kind": "kp",
+          "symbol": "/"
+        },
+        "R1": {
+          "kind": "none"
+        },
+        "LBO": {
+          "kind": "none"
+        },
         "R2": {
-          "kind": "tog",
-          "layer": "math-operators",
-          "mode": "flip"
+          "kind": "mo",
+          "layer": "accent-fr-de"
         }
       }
     },
@@ -213,23 +218,20 @@
           "kind": "trans"
         },
         "RHI": {
-          "kind": "kp",
-          "symbol": "ô"
+          "kind": "none"
         },
         "LBI": {
           "kind": "none"
         },
         "RBR": {
-          "kind": "kp",
-          "symbol": "í"
+          "kind": "none"
         },
         "RHR": {
           "kind": "kp",
-          "symbol": "ç"
+          "symbol": "í"
         },
         "RBI": {
-          "kind": "kp",
-          "symbol": "ó"
+          "kind": "none"
         },
         "LTI": {
           "kind": "none"
@@ -243,7 +245,7 @@
         },
         "RTR": {
           "kind": "kp",
-          "symbol": "ï"
+          "symbol": "ú"
         },
         "RHM": {
           "kind": "kp",
@@ -251,21 +253,19 @@
         },
         "RHP": {
           "kind": "kp",
-          "symbol": "ú"
+          "symbol": "õ"
         },
         "LHI": {
           "kind": "kp",
-          "symbol": "ñ"
-        },
-        "LHM": {
-          "kind": "none"
+          "symbol": ";"
         },
         "RBC": {
           "kind": "kp",
           "symbol": "-"
         },
         "LTR": {
-          "kind": "none"
+          "kind": "kp",
+          "symbol": "ù"
         },
         "R2": {
           "kind": "kp",
@@ -273,42 +273,37 @@
         },
         "RTM": {
           "kind": "kp",
-          "symbol": "õ"
-        },
-        "LHP": {
-          "kind": "kp",
-          "symbol": ";"
+          "symbol": "á"
         },
         "RTC": {
           "kind": "none"
         },
         "RBP": {
-          "kind": "none"
+          "kind": "kp",
+          "symbol": "ô"
         },
         "LHR": {
           "kind": "kp",
-          "symbol": "â"
-        },
-        "LBM": {
-          "kind": "none"
+          "symbol": "ì"
         },
         "RBM": {
           "kind": "kp",
-          "symbol": "á"
+          "symbol": "â"
         },
         "RHC": {
           "kind": "none"
         },
         "LBR": {
           "kind": "kp",
-          "symbol": "à"
+          "symbol": "ç"
         },
         "RTP": {
           "kind": "kp",
-          "symbol": "ü"
+          "symbol": "ó"
         },
         "LTP": {
-          "kind": "none"
+          "kind": "kp",
+          "symbol": "ò"
         },
         "L1": {
           "kind": "none"
@@ -318,50 +313,52 @@
           "symbol": "ê"
         },
         "L0": {
-          "kind": "sk",
-          "mod": "LSHIFT"
+          "kind": "none"
+        },
+        "LHC": {
+          "kind": "none"
+        },
+        "LHP": {
+          "kind": "kp",
+          "symbol": "ñ"
+        },
+        "LTM": {
+          "kind": "none"
+        },
+        "LHM": {
+          "kind": "kp",
+          "symbol": "à"
+        },
+        "LBP": {
+          "kind": "none"
         }
       }
     },
     {
-      "id": "accent-fr-de-it",
-      "name": "Accent Fr-de-it",
+      "id": "accent-fr-de",
+      "name": "Accent Fr & De",
       "color": "blue",
       "bindings": {
         "*": {
           "kind": "trans"
         },
-        "RHR": {
-          "kind": "kp",
-          "symbol": "ö"
-        },
-        "RTR": {
-          "kind": "kp",
-          "symbol": "ù"
-        },
-        "RBR": {
-          "kind": "kp",
-          "symbol": "û"
-        },
         "R0": {
-          "kind": "kp",
-          "symbol": "ë"
+          "kind": "trans"
         },
         "RHM": {
-          "kind": "kp",
-          "symbol": "ÿ"
-        },
-        "RBM": {
-          "kind": "kp",
-          "symbol": "î"
-        },
-        "RTM": {
-          "kind": "kp",
-          "symbol": "ì"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "ä"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LSHIFT"
+          }
         },
         "RHP": {
           "kind": "kp",
-          "symbol": "ò"
+          "symbol": "ö"
         },
         "LHI": {
           "kind": "hold_tap",
@@ -379,19 +376,44 @@
           "symbol": "œ"
         },
         "RHI": {
-          "kind": "hold_tap",
-          "tap": {
-            "kind": "kp",
-            "symbol": "ä"
-          },
-          "hold": {
-            "kind": "mod",
-            "mod": "LSHIFT"
-          }
+          "kind": "kp",
+          "symbol": "ë"
         },
         "R1": {
           "kind": "mod",
           "mod": "LSHIFT"
+        },
+        "RTI": {
+          "kind": "kp",
+          "symbol": "ÿ"
+        },
+        "RHR": {
+          "kind": "kp",
+          "symbol": "î"
+        },
+        "LBM": {
+          "kind": "kp",
+          "symbol": "ï"
+        },
+        "LHR": {
+          "kind": "kp",
+          "symbol": "ì"
+        },
+        "LTR": {
+          "kind": "kp",
+          "symbol": "ù"
+        },
+        "RTR": {
+          "kind": "kp",
+          "symbol": "ü"
+        },
+        "LBR": {
+          "kind": "kp",
+          "symbol": "û"
+        },
+        "LBP": {
+          "kind": "kp",
+          "symbol": "ò"
         }
       }
     },
@@ -517,6 +539,23 @@
           "mode": "flip"
         }
       }
+    }
+  ],
+  "combos": [
+    {
+      "id": "rbr-l1",
+      "keys": [
+        "RBR",
+        "L1"
+      ],
+      "binding": {
+        "kind": "none"
+      },
+      "layers": [
+        "base"
+      ],
+      "timeoutMs": 50,
+      "slowRelease": false
     }
   ],
   "repeatPolicy": {
