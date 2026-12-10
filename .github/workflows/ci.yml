@@ -160,6 +160,25 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The consent bar changes the shared app shell. Exercise the actual phone regression and
+  # consent flow on analytics feature PRs, rather than waiting for the release-wide E2E run.
+  analytics-e2e:
+    if: github.event_name == 'pull_request' && (startsWith(github.head_ref, 'feat/analytics-consent-bar-') || startsWith(github.head_ref, 'feat/analytics-landing-'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @layerbench/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @layerbench/web e2e analytics-consent.spec.ts library-layout.spec.ts --grep "analytics consent|a card stays"
+
   # The app at https://layerbench.github.io is the GitHub Pages site of the repository
   # layerbench/layerbench.github.io. Pages publishes only the repository a workflow runs in, so the
   # build is pushed there, with a deploy key that can write to that repository and nothing else. The

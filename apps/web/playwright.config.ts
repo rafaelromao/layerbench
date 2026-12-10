@@ -23,6 +23,16 @@ export default defineConfig({
   reporter: process.env.CI ? 'github' : 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
+    // Unrelated flows exercise returning visitors. First-visit specs override this state.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: `http://localhost:${PORT}`,
+          localStorage: [{ name: 'layerbench:analytics:app', value: 'essential' }],
+        },
+      ],
+    },
     trace: 'retain-on-failure',
     // `E2E_CHANNEL=msedge` or `E2E_CHANNEL=chrome` runs on an Edge or Chrome already installed, for
     // a network that will not let `playwright install` download its own Chromium.
