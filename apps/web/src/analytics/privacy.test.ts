@@ -15,8 +15,8 @@ afterEach(() => {
 });
 
 describe('analytics privacy preference', () => {
-  it('defaults to permitted, but test builds never send telemetry', () => {
-    expect(analyticsAllowed()).toBe(true);
+  it('defaults to disabled, and test builds never send telemetry', () => {
+    expect(analyticsAllowed()).toBe(false);
     expect(analyticsEnabled()).toBe(false);
   });
 
@@ -43,6 +43,7 @@ describe('analytics privacy preference', () => {
   });
 
   it('fails closed when an opt-out cannot be written', () => {
+    setAnalyticsAllowed(true);
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('unavailable');
     });

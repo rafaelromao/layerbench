@@ -10,6 +10,7 @@ export interface AnalyticsEnv {
   EVENTS?: { writeDataPoint(point: { indexes: string[]; blobs: string[] }): void };
   SOURCE_LIMIT?: RateLimit;
   SITE_LIMIT?: RateLimit;
+  THROTTLE_NOTICE?: RateLimit;
 }
 
 const PUBLIC_IDS = new Set(BUNDLED_IDS);
@@ -56,20 +57,35 @@ export async function handleAnalytics(request: Request, env: AnalyticsEnv): Prom
     Vary: 'Origin',
   });
   const response = (status: number) => new Response(null, { status, headers });
-  if (env.ANALYTICS_ENABLED !== 'true' || !env.EVENTS || !env.SOURCE_LIMIT || !env.SITE_LIMIT) {
+  if (
+    env.ANALYTICS_ENABLED !== 'true' ||
+    !env.EVENTS ||
+    !env.SOURCE_LIMIT ||
+    !env.SITE_LIMIT ||
+    !env.THROTTLE_NOTICE
+  ) {
     return response(503);
   }
   if (request.headers.get('Sec-GPC') === '1') return response(403);
   if (request.method === 'OPTIONS') return response(204);
   if (request.method !== 'POST') return response(405);
-  if (request.headers.get('Content-Type')?.split(';')[0].trim() !== 'application/json') {
+  if (request.headers.get('Content-Type')?.split(';')[0].trim() !== 'text/plain') {
     return response(415);
   }
   try {
     const source = request.headers.get('CF-Connecting-IP');
     // The address is used transiently by the rate limiter, never written to the dataset or logs.
     if (!source || !(await env.SOURCE_LIMIT.limit({ key: source })).success) return response(429);
-    if (!(await env.SITE_LIMIT.limit({ key: site })).success) return response(429);
+    if (!(await env.SITE_LIMIT.limit({ key: site })).success) {
+      // A bounded signal, not an exact rejection count. Never let attackers amplify writes.
+      if ((await env.THROTTLE_NOTICE.limit({ key: site })).success) {
+        env.EVENTS.writeDataPoint({
+          indexes: [`${site}:ingestion_throttled`],
+          blobs: [site, 'ingestion_throttled', '{}'],
+        });
+      }
+      return response(429);
+    }
     const body = await readBody(request);
     if (body === null) return response(413);
     let value: unknown;

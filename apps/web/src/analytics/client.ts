@@ -1,4 +1,3 @@
-import { routeName } from './events.js';
 import {
   type AnalyticsEvent,
   type Dimensions,
@@ -6,6 +5,7 @@ import {
   MAX_BATCH_BYTES,
   MAX_BATCH_EVENTS,
   parseEvent,
+  routeName,
 } from './events.js';
 import { analyticsEnabled, subscribeAnalyticsPreference } from './privacy.js';
 
@@ -31,7 +31,10 @@ export function createAnalyticsClient({ allowed, publicIds, deliver }: Options) 
     clear();
     if (!events.length || !allowed()) return;
     const body = JSON.stringify({ version: 1, events });
-    if (new TextEncoder().encode(body).byteLength > MAX_BATCH_BYTES) return;
+    if (new TextEncoder().encode(body).byteLength > MAX_BATCH_BYTES) {
+      if (import.meta.env.DEV) console.warn('Analytics batch exceeds the byte limit');
+      return;
+    }
     try {
       void Promise.resolve(deliver(body)).catch(() => {});
     } catch {
@@ -67,8 +70,9 @@ export function startAnalytics(publicIds: ReadonlySet<string>): void {
   if (!origin) return;
   let endpoint: URL;
   try {
-    endpoint = new URL('/api/analytics', origin);
-    if (endpoint.origin !== origin || endpoint.protocol !== 'https:') return;
+    const configured = new URL(origin);
+    if (configured.protocol !== 'https:' || configured.href !== `${configured.origin}/`) return;
+    endpoint = new URL('/api/analytics', configured.origin);
   } catch {
     return;
   }
@@ -79,7 +83,7 @@ export function startAnalytics(publicIds: ReadonlySet<string>): void {
       fetch(endpoint, {
         method: 'POST',
         body,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'text/plain' },
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
         keepalive: true,

@@ -214,7 +214,7 @@ describe('the landing page', () => {
       connectSrc.filter((source) => source !== "'self'").map((source) => new URL(source).host),
     );
     const privacy = [...page.querySelectorAll('h3')]
-      .find((h3) => h3.textContent === 'Private by construction')
+      .find((h3) => h3.textContent === 'Private by default')
       ?.closest('li');
     expect(privacy).not.toBeUndefined();
     const claim = privacy!.querySelector('p:not(.evidence)')!;

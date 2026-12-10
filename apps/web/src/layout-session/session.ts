@@ -1,4 +1,3 @@
-import { track } from '../analytics/client.js';
 import {
   type CompiledLayout,
   compileLayout,
@@ -11,6 +10,7 @@ import {
   sameName,
   toCanonicalJson,
 } from '@layerbench/core';
+import { track } from '../analytics/client.js';
 import { customId, customRef } from '../custom/ref.js';
 import {
   retryingSaver,
@@ -427,8 +427,8 @@ export function createLayoutSession(
       saving,
     };
     track('layout_opened', {
-      layoutType: result.source?.kind ?? 'custom',
-      publicId: result.source?.kind === 'bundled' ? result.source.id : '',
+      layoutType: source?.kind ?? 'custom',
+      publicId: source?.kind === 'bundled' ? source.id : '',
     });
     if (!startsUnsaved && !prepared) write(clean.ref, 'edit', undefined, clean.tooLarge);
     state = { ...state, pickedRef: pickedRef() };

@@ -5,11 +5,14 @@ Parent: #270. This foundation does not activate telemetry.
 ## Scope and preference
 
 The application and its separate landing page may use Cloudflare Free analytics only after the
-deployment gates below pass. Both must honor Global Privacy Control and a locally stored opt-out.
-The preference is not an identifier. The two sites have distinct origins, so preferences are
-independent. Default permission is on, but production collection is off until explicitly configured
-and validated. If storage is inaccessible, malformed, or an opt-out cannot be saved, fail closed.
-Where an opt-out model is not appropriate, keep collection disabled pending a compliant mechanism.
+deployment gates below pass. Both must honor Global Privacy Control and a locally stored explicit opt-in.
+The preference is not an identifier. Separate app and landing keys keep the choices independent,
+including on the local preview. The landing origin rafaelromao.github.io is shared with other
+project pages; namespacing avoids accidental collisions, not access by same-origin scripts.
+Default permission is off everywhere; explicit opt-in and an independently validated production
+configuration are required. Inaccessible or malformed storage and failed preference writes fail
+closed. Obtain informed consent after publishing the final disclosures; no pre-activation choice
+is a substitute for the legal and security review.
 No collection in development, tests, previews, or forks by default.
 
 ## Data contract
@@ -29,7 +32,7 @@ credentials and referrer, and clear pending events on opt-out. Drop failures; no
 
 ## Activation gates
 
-- [ ] Review applicable GDPR/LGPD and other privacy obligations, provider terms, data categories,
+- [ ] Blocking: review applicable GDPR/LGPD and other privacy obligations, provider terms, data categories,
   processing/retention, and document the operator's decision and contact/rights procedure.
 - [ ] Verify actual Web Analytics payloads and headers on both origins, including synthetic private
   URL state, generated share entry documents, route changes, performance entries and DOM selectors.

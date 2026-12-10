@@ -21,7 +21,7 @@ export function AnalyticsPreference() {
           disabled={gpc}
           onChange={(event) => setAnalyticsAllowed(event.currentTarget.checked)}
         />
-        Allow usage analytics
+        Allow optional usage analytics
       </label>
       <p className="text-xs opacity-70">
         {gpc
