@@ -248,7 +248,9 @@ test('a card stays where it is on the screen while its language chip ranks the l
 test.describe('first visit with analytics consent', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
 
-  test('a card stays where it is while its language chip ranks the list again', async ({ page }) => {
+  test('a card stays where it is while its language chip ranks the list again', async ({
+    page,
+  }) => {
     test.skip(process.env.E2E_PREVIEW === '1', 'Consent is inactive in production preview');
     test.slow();
     await expectCardHeld(page, true);
