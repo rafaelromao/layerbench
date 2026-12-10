@@ -73,7 +73,7 @@ import {
 import { libraryLayoutNamed } from '../../proposals/target.js';
 import { useProposalUrl } from '../../proposals/use-proposal.js';
 import { toast } from '../../state/toasts.js';
-import { CompositeStorage } from '../../storage/composite.js';
+import { saveDestination } from '../../storage/composite.js';
 import { useCollection, useStorage } from '../../storage/use-storage.js';
 import { addressTooLong } from '../../url/address-budget.js';
 import {
@@ -586,8 +586,7 @@ export function Workbench({
         return;
       }
       track('layout_saved', {
-        destination:
-          storage instanceof CompositeStorage && storage.reachesRemote ? 'github' : 'local',
+        destination: saveDestination(storage),
       });
       // The layout takes the name asked for only once it is saved under it.
       send(
@@ -778,8 +777,7 @@ export function Workbench({
       }
       track('layout_created', { template: 'copy' });
       track('layout_saved', {
-        destination:
-          storage instanceof CompositeStorage && storage.reachesRemote ? 'github' : 'local',
+        destination: saveDestination(storage),
       });
       setDuplicateNamed(null);
       // The duplicate was opened in this Workbench's place, so all that is left to do is to say so.
