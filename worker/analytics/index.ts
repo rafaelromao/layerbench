@@ -1,7 +1,4 @@
-import {
-  MAX_BATCH_BYTES,
-  parseBatch,
-} from '../../apps/web/src/analytics/events.js';
+import { MAX_BATCH_BYTES, parseBatch } from '../../apps/web/src/analytics/events.js';
 import { BUNDLED_IDS } from '../../packages/core/src/layouts/bundled-ids.js';
 
 interface RateLimit {
@@ -49,7 +46,8 @@ async function readBody(request: Request): Promise<string | null> {
 export async function handleAnalytics(request: Request, env: AnalyticsEnv): Promise<Response> {
   const origin = request.headers.get('Origin') ?? '';
   const site = SITES.get(origin);
-  if (new URL(request.url).pathname !== '/api/analytics' || !site) return new Response(null, { status: 404 });
+  if (new URL(request.url).pathname !== '/api/analytics' || !site)
+    return new Response(null, { status: 404 });
   const headers = new Headers({
     'Access-Control-Allow-Origin': origin,
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
@@ -58,12 +56,7 @@ export async function handleAnalytics(request: Request, env: AnalyticsEnv): Prom
     Vary: 'Origin',
   });
   const response = (status: number) => new Response(null, { status, headers });
-  if (
-    env.ANALYTICS_ENABLED !== 'true' ||
-    !env.EVENTS ||
-    !env.SOURCE_LIMIT ||
-    !env.SITE_LIMIT
-  ) {
+  if (env.ANALYTICS_ENABLED !== 'true' || !env.EVENTS || !env.SOURCE_LIMIT || !env.SITE_LIMIT) {
     return response(503);
   }
   if (request.headers.get('Sec-GPC') === '1') return response(403);
@@ -88,7 +81,9 @@ export async function handleAnalytics(request: Request, env: AnalyticsEnv): Prom
     const batch = parseBatch(value, PUBLIC_IDS);
     if (!batch) return response(400);
     // Prevent landing-page requests from claiming application activity or vice versa.
-    if (batch.events.some((event) => (event.name === 'landing_cta_clicked') !== (site === 'landing'))) {
+    if (
+      batch.events.some((event) => (event.name === 'landing_cta_clicked') !== (site === 'landing'))
+    ) {
       return response(400);
     }
     for (const event of batch.events) {

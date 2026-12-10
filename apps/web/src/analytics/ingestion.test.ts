@@ -44,10 +44,12 @@ describe('analytics ingestion', () => {
   it('rejects untrusted origins, disabled ingestion, GPC and throttled requests', async () => {
     const { env, writeDataPoint, limit } = environment();
     expect((await handleAnalytics(request(valid, 'https://example.org'), env)).status).toBe(404);
-    expect((await handleAnalytics(request(valid), { ...env, ANALYTICS_ENABLED: 'false' })).status)
-      .toBe(503);
-    expect((await handleAnalytics(request(valid, allowed, { 'Sec-GPC': '1' }), env)).status)
-      .toBe(403);
+    expect(
+      (await handleAnalytics(request(valid), { ...env, ANALYTICS_ENABLED: 'false' })).status,
+    ).toBe(503);
+    expect((await handleAnalytics(request(valid, allowed, { 'Sec-GPC': '1' }), env)).status).toBe(
+      403,
+    );
     limit.mockResolvedValue({ success: false });
     expect((await handleAnalytics(request(valid), env)).status).toBe(429);
     expect(writeDataPoint).not.toHaveBeenCalled();
@@ -56,11 +58,25 @@ describe('analytics ingestion', () => {
   it('rejects oversized bodies and batches with private or wrong-site dimensions', async () => {
     const { env, writeDataPoint } = environment();
     expect((await handleAnalytics(request({ private: 'a'.repeat(8192) }), env)).status).toBe(413);
-    expect((await handleAnalytics(request({ version: 1, events: [{
-      name: 'layout_opened', dimensions: { layoutType: 'custom', publicId: 'private' },
-    }] }), env)).status).toBe(400);
-    expect((await handleAnalytics(request(valid, 'https://rafaelromao.github.io'), env)).status)
-      .toBe(400);
+    expect(
+      (
+        await handleAnalytics(
+          request({
+            version: 1,
+            events: [
+              {
+                name: 'layout_opened',
+                dimensions: { layoutType: 'custom', publicId: 'private' },
+              },
+            ],
+          }),
+          env,
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (await handleAnalytics(request(valid, 'https://rafaelromao.github.io'), env)).status,
+    ).toBe(400);
     expect(writeDataPoint).not.toHaveBeenCalled();
   });
 });

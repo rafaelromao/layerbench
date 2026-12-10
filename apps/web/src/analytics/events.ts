@@ -59,7 +59,9 @@ function record(value: unknown): value is Record<string, unknown> {
 }
 
 function hasKeys(value: Record<string, unknown>, keys: string[]): boolean {
-  return Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
+  return (
+    Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key))
+  );
 }
 
 function isName(name: unknown): name is EventName {
@@ -74,10 +76,7 @@ function validLayout(type: string, id: string): boolean {
 }
 
 /** Reconstruct the event from allowed primitives; never forward the incoming object. */
-export function parseEvent(
-  value: unknown,
-  publicIds: ReadonlySet<string>,
-): AnalyticsEvent | null {
+export function parseEvent(value: unknown, publicIds: ReadonlySet<string>): AnalyticsEvent | null {
   if (!record(value) || !hasKeys(value, ['name', 'dimensions'])) return null;
   const { name, dimensions } = value;
   if (!isName(name) || !record(dimensions)) return null;
@@ -106,7 +105,11 @@ export function parseEvent(
 
 export function parseBatch(value: unknown, publicIds: ReadonlySet<string>): AnalyticsBatch | null {
   if (!record(value) || !hasKeys(value, ['version', 'events']) || value.version !== 1) return null;
-  if (!Array.isArray(value.events) || !value.events.length || value.events.length > MAX_BATCH_EVENTS) {
+  if (
+    !Array.isArray(value.events) ||
+    !value.events.length ||
+    value.events.length > MAX_BATCH_EVENTS
+  ) {
     return null;
   }
   const events: AnalyticsEvent[] = [];

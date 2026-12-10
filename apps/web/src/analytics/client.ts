@@ -11,7 +11,7 @@ import { analyticsEnabled, subscribeAnalyticsPreference } from './privacy.js';
 interface Options {
   allowed: () => boolean;
   publicIds: ReadonlySet<string>;
-  deliver: (body: string) => void | Promise<unknown>;
+  deliver: (body: string) => unknown;
 }
 
 /** Memory-only best effort delivery; neither queueing nor transport is a product dependency. */
