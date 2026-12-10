@@ -2031,3 +2031,26 @@ button.lb-language-chip[aria-pressed="true"] {
     animation: none;
   }
 }
+
+/* The fixed consent bar does not move the existing app content or trap focus. Leave room to
+   scroll the bottom controls above it, including on narrow mobile screens. */
+html:has(.lb-consent) {
+  scroll-padding-bottom: 13rem;
+}
+#root:has(.lb-consent) {
+  padding-bottom: 13rem;
+}
+.lb-consent p {
+  padding-inline-end: 2rem;
+}
+@media (min-width: 640px) {
+  html:has(.lb-consent) {
+    scroll-padding-bottom: 7rem;
+  }
+  #root:has(.lb-consent) {
+    padding-bottom: 7rem;
+  }
+  .lb-consent p {
+    padding-inline-end: 0;
+  }
+}
