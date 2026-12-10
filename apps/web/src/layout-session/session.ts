@@ -356,7 +356,24 @@ export function createLayoutSession(
       drafts.remember(ref, storedId, source, basedOn);
       const current = editor;
       if (!current) return;
-      write(ref, 'edit', undefined, tooLarge, current.draft, () => {
+      const checkpoint = checkpoints.at(-1);
+      const draft: DraftUpdate = {
+        ...current.draft,
+        published() {
+          current.draft?.published();
+          if (
+            checkpoint?.edit !== revision ||
+            link.current() !== ref ||
+            link.revision?.() !== checkpoint.revision
+          )
+            return;
+          for (const kept of checkpoints) {
+            if (kept.revision === checkpoint.revision) forgetLocalDraft(kept.ref);
+          }
+          checkpoints = checkpoints.filter((kept) => kept.revision !== checkpoint.revision);
+        },
+      };
+      write(ref, 'edit', undefined, tooLarge, draft, () => {
         const checkpoint = checkpoints.at(-1);
         if (checkpoint?.edit === revision) return checkpoint.ref;
         return keepLocalDraft({
@@ -538,6 +555,9 @@ export function createLayoutSession(
 
     localSnapshot(opening) {
       if (disposed || state.status !== 'open' || state.opening !== opening) return null;
+      const checkpoint = checkpoints.at(-1);
+      if (checkpoint?.edit === editorRevision && link.current() === checkpoint.ref)
+        return checkpoint.ref;
       return keepLocalDraft({
         layout: editor?.layout ?? state.layout,
         storedId,

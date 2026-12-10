@@ -1135,6 +1135,8 @@ describe('Analyze and Compare share links', () => {
     const refusedAddress = source.currentAddress();
     expect(refusedAddress).not.toBe(publishedAddress);
 
+    // Keep the local draft in a history entry before replacing the current entry with the next edit.
+    source.push(refusedAddress);
     await setDescription('Fits again');
     await waitFor(() => {
       expect(source.currentAddress()).not.toBe(refusedAddress);

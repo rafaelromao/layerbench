@@ -343,6 +343,32 @@ describe('The link through the router', () => {
     }
   });
 
+  it('releases checkpoints once the same entry carries the complete inline draft', async () => {
+    const h = await routerHarness('qwerty');
+    const storage = new MemoryStorage();
+    const session = createLayoutSession(
+      { storage: () => storage, drafts: webDrafts(null), link: h.link },
+      { linkDelayMs: 60_000 },
+    );
+    try {
+      await waitFor(() => expect(session.getState().status).toBe('open'));
+      const state = session.getState();
+      if (state.status !== 'open') throw new Error('Expected an open layout');
+      await act(async () => session.edited({ ...state.layout, description: 'Draft' }, true));
+      const checkpoint = h.link.current();
+      await act(async () => {
+        await session.linkSnapshot();
+      });
+      await h.settled();
+      expect(h.link.current()).toMatch(/^inline:/);
+      await waitFor(async () =>
+        expect(await openLayout(checkpoint, storage)).toMatchObject({ ok: false }),
+      );
+    } finally {
+      session.dispose();
+    }
+  });
+
   it('keeps the rest of the link as it is, and starts a layout picked on its first layer', async () => {
     const h = await routerHarness('qwerty');
     h.link.write('colemak', 'edit');
