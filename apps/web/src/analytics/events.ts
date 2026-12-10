@@ -39,6 +39,9 @@ const FIELDS = {
   landing_cta_clicked: { cta: ['open-app', 'guide', 'github'] },
 } as const;
 
+/** Server-generated diagnostic only: deliberately excluded from the client event allowlist. */
+export const THROTTLE_MARKER = 'ingestion_throttled';
+
 export const MAX_BATCH_EVENTS = 20;
 export const MAX_BATCH_BYTES = 8192;
 export type EventName = keyof typeof FIELDS;

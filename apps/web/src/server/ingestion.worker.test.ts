@@ -101,4 +101,11 @@ describe('analytics ingestion', () => {
     ).toBe(400);
     expect(writeDataPoint).not.toHaveBeenCalled();
   });
+
+  it('rejects forged server-only diagnostics', async () => {
+    const { env, writeDataPoint } = environment();
+    const forged = { version: 1, events: [{ name: 'ingestion_throttled', dimensions: {} }] };
+    expect((await handleAnalytics(request(forged), env)).status).toBe(400);
+    expect(writeDataPoint).not.toHaveBeenCalled();
+  });
 });

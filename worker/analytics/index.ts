@@ -1,4 +1,4 @@
-import { MAX_BATCH_BYTES, parseBatch } from '../../apps/web/src/analytics/events.js';
+import { MAX_BATCH_BYTES, parseBatch, THROTTLE_MARKER } from '../../apps/web/src/analytics/events.js';
 import { BUNDLED_IDS } from '../../packages/core/src/layouts/bundled-ids.js';
 
 interface RateLimit {
@@ -80,8 +80,8 @@ export async function handleAnalytics(request: Request, env: AnalyticsEnv): Prom
       // A bounded signal, not an exact rejection count. Never let attackers amplify writes.
       if ((await env.THROTTLE_NOTICE.limit({ key: site })).success) {
         env.EVENTS.writeDataPoint({
-          indexes: [`${site}:ingestion_throttled`],
-          blobs: [site, 'ingestion_throttled', '{}'],
+          indexes: [`${site}:${THROTTLE_MARKER}`],
+          blobs: [site, THROTTLE_MARKER, '{}'],
         });
       }
       return response(429);
