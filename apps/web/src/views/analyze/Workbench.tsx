@@ -896,25 +896,24 @@ export function Workbench({
     const opening = session.opening;
     const captured = editorState.current;
     const history = historyRevision.current;
-    const current = () =>
+    const currentLayout = () =>
       session.isCurrentOpening(opening) &&
       historyRevision.current === history &&
-      editorState.current.layout === captured.layout &&
-      editorState.current.layer === captured.layer;
+      editorState.current.layout === captured.layout;
     const catalog = await publishedCatalog();
-    if (!current()) return null;
+    if (!currentLayout()) return null;
     const snapshot = await session.linkSnapshot(opening);
-    if (snapshot === null || !current()) return null;
+    if (snapshot === null || !currentLayout()) return null;
     if (snapshot.tooLarge)
       throw new Error(
         'This layout exceeds the 2 MB limit. Shorten its description or remove some content, then share again.',
       );
-    const layer = captured.layer;
+    const layer = editorState.current.layer;
     const offer = await captureShareOffer(
       { route: 'analyze', a: { ref: snapshot.ref, layer } },
       catalog,
     );
-    return current() ? offer : null;
+    return currentLayout() && editorState.current.layer === layer ? offer : null;
   };
 
   // ------------------------------------------------------------------ outlines and playback

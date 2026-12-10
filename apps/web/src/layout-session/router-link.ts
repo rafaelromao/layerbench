@@ -158,6 +158,10 @@ export class RouterLink implements LinkPort {
     });
   }
 
+  checkpoint(ref: string, draft?: DraftUpdate): void {
+    this.write(ref, 'edit', undefined, false, draft);
+  }
+
   write(
     ref: string,
     how: 'edit' | 'open',
@@ -178,7 +182,7 @@ export class RouterLink implements LinkPort {
       // Written onto whatever the link holds by then, so settings changed meanwhile stay. A layout
       // picked starts on its first layer.
       search: ((prev: RawSearch) => {
-        if (how === 'edit' && ref.startsWith('inline:')) {
+        if (how === 'edit' && (ref.startsWith('inline:') || ref.startsWith('local-draft:'))) {
           const selection = draft?.selection;
           const previousLayer = parseParams(prev).layer;
           const paired = selection?.current() ?? false;

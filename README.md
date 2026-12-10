@@ -58,9 +58,10 @@ unless the layout turns up first, as signing in brings it, when Save saves over 
 draft carries the id of the custom layout it is an edit of, or none for one never saved. Links name
 a custom document as `custom:<id>`.
 
-An oversized unsaved draft instead stays in tab memory under a local reference. Once that reference
-is written, it can be reopened within the tab, but not after a reload or tab close; a missing local
-draft reports an error. Share separately checks whether the layout fits its limits.
+An unsaved edit first stays in tab memory under a local reference while its inline address is
+prepared; an oversized draft stays there. A local reference can be reopened within the tab, but not
+after a reload or tab close; a missing local draft reports an error. Share separately checks whether
+the layout fits its limits.
 
 ## Storage in the code
 

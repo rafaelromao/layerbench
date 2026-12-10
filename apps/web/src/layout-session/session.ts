@@ -80,6 +80,8 @@ export interface LinkPort {
     localDraft?: () => string,
   ): void;
   restore?(snapshot: { ref: string; tooLarge: boolean }, layer: number, localRef?: string): boolean;
+  /** Keep an edit in this tab immediately, before its inline representation is prepared. */
+  checkpoint?(ref: string, draft?: DraftUpdate): void;
   /** Hear external reference changes, such as Back, Forward, or a followed link. */
   subscribe(listener: (ref: string) => void): () => void;
 }
@@ -580,6 +582,16 @@ export function createLayoutSession(
           clean.tooLarge,
         );
       } else if (draft?.selection || !(opened?.startsUnsaved && layout === opened.layout)) {
+        if (link.checkpoint && !deferredPick?.current()) {
+          const local = keepLocalDraft({
+            layout,
+            storedId,
+            source,
+            ...(basedOn ? { sha: basedOn } : {}),
+            unsaved: true,
+          });
+          link.checkpoint(local, draft);
+        }
         // A draft opened from its own link is in the link already.
         const opening = state.opening;
         const request: NonNullable<typeof pending> = {

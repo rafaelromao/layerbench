@@ -1011,9 +1011,11 @@ describe('Analyze and Compare share links', () => {
     await screen.findByRole('region', { name: 'Layout' });
     fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     fireEvent.click(screen.getByRole('button', { name: 'Move Symbols left' }));
-    await waitFor(() =>
-      expect(new URLSearchParams(source.currentSearch()).get('layout')).not.toBe(layout),
-    );
+    await waitFor(() => {
+      const ref = new URLSearchParams(source.currentSearch()).get('layout');
+      expect(ref).toMatch(/^inline:/);
+      expect(ref).not.toBe(layout);
+    });
     fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
     await showLayer(userEvent.setup(), 'Symbols');
     const reordered = source.currentAddress();
@@ -1078,7 +1080,7 @@ describe('Analyze and Compare share links', () => {
           }),
         );
         expect(shownLayer()).toBe('Symbols');
-        expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe(layout);
+        expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^local-draft:/);
         if (supersededBy === 'Back') source.back();
         if (supersededBy === 'Previous layer') {
           fireEvent.click(
@@ -1092,7 +1094,7 @@ describe('Analyze and Compare share links', () => {
         compression.release();
       }
       await waitFor(() =>
-        expect(new URLSearchParams(source.currentSearch()).get('layout')).not.toBe(layout),
+        expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^inline:/),
       );
       expect(shownLayer()).toBe(expected);
       const address = source.currentAddress();
@@ -1396,6 +1398,34 @@ describe('Analyze and Compare share links', () => {
         client.analyses.filter(({ layout }) => layout.name === 'Large layout').length,
       ).toBeGreaterThan(1),
     );
+    expect(
+      client.analyses.some(({ layout }) => JSON.stringify(layout) === JSON.stringify(edited)),
+    ).toBe(true);
+  }, 60_000);
+
+  it('keeps an edit when leaving and returning while its encoding is pending', async () => {
+    const user = userEvent.setup();
+    const client = new RecordingClient();
+    const source = renderRoute('/analyze?layout=qwerty&corpus=en-general&sample=10000', {
+      client,
+      storage: new MemoryStorage(),
+    });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    const compression = holdNextCompression();
+    await dragKey('LTP', 'LTR');
+    await screen.findByText('unsaved');
+    await compression.started;
+    const edited = client.analyses.at(-1)?.layout;
+    try {
+      await user.click(screen.getAllByRole('link', { name: 'Library' })[0]);
+      await waitFor(() => expect(source.currentPath()).toBe('/library'));
+      source.back();
+    } finally {
+      compression.release();
+    }
+    await compression.finished;
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    await waitFor(() => expect(screen.getByText('unsaved')).toBeInTheDocument());
     expect(
       client.analyses.some(({ layout }) => JSON.stringify(layout) === JSON.stringify(edited)),
     ).toBe(true);

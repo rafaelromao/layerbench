@@ -34,11 +34,11 @@ own, and saving it makes a copy. If the layout turns up first, as when signing i
 account's layouts to a page that opened before it, it is that layout after all, and **Save** saves
 over it.
 
-When an edit is too large for a link, it stays in this tab's memory instead. Its address is not a
-share link. Moving between Analyze and Compare in this tab can open it, but reloading the page,
-closing the tab or opening the address elsewhere loses that in-memory draft. Save your edits before
-reloading or closing the tab. A missing local draft reports that it cannot be opened; it does not
-silently substitute the saved layout.
+An edit is first kept in this tab's memory while its link is prepared. When it is too large for a
+link, it stays there instead. A local-draft address is not a share link: moving within this tab can
+open it, but reloading the page, closing the tab or opening the address elsewhere loses that
+in-memory draft. Save your edits before reloading or closing the tab. A missing local draft reports
+that it cannot be opened; it does not silently substitute the saved layout.
 
 While edits are unsaved, **Cancel** sits beside the *unsaved* mark: it gives the layout back as it
 was opened or last saved, all the edits at once. It does not ask, because **Undo** brings them back,
