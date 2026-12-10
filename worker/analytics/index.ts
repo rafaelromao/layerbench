@@ -1,4 +1,8 @@
-import { MAX_BATCH_BYTES, parseBatch, THROTTLE_MARKER } from '../../apps/web/src/analytics/events.js';
+import {
+  MAX_BATCH_BYTES,
+  parseBatch,
+  THROTTLE_MARKER,
+} from '../../apps/web/src/analytics/events.js';
 import { BUNDLED_IDS } from '../../packages/core/src/layouts/bundled-ids.js';
 
 interface RateLimit {
