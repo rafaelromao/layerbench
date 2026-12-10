@@ -10,6 +10,7 @@ import {
   sameName,
   toCanonicalJson,
 } from '@layerbench/core';
+import { track } from '../analytics/client.js';
 import { customId, customRef } from '../custom/ref.js';
 import {
   retryingSaver,
@@ -425,6 +426,10 @@ export function createLayoutSession(
       pickedRef: '',
       saving,
     };
+    track('layout_opened', {
+      layoutType: source?.kind ?? 'custom',
+      publicId: source?.kind === 'bundled' ? source.id : '',
+    });
     if (!startsUnsaved && !prepared) write(clean.ref, 'edit', undefined, clean.tooLarge);
     state = { ...state, pickedRef: pickedRef() };
     publish();

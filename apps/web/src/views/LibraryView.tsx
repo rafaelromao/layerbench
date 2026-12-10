@@ -30,6 +30,7 @@ import {
 } from '@layerbench/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { track } from '../analytics/client.js';
 import {
   type LibraryTarget,
   maintainLibrary,
@@ -63,6 +64,7 @@ import { useSettleProposals } from '../proposals/use-settle.js';
 import { useRememberSelection } from '../state/selection.js';
 import { useSession } from '../state/session.js';
 import { toast } from '../state/toasts.js';
+import { saveDestination } from '../storage/composite.js';
 import { useCollection, useSettled, useStorage } from '../storage/use-storage.js';
 import { addressTooLong } from '../url/address-budget.js';
 import { encodeInline } from '../url/inline.js';
@@ -952,6 +954,9 @@ export function LibraryView() {
         // A layout made or put in place here is no proposal's copy.
         if (await forgetProposal(storage, id).catch(() => false)) proposals.refresh();
         custom.refresh();
+        track('layout_saved', {
+          destination: saveDestination(storage),
+        });
         toast.info(`Saved ${layout.name}`);
         return id;
       } catch (e) {
@@ -984,7 +989,10 @@ export function LibraryView() {
     async (spec: NewLayoutSpec, opts?: SaveOptions) => {
       const layout = newLayout(spec);
       const id = await saveNew(layout, `Create layout ${spec.name}`, opts);
-      if (id) openInAnalyze(customRef(id));
+      if (id) {
+        track('layout_created', { template: spec.defaultLayers ? 'default' : 'blank' });
+        openInAnalyze(customRef(id));
+      }
     },
     [saveNew, openInAnalyze],
   );
@@ -993,7 +1001,10 @@ export function LibraryView() {
   const importKeymap = useCallback(
     async (layout: Layout) => {
       const id = await saveNew(layout, `Import keymap-drawer layout ${layout.name}`);
-      if (id) openInAnalyze(customRef(id));
+      if (id) {
+        track('layout_imported', { format: 'yaml' });
+        openInAnalyze(customRef(id));
+      }
     },
     [saveNew, openInAnalyze],
   );

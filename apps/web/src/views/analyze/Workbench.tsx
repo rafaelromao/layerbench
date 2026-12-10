@@ -30,6 +30,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { track } from '../../analytics/client.js';
 import { proposeChange } from '../../auth/github-session.js';
 import { readCommunityOnce, useCommunity } from '../../community/community.js';
 import { Board } from '../../components/Board.js';
@@ -72,6 +73,7 @@ import {
 import { libraryLayoutNamed } from '../../proposals/target.js';
 import { useProposalUrl } from '../../proposals/use-proposal.js';
 import { toast } from '../../state/toasts.js';
+import { saveDestination } from '../../storage/composite.js';
 import { useCollection, useStorage } from '../../storage/use-storage.js';
 import { addressTooLong } from '../../url/address-budget.js';
 import {
@@ -583,6 +585,9 @@ export function Workbench({
         );
         return;
       }
+      track('layout_saved', {
+        destination: saveDestination(storage),
+      });
       // The layout takes the name asked for only once it is saved under it.
       send(
         layout.name === from.name ? { type: 'saved', layout } : { type: 'savedAs', from, layout },
@@ -770,12 +775,16 @@ export function Workbench({
         }
         return;
       }
+      track('layout_created', { template: 'copy' });
+      track('layout_saved', {
+        destination: saveDestination(storage),
+      });
       setDuplicateNamed(null);
       // The duplicate was opened in this Workbench's place, so all that is left to do is to say so.
       void customLayouts.refresh();
       toast.info(`Saved ${name}`);
     },
-    [session.duplicate, state.layout, customLayouts.refresh],
+    [session.duplicate, state.layout, customLayouts.refresh, storage],
   );
 
   // Submit proposes the custom layout under the id it is stored by, which names its file. Where the
