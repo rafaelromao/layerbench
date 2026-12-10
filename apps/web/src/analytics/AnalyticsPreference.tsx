@@ -1,14 +1,18 @@
 import { useSyncExternalStore } from 'react';
 import {
-  analyticsAllowed,
-  analyticsEnabled,
+  analyticsConfigured,
+  analyticsPreference,
+  essentialAllowed,
   globalPrivacyControl,
-  setAnalyticsAllowed,
+  optionalAllowed,
+  setAnalyticsChoice,
   subscribeAnalyticsPreference,
 } from './privacy.js';
 
 export function AnalyticsPreference() {
-  const allowed = useSyncExternalStore(subscribeAnalyticsPreference, analyticsAllowed);
+  useSyncExternalStore(subscribeAnalyticsPreference, analyticsPreference);
+  const essential = essentialAllowed();
+  const optional = optionalAllowed();
   const gpc = globalPrivacyControl();
   return (
     <fieldset className="border-t border-base-300 pt-3 space-y-2">
@@ -17,20 +21,34 @@ export function AnalyticsPreference() {
         <input
           type="checkbox"
           className="toggle toggle-sm"
-          checked={allowed}
+          checked={essential}
           disabled={gpc}
-          onChange={(event) => setAnalyticsAllowed(event.currentTarget.checked)}
+          onChange={(event) =>
+            setAnalyticsChoice(event.currentTarget.checked ? 'essential' : 'none')
+          }
         />
-        Allow optional usage analytics
+        Essential usage counts
+      </label>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="toggle toggle-sm"
+          checked={optional}
+          disabled={gpc || !essential}
+          onChange={(event) =>
+            setAnalyticsChoice(event.currentTarget.checked ? 'all' : 'essential')
+          }
+        />
+        Optional product analytics
       </label>
       <p className="text-xs opacity-70">
         {gpc
-          ? 'Global Privacy Control disables analytics.'
-          : analyticsEnabled()
-            ? 'Analytics are enabled.'
+          ? 'Global Privacy Control disables both tiers.'
+          : analyticsConfigured()
+            ? 'You can turn either tier off at any time.'
             : 'Analytics are not active in this build.'}{' '}
-        Your layouts, corpora and rules are never included in analytics. This preference applies to
-        this site and browser only. The separate landing page has its own control.
+        Your layouts, corpora, rules and GitHub account data are never included in analytics. The
+        separate landing page has its own preference.
       </p>
       <a className="link text-xs" href="https://rafaelromao.github.io/layerbench/#privacy">
         Analytics privacy policy

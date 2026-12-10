@@ -22,3 +22,6 @@ No deployment is performed by this change. The kill switch is ANALYTICS_ENABLED=
 it on until the privacy and production checklist in #277 passes. The app needs matching
 VITE_ANALYTICS_ENABLED and VITE_ANALYTICS_ORIGIN variables and a narrowly scoped connect-src;
 wiring those into the build is deliberately deferred to deployment validation.
+
+Consent and event tiers are enforced in the browser; the anonymous collector cannot verify
+consent. It accepts the same strictly validated event schema without identifiers.

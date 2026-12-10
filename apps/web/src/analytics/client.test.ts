@@ -43,4 +43,26 @@ describe('best-effort analytics client', () => {
     vi.advanceTimersByTime(60_000);
     expect(deliver).toHaveBeenCalledTimes(1);
   });
+  it('queues only permitted tiers and discards withdrawn optional events immediately', () => {
+    vi.useFakeTimers();
+    let optional = false;
+    const deliver = vi.fn();
+    const client = createAnalyticsClient({
+      allowed: (tier) => tier === 'essential' || optional,
+      publicIds: new Set(),
+      deliver,
+    });
+    client.track('rules_customized', {});
+    client.track('app_opened', { route: 'library' });
+    optional = true;
+    client.track('rules_customized', {});
+    optional = false;
+    client.discardDisallowed();
+    optional = true;
+    client.flush();
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(deliver.mock.calls[0][0]).events).toEqual([
+      { name: 'app_opened', dimensions: { route: 'library' } },
+    ]);
+  });
 });

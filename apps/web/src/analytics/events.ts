@@ -45,6 +45,29 @@ export const THROTTLE_MARKER = 'ingestion_throttled';
 export const MAX_BATCH_EVENTS = 20;
 export const MAX_BATCH_BYTES = 8192;
 export type EventName = keyof typeof FIELDS;
+export type AnalyticsTier = 'essential' | 'optional';
+
+/** Proposed audience-measurement scope; legal approval is required before activation. */
+export const EVENT_TIERS = {
+  app_opened: 'essential',
+  feature_opened: 'essential',
+  layout_opened: 'optional',
+  layout_created: 'optional',
+  layout_saved: 'optional',
+  layout_imported: 'optional',
+  layout_exported: 'optional',
+  analysis_completed: 'optional',
+  comparison_opened: 'optional',
+  rules_customized: 'optional',
+  corpus_selected: 'optional',
+  share_created: 'optional',
+  share_opened: 'optional',
+  github_signin_completed: 'optional',
+  community_layout_submitted: 'optional',
+  operation_failed: 'essential',
+  landing_cta_clicked: 'optional',
+} as const satisfies Record<EventName, AnalyticsTier>;
+
 type FieldValue<T> = T extends readonly (infer V)[] ? V : T extends 'public-id' ? string : never;
 export type Dimensions<N extends EventName> = {
   [K in keyof (typeof FIELDS)[N]]: FieldValue<(typeof FIELDS)[N][K]>;

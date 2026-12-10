@@ -5,14 +5,23 @@ Parent: #270. This foundation does not activate telemetry.
 ## Scope and preference
 
 The application and its separate landing page may use Cloudflare Free analytics only after the
-deployment gates below pass. Both must honor Global Privacy Control and a locally stored explicit opt-in.
-The preference is not an identifier. Separate app and landing keys keep the choices independent,
-including on the local preview. The landing origin rafaelromao.github.io is shared with other
-project pages; namespacing avoids accidental collisions, not access by same-origin scripts.
-Default permission is off everywhere; explicit opt-in and an independently validated production
-configuration are required. Inaccessible or malformed storage and failed preference writes fail
-closed. Obtain informed consent after publishing the final disclosures; no pre-activation choice
-is a substitute for the legal and security review.
+deployment gates below pass. Essential audience counts are permitted by default, with a right
+to object; optional product events require affirmative consent. The three stored choices are
+`all`, `essential` and `none`. No choice permits essential only. Turning essential off also
+turns optional off. Global Privacy Control, malformed or unreadable storage and failed writes
+disable both tiers. Preferences are not identifiers. Separate app and landing keys keep
+the choices independent, including in local preview. The landing origin rafaelromao.github.io
+is shared with other project pages; namespacing avoids collisions, not same-origin access.
+
+The proposed essential tier contains app_opened, feature_opened and operation_failed with
+bounded route/feature/operation/category values only. All remaining events are optional.
+The proposed basis is limited audience measurement with objection, where an exemption or
+legitimate interest is actually applicable. Neither eligibility nor anonymity is established by
+this design alone; the operator must confirm the exact scope, necessity, proportionality,
+provider processing, disclosures and applicable legal basis under #277 before enabling it.
+Optional analytics require informed consent with equally prominent choices and withdrawal.
+If essential measurement is not approved, keep collection disabled until a compliant design
+is implemented. No pre-activation preference substitutes for informed consent.
 No collection in development, tests, previews, or forks by default.
 
 ## Data contract
@@ -28,11 +37,13 @@ the exact provider fields and purposes before enabling it. Do not promise full a
 because an analytics provider is cookieless.
 
 Do not add tracking cookies or session recordings. Use memory-only bounded batches, omit
-credentials and referrer, and clear pending events on opt-out. Drop failures; no offline queue.
+credentials and referrer, and discard pending events of withdrawn tiers. Drop failures; no offline queue.
 
 ## Activation gates
 
-- [ ] Blocking: review applicable GDPR/LGPD and other privacy obligations, provider terms, data categories,
+- [ ] Blocking (#277): confirm the essential audience-measurement exemption or other lawful basis,
+  objection mechanism and optional consent under applicable GDPR/ePrivacy, LGPD and other laws;
+  review provider terms, data categories,
   processing/retention, and document the operator's decision and contact/rights procedure.
 - [ ] Verify actual Web Analytics payloads and headers on both origins, including synthetic private
   URL state, generated share entry documents, route changes, performance entries and DOM selectors.
