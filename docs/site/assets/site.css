@@ -868,12 +868,6 @@ sup a {
   min-height: 2rem;
   cursor: pointer;
 }
-html:has(.analytics-consent:not([hidden])) {
-  scroll-padding-bottom: 14rem;
-}
-body:has(.analytics-consent:not([hidden])) {
-  padding-bottom: 14rem;
-}
 @media (min-width: 56rem) {
   .analytics-consent-inner {
     flex-direction: row;
@@ -888,11 +882,5 @@ body:has(.analytics-consent:not([hidden])) {
   }
   .analytics-dismiss {
     position: static;
-  }
-  html:has(.analytics-consent:not([hidden])) {
-    scroll-padding-bottom: 7rem;
-  }
-  body:has(.analytics-consent:not([hidden])) {
-    padding-bottom: 7rem;
   }
 }

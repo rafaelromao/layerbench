@@ -368,6 +368,7 @@ describe('landing analytics preferences', () => {
       localStorage: { getItem, setItem },
     });
     return {
+      doc,
       browser,
       getItem,
       setItem,
@@ -428,6 +429,16 @@ describe('landing analytics preferences', () => {
     state.essential.click();
     expect(state.essential.checked).toBe(false);
     expect(state.optional.checked).toBe(false);
+  });
+
+  it('dismisses on Escape only when focus is in the bar', () => {
+    const state = start();
+    state.browser.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(state.bar.hidden).toBe(false);
+    Object.defineProperty(state.doc, 'activeElement', { value: state.only });
+    state.browser.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(state.bar.hidden).toBe(true);
+    expect(state.setItem).not.toHaveBeenCalled();
   });
 
   it('dismisses without a choice and reacts to cross-tab choices', () => {

@@ -158,10 +158,7 @@ test('heatmaps colour the cards in every measure, and the page never scrolls sid
   }
 });
 
-test('a card stays where it is on the screen while its language chip ranks the list again', async ({
-  page,
-}) => {
-  test.slow();
+async function expectCardHeld(page: Page, firstVisit: boolean): Promise<void> {
   await page.goto('/library?corpus=en-general&sample=10000');
   await expect(page.getByText(/^Lower is better for both/)).toBeVisible({ timeout: 120_000 });
 
@@ -190,6 +187,14 @@ test('a card stays where it is on the screen while its language chip ranks the l
   });
   const chip = held.locator('.lb-language-chip[aria-pressed="false"]').first();
   await expect(chip).toBeInViewport();
+  const bar = page.getByRole('region', { name: 'Analytics preferences' });
+  if (firstVisit) {
+    await expect(bar).toBeVisible();
+    // Let the browser bring an obscured chip above the fixed bar before measuring the hold.
+    await chip.click({ trial: true });
+  } else {
+    await expect(bar).toHaveCount(0);
+  }
 
   // Where the card is on the screen is read on every frame from here, in the page itself: two reads
   // from outside, apart, would each catch the list at another point of its re-sorting. A frame with
@@ -230,4 +235,22 @@ test('a card stays where it is on the screen while its language chip ranks the l
   expect(await names()).not.toEqual(before);
   expect(travelled, 'how far the card went in the list').toBeGreaterThan(100);
   expect(worst).toBeLessThanOrEqual(1);
+  if (firstVisit) await expect(bar).toBeVisible();
+}
+
+test('a card stays where it is on the screen while its language chip ranks the list again', async ({
+  page,
+}) => {
+  test.slow();
+  await expectCardHeld(page, false);
+});
+
+test.describe('first visit with analytics consent', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('a card stays where it is while its language chip ranks the list again', async ({ page }) => {
+    test.skip(process.env.E2E_PREVIEW === '1', 'Consent is inactive in production preview');
+    test.slow();
+    await expectCardHeld(page, true);
+  });
 });

@@ -63,7 +63,14 @@
   }
   document.querySelector('#analytics-dismiss').addEventListener('click', dismiss);
   window.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !event.defaultPrevented && !bar.hidden) dismiss();
+    if (
+      event.key === 'Escape' &&
+      !event.defaultPrevented &&
+      !bar.hidden &&
+      bar.contains(document.activeElement)
+    ) {
+      dismiss();
+    }
   });
   window.addEventListener('storage', (event) => {
     if (event.key === key || event.key === null) refresh();
