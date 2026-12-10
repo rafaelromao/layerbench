@@ -1,7 +1,7 @@
 -- Run only against the private analytics D1 database.
 -- Counts are weighted estimates of accepted events, never unique visitors.
--- Only visitors who explicitly opted in contribute product events. This self-selected
--- sample does not measure total usage or necessarily represent all visitors.
+-- Essential events may include visitors who have not objected; optional events require opt-in.
+-- Neither tier measures total usage or unique visitors; optional events are self-selected.
 -- They can undercount actual activity during throttling or delivery failures.
 -- Exclude ingestion_throttled from product totals; it is a bounded diagnostic signal.
 SELECT day, site, event, SUM(estimated_count) AS estimated_events
