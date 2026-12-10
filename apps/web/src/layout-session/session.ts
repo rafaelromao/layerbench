@@ -21,7 +21,7 @@ import { forgetProposal } from '../proposals/proposals.js';
 import { CompositeStorage } from '../storage/composite.js';
 import { holdAddress } from '../url/address-hold.js';
 import type { Drafts } from './drafts.js';
-import { keepLocalDraft } from './local-draft.js';
+import { forgetLocalDraft, keepLocalDraft } from './local-draft.js';
 import {
   carriedLayout,
   type LayoutSource,
@@ -278,6 +278,8 @@ export function createLayoutSession(
   let opened: { layout: Layout; startsUnsaved: boolean } | null = null;
   let editor: { layout: Layout; unsaved: boolean; draft?: DraftUpdate } | null = null;
   let editorRevision = 0;
+  /** Recent checkpoints in the current history entry; older entries remain available to Back. */
+  let checkpoints: { ref: string; revision: number | undefined; edit: number }[] = [];
   let deferredPick: { current: () => boolean; publishDraft?: () => void } | null = null;
   /** A draft waiting to be written, and the promise of its snapshot once it is. */
   let pending: {
@@ -354,15 +356,17 @@ export function createLayoutSession(
       drafts.remember(ref, storedId, source, basedOn);
       const current = editor;
       if (!current) return;
-      write(ref, 'edit', undefined, tooLarge, current.draft, () =>
-        keepLocalDraft({
+      write(ref, 'edit', undefined, tooLarge, current.draft, () => {
+        const checkpoint = checkpoints.at(-1);
+        if (checkpoint?.edit === revision) return checkpoint.ref;
+        return keepLocalDraft({
           layout: current.layout,
           storedId,
           source,
           ...(basedOn ? { sha: basedOn } : {}),
           unsaved: true,
-        }),
-      );
+        });
+      });
     };
     if (state.opening === opening && editorRevision === revision && !disposed) {
       // A draft replacement must not invalidate a pick that is still reading its saved layout.
@@ -583,6 +587,7 @@ export function createLayoutSession(
         );
       } else if (draft?.selection || !(opened?.startsUnsaved && layout === opened.layout)) {
         if (link.checkpoint && !deferredPick?.current()) {
+          const navigation = link.revision?.();
           const local = keepLocalDraft({
             layout,
             storedId,
@@ -591,6 +596,17 @@ export function createLayoutSession(
             unsaved: true,
           });
           link.checkpoint(local, draft);
+          if (link.current() === local) {
+            checkpoints.push({ ref: local, revision: navigation, edit: revision });
+            const current = checkpoints.filter((checkpoint) => checkpoint.revision === navigation);
+            if (current.length > 2) {
+              const oldest = current[0];
+              forgetLocalDraft(oldest.ref);
+              checkpoints = checkpoints.filter((checkpoint) => checkpoint !== oldest);
+            }
+          } else {
+            forgetLocalDraft(local);
+          }
         }
         // A draft opened from its own link is in the link already.
         const opening = state.opening;

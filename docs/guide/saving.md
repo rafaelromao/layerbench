@@ -38,7 +38,8 @@ An edit is first kept in this tab's memory while its link is prepared. When it i
 link, it stays there instead. A local-draft address is not a share link: moving within this tab can
 open it, but reloading the page, closing the tab or opening the address elsewhere loses that
 in-memory draft. Save your edits before reloading or closing the tab. A missing local draft reports
-that it cannot be opened; it does not silently substitute the saved layout.
+that it cannot be opened; it does not silently substitute the saved layout. As you continue editing,
+older temporary addresses replaced in the same history entry can be released.
 
 While edits are unsaved, **Cancel** sits beside the *unsaved* mark: it gives the layout back as it
 was opened or last saved, all the edits at once. It does not ask, because **Undo** brings them back,
@@ -414,7 +415,7 @@ layer each is showing. It never carries the text, the rule set, the sample size,
 space, the heat or any switch. Whoever opens the link looks at your layouts on their own settings,
 or on the defaults if they have none, and may see different numbers than you do; send them the
 settings by word. Because of that, sharing never stops for a custom text or a rule set that is
-missing, still loading or private to you: a loaded layout can always be shared.
+missing, still loading or private to you. A layout still has to fit the link's size limits.
 
 **Share link** picks the shortest link that reopens the layouts, and you are never asked to choose
 a format. An unchanged bundled or community layout (or two, in Compare) with the first layer shown

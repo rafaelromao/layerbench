@@ -279,6 +279,70 @@ describe('The link through the router', () => {
     }
   });
 
+  it('releases superseded checkpoints in the same history entry', async () => {
+    const h = await routerHarness('qwerty');
+    const storage = new MemoryStorage();
+    const session = createLayoutSession(
+      { storage: () => storage, drafts: webDrafts(null), link: h.link },
+      { linkDelayMs: 60_000 },
+    );
+    try {
+      await waitFor(() => expect(session.getState().status).toBe('open'));
+      const state = session.getState();
+      if (state.status !== 'open') throw new Error('Expected an open layout');
+      const refs: string[] = [];
+      for (const description of ['first', 'second', 'third']) {
+        await act(async () => session.edited({ ...state.layout, description }, true));
+        await h.settled();
+        refs.push(h.link.current());
+      }
+      expect(await openLayout(refs[0], storage)).toMatchObject({ ok: false });
+      expect(await openLayout(refs[2], storage)).toMatchObject({
+        ok: true,
+        layout: { description: 'third' },
+      });
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it('keeps a checkpoint referenced by an earlier history entry', async () => {
+    const h = await routerHarness('qwerty');
+    const storage = new MemoryStorage();
+    const session = createLayoutSession(
+      { storage: () => storage, drafts: webDrafts(null), link: h.link },
+      { linkDelayMs: 60_000 },
+    );
+    try {
+      await waitFor(() => expect(session.getState().status).toBe('open'));
+      const first = session.getState();
+      if (first.status !== 'open') throw new Error('Expected an open layout');
+      await act(async () => session.edited({ ...first.layout, description: 'Earlier' }, true));
+      const earlierRef = h.link.current();
+      await h.follow('colemak');
+      await waitFor(() =>
+        expect(session.getState()).toMatchObject({ status: 'open', layout: { name: 'Colemak' } }),
+      );
+      const second = session.getState();
+      if (second.status !== 'open') throw new Error('Expected another layout');
+      for (const description of ['one', 'two', 'three']) {
+        await act(async () => session.edited({ ...second.layout, description }, true));
+        await h.settled();
+      }
+      await h.back();
+      await waitFor(() =>
+        expect(session.getState()).toMatchObject({
+          status: 'open',
+          layout: { description: 'Earlier' },
+          startsUnsaved: true,
+        }),
+      );
+      expect(h.link.current()).toBe(earlierRef);
+    } finally {
+      session.dispose();
+    }
+  });
+
   it('keeps the rest of the link as it is, and starts a layout picked on its first layer', async () => {
     const h = await routerHarness('qwerty');
     h.link.write('colemak', 'edit');

@@ -13,3 +13,8 @@ export function readLocalDraft(ref: string): Extract<Opened, { ok: true }> | nul
   const draft = drafts.get(ref);
   return draft ? structuredClone(draft) : null;
 }
+
+/** Release a checkpoint superseded within the same history entry. */
+export function forgetLocalDraft(ref: string): void {
+  drafts.delete(ref);
+}
