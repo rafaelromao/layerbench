@@ -1,6 +1,8 @@
 import { MAX_BATCH_BYTES, parseBatch } from '../../apps/web/src/analytics/events.js';
 import { BUNDLED_IDS } from '../../packages/core/src/layouts/bundled-ids.js';
 
+import { type AggregateEnv, aggregateRecentDays } from './aggregate.js';
+
 interface RateLimit {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
@@ -98,4 +100,9 @@ export async function handleAnalytics(request: Request, env: AnalyticsEnv): Prom
   }
 }
 
-export default { fetch: handleAnalytics };
+export default {
+  fetch: handleAnalytics,
+  scheduled(controller: { scheduledTime: number }, env: AggregateEnv) {
+    return aggregateRecentDays(env, controller.scheduledTime);
+  },
+};
