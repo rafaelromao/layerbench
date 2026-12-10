@@ -1,3 +1,4 @@
+import { track } from '../analytics/client.js';
 import {
   type CompiledLayout,
   compileLayout,
@@ -425,6 +426,10 @@ export function createLayoutSession(
       pickedRef: '',
       saving,
     };
+    track('layout_opened', {
+      layoutType: result.source?.kind ?? 'custom',
+      publicId: result.source?.kind === 'bundled' ? result.source.id : '',
+    });
     if (!startsUnsaved && !prepared) write(clean.ref, 'edit', undefined, clean.tooLarge);
     state = { ...state, pickedRef: pickedRef() };
     publish();

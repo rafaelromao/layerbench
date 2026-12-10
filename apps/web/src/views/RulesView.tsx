@@ -1,3 +1,4 @@
+import { track } from '../analytics/client.js';
 import {
   DEFAULT_GLOBALS,
   layoutsDoc,
@@ -208,6 +209,7 @@ export function RulesView() {
       );
       justSaved.current = customRef(id);
       send({ type: 'saved', ref: customRef(id) });
+      track('rules_customized', {});
       toast.info(`Saved rule set ${id}`);
       customSets.refresh();
       navigate({

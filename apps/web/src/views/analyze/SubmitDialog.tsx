@@ -1,3 +1,4 @@
+import { track } from '../../analytics/client.js';
 import { BUNDLED_LAYOUTS, type Layout, toCanonicalJson } from '@layerbench/core';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
@@ -63,7 +64,10 @@ export function SubmitDialog({
 
   const send = async () => {
     setStep({ kind: 'sending' });
-    setStep(await submitLayout(toCanonicalJson(layout)));
+    const result = await submitLayout(toCanonicalJson(layout));
+    if (result.kind === 'sent' && !result.reused) track('community_layout_submitted', {});
+    if (result.kind === 'failed') track('operation_failed', { operation: 'submit', category: 'other' });
+    setStep(result);
   };
 
   // Who is signed in decides first: a signed-out user is asked to sign in, whatever else is so.

@@ -1,3 +1,4 @@
+import { track } from '../../analytics/client.js';
 import {
   type CompiledLayout,
   compileLayout,
@@ -137,7 +138,11 @@ function TextImport({
             type="button"
             className="btn btn-sm btn-primary"
             disabled={!preview}
-            onClick={() => preview && onOpen(preview.layout)}
+            onClick={() => {
+              if (!preview) return;
+              onOpen(preview.layout);
+              track('layout_imported', { format: text.trim().startsWith('{') ? 'json' : 'text' });
+            }}
           >
             Open in analyzer
           </button>
@@ -147,6 +152,7 @@ function TextImport({
             disabled={!preview || !canSave}
             onClick={async () => {
               if (preview && (await onSave(preview.layout))) {
+                track('layout_imported', { format: text.trim().startsWith('{') ? 'json' : 'text' });
                 setText('');
                 setPreview(null);
               }

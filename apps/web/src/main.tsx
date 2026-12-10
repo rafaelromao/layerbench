@@ -1,3 +1,5 @@
+import { BUNDLED_IDS } from '@layerbench/core';
+import { startAnalytics } from './analytics/client.js';
 import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -17,6 +19,7 @@ import { StorageProvider } from './storage/use-storage.js';
 const framed = import.meta.env.PROD && window.top !== window.self;
 
 if (!framed) {
+  startAnalytics(new Set(BUNDLED_IDS));
   applyTheme(useSession.getState().theme);
   watchSystemTheme(() => useSession.getState().theme);
 

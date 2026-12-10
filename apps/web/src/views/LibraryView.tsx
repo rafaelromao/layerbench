@@ -1,3 +1,4 @@
+import { track } from '../analytics/client.js';
 import {
   type Bands,
   BUNDLED_LAYOUTS,
@@ -952,6 +953,7 @@ export function LibraryView() {
         // A layout made or put in place here is no proposal's copy.
         if (await forgetProposal(storage, id).catch(() => false)) proposals.refresh();
         custom.refresh();
+        track('layout_saved', { destination: 'local' });
         toast.info(`Saved ${layout.name}`);
         return id;
       } catch (e) {
@@ -984,7 +986,10 @@ export function LibraryView() {
     async (spec: NewLayoutSpec, opts?: SaveOptions) => {
       const layout = newLayout(spec);
       const id = await saveNew(layout, `Create layout ${spec.name}`, opts);
-      if (id) openInAnalyze(customRef(id));
+      if (id) {
+        track('layout_created', { template: spec.defaultLayers ? 'default' : 'blank' });
+        openInAnalyze(customRef(id));
+      }
     },
     [saveNew, openInAnalyze],
   );
@@ -993,7 +998,10 @@ export function LibraryView() {
   const importKeymap = useCallback(
     async (layout: Layout) => {
       const id = await saveNew(layout, `Import keymap-drawer layout ${layout.name}`);
-      if (id) openInAnalyze(customRef(id));
+      if (id) {
+        track('layout_imported', { format: 'yaml' });
+        openInAnalyze(customRef(id));
+      }
     },
     [saveNew, openInAnalyze],
   );

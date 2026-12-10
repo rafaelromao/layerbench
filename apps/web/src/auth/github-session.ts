@@ -1,3 +1,4 @@
+import { track } from '../analytics/client.js';
 import type { Collection } from '@layerbench/core';
 import { create } from 'zustand';
 import type { SessionAnswer } from '../server/github-auth.js';
@@ -304,6 +305,7 @@ async function exchange(back: SignInReturn): Promise<void> {
   if (answer?.signedIn && answer.session) {
     keepSession(answer.session);
     apply(answer);
+    track('github_signin_completed', {});
     return;
   }
   toast.error(SIGN_IN_FAILED);

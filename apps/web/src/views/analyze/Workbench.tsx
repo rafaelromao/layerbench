@@ -1,3 +1,4 @@
+import { track } from '../../analytics/client.js';
 import {
   type AnalysisSettings,
   BUNDLED_LAYOUTS,
@@ -583,6 +584,7 @@ export function Workbench({
         );
         return;
       }
+      track('layout_saved', { destination: 'local' });
       // The layout takes the name asked for only once it is saved under it.
       send(
         layout.name === from.name ? { type: 'saved', layout } : { type: 'savedAs', from, layout },
@@ -770,6 +772,8 @@ export function Workbench({
         }
         return;
       }
+      track('layout_created', { template: 'copy' });
+      track('layout_saved', { destination: 'local' });
       setDuplicateNamed(null);
       // The duplicate was opened in this Workbench's place, so all that is left to do is to say so.
       void customLayouts.refresh();
