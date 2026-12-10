@@ -78,7 +78,9 @@ async function signedIn(page: Page, maintainer: boolean) {
 test("a maintainer's Delete and Promote are on the cards, and nobody else's", async ({ page }) => {
   await signedIn(page, false);
   await page.goto('/library');
-  await expect(page.getByRole('button', { name: /^Storage: this browser and GitHub/ })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /^Storage: this browser and GitHub/ }),
+  ).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Dvorak', level: 3 })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Delete Dvorak from the Library' })).toHaveCount(0);
 
@@ -98,7 +100,9 @@ test('Save on a bundled layout offers to propose the change, and links its pull 
 }) => {
   const gists = await signedIn(page, false);
   await page.goto('/analyze?layout=colemak&corpus=en-general');
-  await expect(page.getByRole('button', { name: /^Storage: this browser and GitHub/ })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: /^Storage: this browser and GitHub/ }),
+  ).toBeVisible();
   await page
     .getByRole('region', { name: 'Layout' })
     .getByRole('button', { name: 'Save', exact: true })
