@@ -39,7 +39,8 @@ link, it stays there instead. A local-draft address is not a share link: moving 
 open it, but reloading the page, closing the tab or opening the address elsewhere loses that
 in-memory draft. Save your edits before reloading or closing the tab. A missing local draft reports
 that it cannot be opened; it does not silently substitute the saved layout. As you continue editing,
-older temporary addresses replaced in the same history entry can be released.
+older temporary addresses replaced in the same history entry can be released. Drafts that may
+belong to another history entry stay in memory until the tab closes.
 
 While edits are unsaved, **Cancel** sits beside the *unsaved* mark: it gives the layout back as it
 was opened or last saved, all the edits at once. It does not ask, because **Undo** brings them back,

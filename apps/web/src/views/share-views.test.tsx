@@ -1418,6 +1418,7 @@ describe('Analyze and Compare share links', () => {
     await screen.findByText('unsaved');
     await compression.started;
     const edited = client.analyses.at(-1)?.layout;
+    const beforeNavigation = client.analyses.length;
     try {
       await user.click(screen.getAllByRole('link', { name: 'Library' })[0]);
       await waitFor(() => expect(source.currentPath()).toBe('/library'));
@@ -1428,9 +1429,13 @@ describe('Analyze and Compare share links', () => {
     await compression.finished;
     await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
     await waitFor(() => expect(screen.getByText('unsaved')).toBeInTheDocument());
-    expect(
-      client.analyses.some(({ layout }) => JSON.stringify(layout) === JSON.stringify(edited)),
-    ).toBe(true);
+    await waitFor(() =>
+      expect(
+        client.analyses
+          .slice(beforeNavigation)
+          .some(({ layout }) => JSON.stringify(layout) === JSON.stringify(edited)),
+      ).toBe(true),
+    );
   }, 60_000);
 
   it('shares the contents of a tab-local Compare layout, not its local reference', async () => {
