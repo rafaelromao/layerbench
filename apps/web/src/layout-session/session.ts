@@ -21,6 +21,7 @@ import { forgetProposal } from '../proposals/proposals.js';
 import { CompositeStorage } from '../storage/composite.js';
 import { holdAddress } from '../url/address-hold.js';
 import type { Drafts } from './drafts.js';
+import { keepLocalDraft } from './local-draft.js';
 import {
   carriedLayout,
   type LayoutSource,
@@ -76,6 +77,7 @@ export interface LinkPort {
     localRef?: string,
     tooLarge?: boolean,
     draft?: DraftUpdate,
+    localDraft?: () => string,
   ): void;
   restore?(snapshot: { ref: string; tooLarge: boolean }, layer: number, localRef?: string): boolean;
   /** Hear external reference changes, such as Back, Forward, or a followed link. */
@@ -160,6 +162,8 @@ export interface LayoutSession {
   link(opening?: number): Promise<string | null>;
   /** The current link and whether its snapshot exceeds the reader's inflated limit. */
   linkSnapshot(opening?: number): Promise<{ ref: string; tooLarge: boolean } | null>;
+  /** Keep the current layout in this tab for navigation when it cannot fit in an address. */
+  localSnapshot(opening: number): string | null;
   /** Retry a prepared draft after an in-place settings change made room in the address. */
   retryDraft(opening: number): Promise<void>;
   /** Write nothing more, and stop listening to the link. */
@@ -322,10 +326,12 @@ export function createLayoutSession(
     localRef?: string,
     tooLarge = false,
     draft?: DraftUpdate,
+    localDraft?: () => string,
   ) => {
     if (disposed) return;
     if (link.current() === ref && how === 'edit' && !draft) return;
-    if (draft) link.write(ref, how, localRef, tooLarge, draft);
+    if (localDraft) link.write(ref, how, localRef, tooLarge, draft, localDraft);
+    else if (draft) link.write(ref, how, localRef, tooLarge, draft);
     else if (tooLarge) link.write(ref, how, localRef, true);
     else link.write(ref, how, localRef);
     publish();
@@ -344,7 +350,17 @@ export function createLayoutSession(
     const publishDraft = () => {
       if (state.opening !== opening || editorRevision !== revision || disposed) return;
       drafts.remember(ref, storedId, source, basedOn);
-      write(ref, 'edit', undefined, tooLarge, editor?.draft);
+      const current = editor;
+      if (!current) return;
+      write(ref, 'edit', undefined, tooLarge, current.draft, () =>
+        keepLocalDraft({
+          layout: current.layout,
+          storedId,
+          source,
+          ...(basedOn ? { sha: basedOn } : {}),
+          unsaved: true,
+        }),
+      );
     };
     if (state.opening === opening && editorRevision === revision && !disposed) {
       // A draft replacement must not invalidate a pick that is still reading its saved layout.
@@ -484,6 +500,13 @@ export function createLayoutSession(
       if (disposed || state.status !== 'open' || state.opening !== expectedOpening) return null;
       const current = editor;
       const revision = editorRevision;
+      if (clean.ref.startsWith('local-draft:') && current) {
+        const { id: _own, ...rest } = current.layout;
+        const snapshot = await layoutSnapshot(storedId === null ? rest : { ...rest, id: storedId });
+        if (disposed || state.opening !== expectedOpening || state.status !== 'open') return null;
+        if (editorRevision === revision) return snapshot;
+        continue;
+      }
       if (!current?.unsaved || (opened?.startsUnsaved && current.layout === opened.layout)) {
         return clean.ref ? clean : { ref: link.current(), tooLarge: false };
       }
@@ -506,6 +529,17 @@ export function createLayoutSession(
 
   return {
     getState: () => state,
+
+    localSnapshot(opening) {
+      if (disposed || state.status !== 'open' || state.opening !== opening) return null;
+      return keepLocalDraft({
+        layout: editor?.layout ?? state.layout,
+        storedId,
+        source,
+        ...(basedOn ? { sha: basedOn } : {}),
+        ...((editor?.unsaved ?? opened?.startsUnsaved) ? { unsaved: true as const } : {}),
+      });
+    },
 
     restoreClean(layout, layer) {
       if (disposed || state.status !== 'open') return false;

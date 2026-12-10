@@ -27,12 +27,18 @@ A layout of your own starts in **Library**, in one of these ways:
 Saved, it is a custom layout: listed in **Library** among the layouts that come with the app, marked *custom* and
 ranked with them, and **Delete**, on its card, removes it. Edit it in **Analyze**, then press
 **Save**, beside its name at the top, to keep the edits. Until you do, the name is marked
-*unsaved* (a dot, on a phone), and your edits live only in the page's link and in this tab. Opened in another tab or
+*unsaved* (a dot, on a phone), and your edits normally live in the page's link and in this tab. Opened in another tab or
 browser where the layout is saved, the same link is that layout with your edits, still marked
 *unsaved*, and **Save** there saves over it. Opened where it is not saved, it is a layout of its
 own, and saving it makes a copy. If the layout turns up first, as when signing in brings your
 account's layouts to a page that opened before it, it is that layout after all, and **Save** saves
 over it.
+
+When an edit is too large for a link, it stays in this tab's memory instead. Its address is not a
+share link. Moving between Analyze and Compare in this tab can open it, but reloading the page,
+closing the tab or opening the address elsewhere loses that in-memory draft. Save your edits before
+reloading or closing the tab. A missing local draft reports that it cannot be opened; it does not
+silently substitute the saved layout.
 
 While edits are unsaved, **Cancel** sits beside the *unsaved* mark: it gives the layout back as it
 was opened or last saved, all the edits at once. It does not ask, because **Undo** brings them back,

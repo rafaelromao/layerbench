@@ -164,6 +164,7 @@ export class RouterLink implements LinkPort {
     savedRef?: string,
     tooLarge = false,
     draft?: DraftUpdate,
+    localDraft?: () => string,
   ): void {
     this.ref = ref;
     if (this.localFallback && savedRef !== undefined) {
@@ -187,6 +188,12 @@ export class RouterLink implements LinkPort {
             this.localFallback?.localRef ??
             (previousLayout !== null && customId(previousLayout) !== null ? previousLayout : null);
           let candidate: RawSearch = { ...prev, layout: ref };
+          if ((tooLarge || this.tooLong(candidate)) && localDraft) {
+            const local = localDraft();
+            candidate = { ...candidate, layout: local };
+            this.ref = local;
+            tooLarge = false;
+          }
           if (
             selection &&
             !paired &&

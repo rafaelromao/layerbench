@@ -838,7 +838,7 @@ export function Workbench({
       const localRef =
         !editorState.current.dirty && session.storedId !== null
           ? customRef(session.storedId)
-          : null;
+          : session.localSnapshot(opening);
       if (localRef === null) {
         toast.error(
           tooLarge

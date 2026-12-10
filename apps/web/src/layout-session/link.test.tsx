@@ -13,7 +13,7 @@ import { MemoryLink } from '../test/memory-link.js';
 import { MemoryStorage } from '../test/memory-storage.js';
 import { parseParams, type RawSearch } from '../url/params.js';
 import { webDrafts } from './drafts.js';
-import { layoutSnapshot } from './open.js';
+import { layoutSnapshot, openLayout } from './open.js';
 import { useRouterLink } from './router-link.js';
 import { createLayoutSession, type LinkPort } from './session.js';
 
@@ -253,6 +253,32 @@ describe.each([
 });
 
 describe('The link through the router', () => {
+  it('keeps an oversized unsaved edit in a local reference that can be reopened', async () => {
+    const h = await routerHarness('qwerty');
+    const storage = new MemoryStorage();
+    const session = createLayoutSession({
+      storage: () => storage,
+      drafts: webDrafts(null),
+      link: h.link,
+    });
+    try {
+      await waitFor(() => expect(session.getState().status).toBe('open'));
+      const state = session.getState();
+      if (state.status !== 'open') throw new Error('Expected an open layout');
+      const layout = { ...state.layout, description: 'x'.repeat(2_000_001) };
+      session.edited(layout, true);
+      await act(async () => {
+        await session.linkSnapshot();
+      });
+      await h.settled();
+      expect(h.link.current()).toMatch(/^local-draft:/);
+      const reopened = await openLayout(h.link.current(), storage);
+      expect(reopened).toMatchObject({ ok: true, layout, unsaved: true });
+    } finally {
+      session.dispose();
+    }
+  });
+
   it('keeps the rest of the link as it is, and starts a layout picked on its first layer', async () => {
     const h = await routerHarness('qwerty');
     h.link.write('colemak', 'edit');

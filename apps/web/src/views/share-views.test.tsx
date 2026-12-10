@@ -2,6 +2,7 @@ import { bundledLayout, type Layout, toCanonicalJson } from '@layerbench/core';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { keepLocalDraft } from '../layout-session/local-draft.js';
 import { useToasts } from '../state/toasts.js';
 import { dragKey } from '../test/analyze-editing.js';
 import { showLayer, shownLayer } from '../test/layers.js';
@@ -760,7 +761,7 @@ describe('Analyze and Compare share links', () => {
     });
   });
 
-  it('keeps the published layout and layer together when an added layer is too large', async () => {
+  it('keeps an oversized added layer and its selection together in a local draft', async () => {
     useToasts.setState({ toasts: [] });
     const base = bundledLayout('magic-romak')!;
     const original = {
@@ -784,23 +785,24 @@ describe('Analyze and Compare share links', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     fireEvent.change(screen.getByLabelText('New layer name'), { target: { value: 'Nav' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add layer' }));
-    await screen.findByText(/layout snapshot exceeds the 2 MB limit/i, {}, { timeout: 25_000 });
+    await waitFor(() =>
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^local-draft:/),
+    );
     const search = new URLSearchParams(source.currentSearch());
-    expect(search.get('layout')).toBe(layout);
-    expect(search.has('layer')).toBe(false);
+    expect(search.get('layer')).toBe(String(original.layers.length));
     fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
-    expect(shownLayer()).toBe('Alpha 1');
+    expect(shownLayer()).toBe('Nav');
     await showLayer(userEvent.setup(), 'Nav');
     expect(shownLayer()).toBe('Nav');
     expect(new URLSearchParams(source.currentSearch()).get('layer')).toBe(
-      String(original.layers.length - 1),
+      String(original.layers.length),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled());
     expect(new URLSearchParams(source.currentSearch()).has('layer')).toBe(false);
   }, 60_000);
 
-  it('resets the layer when an unrelated oversized edit falls back to the saved reference', async () => {
+  it('keeps the selected layer with an unrelated oversized local edit', async () => {
     useToasts.setState({ toasts: [] });
     const base = bundledLayout('colemak')!;
     const addedLayerIndex = base.layers.length;
@@ -839,22 +841,21 @@ describe('Analyze and Compare share links', () => {
     fireEvent.change(description, { target: { value: 'x'.repeat(3_000_000) } });
     fireEvent.blur(description);
     fireEvent.click(within(settings).getByRole('button', { name: 'Done' }));
-    await screen.findByText(/layout snapshot exceeds the 2 MB limit/i, {}, { timeout: 25_000 });
+    await waitFor(() =>
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^local-draft:/),
+    );
     const search = new URLSearchParams(source.currentSearch());
-    expect(search.get('layout')).toBe('custom:mine');
-    // `custom:mine` has none of the added layer: a stale index here would select the wrong layer
-    // on a clean reopen. The board itself, still showing the local unpublished draft, is untouched.
-    expect(search.has('layer')).toBe(false);
+    expect(search.get('layer')).toBe(String(addedLayerIndex));
     expect(shownLayer()).toBe('Nav');
     const layers = within(screen.getByRole('group', { name: 'Layers' }));
     fireEvent.click(layers.getByRole('button', { name: 'Previous layer' }));
     expect(shownLayer()).toBe(base.layers.at(-1)?.name ?? base.layers.at(-1)?.id);
     fireEvent.click(layers.getByRole('button', { name: 'Next layer' }));
     expect(shownLayer()).toBe('Nav');
-    expect(new URLSearchParams(source.currentSearch()).has('layer')).toBe(false);
+    expect(new URLSearchParams(source.currentSearch()).get('layer')).toBe(String(addedLayerIndex));
   }, 60_000);
 
-  it('does not publish a plain layer index that a local reorder has given another meaning', async () => {
+  it('keeps the selected layer identity paired with an oversized local reorder', async () => {
     useToasts.setState({ toasts: [] });
     const base = bundledLayout('colemak')!;
     const baseName = base.layers[0].name ?? base.layers[0].id;
@@ -902,22 +903,23 @@ describe('Analyze and Compare share links', () => {
     fireEvent.change(description, { target: { value: 'x'.repeat(3_000_000) } });
     fireEvent.blur(description);
     fireEvent.click(within(settings).getByRole('button', { name: 'Done' }));
-    await screen.findByText(/layout snapshot exceeds the 2 MB limit/i, {}, { timeout: 25_000 });
     await waitFor(() =>
-      expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe('custom:mine'),
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^local-draft:/),
     );
+    const beforeReorder = new URLSearchParams(source.currentSearch()).get('layout');
     fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     await user.click(screen.getByRole('button', { name: 'Move Second left' }));
     await waitFor(() =>
-      expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe('custom:mine'),
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).not.toBe(beforeReorder),
     );
     fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
-    const before = source.currentSearch();
-    // Second now sits where Nav last published; selecting it must stay local rather than write
-    // its index, which the saved reference (last published before the reorder) still has as Nav.
     await showLayer(user, 'Second');
     expect(shownLayer()).toBe('Second');
-    expect(source.currentSearch()).toBe(before);
+    const address = source.currentAddress();
+    source.unmount();
+    renderRoute(address, { client: new RecordingClient(), storage });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    expect(shownLayer()).toBe('Second');
   }, 60_000);
 
   const publishSymbolsReorder = async () => {
@@ -1078,7 +1080,7 @@ describe('Analyze and Compare share links', () => {
     60_000,
   );
 
-  it('keeps a layer selection local after a refused reorder, then publishes it with the draft', async () => {
+  it('keeps layer selection with the local reorder and after the draft fits again', async () => {
     useToasts.setState({ toasts: [] });
     const source = await publishSymbolsReorder();
     const setDescription = async (value: string) => {
@@ -1089,19 +1091,23 @@ describe('Analyze and Compare share links', () => {
       fireEvent.click(within(settings).getByRole('button', { name: 'Done' }));
     };
     await setDescription('x'.repeat(3_000_000));
-    const refusal = /layout snapshot exceeds the 2 MB limit/i;
-    await screen.findByText(refusal);
+    await waitFor(() =>
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^local-draft:/),
+    );
+    const beforeReorder = new URLSearchParams(source.currentSearch()).get('layout');
     fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     fireEvent.click(screen.getByRole('button', { name: 'Move Symbols right' }));
-    await waitFor(() => expect(screen.getAllByText(refusal)).toHaveLength(2));
+    await waitFor(() =>
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).not.toBe(beforeReorder),
+    );
     fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
     await showLayer(userEvent.setup(), 'Ç extension');
     const publishedAddress = source.currentAddress();
     const layers = within(screen.getByRole('group', { name: 'Layers' }));
     fireEvent.click(layers.getByRole('button', { name: 'Next layer' }));
-    expect(shownLayer()).toBe('Numbers');
+    await waitFor(() => expect(shownLayer()).toBe('Numbers'));
     const refusedAddress = source.currentAddress();
-    expect(refusedAddress).toBe(publishedAddress);
+    expect(refusedAddress).not.toBe(publishedAddress);
 
     await setDescription('Fits again');
     await waitFor(() => {
@@ -1115,7 +1121,7 @@ describe('Analyze and Compare share links', () => {
       storage: new MemoryStorage(),
     });
     await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
-    expect(shownLayer()).toBe('Ç extension');
+    expect(shownLayer()).toBe('Numbers');
     refused.unmount();
     renderRoute(repairedAddress, { client: new RecordingClient(), storage: new MemoryStorage() });
     await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
@@ -1346,6 +1352,64 @@ describe('Analyze and Compare share links', () => {
     await waitFor(() => {
       expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe('custom:mine');
       expect(client.analyses.at(-1)?.layout.name).toBe('My Large Layout');
+    });
+  }, 60_000);
+
+  it('opens an oversized unsaved edit in Compare without losing it', async () => {
+    const storage = new MemoryStorage();
+    await storage.put(
+      'layouts',
+      'mine',
+      toCanonicalJson({
+        ...bundledLayout('qwerty')!,
+        id: 'mine',
+        name: 'Large layout',
+        description: 'x'.repeat(2_000_001),
+      }),
+    );
+    const client = new RecordingClient();
+    const source = renderRoute('/analyze?layout=custom:mine&corpus=en-general&sample=10000', {
+      client,
+      storage,
+    });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    await dragKey('LTP', 'LTR');
+    await screen.findByText('unsaved');
+    const edited = client.analyses.at(-1)?.layout;
+    await userEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    await screen.findByRole('group', { name: 'Layers of A' }, { timeout: 25_000 });
+    expect(source.currentPath()).toBe('/compare');
+    expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^local-draft:/);
+    await waitFor(() =>
+      expect(
+        client.analyses.filter(({ layout }) => layout.name === 'Large layout').length,
+      ).toBeGreaterThan(1),
+    );
+    expect(
+      client.analyses.some(({ layout }) => JSON.stringify(layout) === JSON.stringify(edited)),
+    ).toBe(true);
+  }, 60_000);
+
+  it('shares the contents of a tab-local Compare layout, not its local reference', async () => {
+    const user = userEvent.setup();
+    const layout = { ...bundledLayout('qwerty')!, name: 'Local draft' };
+    const ref = keepLocalDraft({ layout, storedId: null, source: null, unsaved: true });
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    renderRoute(`/compare?layout=${encodeURIComponent(ref)}&b=qwerty&corpus=en-general`, {
+      storage: new MemoryStorage(),
+      client: new RecordingClient(),
+    });
+    await screen.findByRole('group', { name: 'Layers of A' }, { timeout: 25_000 });
+    await screen.findByRole('group', { name: 'Layers of B' }, { timeout: 25_000 });
+    await pressShare(user);
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+    const target = new URL(writeText.mock.calls[0]?.[0] ?? '');
+    const inline = new URLSearchParams(target.hash.slice(1)).get('layout');
+    expect(inline).toMatch(/^inline:/);
+    expect(await decodeInline(inline!.slice('inline:'.length))).toMatchObject({
+      ok: true,
+      layout: { name: 'Local draft' },
     });
   }, 60_000);
 

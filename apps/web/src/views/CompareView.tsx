@@ -31,7 +31,7 @@ import { type ShareImage, ShareImageDialog } from '../export/ShareImageDialog.js
 import { compareImage, unsavedVersion } from '../export/share-image.js';
 import { HELP, rulerShown } from '../guide/help.js';
 import { tabDrafts } from '../layout-session/drafts.js';
-import { carriedLayout, snapshotRef } from '../layout-session/open.js';
+import { carriedLayout, layoutSnapshot, snapshotRef } from '../layout-session/open.js';
 import { useRememberSelection } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
 import { useCollection } from '../storage/use-storage.js';
@@ -53,6 +53,8 @@ const DEFAULT_B = 'qwerty';
 /** A loaded custom layout may stand in during its own local-ID-to-inline URL replacement. */
 async function capturedLayoutRef(ref: string, loaded: LayoutState): Promise<string | null> {
   if (!loaded.layout || !loaded.compiled) return null;
+  if (ref.startsWith('local-draft:') && loaded.ref === ref)
+    return (await layoutSnapshot(loaded.layout)).ref;
   if (loaded.ref !== ref) {
     if (
       !ref.startsWith('inline:') ||

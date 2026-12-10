@@ -15,6 +15,8 @@ import { MemoryStorage } from '../test/memory-storage.js';
 import { decodeInline, encodeInline } from '../url/inline.js';
 import { inlineRef } from '../url/params.js';
 import { type Drafts, webDrafts } from './drafts.js';
+import { keepLocalDraft } from './local-draft.js';
+import { openLayout } from './open.js';
 import { RouterLink } from './router-link.js';
 import { createLayoutSession, type LayoutSession, type SessionState } from './session.js';
 
@@ -89,6 +91,40 @@ const ids = async (storage: MemoryStorage) =>
   (await storage.list('layouts')).map((e) => e.id).sort();
 
 describe('Opening a layout', () => {
+  it('captures a reopened local draft as layout content, not its tab-only reference', async () => {
+    const layout = { ...bundledLayout('qwerty')!, description: 'x'.repeat(2_000_001) };
+    const ref = keepLocalDraft({ layout, storedId: null, source: null, unsaved: true });
+    const { s } = session(ref);
+    try {
+      const state = await opened(s);
+      s.edited(state.layout, true);
+      const snapshot = await s.linkSnapshot();
+      expect(snapshot?.ref).toMatch(/^inline:/);
+      expect(snapshot?.tooLarge).toBe(true);
+    } finally {
+      s.dispose();
+    }
+  });
+
+  it('keeps the current unsaved layout for navigation without waiting for its link', async () => {
+    const { s, storage } = session('qwerty');
+    try {
+      const state = await opened(s);
+      const layout = { ...state.layout, description: 'Unsaved change' };
+      s.edited(layout, true);
+      const ref = s.localSnapshot(state.opening);
+      expect(ref).not.toBeNull();
+      expect(await openLayout(ref!, storage)).toMatchObject({
+        ok: true,
+        layout,
+        unsaved: true,
+        source: { kind: 'bundled', id: 'qwerty' },
+      });
+    } finally {
+      s.dispose();
+    }
+  });
+
   it.each(['mine', 'custom:mine'])(
     'keeps %s readable when the renamed reference cannot fit',
     async (ref) => {
