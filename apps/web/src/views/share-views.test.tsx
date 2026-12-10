@@ -477,6 +477,30 @@ describe('Analyze and Compare share links', () => {
     expect(writeText).not.toHaveBeenCalled();
   }, 60_000);
 
+  it('does not share an Analyze layer superseded during target validation', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    renderRoute('/analyze?layout=magic-romak&corpus=en-general&sample=10000', {
+      storage: new MemoryStorage(),
+    });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    await dragKey('LTR', 'LTM');
+    await screen.findByText('unsaved');
+    const decompression = holdNextDecompression();
+    await pressShare(user, true);
+    await decompression.started;
+    try {
+      await user.click(screen.getByRole('button', { name: 'Next layer' }));
+    } finally {
+      decompression.release();
+    }
+    await decompression.finished;
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    expect(writeText).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  }, 60_000);
+
   it('does not compare an old opening after Back during draft compression', async () => {
     const user = userEvent.setup();
     const previous = '/analyze?layout=qwerty&corpus=en-general&sample=10000';
@@ -1411,6 +1435,36 @@ describe('Analyze and Compare share links', () => {
       ok: true,
       layout: { name: 'Local draft' },
     });
+  }, 60_000);
+
+  it('does not share a stale Compare capture when a layout changes during encoding', async () => {
+    const user = userEvent.setup();
+    const ref = keepLocalDraft({
+      layout: { ...bundledLayout('qwerty')!, name: 'Local draft' },
+      storedId: null,
+      source: null,
+      unsaved: true,
+    });
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    renderRoute(`/compare?layout=${encodeURIComponent(ref)}&b=qwerty&corpus=en-general`, {
+      storage: new MemoryStorage(),
+      client: new RecordingClient(),
+    });
+    await screen.findByRole('group', { name: 'Layers of A' });
+    await screen.findByRole('group', { name: 'Layers of B' });
+    const compression = holdNextCompression();
+    await pressShare(user, true);
+    await compression.started;
+    try {
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Layout B' }), 'colemak');
+    } finally {
+      compression.release();
+    }
+    await compression.finished;
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    expect(writeText).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
   }, 60_000);
 
   it('does not let a pending Analyze pick survive Back and Forward before effects run', async () => {

@@ -173,12 +173,16 @@ export function Workbench({
         }),
       );
     let previous = signature(router.state.location.search as RawSearch);
-    return router.history.subscribe(({ action }) => {
+    const unsubscribe = router.history.subscribe(({ action }) => {
       const next = signature(router.state.location.search as RawSearch);
       if (action.type !== 'REPLACE') setLayerHistory(++layerHistoryRevision.current);
       if (action.type !== 'REPLACE' || previous !== next) historyRevision.current += 1;
       previous = next;
     });
+    return () => {
+      historyRevision.current += 1;
+      unsubscribe();
+    };
   }, [router]);
   const [state, dispatch] = useReducer(undoableEditReducer, null, () => {
     const start = initialUndoState(session.layout, session.compiled, params.layer);
@@ -890,20 +894,27 @@ export function Workbench({
    */
   const shareLink = async (): Promise<ShareOffer | null> => {
     const opening = session.opening;
-    const catalog = await publishedCatalog();
+    const captured = editorState.current;
     const history = historyRevision.current;
+    const current = () =>
+      session.isCurrentOpening(opening) &&
+      historyRevision.current === history &&
+      editorState.current.layout === captured.layout &&
+      editorState.current.layer === captured.layer;
+    const catalog = await publishedCatalog();
+    if (!current()) return null;
     const snapshot = await session.linkSnapshot(opening);
-    if (snapshot === null || historyRevision.current !== history) return null;
+    if (snapshot === null || !current()) return null;
     if (snapshot.tooLarge)
       throw new Error(
         'This layout exceeds the 2 MB limit. Shorten its description or remove some content, then share again.',
       );
-    const layer = editorState.current.layer;
+    const layer = captured.layer;
     const offer = await captureShareOffer(
       { route: 'analyze', a: { ref: snapshot.ref, layer } },
       catalog,
     );
-    return session.isCurrentOpening(opening) && historyRevision.current === history ? offer : null;
+    return current() ? offer : null;
   };
 
   // ------------------------------------------------------------------ outlines and playback

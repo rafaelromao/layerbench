@@ -1,6 +1,6 @@
 import { type CorpusManifest, layoutLanguages, toCanonicalJson } from '@layerbench/core';
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Collapsible } from '../components/Collapsible.js';
 import { ErrorAlert } from '../components/ErrorAlert.js';
 import { FamilyFilter, useFamilyShown } from '../components/FamilyFilter.js';
@@ -139,6 +139,16 @@ export function CompareView() {
 function ComparePage({ search }: { search: RawSearch }) {
   const navigate = useNavigate();
   const router = useRouter();
+  const shareRevision = useRef(0);
+  useEffect(() => {
+    const unsubscribe = router.history.subscribe(() => {
+      shareRevision.current += 1;
+    });
+    return () => {
+      shareRevision.current += 1;
+      unsubscribe();
+    };
+  }, [router]);
   const client = useAnalysisClient();
   const params = useMemo(() => parseParams(search), [search]);
   const shown = useFamilyShown();
@@ -341,7 +351,9 @@ function ComparePage({ search }: { search: RawSearch }) {
    * before anything is encoded, so a pick made meanwhile cannot replace one midway.
    */
   const shareLink = async (): Promise<ShareOffer | null> => {
+    const revision = shareRevision.current;
     const catalog = await publishedCatalog();
+    if (revision !== shareRevision.current) return null;
     if (a.ref === params.layoutRef && a.error) throw new Error(`Layout A: ${a.error}`);
     if (b.ref === refB && b.error) throw new Error(`Layout B: ${b.error}`);
     const [layoutARef, layoutBRef] = await Promise.all([
@@ -350,7 +362,7 @@ function ComparePage({ search }: { search: RawSearch }) {
     ]);
     if (!layoutARef || !layoutBRef || !a.layout || !b.layout)
       throw new Error('Wait for both layouts to finish loading before sharing.');
-    return captureShareOffer(
+    const offer = await captureShareOffer(
       {
         route: 'compare',
         a: { ref: layoutARef, layer: layerA },
@@ -358,6 +370,7 @@ function ComparePage({ search }: { search: RawSearch }) {
       },
       catalog,
     );
+    return revision === shareRevision.current ? offer : null;
   };
 
   // The Legend's lists, for each side that is open, on the layer it shows: a layer past the end,
