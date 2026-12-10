@@ -1,8 +1,8 @@
 import { BUNDLED_IDS } from '@layerbench/core';
-import { startAnalytics } from './analytics/client.js';
 import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { startAnalytics } from './analytics/client.js';
 import { initGitHubSession, returnFromGitHub } from './auth/github-session.js';
 import { AnalysisClientProvider, CustomCorporaProvider } from './engine/client-context.js';
 import './index.css';

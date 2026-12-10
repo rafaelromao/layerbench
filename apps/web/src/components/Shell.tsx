@@ -1,5 +1,6 @@
 import { Link, useLocation, useMatchRoute } from '@tanstack/react-router';
 import { type ReactNode, useCallback, useEffect, useRef } from 'react';
+import { recordRoute } from '../analytics/client.js';
 import { useEngineBusy } from '../engine/client-context.js';
 import { useCarried } from '../state/selection.js';
 import { useSession } from '../state/session.js';
@@ -179,6 +180,8 @@ function MobileMenu() {
 /** Page frame: navigation, theme control and the toast region every view shares. */
 export function Shell({ children }: { children: ReactNode }) {
   const main = useFocusOnRouteChange();
+  const { pathname } = useLocation();
+  useEffect(() => recordRoute(pathname), [pathname]);
   const busy = useEngineBusy();
   const navSearch = useNavSearch();
 
