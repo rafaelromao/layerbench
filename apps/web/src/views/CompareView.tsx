@@ -34,7 +34,7 @@ import { tabDrafts } from '../layout-session/drafts.js';
 import { layoutSnapshot, snapshotRef } from '../layout-session/open.js';
 import { useRememberSelection } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
-import { useCollection } from '../storage/use-storage.js';
+import { useCollection, useStorage } from '../storage/use-storage.js';
 import { addressTooLong } from '../url/address-budget.js';
 import { type Params, parseParams, type RawSearch, settingsOf, toSearch } from '../url/params.js';
 import { publishedCatalog } from '../url/published-catalog.js';
@@ -121,6 +121,7 @@ function ComparePage({ search }: { search: RawSearch }) {
   }, [client]);
 
   const custom = useCollection('layouts');
+  const storage = useStorage();
   const a = useLayout(params.layoutRef);
   const b = useLayout(refB);
   // Both sides are typed without the same features, as the Library ranks them. Each board draws
@@ -288,6 +289,8 @@ function ComparePage({ search }: { search: RawSearch }) {
   const requestedLayerB = parsedLayer(search.layerB);
   const layerA = a.compiled && requestedLayerA >= a.compiled.layers.length ? 0 : requestedLayerA;
   const layerB = b.compiled && requestedLayerB >= b.compiled.layers.length ? 0 : requestedLayerB;
+  const shareState = useRef({ a, b, layerA, layerB, storage });
+  shareState.current = { a, b, layerA, layerB, storage };
   const setLayerA = useCallback((layer: number) => setParams({ layerA: layer }), [setParams]);
   const setLayerB = useCallback((layer: number) => setParams({ layerB: layer }), [setParams]);
 
@@ -298,8 +301,15 @@ function ComparePage({ search }: { search: RawSearch }) {
    */
   const shareLink = async (): Promise<ShareOffer | null> => {
     const revision = shareRevision.current;
+    const current = () =>
+      revision === shareRevision.current &&
+      shareState.current.a === a &&
+      shareState.current.b === b &&
+      shareState.current.layerA === layerA &&
+      shareState.current.layerB === layerB &&
+      shareState.current.storage === storage;
     const catalog = await publishedCatalog();
-    if (revision !== shareRevision.current) return null;
+    if (!current()) return null;
     if (a.ref === params.layoutRef && a.error) throw new Error(`Layout A: ${a.error}`);
     if (b.ref === refB && b.error) throw new Error(`Layout B: ${b.error}`);
     const [layoutARef, layoutBRef] = await Promise.all([
@@ -316,7 +326,7 @@ function ComparePage({ search }: { search: RawSearch }) {
       },
       catalog,
     );
-    return revision === shareRevision.current ? offer : null;
+    return current() ? offer : null;
   };
 
   // The Legend's lists, for each side that is open, on the layer it shows: a layer past the end,

@@ -1510,6 +1510,44 @@ describe('Analyze and Compare share links', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   }, 60_000);
 
+  it('does not share a Compare layout replaced in storage during encoding', async () => {
+    const user = userEvent.setup();
+    const oldStorage = new MemoryStorage();
+    const newStorage = new MemoryStorage();
+    const layout = bundledLayout('qwerty')!;
+    await oldStorage.put(
+      'layouts',
+      'mine',
+      toCanonicalJson({ ...layout, id: 'mine', name: 'Old' }),
+    );
+    await newStorage.put(
+      'layouts',
+      'mine',
+      toCanonicalJson({ ...layout, id: 'mine', name: 'New' }),
+    );
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    const source = renderRoute('/compare?layout=custom:mine&b=qwerty&corpus=en-general', {
+      storage: oldStorage,
+      client: new RecordingClient(),
+    });
+    await screen.findByText('A: Old');
+    await screen.findByRole('group', { name: 'Layers of B' });
+    const compression = holdNextCompression();
+    await pressShare(user, true);
+    await compression.started;
+    try {
+      source.swapStorage(newStorage);
+      await screen.findByText('A: New');
+    } finally {
+      compression.release();
+    }
+    await compression.finished;
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    expect(writeText).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  }, 60_000);
+
   it('does not let a pending Analyze pick survive Back and Forward before effects run', async () => {
     const user = userEvent.setup();
     const target = '/analyze?corpus=en-general&layout=qwerty&sample=10000';
