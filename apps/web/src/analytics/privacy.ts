@@ -4,7 +4,9 @@ const CHANGED = 'layerbench:analytics-changed';
 let storageFailed = false;
 
 export function globalPrivacyControl(): boolean {
-  return (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
+  return (
+    (navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true
+  );
 }
 
 /** Missing preference permits analytics, but unreadable or malformed storage fails closed. */

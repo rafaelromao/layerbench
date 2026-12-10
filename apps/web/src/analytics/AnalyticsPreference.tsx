@@ -28,9 +28,9 @@ export function AnalyticsPreference() {
           ? 'Global Privacy Control disables analytics.'
           : analyticsEnabled()
             ? 'Analytics are enabled.'
-            : 'Analytics are not active in this build.'}
-        {' '}Your layouts, corpora and rules are never included in analytics. This preference applies
-        to this site and browser only. The separate landing page has its own control.
+            : 'Analytics are not active in this build.'}{' '}
+        Your layouts, corpora and rules are never included in analytics. This preference applies to
+        this site and browser only. The separate landing page has its own control.
       </p>
       <a className="link text-xs" href="https://rafaelromao.github.io/layerbench/#privacy">
         Analytics privacy policy
