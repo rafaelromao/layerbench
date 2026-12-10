@@ -54,7 +54,9 @@
   essential.addEventListener('change', () => choose(essential.checked ? 'essential' : 'none'));
   optional.addEventListener('change', () => choose(optional.checked ? 'all' : 'essential'));
   document.querySelector('#analytics-allow').addEventListener('click', () => choose('all'));
-  document.querySelector('#analytics-essential-only').addEventListener('click', () => choose('essential'));
+  document
+    .querySelector('#analytics-essential-only')
+    .addEventListener('click', () => choose('essential'));
   function dismiss() {
     dismissed = true;
     refresh();
