@@ -163,7 +163,7 @@ jobs:
   # The consent bar changes the shared app shell. Exercise the actual phone regression and
   # consent flow on analytics feature PRs, rather than waiting for the release-wide E2E run.
   analytics-e2e:
-    if: github.event_name == 'pull_request' && (startsWith(github.head_ref, 'feat/analytics-consent-bar-') || startsWith(github.head_ref, 'feat/analytics-landing-'))
+    if: github.event_name == 'pull_request' && (startsWith(github.head_ref, 'feat/analytics-consent-bar-') || startsWith(github.head_ref, 'feat/analytics-landing-') || github.head_ref == 'fix/library-proposal-e2e')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -177,7 +177,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @layerbench/web exec playwright install --with-deps chromium
-      - run: pnpm --filter @layerbench/web e2e analytics-consent.spec.ts library-layout.spec.ts --grep "analytics consent|a card stays"
+      - if: github.head_ref != 'fix/library-proposal-e2e'
+        run: pnpm --filter @layerbench/web e2e analytics-consent.spec.ts library-layout.spec.ts --grep "analytics consent|a card stays"
+      - if: github.head_ref == 'fix/library-proposal-e2e'
+        run: pnpm --filter @layerbench/web e2e library-changes.spec.ts --repeat-each=2
 
   # The app at https://layerbench.github.io is the GitHub Pages site of the repository
   # layerbench/layerbench.github.io. Pages publishes only the repository a workflow runs in, so the
