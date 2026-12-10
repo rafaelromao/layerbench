@@ -805,3 +805,94 @@ sup a {
 .credits {
   max-width: 52rem;
 }
+
+/* A fixed, non-modal consent region, with equally weighted choices in both themes. */
+.analytics-settings {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.75rem;
+}
+.analytics-settings label {
+  display: block;
+}
+.analytics-settings p {
+  font-size: 0.875rem;
+  margin: 0.5rem 0 0;
+}
+.analytics-consent {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 4;
+  background: var(--surface);
+  color: var(--text);
+  border-top: 1px solid var(--line);
+}
+.analytics-consent[hidden] {
+  display: none;
+}
+.analytics-consent-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-block: 0.75rem;
+}
+.analytics-consent p {
+  margin: 0;
+  padding-inline-end: 2rem;
+  font-size: 0.875rem;
+}
+.analytics-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.analytics-choices .button {
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  min-width: 0;
+  text-align: center;
+  padding: 0.4rem;
+  cursor: pointer;
+}
+.analytics-dismiss {
+  position: absolute;
+  inset: 0.25rem 0.5rem auto auto;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 1.25rem;
+  min-width: 2rem;
+  min-height: 2rem;
+  cursor: pointer;
+}
+html:has(.analytics-consent:not([hidden])) {
+  scroll-padding-bottom: 14rem;
+}
+body:has(.analytics-consent:not([hidden])) {
+  padding-bottom: 14rem;
+}
+@media (min-width: 56rem) {
+  .analytics-consent-inner {
+    flex-direction: row;
+    align-items: center;
+  }
+  .analytics-consent p {
+    flex: 1;
+    padding-inline-end: 0;
+  }
+  .analytics-choices {
+    width: 22rem;
+  }
+  .analytics-dismiss {
+    position: static;
+  }
+  html:has(.analytics-consent:not([hidden])) {
+    scroll-padding-bottom: 7rem;
+  }
+  body:has(.analytics-consent:not([hidden])) {
+    padding-bottom: 7rem;
+  }
+}

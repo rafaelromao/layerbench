@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-analytics-enabled="false">
   <head>
     <meta charset="utf-8" />
     <meta
@@ -631,14 +631,22 @@
                 tracking cookies, persistent user identifiers, or your layouts, corpora and rules.
                 Planned essential usage counts can be turned off; optional product analytics require opt-in.
                 Global Privacy Control takes priority. Neither tier is active yet.
+                This choice is separate from the app's. This landing page shares its origin,
+                rafaelromao.github.io, with other project pages; the preference has its own key
+                but same-origin scripts can access it.
               </p>
-              <p>
+              <fieldset class="analytics-settings">
+                <legend>Privacy and analytics</legend>
                 <label>
-                  <input id="analytics-preference" type="checkbox" disabled />
-                  Allow usage analytics
+                  <input id="analytics-essential" type="checkbox" disabled />
+                  Essential usage counts
                 </label>
-                <span id="analytics-status">Analytics are not active on this page.</span>
-              </p>
+                <label>
+                  <input id="analytics-optional" type="checkbox" disabled />
+                  Optional product analytics
+                </label>
+                <p id="analytics-status">Analytics are not active on this page.</p>
+              </fieldset>
               <p class="evidence">
                 In the source: <code>apps/web/vite.config.ts</code>,
                 <code>apps/web/src/server/github-auth.test.ts</code>,
@@ -1137,6 +1145,21 @@
         </p>
       </div>
     </footer>
+    <section id="analytics-consent" class="analytics-consent" aria-label="Analytics preferences" hidden>
+      <div class="wrap analytics-consent-inner">
+        <p>
+          Essential usage counts are on by default when active; turn them off in the privacy settings.
+          Optional analytics are off unless allowed. Layouts, corpora, rules and GitHub account data
+          are never included. <a href="#privacy">Privacy details</a>
+        </p>
+        <div class="analytics-choices">
+          <button id="analytics-allow" class="button" type="button">Allow optional analytics</button>
+          <button id="analytics-essential-only" class="button" type="button">Essential only</button>
+        </div>
+        <button id="analytics-dismiss" class="analytics-dismiss" type="button"
+          aria-label="Dismiss analytics preferences">×</button>
+      </div>
+    </section>
     <script src="assets/analytics-preference.js" defer></script>
   </body>
 </html>
