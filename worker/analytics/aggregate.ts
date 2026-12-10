@@ -101,16 +101,20 @@ export async function reconcileDay(
   // D1 batch is atomic: an unsuccessful insert leaves the previous day's data intact.
   await db.batch([
     db.prepare('DELETE FROM daily_events WHERE day = ?').bind(day),
-    db.prepare(
-      'INSERT INTO daily_events (day, site, event, dimensions, estimated_count) ' +
-        "SELECT ?, json_extract(value, '$.site'), json_extract(value, '$.event'), " +
-        "json_extract(value, '$.dimensions'), json_extract(value, '$.estimated_count') " +
-        'FROM json_each(?)',
-    ).bind(day, payload),
-    db.prepare(
-      'INSERT INTO aggregated_days (day, refreshed_at) VALUES (?, ?) ' +
-        'ON CONFLICT(day) DO UPDATE SET refreshed_at = excluded.refreshed_at',
-    ).bind(day, refreshedAt),
+    db
+      .prepare(
+        'INSERT INTO daily_events (day, site, event, dimensions, estimated_count) ' +
+          "SELECT ?, json_extract(value, '$.site'), json_extract(value, '$.event'), " +
+          "json_extract(value, '$.dimensions'), json_extract(value, '$.estimated_count') " +
+          'FROM json_each(?)',
+      )
+      .bind(day, payload),
+    db
+      .prepare(
+        'INSERT INTO aggregated_days (day, refreshed_at) VALUES (?, ?) ' +
+          'ON CONFLICT(day) DO UPDATE SET refreshed_at = excluded.refreshed_at',
+      )
+      .bind(day, refreshedAt),
   ]);
 }
 

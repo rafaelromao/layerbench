@@ -18,10 +18,7 @@ function database() {
 
 describe('daily product aggregates', () => {
   it('uses complete UTC days and weighted event counts', () => {
-    expect(priorDays(Date.parse('2026-12-09T12:30:00Z'), 2)).toEqual([
-      '2026-12-08',
-      '2026-12-07',
-    ]);
+    expect(priorDays(Date.parse('2026-12-09T12:30:00Z'), 2)).toEqual(['2026-12-08', '2026-12-07']);
     expect(queryDay('2026-12-08')).toContain('SUM(_sample_interval)');
     expect(queryDay('2026-12-08')).toContain("timestamp < toDateTime('2026-12-09 00:00:00')");
     expect(() => queryDay('2026-02-30')).toThrow();
@@ -36,9 +33,9 @@ describe('daily product aggregates', () => {
       }),
     ).toThrow();
     expect(() => validatedRows({ data: Array(5001).fill(valid.data[0]) })).toThrow();
-    expect(() =>
-      validatedRows({ data: [{ ...valid.data[0], dimensions: '{' }] }),
-    ).toThrow('Invalid aggregate dimensions');
+    expect(() => validatedRows({ data: [{ ...valid.data[0], dimensions: '{' }] })).toThrow(
+      'Invalid aggregate dimensions',
+    );
   });
 
   it('preserves server-only throttling markers on either site', () => {
@@ -49,9 +46,7 @@ describe('daily product aggregates', () => {
       estimated_count: 1,
     };
     expect(validatedRows({ data: [marker] })).toEqual([marker]);
-    expect(() =>
-      validatedRows({ data: [{ ...marker, dimensions: '{"private":"x"}' }] }),
-    ).toThrow();
+    expect(() => validatedRows({ data: [{ ...marker, dimensions: '{"private":"x"}' }] })).toThrow();
   });
 
   it('replaces and marks one day atomically; invalid results do not write', async () => {
@@ -65,7 +60,8 @@ describe('daily product aggregates', () => {
 
   it('continues reconciling other days when one fails', async () => {
     const db = database();
-    const fetch = vi.fn()
+    const fetch = vi
+      .fn()
       .mockResolvedValueOnce(new Response(null, { status: 503 }))
       .mockImplementation(async () => Response.json(valid));
     vi.stubGlobal('fetch', fetch);
