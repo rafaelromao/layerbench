@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; img-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>LayerBench — Keyboard layout analyzer for complex keymaps</title>
@@ -72,7 +72,7 @@
             >
             <a class="button" href="/guide">Read the guide</a>
           </p>
-          <p class="proof">Free · Runs in your browser · No account needed, no tracking</p>
+          <p class="proof">Free · Runs in your browser · No account needed · Local-first</p>
 
           <figure class="shot hero-shot">
             <a class="hero-pair" href="/analyze?layout=magic-romak&amp;corpus=pt-br-general">
@@ -619,17 +619,22 @@
               </p>
             </li>
             <li>
-              <h3>Private by construction</h3>
+              <h3 id="privacy">Private by construction</h3>
               <p>
-                No account of ours, and no analytics. The app is static files; the only server code
-                is a small worker that signs you in with GitHub and keeps nothing. The app's content
-                security policy lets it talk only to itself, to <code>api.github.com</code>, to that
-                worker and to GitHub's file server, <code>raw.githubusercontent.com</code>: read from,
-                never sent to, for the community layouts the Library reads from it each time it opens
-                and the keymap-drawer file Import reads from an address, both with no sign-in. A token
-                is never put in a link, an export or an error, and none of a user's work leaves the
-                browser unless they sign in. This page loads nothing from anywhere else and runs no
-                JavaScript.
+                No account of ours is required. Layout analysis and editing run in your browser.
+                Signing in with GitHub or explicitly sharing a layout can send the work you choose
+                to those services. The app keeps GitHub credentials out of links and exports.
+                Usage analytics are planned to help improve LayerBench, but are not active yet.
+                They will use Cloudflare only after privacy and security validation, without
+                tracking cookies, persistent user identifiers, or your layouts, corpora and rules.
+                You can opt out independently on each site; Global Privacy Control takes priority.
+              </p>
+              <p>
+                <label>
+                  <input id="analytics-preference" type="checkbox" disabled />
+                  Allow usage analytics
+                </label>
+                <span id="analytics-status">Analytics are not active on this page.</span>
               </p>
               <p class="evidence">
                 In the source: <code>apps/web/vite.config.ts</code>,
@@ -1129,5 +1134,6 @@
         </p>
       </div>
     </footer>
+    <script src="assets/analytics-preference.js" defer></script>
   </body>
 </html>
