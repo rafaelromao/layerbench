@@ -11,7 +11,10 @@ import {
 const CHOICE_BUTTON = 'btn btn-sm w-full min-w-0 h-auto min-h-10 whitespace-normal';
 
 export function consentBarAvailable(): boolean {
-  return window.top === window.self && (import.meta.env.DEV || import.meta.env.MODE === 'test' || analyticsConfigured());
+  return (
+    window.top === window.self &&
+    (import.meta.env.DEV || import.meta.env.MODE === 'test' || analyticsConfigured())
+  );
 }
 
 /** Dismissing does not grant optional consent. This component stays mounted across routes. */
@@ -22,13 +25,17 @@ export function AnalyticsConsentBar() {
 
   useEffect(() => {
     if (!visible) return;
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('dialog[open]')) {
+    const onEscape = (event: KeyboardEvent) => {
+      if (
+        event.key === 'Escape' &&
+        !event.defaultPrevented &&
+        !document.querySelector('dialog[open]')
+      ) {
         setDismissed(true);
       }
     };
-    window.addEventListener('keydown', escape);
-    return () => window.removeEventListener('keydown', escape);
+    window.addEventListener('keydown', onEscape);
+    return () => window.removeEventListener('keydown', onEscape);
   }, [visible]);
 
   if (!visible) return null;

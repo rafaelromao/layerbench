@@ -33,8 +33,10 @@ describe('analytics consent bar', () => {
     expect(localStorage.getItem(ANALYTICS_PREFERENCE)).toBe(choice);
     expect(screen.queryByRole('region', { name: 'Analytics preferences' })).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Essential usage counts' })).toBeChecked();
-    expect((screen.getByRole('checkbox', { name: 'Optional product analytics' }) as HTMLInputElement).checked)
-      .toBe(optional);
+    expect(
+      (screen.getByRole('checkbox', { name: 'Optional product analytics' }) as HTMLInputElement)
+        .checked,
+    ).toBe(optional);
   });
 
   it('does not show after a choice or under GPC', () => {

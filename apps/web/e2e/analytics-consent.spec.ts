@@ -12,9 +12,14 @@ test('analytics consent is non-blocking and remembered on reload', async ({ page
   await expect(essential).not.toBeFocused();
   await page.getByRole('button', { name: /^Storage:/ }).click();
   await expect(page.getByRole('dialog', { name: 'Storage' })).toBeVisible();
-  await page.getByRole('dialog', { name: 'Storage' }).getByRole('button', { name: 'Close', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Storage' })
+    .getByRole('button', { name: 'Close', exact: true })
+    .click();
   await essential.click();
-  expect(await page.evaluate(() => localStorage.getItem('layerbench:analytics:app'))).toBe('essential');
+  expect(await page.evaluate(() => localStorage.getItem('layerbench:analytics:app'))).toBe(
+    'essential',
+  );
   await expect(bar).toHaveCount(0);
   await page.reload();
   await expect(bar).toHaveCount(0);
