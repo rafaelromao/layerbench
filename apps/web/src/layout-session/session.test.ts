@@ -115,7 +115,6 @@ describe('Opening a layout', () => {
     }
   });
 
-
   it.each(['mine', 'custom:mine'])(
     'keeps %s readable when the renamed reference cannot fit',
     async (ref) => {
