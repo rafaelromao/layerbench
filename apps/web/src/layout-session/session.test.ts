@@ -125,6 +125,19 @@ describe('Opening a layout', () => {
     }
   });
 
+  it('reuses a reopened local draft for navigation until it is edited again', async () => {
+    const layout = { ...bundledLayout('qwerty')!, description: 'x'.repeat(2_000_001) };
+    const ref = keepLocalDraft({ layout, storedId: null, source: null, unsaved: true });
+    const { s } = session(ref);
+    try {
+      const state = await opened(s);
+      s.edited(state.layout, true);
+      expect(s.localSnapshot(state.opening)).toBe(ref);
+    } finally {
+      s.dispose();
+    }
+  });
+
   it.each(['mine', 'custom:mine'])(
     'keeps %s readable when the renamed reference cannot fit',
     async (ref) => {

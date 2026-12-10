@@ -558,6 +558,12 @@ export function createLayoutSession(
       const checkpoint = checkpoints.at(-1);
       if (checkpoint?.edit === editorRevision && link.current() === checkpoint.ref)
         return checkpoint.ref;
+      if (
+        link.current().startsWith('local-draft:') &&
+        opened?.startsUnsaved &&
+        editor?.layout === opened.layout
+      )
+        return link.current();
       return keepLocalDraft({
         layout: editor?.layout ?? state.layout,
         storedId,
