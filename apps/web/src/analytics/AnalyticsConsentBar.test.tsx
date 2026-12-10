@@ -54,6 +54,9 @@ describe('analytics consent bar', () => {
     const user = userEvent.setup();
     const { unmount } = render(<AnalyticsConsentBar />);
     await user.keyboard('{Escape}');
+    expect(screen.getByRole('region')).toBeInTheDocument();
+    screen.getByRole('button', { name: 'Essential only' }).focus();
+    await user.keyboard('{Escape}');
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
     expect(localStorage.getItem(ANALYTICS_PREFERENCE)).toBeNull();
     unmount();

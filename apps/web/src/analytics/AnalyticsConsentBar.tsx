@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   analyticsConfigured,
   analyticsPreference,
@@ -21,6 +21,7 @@ export function consentBarAvailable(): boolean {
 export function AnalyticsConsentBar() {
   useSyncExternalStore(subscribeAnalyticsPreference, analyticsPreference);
   const [dismissed, setDismissed] = useState(false);
+  const bar = useRef<HTMLElement>(null);
   const visible = consentBarAvailable() && !dismissed && !choiceMade() && !globalPrivacyControl();
 
   useEffect(() => {
@@ -29,7 +30,7 @@ export function AnalyticsConsentBar() {
       if (
         event.key === 'Escape' &&
         !event.defaultPrevented &&
-        !document.querySelector('dialog[open]')
+        bar.current?.contains(document.activeElement)
       ) {
         setDismissed(true);
       }
@@ -42,13 +43,13 @@ export function AnalyticsConsentBar() {
   return (
     <section
       aria-label="Analytics preferences"
+      ref={bar}
       className="lb-consent fixed inset-x-0 bottom-0 z-30 bg-base-100 text-base-content border-t border-base-300 shadow-lg"
     >
       <div className="mx-auto max-w-[1600px] p-3 flex flex-col sm:flex-row sm:items-center gap-2">
         <p className="text-xs flex-1">
-          Essential usage counts are on by default when analytics are active; turn them off in
-          Storage settings. Optional analytics are off unless allowed. Layouts, corpora, rules and
-          GitHub account data are never included.{' '}
+          When active, essential counts are on by default; turn them off in Storage settings.
+          Optional analytics need consent. No layouts, corpora, rules or GitHub account data.{' '}
           <a className="underline" href="https://rafaelromao.github.io/layerbench/#privacy">
             Privacy details
           </a>
