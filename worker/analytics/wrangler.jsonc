@@ -8,6 +8,7 @@
   "analytics_engine_datasets": [{ "binding": "EVENTS", "dataset": "layerbench_events_v1" }],
   "ratelimits": [
     { "name": "SOURCE_LIMIT", "namespace_id": "21611", "simple": { "limit": 5, "period": 60 } },
-    { "name": "SITE_LIMIT", "namespace_id": "21612", "simple": { "limit": 30, "period": 60 } }
+    { "name": "SITE_LIMIT", "namespace_id": "21612", "simple": { "limit": 30, "period": 60 } },
+    { "name": "THROTTLE_NOTICE", "namespace_id": "21613", "simple": { "limit": 1, "period": 60 } }
   ]
 }

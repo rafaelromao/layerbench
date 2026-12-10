@@ -12,6 +12,7 @@ function environment() {
     EVENTS: { writeDataPoint },
     SOURCE_LIMIT: { limit },
     SITE_LIMIT: { limit },
+    THROTTLE_NOTICE: { limit },
   };
   return { env, writeDataPoint, limit };
 }
@@ -21,7 +22,7 @@ function request(body: unknown, origin = allowed, headers = {}) {
     method: 'POST',
     headers: {
       Origin: origin,
-      'Content-Type': 'application/json',
+      'Content-Type': 'text/plain',
       'CF-Connecting-IP': '192.0.2.1',
       ...headers,
     },
@@ -53,6 +54,26 @@ describe('analytics ingestion', () => {
     limit.mockResolvedValue({ success: false });
     expect((await handleAnalytics(request(valid), env)).status).toBe(429);
     expect(writeDataPoint).not.toHaveBeenCalled();
+  });
+
+  it('accepts a simple POST and reports site throttling with bounded server-only markers', async () => {
+    const { env, writeDataPoint } = environment();
+    const notice = vi.fn()
+      .mockResolvedValueOnce({ success: true })
+      .mockResolvedValue({ success: false });
+    env.SITE_LIMIT = { limit: vi.fn().mockResolvedValue({ success: false }) };
+    env.THROTTLE_NOTICE = { limit: notice };
+    expect((await handleAnalytics(request(valid), env)).status).toBe(429);
+    expect((await handleAnalytics(request(valid), env)).status).toBe(429);
+    expect(writeDataPoint).toHaveBeenCalledTimes(1);
+    expect(writeDataPoint).toHaveBeenCalledWith({
+      indexes: ['app:ingestion_throttled'],
+      blobs: ['app', 'ingestion_throttled', '{}'],
+    });
+    expect(
+      (await handleAnalytics(request(valid, allowed, { 'Content-Type': 'application/json' }), env))
+        .status,
+    ).toBe(415);
   });
 
   it('rejects oversized bodies and batches with private or wrong-site dimensions', async () => {
