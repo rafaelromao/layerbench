@@ -31,7 +31,7 @@ import { type ShareImage, ShareImageDialog } from '../export/ShareImageDialog.js
 import { compareImage, unsavedVersion } from '../export/share-image.js';
 import { HELP, rulerShown } from '../guide/help.js';
 import { tabDrafts } from '../layout-session/drafts.js';
-import { carriedLayout, layoutSnapshot, snapshotRef } from '../layout-session/open.js';
+import { layoutSnapshot, snapshotRef } from '../layout-session/open.js';
 import { useRememberSelection } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
 import { useCollection } from '../storage/use-storage.js';
@@ -50,19 +50,10 @@ import { type LayoutState, useLayout, useTypedLayout } from './useLayout.js';
 
 const DEFAULT_B = 'qwerty';
 
-/** A loaded custom layout may stand in during its own local-ID-to-inline URL replacement. */
+/** Capture a side only when it belongs to the reference currently selected. */
 async function capturedLayoutRef(ref: string, loaded: LayoutState): Promise<string | null> {
-  if (!loaded.layout || !loaded.compiled) return null;
-  if (ref.startsWith('local-draft:') && loaded.ref === ref)
-    return (await layoutSnapshot(loaded.layout)).ref;
-  if (loaded.ref !== ref) {
-    if (
-      !ref.startsWith('inline:') ||
-      loaded.storedId === null ||
-      (await snapshotRef(loaded.layout, loaded.storedId)) !== ref
-    )
-      return null;
-  }
+  if (!loaded.layout || !loaded.compiled || loaded.ref !== ref) return null;
+  if (ref.startsWith('local-draft:')) return (await layoutSnapshot(loaded.layout)).ref;
   if (loaded.storedId === null || ref.startsWith('inline:')) return ref;
   return snapshotRef(loaded.layout, loaded.storedId);
 }
@@ -71,49 +62,6 @@ function parsedLayer(value: string | undefined): number {
   if (value === undefined || !/^(0|[1-9]\d*)$/.test(value)) return 0;
   const layer = Number(value);
   return layer <= 31 ? layer : 0;
-}
-
-/**
- * Once the layout `ref` names under `key` has opened, a custom one named by its id travels in the link
- * whole, its id inside, as Analyze's does, so a link to the comparison opens anywhere: an id opens
- * only where the layout is saved.
- */
-function useCarriedInLink(key: 'layout' | 'b', ref: string, loaded: LayoutState) {
-  const navigate = useNavigate();
-  const { layout, storedId } = loaded;
-  const opened = loaded.ref === ref;
-  useEffect(() => {
-    if (!opened || !layout) return;
-    let cancelled = false;
-    void carriedLayout(ref, { layout, storedId }).then(({ ref: carried, tooLarge }) => {
-      if (cancelled || carried === ref) return;
-      if (tooLarge) {
-        toast.error('This layout stays on this device: its snapshot exceeds the 2 MB limit.');
-        return;
-      }
-      navigate({
-        to: '/compare',
-        search: ((prev: RawSearch) => {
-          const next = { ...prev, [key]: carried };
-          if (addressTooLong('compare', next, window.location.origin)) {
-            toast.error(
-              [
-                'This layout stays on this device because its snapshot would make the',
-                'comparison URL too long. Shorten the layout description to make it shareable.',
-              ].join(' '),
-            );
-            return prev;
-          }
-          return next;
-        }) as never,
-        replace: true,
-        resetScroll: false,
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [key, ref, opened, layout, storedId, navigate]);
 }
 
 /**
@@ -175,8 +123,6 @@ function ComparePage({ search }: { search: RawSearch }) {
   const custom = useCollection('layouts');
   const a = useLayout(params.layoutRef);
   const b = useLayout(refB);
-  useCarriedInLink('layout', params.layoutRef, a);
-  useCarriedInLink('b', refB, b);
   // Both sides are typed without the same features, as the Library ranks them. Each board draws
   // the keys as written and the combos as typed, as Analyze's does; the heat lands on the keys it
   // was measured on either way.
@@ -451,13 +397,13 @@ function ComparePage({ search }: { search: RawSearch }) {
           {/* Each opens in Analyze on the text, rules and switches compared on. */}
           <div className="flex gap-1 max-sm:flex-1 sm:gap-2">
             <AnalyzeDestination
-              search={toSearch(params, { layoutRef: params.layoutRef })}
+              search={toSearch(params, { layoutRef: params.layoutRef, layer: layerA })}
               className="btn btn-sm btn-outline max-sm:flex-1 max-sm:px-1"
             >
               Analyze A
             </AnalyzeDestination>
             <AnalyzeDestination
-              search={toSearch(params, { layoutRef: refB })}
+              search={toSearch(params, { layoutRef: refB, layer: layerB })}
               className="btn btn-sm btn-outline max-sm:flex-1 max-sm:px-1"
             >
               Analyze B

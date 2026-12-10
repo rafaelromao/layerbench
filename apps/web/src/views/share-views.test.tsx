@@ -1329,19 +1329,6 @@ describe('Analyze and Compare share links', () => {
       await user.click(screen.getByRole('button', { name: 'Compare' }));
       await screen.findByRole('group', { name: 'Layers of A' }, { timeout: 25_000 });
       expect(shownLayer('Layers of A')).toBe('Alpha 2');
-      await waitFor(
-        () =>
-          expect(useToasts.getState().toasts.map(({ text }) => text)).toEqual(
-            expect.arrayContaining([
-              expect.stringMatching(
-                limit === '2 MB limit'
-                  ? /2 MB limit.*shorten/i
-                  : /comparison URL too long.*shorten the layout description/i,
-              ),
-            ]),
-          ),
-        { timeout: 25_000, container: document.createElement('div') },
-      );
       await waitFor(() => {
         expect(source.currentPath()).toBe('/compare');
         expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe(
@@ -1435,6 +1422,25 @@ describe('Analyze and Compare share links', () => {
       ok: true,
       layout: { name: 'Local draft' },
     });
+  }, 60_000);
+
+  it('opens a local Compare draft in Analyze with its edits still unsaved', async () => {
+    const ref = keepLocalDraft({
+      layout: { ...bundledLayout('magic-romak')!, name: 'Local draft' },
+      storedId: null,
+      source: { kind: 'bundled', id: 'magic-romak' },
+      unsaved: true,
+    });
+    const source = renderRoute(
+      `/compare?layout=${encodeURIComponent(ref)}&b=qwerty&layerA=1&corpus=en-general`,
+      { storage: new MemoryStorage(), client: new RecordingClient() },
+    );
+    await screen.findByRole('group', { name: 'Layers of A' });
+    await userEvent.click(screen.getByRole('link', { name: 'Analyze A' }));
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    expect(source.currentPath()).toBe('/analyze');
+    expect(shownLayer()).toBe('Alpha 2');
+    expect(screen.getByText('unsaved')).toBeInTheDocument();
   }, 60_000);
 
   it('does not share a stale Compare capture when a layout changes during encoding', async () => {
@@ -1602,26 +1608,10 @@ describe('Analyze and Compare share links', () => {
     expect(await screen.findByText('B: Right custom')).toBeInTheDocument();
   }, 60_000);
 
-  it('shares the loaded layouts while their local refs are being replaced by inline refs', async () => {
+  it('keeps custom Compare references compact until Share captures their contents', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(async (_text: string) => {});
-    const blockDecompression = vi.fn();
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
-    const NativeDecompressionStream = globalThis.DecompressionStream;
-    vi.stubGlobal(
-      'DecompressionStream',
-      class {
-        constructor() {
-          blockDecompression();
-        }
-
-        readable = new ReadableStream<Uint8Array>({ start() {} });
-        writable = new WritableStream<Uint8Array>({
-          write: () => new Promise<void>(() => {}),
-        });
-      },
-    );
-
     const storage = new MemoryStorage();
     await storage.put('layouts', 'left-layout', {
       ...toCanonicalJson(bundledLayout('qwerty')!),
@@ -1639,13 +1629,8 @@ describe('Analyze and Compare share links', () => {
     );
     await screen.findByText('A: Left custom');
     await screen.findByText('B: Right custom');
-    await waitFor(() => {
-      expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^inline:/);
-      expect(new URLSearchParams(source.currentSearch()).get('b')).toMatch(/^inline:/);
-      expect(blockDecompression).toHaveBeenCalled();
-    });
-
-    vi.stubGlobal('DecompressionStream', NativeDecompressionStream);
+    expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe('custom:left-layout');
+    expect(new URLSearchParams(source.currentSearch()).get('b')).toBe('custom:right-layout');
     await pressShare(user);
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     const target = new URL(writeText.mock.calls[0]?.[0] ?? '');
