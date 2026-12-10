@@ -612,7 +612,7 @@ export function createLayoutSession(
           clean.tooLarge,
         );
       } else if (draft?.selection || !(opened?.startsUnsaved && layout === opened.layout)) {
-        if (link.checkpoint && !deferredPick?.current()) {
+        if (link.checkpoint) {
           const navigation = link.revision?.();
           const local = keepLocalDraft({
             layout,

@@ -53,7 +53,12 @@ const DEFAULT_B = 'qwerty';
 /** Capture a side only when it belongs to the reference currently selected. */
 async function capturedLayoutRef(ref: string, loaded: LayoutState): Promise<string | null> {
   if (!loaded.layout || !loaded.compiled || loaded.ref !== ref) return null;
-  if (ref.startsWith('local-draft:')) return (await layoutSnapshot(loaded.layout)).ref;
+  if (ref.startsWith('local-draft:')) {
+    const { id: _own, ...rest } = loaded.layout;
+    return (
+      await layoutSnapshot(loaded.storedId === null ? rest : { ...rest, id: loaded.storedId })
+    ).ref;
+  }
   if (loaded.storedId === null || ref.startsWith('inline:')) return ref;
   return snapshotRef(loaded.layout, loaded.storedId);
 }

@@ -1438,28 +1438,35 @@ describe('Analyze and Compare share links', () => {
     );
   }, 60_000);
 
-  it('shares the contents of a tab-local Compare layout, not its local reference', async () => {
-    const user = userEvent.setup();
-    const layout = { ...bundledLayout('qwerty')!, name: 'Local draft' };
-    const ref = keepLocalDraft({ layout, storedId: null, source: null, unsaved: true });
-    const writeText = vi.fn(async (_text: string) => {});
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
-    renderRoute(`/compare?layout=${encodeURIComponent(ref)}&b=qwerty&corpus=en-general`, {
-      storage: new MemoryStorage(),
-      client: new RecordingClient(),
-    });
-    await screen.findByRole('group', { name: 'Layers of A' }, { timeout: 25_000 });
-    await screen.findByRole('group', { name: 'Layers of B' }, { timeout: 25_000 });
-    await pressShare(user);
-    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
-    const target = new URL(writeText.mock.calls[0]?.[0] ?? '');
-    const inline = new URLSearchParams(target.hash.slice(1)).get('layout');
-    expect(inline).toMatch(/^inline:/);
-    expect(await decodeInline(inline!.slice('inline:'.length))).toMatchObject({
-      ok: true,
-      layout: { name: 'Local draft' },
-    });
-  }, 60_000);
+  it.each([null, 'mine'])(
+    'shares a local Compare draft with its stored identity (%s)',
+    async (storedId) => {
+      const user = userEvent.setup();
+      const layout = { ...bundledLayout('qwerty')!, name: 'Local draft' };
+      const ref = keepLocalDraft({ layout, storedId, source: null, unsaved: true });
+      const writeText = vi.fn(async (_text: string) => {});
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+      renderRoute(`/compare?layout=${encodeURIComponent(ref)}&b=qwerty&corpus=en-general`, {
+        storage: new MemoryStorage(),
+        client: new RecordingClient(),
+      });
+      await screen.findByRole('group', { name: 'Layers of A' }, { timeout: 25_000 });
+      await screen.findByRole('group', { name: 'Layers of B' }, { timeout: 25_000 });
+      await pressShare(user);
+      await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+      const target = new URL(writeText.mock.calls[0]?.[0] ?? '');
+      const inline = new URLSearchParams(target.hash.slice(1)).get('layout');
+      expect(inline).toMatch(/^inline:/);
+      const decoded = await decodeInline(inline!.slice('inline:'.length));
+      expect(decoded).toMatchObject({
+        ok: true,
+        layout: { name: 'Local draft' },
+      });
+      if (!decoded.ok) throw new Error('Expected a layout');
+      expect(decoded.layout.id).toBe(storedId ?? undefined);
+    },
+    60_000,
+  );
 
   it('opens a local Compare draft in Analyze with its edits still unsaved', async () => {
     const ref = keepLocalDraft({
