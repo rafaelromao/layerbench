@@ -5,6 +5,7 @@ import {
   toCanonicalJson,
 } from '@layerbench/core';
 import { describe, expect, it, vi } from 'vitest';
+import * as analytics from '../analytics/client.js';
 import { setCommunitySource } from '../community/community.js';
 import { proposalOf, recordProposal } from '../proposals/proposals.js';
 import { CompositeStorage } from '../storage/composite.js';
@@ -89,6 +90,32 @@ const ids = async (storage: MemoryStorage) =>
   (await storage.list('layouts')).map((e) => e.id).sort();
 
 describe('Opening a layout', () => {
+  it('counts one open when a saved layout is carried into its inline address', async () => {
+    const track = vi.spyOn(analytics, 'track');
+    const storage = new MemoryStorage();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    const { s, link } = session('custom:mine', { storage });
+    try {
+      await opened(s);
+      expect(link.current()).toMatch(/^inline:/);
+      expect(track).toHaveBeenCalledTimes(1);
+      expect(track).toHaveBeenLastCalledWith('layout_opened', {
+        layoutType: 'custom',
+        publicId: '',
+      });
+      await s.openRef('qwerty');
+      expect(track).toHaveBeenCalledTimes(2);
+      expect(track).toHaveBeenLastCalledWith('layout_opened', {
+        layoutType: 'bundled',
+        publicId: 'qwerty',
+      });
+    } finally {
+      s.dispose();
+      track.mockRestore();
+    }
+  });
+
+
   it.each(['mine', 'custom:mine'])(
     'keeps %s readable when the renamed reference cannot fit',
     async (ref) => {

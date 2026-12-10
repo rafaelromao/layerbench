@@ -1,5 +1,5 @@
 /** A preference, not a tracking identifier. Never include it in a telemetry payload. */
-export const ANALYTICS_PREFERENCE = 'layerbench:analytics';
+export const ANALYTICS_PREFERENCE = 'layerbench:analytics:app';
 const CHANGED = 'layerbench:analytics-changed';
 let storageFailed = false;
 
@@ -9,12 +9,12 @@ export function globalPrivacyControl(): boolean {
   );
 }
 
-/** Missing preference permits analytics, but unreadable or malformed storage fails closed. */
+/** Only explicit opt-in permits analytics; missing or unreadable storage fails closed. */
 export function analyticsAllowed(): boolean {
   if (storageFailed || globalPrivacyControl()) return false;
   try {
     const value = localStorage.getItem(ANALYTICS_PREFERENCE);
-    return value === null || value === 'on';
+    return value === 'on';
   } catch {
     return false;
   }

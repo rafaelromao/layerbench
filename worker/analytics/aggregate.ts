@@ -63,21 +63,24 @@ export function validatedRows(value: unknown): Row[] {
     if (row === null || typeof row !== 'object') throw new Error('Invalid aggregate row');
     if (row.site !== 'app' && row.site !== 'landing') throw new Error('Invalid aggregate site');
     if (typeof row.dimensions !== 'string') throw new Error('Invalid aggregate dimensions');
-    const event = parseEvent(
-      { name: row.event, dimensions: JSON.parse(row.dimensions) },
-      PUBLIC_IDS,
-    );
-    if (!event || (event.name === 'landing_cta_clicked') !== (row.site === 'landing'))
+    let dimensions: unknown;
+    try {
+      dimensions = JSON.parse(row.dimensions);
+    } catch {
+      throw new Error('Invalid aggregate dimensions');
+    }
+    const marker = row.event === 'ingestion_throttled' && row.dimensions === '{}';
+    const event = marker ? null : parseEvent({ name: row.event, dimensions }, PUBLIC_IDS);
+    if (!marker && (!event || (event.name === 'landing_cta_clicked') !== (row.site === 'landing')))
       throw new Error('Invalid aggregate event');
-    const count = typeof row.estimated_count === 'string'
-      ? Number(row.estimated_count)
-      : row.estimated_count;
+    const count =
+      typeof row.estimated_count === 'string' ? Number(row.estimated_count) : row.estimated_count;
     if (typeof count !== 'number' || !Number.isFinite(count) || count < 0)
       throw new Error('Invalid aggregate count');
     rows.push({
       site: row.site,
-      event: event.name,
-      dimensions: JSON.stringify(event.dimensions),
+      event: event?.name ?? 'ingestion_throttled',
+      dimensions: JSON.stringify(event?.dimensions ?? {}),
       estimated_count: count,
     });
   }
@@ -117,21 +120,27 @@ export async function aggregateRecentDays(env: AggregateEnv, timestamp: number):
     throw new Error('Analytics aggregation is not configured');
   if (!/^[0-9a-f]{32}$/i.test(env.CF_ACCOUNT_ID)) throw new Error('Invalid account configuration');
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/analytics_engine/sql`;
+  const failed: string[] = [];
   for (const day of priorDays(timestamp)) {
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${env.CF_ANALYTICS_TOKEN}`,
-        'Content-Type': 'text/plain',
-      },
-      body: queryDay(day),
-      redirect: 'error',
-      signal: AbortSignal.timeout(15_000),
-    });
-    if (!response.ok) throw new Error('Analytics SQL query failed');
-    const body = await response.text();
-    if (new TextEncoder().encode(body).byteLength > MAX_BYTES)
-      throw new Error('Aggregate response limit exceeded');
-    await reconcileDay(env.AGGREGATES, day, JSON.parse(body), new Date(timestamp).toISOString());
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${env.CF_ANALYTICS_TOKEN}`,
+          'Content-Type': 'text/plain',
+        },
+        body: queryDay(day),
+        redirect: 'error',
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!response.ok) throw new Error('Analytics SQL query failed');
+      const body = await response.text();
+      if (new TextEncoder().encode(body).byteLength > MAX_BYTES)
+        throw new Error('Aggregate response limit exceeded');
+      await reconcileDay(env.AGGREGATES, day, JSON.parse(body), new Date(timestamp).toISOString());
+    } catch {
+      failed.push(day);
+    }
   }
+  if (failed.length) throw new Error(`Analytics aggregation failed for: ${failed.join(', ')}`);
 }

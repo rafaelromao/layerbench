@@ -1,4 +1,3 @@
-import { track } from '../../analytics/client.js';
 import {
   type CompiledLayout,
   compileLayout,
@@ -8,6 +7,7 @@ import {
   safeParseLayout,
 } from '@layerbench/core';
 import { useEffect, useRef, useState } from 'react';
+import { track } from '../../analytics/client.js';
 import { HelpLink } from '../../components/HelpLink.js';
 import { PreviewBoard } from '../../components/PreviewBoard.js';
 import { Tabs } from '../../components/Tabs.js';
@@ -18,6 +18,7 @@ interface Preview {
   layout: Layout;
   compiled: CompiledLayout;
   warnings: string[];
+  format: 'json' | 'text';
 }
 
 /** Native JSON documents start with a brace; anything else is read as a classic text layout. */
@@ -33,7 +34,12 @@ function buildPreview(
       if (!parsed.ok) return { ok: false, error: parsed.error };
       return {
         ok: true,
-        preview: { layout: parsed.layout, compiled: compileLayout(parsed.layout), warnings: [] },
+        preview: {
+          layout: parsed.layout,
+          compiled: compileLayout(parsed.layout),
+          warnings: [],
+          format: 'json',
+        },
       };
     }
     const { layout, overflow, warnings } = importTextLayout(trimmed, preset, name);
@@ -41,6 +47,7 @@ function buildPreview(
       ok: true,
       preview: {
         layout,
+        format: 'text',
         compiled: compileLayout(layout),
         warnings: [...overflow.map((t) => `overflow: ${t}`), ...warnings],
       },
@@ -65,6 +72,12 @@ function TextImport({
   const [name, setName] = useState('My layout');
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const counted = useRef<Preview | null>(null);
+  const countImport = (value: Preview) => {
+    if (counted.current === value) return;
+    counted.current = value;
+    track('layout_imported', { format: value.format });
+  };
   /** The layer of the preview shown; past the end, for a moment after the text changes, the last. */
   const [shown, setShown] = useState(0);
 
@@ -141,7 +154,7 @@ function TextImport({
             onClick={() => {
               if (!preview) return;
               onOpen(preview.layout);
-              track('layout_imported', { format: text.trim().startsWith('{') ? 'json' : 'text' });
+              countImport(preview);
             }}
           >
             Open in analyzer
@@ -152,7 +165,7 @@ function TextImport({
             disabled={!preview || !canSave}
             onClick={async () => {
               if (preview && (await onSave(preview.layout))) {
-                track('layout_imported', { format: text.trim().startsWith('{') ? 'json' : 'text' });
+                countImport(preview);
                 setText('');
                 setPreview(null);
               }

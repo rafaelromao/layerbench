@@ -1,5 +1,5 @@
 // A local preference only; this script does not collect or send analytics.
-const key = 'layerbench:analytics';
+const key = 'layerbench:analytics:landing';
 const control = document.querySelector('#analytics-preference');
 const status = document.querySelector('#analytics-status');
 let storageFailed = false;
@@ -10,7 +10,7 @@ function refresh() {
   let allowed = false;
   try {
     const value = localStorage.getItem(key);
-    allowed = !storageFailed && (value === null || value === 'on');
+    allowed = !storageFailed && value === 'on';
   } catch {
     // Fail closed when browser storage is unavailable.
   }

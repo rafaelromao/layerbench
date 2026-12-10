@@ -1,6 +1,6 @@
-import { track } from '../../analytics/client.js';
 import { BUNDLED_LAYOUTS, type Layout, toCanonicalJson } from '@layerbench/core';
 import { useEffect, useId, useRef, useState } from 'react';
+import { track } from '../../analytics/client.js';
 import {
   type SubmitOutcome,
   signIn,
@@ -66,7 +66,17 @@ export function SubmitDialog({
     setStep({ kind: 'sending' });
     const result = await submitLayout(toCanonicalJson(layout));
     if (result.kind === 'sent' && !result.reused) track('community_layout_submitted', {});
-    if (result.kind === 'failed') track('operation_failed', { operation: 'submit', category: 'other' });
+    if (result.kind !== 'sent') {
+      track('operation_failed', {
+        operation: 'submit',
+        category:
+          result.kind === 'refused'
+            ? 'invalid'
+            : result.kind === 'signed-out'
+              ? 'unavailable'
+              : 'other',
+      });
+    }
     setStep(result);
   };
 
