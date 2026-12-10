@@ -23,7 +23,9 @@ export function AnalyticsPreference() {
           className="toggle toggle-sm"
           checked={essential}
           disabled={gpc}
-          onChange={(event) => setAnalyticsChoice(event.currentTarget.checked ? 'essential' : 'none')}
+          onChange={(event) =>
+            setAnalyticsChoice(event.currentTarget.checked ? 'essential' : 'none')
+          }
         />
         Essential usage counts
       </label>
@@ -33,7 +35,9 @@ export function AnalyticsPreference() {
           className="toggle toggle-sm"
           checked={optional}
           disabled={gpc || !essential}
-          onChange={(event) => setAnalyticsChoice(event.currentTarget.checked ? 'all' : 'essential')}
+          onChange={(event) =>
+            setAnalyticsChoice(event.currentTarget.checked ? 'all' : 'essential')
+          }
         />
         Optional product analytics
       </label>
