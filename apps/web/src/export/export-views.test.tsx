@@ -327,26 +327,9 @@ describe('Export image in Compare', () => {
     const edited = inlineRef(await encodeInline({ ...mine, description: 'edited' }));
     const search = new URLSearchParams({ layout: edited, b: 'custom:mine' });
     renderRoute(`/compare?${search}&corpus=en-general&sample=1000`, { storage });
-    // Compare puts the custom layout in the link whole, as it opens, and opens both again from it:
-    // the button is for the layouts once they have settled.
-    await waitFor(
-      () =>
-        expect(
-          screen
-            .getAllByRole('link', { name: 'Compare' })
-            .some((link) => /b=inline/.test(link.getAttribute('href') ?? '')),
-        ).toBe(true),
-      { timeout: 25_000 },
-    );
-    // Once the layouts re-open from the link they are scored again, and the button is off for that
-    // moment: a click on it then does nothing, so click until the dialog is there.
-    await waitFor(
-      async () => {
-        await user.click(exportButton());
-        expect(dialog()).toBeInTheDocument();
-      },
-      { timeout: 25_000 },
-    );
+    // Both layouts must be scored before exporting, regardless of their navigation references.
+    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await user.click(exportButton());
     expect(within(dialog()).getByLabelText('Unsaved edits by')).toBeInTheDocument();
     // The saved copy beside it is not an edit.
     expect((await previewSvg()).match(/Unsaved edits/g)).toHaveLength(1);
