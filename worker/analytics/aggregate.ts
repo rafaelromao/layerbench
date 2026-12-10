@@ -1,4 +1,4 @@
-import { parseEvent } from '../../apps/web/src/analytics/events.js';
+import { parseEvent, THROTTLE_MARKER } from '../../apps/web/src/analytics/events.js';
 import { BUNDLED_IDS } from '../../packages/core/src/layouts/bundled-ids.js';
 
 interface Statement {
@@ -69,7 +69,7 @@ export function validatedRows(value: unknown): Row[] {
     } catch {
       throw new Error('Invalid aggregate dimensions');
     }
-    const marker = row.event === 'ingestion_throttled' && row.dimensions === '{}';
+    const marker = row.event === THROTTLE_MARKER && row.dimensions === '{}';
     const event = marker ? null : parseEvent({ name: row.event, dimensions }, PUBLIC_IDS);
     if (!marker && (!event || (event.name === 'landing_cta_clicked') !== (row.site === 'landing')))
       throw new Error('Invalid aggregate event');
@@ -79,13 +79,15 @@ export function validatedRows(value: unknown): Row[] {
       throw new Error('Invalid aggregate count');
     rows.push({
       site: row.site,
-      event: event?.name ?? 'ingestion_throttled',
+      event: event?.name ?? THROTTLE_MARKER,
       dimensions: JSON.stringify(event?.dimensions ?? {}),
       estimated_count: count,
     });
   }
   return rows;
 }
+
+class AggregateWriteError extends Error {}
 
 export async function reconcileDay(
   db: AggregateDatabase,
@@ -99,23 +101,28 @@ export async function reconcileDay(
   if (new TextEncoder().encode(payload).byteLength > MAX_BYTES)
     throw new Error('Aggregate payload limit exceeded');
   // D1 batch is atomic: an unsuccessful insert leaves the previous day's data intact.
-  await db.batch([
-    db.prepare('DELETE FROM daily_events WHERE day = ?').bind(day),
-    db
-      .prepare(
-        'INSERT INTO daily_events (day, site, event, dimensions, estimated_count) ' +
-          "SELECT ?, json_extract(value, '$.site'), json_extract(value, '$.event'), " +
-          "json_extract(value, '$.dimensions'), json_extract(value, '$.estimated_count') " +
-          'FROM json_each(?)',
-      )
-      .bind(day, payload),
-    db
-      .prepare(
-        'INSERT INTO aggregated_days (day, refreshed_at) VALUES (?, ?) ' +
-          'ON CONFLICT(day) DO UPDATE SET refreshed_at = excluded.refreshed_at',
-      )
-      .bind(day, refreshedAt),
-  ]);
+  try {
+    await db.batch([
+      db.prepare('DELETE FROM daily_events WHERE day = ?').bind(day),
+      db
+        .prepare(
+          'INSERT INTO daily_events (day, site, event, dimensions, estimated_count) ' +
+            "SELECT ?, json_extract(value, '$.site'), json_extract(value, '$.event'), " +
+            "json_extract(value, '$.dimensions'), json_extract(value, '$.estimated_count') " +
+            'FROM json_each(?)',
+        )
+        .bind(day, payload),
+      db
+        .prepare(
+          'INSERT INTO aggregated_days (day, refreshed_at) VALUES (?, ?) ' +
+            'ON CONFLICT(day) DO UPDATE SET refreshed_at = excluded.refreshed_at',
+        )
+        .bind(day, refreshedAt),
+    ]);
+  } catch {
+    // Provider errors can contain data or credentials. Keep diagnostics fixed and safe.
+    throw new AggregateWriteError('D1 reconciliation failed');
+  }
 }
 
 export async function aggregateRecentDays(env: AggregateEnv, timestamp: number): Promise<void> {
@@ -126,6 +133,7 @@ export async function aggregateRecentDays(env: AggregateEnv, timestamp: number):
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/analytics_engine/sql`;
   const failed: string[] = [];
   for (const day of priorDays(timestamp)) {
+    let stage = 'SQL request';
     try {
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -138,12 +146,17 @@ export async function aggregateRecentDays(env: AggregateEnv, timestamp: number):
         signal: AbortSignal.timeout(15_000),
       });
       if (!response.ok) throw new Error('Analytics SQL query failed');
+      stage = 'SQL response read';
       const body = await response.text();
+      stage = 'response size limit';
       if (new TextEncoder().encode(body).byteLength > MAX_BYTES)
         throw new Error('Aggregate response limit exceeded');
-      await reconcileDay(env.AGGREGATES, day, JSON.parse(body), new Date(timestamp).toISOString());
-    } catch {
-      failed.push(day);
+      stage = 'response JSON';
+      const data: unknown = JSON.parse(body);
+      stage = 'aggregate validation';
+      await reconcileDay(env.AGGREGATES, day, data, new Date(timestamp).toISOString());
+    } catch (error) {
+      failed.push(`${day} (${error instanceof AggregateWriteError ? 'D1 reconciliation' : stage})`);
     }
   }
   if (failed.length) throw new Error(`Analytics aggregation failed for: ${failed.join(', ')}`);

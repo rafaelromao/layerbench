@@ -103,7 +103,8 @@ describe('Opening a layout', () => {
         layoutType: 'custom',
         publicId: '',
       });
-      await s.openRef('qwerty');
+      link.visit('qwerty');
+      await opened(s);
       expect(track).toHaveBeenCalledTimes(2);
       expect(track).toHaveBeenLastCalledWith('layout_opened', {
         layoutType: 'bundled',

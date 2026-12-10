@@ -64,7 +64,7 @@ import { useSettleProposals } from '../proposals/use-settle.js';
 import { useRememberSelection } from '../state/selection.js';
 import { useSession } from '../state/session.js';
 import { toast } from '../state/toasts.js';
-import { CompositeStorage } from '../storage/composite.js';
+import { saveDestination } from '../storage/composite.js';
 import { useCollection, useSettled, useStorage } from '../storage/use-storage.js';
 import { addressTooLong } from '../url/address-budget.js';
 import { encodeInline } from '../url/inline.js';
@@ -955,8 +955,7 @@ export function LibraryView() {
         if (await forgetProposal(storage, id).catch(() => false)) proposals.refresh();
         custom.refresh();
         track('layout_saved', {
-          destination:
-            storage instanceof CompositeStorage && storage.reachesRemote ? 'github' : 'local',
+          destination: saveDestination(storage),
         });
         toast.info(`Saved ${layout.name}`);
         return id;

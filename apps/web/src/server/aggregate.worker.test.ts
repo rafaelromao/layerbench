@@ -76,9 +76,38 @@ describe('daily product aggregates', () => {
           },
           Date.parse('2026-12-09T12:00:00Z'),
         ),
-      ).rejects.toThrow('2026-12-08');
+      ).rejects.toThrow('2026-12-08 (SQL request)');
       expect(fetch).toHaveBeenCalledTimes(7);
       expect(db.batch).toHaveBeenCalledTimes(6);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it('reports safe failure stages without leaking provider details', async () => {
+    const db = database();
+    db.batch.mockRejectedValueOnce(new Error('private database details'));
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('private invalid JSON'))
+      .mockResolvedValueOnce(Response.json({ data: [{ private: 'secret' }] }))
+      .mockImplementation(async () => Response.json(valid));
+    vi.stubGlobal('fetch', fetch);
+    try {
+      await expect(
+        aggregateRecentDays(
+          {
+            AGGREGATION_ENABLED: 'true',
+            AGGREGATES: db,
+            CF_ACCOUNT_ID: 'a'.repeat(32),
+            CF_ANALYTICS_TOKEN: 'test-token',
+          },
+          Date.parse('2026-12-09T12:00:00Z'),
+        ),
+      ).rejects.toThrow(
+        /^Analytics aggregation failed for: 2026-12-08 \(response JSON\), 2026-12-07 \(aggregate validation\), 2026-12-06 \(D1 reconciliation\)$/,
+      );
+      expect(fetch).toHaveBeenCalledTimes(7);
+      expect(db.batch).toHaveBeenCalledTimes(5);
     } finally {
       vi.unstubAllGlobals();
     }

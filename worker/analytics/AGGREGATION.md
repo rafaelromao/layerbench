@@ -18,11 +18,12 @@ It does not configure Cloudflare Web Analytics or its separate traffic aggregate
 - Each run replaces seven complete UTC days atomically, including known zero-event days.
   Unknown/invalid/truncated data fails closed, preserving previous results. No raw rows,
   timestamps per event, IPs or visitor/session identifiers are archived.
-- Counts are sampling-weighted estimates of accepted events, not unique users. Throttling,
+- Counts are sampling-weighted estimates of accepted events from opted-in visitors only,
+  not unique users or total usage. The sample is self-selected. Throttling,
   delivery failures and quotas can cause undercounting; the bounded server-only marker flags
   observed site throttling, not all lost events. Daily row cardinality and
-  payload caps protect queries from unexpectedly large responses. The job attempts every day independently and reports failed UTC dates at the end;
-  rerun failed dates within the native retention window. A removed bundled layout may need
+  payload caps protect queries from unexpectedly large responses. The job attempts every day independently and reports failed UTC dates and fixed failure stages at the end;
+  No raw provider errors, response bodies or credentials are included. Rerun failed dates within the native retention window. A removed bundled layout may need
   a reviewed historical allowlist before older days can be reconciled.
 - Monitor total D1 size and account read/write/query quotas; no automatic deletion is
   configured. Retention remains indefinite within the free-plan limits. On a quota
