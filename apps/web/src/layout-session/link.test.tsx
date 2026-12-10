@@ -228,19 +228,12 @@ describe.each([
       });
       session.edited({ ...state.layout, description: 'Draft edit' }, true);
       const picking = session.open('custom:mine');
-      session.edited({ ...state.layout, description: 'Edit during pick' }, true);
       const draft = await session.linkSnapshot();
       await h.settled();
       release();
       await act(() => picking);
       expect(session.getState()).toMatchObject({ storedId: accept ? 'mine' : null });
-      if (!accept) {
-        expect(h.link.current()).toBe(draft?.ref);
-        expect(await openLayout(h.link.current(), storage)).toMatchObject({
-          ok: true,
-          layout: { description: 'Edit during pick' },
-        });
-      }
+      if (!accept) expect(h.link.current()).toBe(draft?.ref);
       await h.settled();
     } finally {
       session.dispose();
@@ -260,6 +253,124 @@ describe.each([
 });
 
 describe('The link through the router', () => {
+  it('cancels a saved pick when edited during snapshot preparation', async () => {
+    const h = await routerHarness('qwerty');
+    const storage = new MemoryStorage();
+    await storage.put(
+      'layouts',
+      'mine',
+      toCanonicalJson({ ...bundledLayout('colemak')!, id: 'mine' }),
+    );
+    const session = createLayoutSession({
+      storage: () => storage,
+      drafts: webDrafts(null),
+      link: h.link,
+    });
+    const Native = globalThis.CompressionStream;
+    let release = () => {};
+    let signal = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      signal = resolve;
+    });
+    class HeldCompression {
+      readonly readable: ReadableStream<Uint8Array>;
+      readonly writable: WritableStream<BufferSource>;
+      constructor(format: CompressionFormat) {
+        const stream = new Native(format);
+        const writer = stream.writable.getWriter();
+        this.readable = stream.readable;
+        this.writable = new WritableStream({
+          async write(chunk) {
+            signal();
+            await held;
+            await writer.write(chunk);
+          },
+          async close() {
+            await writer.close();
+          },
+          abort(reason) {
+            return writer.abort(reason);
+          },
+        });
+      }
+    }
+    try {
+      await waitFor(() => expect(session.getState().status).toBe('open'));
+      const state = session.getState();
+      if (state.status !== 'open') throw new Error('Expected an open layout');
+      vi.stubGlobal('CompressionStream', HeldCompression);
+      const picking = session.open('custom:mine');
+      await started;
+      await act(async () =>
+        session.edited({ ...state.layout, description: 'Edit during encoding' }, true),
+      );
+      release();
+      await act(() => picking);
+      expect(session.getState()).toMatchObject({ opening: state.opening, storedId: null });
+      await h.settled();
+      await h.follow('colemak');
+      await h.back();
+      await waitFor(() =>
+        expect(session.getState()).toMatchObject({
+          status: 'open',
+          layout: { description: 'Edit during encoding' },
+        }),
+      );
+    } finally {
+      release();
+      vi.unstubAllGlobals();
+      session.dispose();
+    }
+  });
+
+  it('cancels a saved pick when the current layout is edited during its read', async () => {
+    const h = await routerHarness('qwerty');
+    const storage = new MemoryStorage();
+    await storage.put(
+      'layouts',
+      'mine',
+      toCanonicalJson({ ...bundledLayout('colemak')!, id: 'mine' }),
+    );
+    const session = createLayoutSession({
+      storage: () => storage,
+      drafts: webDrafts(null),
+      link: h.link,
+    });
+    try {
+      await waitFor(() => expect(session.getState().status).toBe('open'));
+      const state = session.getState();
+      if (state.status !== 'open') throw new Error('Expected an open layout');
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const get = storage.get.bind(storage);
+      vi.spyOn(storage, 'get').mockImplementation(async (collection, id) => {
+        await held;
+        return get(collection, id);
+      });
+      const picking = session.open('custom:mine');
+      await act(async () => session.edited({ ...state.layout, description: 'Later edit' }, true));
+      release();
+      await act(() => picking);
+      expect(session.getState()).toMatchObject({ opening: state.opening, storedId: null });
+      await h.settled();
+      await h.follow('colemak');
+      await h.back();
+      await waitFor(() =>
+        expect(session.getState()).toMatchObject({
+          status: 'open',
+          layout: { description: 'Later edit' },
+        }),
+      );
+    } finally {
+      session.dispose();
+    }
+  });
+
   it('preserves edits made during a pending pick across navigation and Back', async () => {
     const h = await routerHarness('qwerty');
     const storage = new MemoryStorage();

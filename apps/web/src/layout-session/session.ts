@@ -482,10 +482,12 @@ export function createLayoutSession(
     if (link.openSaved && customId(ref) !== null) {
       const opening = state.opening;
       const revision = link.revision?.();
+      const edit = editorRevision;
       const current = () =>
         !disposed &&
         sequence === pick &&
         opening === state.opening &&
+        edit === editorRevision &&
         revision === link.revision?.();
       const waiting = { current, publishDraft: deferredPick?.publishDraft };
       deferredPick = waiting;
