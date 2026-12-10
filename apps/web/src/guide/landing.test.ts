@@ -1,8 +1,9 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { BUNDLED_LAYOUTS } from '@layerbench/core';
 import { createMemoryHistory } from '@tanstack/react-router';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import staticRoutes from '../../static-routes.json' with { type: 'json' };
 import { contentSecurityPolicy } from '../../vite.config.js';
 import { createAppRouter } from '../router.js';
@@ -324,5 +325,131 @@ describe('the repository', () => {
     // The size GitHub asks for, and under its limit of 1 MB.
     expect(pngSize(file)).toEqual({ width: 1280, height: 640 });
     expect(statSync(file).size).toBeLessThan(1_000_000);
+  });
+});
+
+describe('landing analytics preferences', () => {
+  const key = 'layerbench:analytics:landing';
+  const script = readFileSync(resolve(SITE, 'assets/analytics-preference.js'), 'utf8');
+
+  function start({
+    value = null,
+    gpc = false,
+    active = true,
+    failRead = false,
+    failWrite = false,
+  }: {
+    value?: string | null;
+    gpc?: boolean;
+    active?: boolean;
+    failRead?: boolean;
+    failWrite?: boolean;
+  } = {}) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    if (active) doc.documentElement.dataset.analyticsEnabled = 'true';
+    const browser = new EventTarget();
+    const getItem = vi.fn(() => {
+      if (failRead) throw new Error('unavailable');
+      return value;
+    });
+    const setItem = vi.fn((name: string, next: string) => {
+      if (failWrite) throw new Error('unavailable');
+      expect(name).toBe(key);
+      value = next;
+    });
+    runInNewContext(script, {
+      document: doc,
+      window: Object.assign(browser, {
+        top: browser,
+        self: browser,
+        location: new URL('https://rafaelromao.github.io/layerbench/'),
+      }),
+      navigator: { globalPrivacyControl: gpc },
+      localStorage: { getItem, setItem },
+    });
+    return {
+      doc,
+      browser,
+      getItem,
+      setItem,
+      essential: doc.querySelector<HTMLInputElement>('#analytics-essential')!,
+      optional: doc.querySelector<HTMLInputElement>('#analytics-optional')!,
+      bar: doc.querySelector<HTMLElement>('#analytics-consent')!,
+      allow: doc.querySelector<HTMLButtonElement>('#analytics-allow')!,
+      only: doc.querySelector<HTMLButtonElement>('#analytics-essential-only')!,
+      dismiss: doc.querySelector<HTMLButtonElement>('#analytics-dismiss')!,
+    };
+  }
+
+  it('has equal buttons and keeps the bar hidden in the shipped page', () => {
+    const state = start({ active: false });
+    expect(state.bar.hidden).toBe(true);
+    expect(state.essential.checked).toBe(true);
+    expect(state.optional.checked).toBe(false);
+    expect(state.allow.className).toBe(state.only.className);
+    expect(state.allow.hasAttribute('autofocus')).toBe(false);
+    expect(state.only.hasAttribute('autofocus')).toBe(false);
+  });
+
+  it('asks only before the first choice and persists both choices', () => {
+    const state = start();
+    expect(state.bar.hidden).toBe(false);
+    state.allow.click();
+    expect(state.setItem).toHaveBeenCalledWith(key, 'all');
+    expect(state.optional.checked).toBe(true);
+    expect(state.bar.hidden).toBe(true);
+    state.essential.click();
+    expect(state.setItem).toHaveBeenLastCalledWith(key, 'none');
+    expect(state.optional.checked).toBe(false);
+    expect(state.optional.disabled).toBe(true);
+    const other = start();
+    other.only.click();
+    expect(other.setItem).toHaveBeenCalledWith(key, 'essential');
+    expect(other.bar.hidden).toBe(true);
+  });
+
+  it.each(['all', 'essential', 'none'])('restores a stored %s choice', (value) => {
+    const state = start({ value });
+    expect(state.bar.hidden).toBe(true);
+    expect(state.essential.checked).toBe(value !== 'none');
+    expect(state.optional.checked).toBe(value === 'all');
+  });
+
+  it('fails closed with GPC, malformed storage, read failure or failed write', () => {
+    for (const state of [
+      start({ gpc: true, value: 'all' }),
+      start({ value: 'bad' }),
+      start({ failRead: true }),
+    ]) {
+      expect(state.bar.hidden).toBe(true);
+      expect(state.essential.checked).toBe(false);
+      expect(state.optional.checked).toBe(false);
+    }
+    const state = start({ value: 'all', failWrite: true });
+    state.essential.click();
+    expect(state.essential.checked).toBe(false);
+    expect(state.optional.checked).toBe(false);
+  });
+
+  it('dismisses on Escape only when focus is in the bar', () => {
+    const state = start();
+    state.browser.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(state.bar.hidden).toBe(false);
+    Object.defineProperty(state.doc, 'activeElement', { value: state.only });
+    state.browser.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(state.bar.hidden).toBe(true);
+    expect(state.setItem).not.toHaveBeenCalled();
+  });
+
+  it('dismisses without a choice and reacts to cross-tab choices', () => {
+    const state = start();
+    state.dismiss.click();
+    expect(state.bar.hidden).toBe(true);
+    expect(state.setItem).not.toHaveBeenCalled();
+    const other = start();
+    other.getItem.mockReturnValue('all');
+    other.browser.dispatchEvent(new StorageEvent('storage', { key }));
+    expect(other.bar.hidden).toBe(true);
+    expect(other.optional.checked).toBe(true);
   });
 });
