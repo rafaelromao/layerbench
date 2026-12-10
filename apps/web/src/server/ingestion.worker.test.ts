@@ -58,7 +58,8 @@ describe('analytics ingestion', () => {
 
   it('accepts a simple POST and reports site throttling with bounded server-only markers', async () => {
     const { env, writeDataPoint } = environment();
-    const notice = vi.fn()
+    const notice = vi
+      .fn()
       .mockResolvedValueOnce({ success: true })
       .mockResolvedValue({ success: false });
     env.SITE_LIMIT = { limit: vi.fn().mockResolvedValue({ success: false }) };
