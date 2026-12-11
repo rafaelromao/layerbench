@@ -2,9 +2,12 @@ import { bundledLayout, type Layout, toCanonicalJson } from '@layerbench/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as auth from '../auth/github-session.js';
 import type { AnalysisClient } from '../engine/protocol.js';
 import { tabDrafts } from '../layout-session/drafts.js';
-import { freshStorage, key } from '../test/analyze-editing.js';
+import { sharePublication } from '../sharing/publication.js';
+import { dragKey, freshStorage, key } from '../test/analyze-editing.js';
+import { holdNextCompression } from '../test/held-compression.js';
 import { showLayer, shownLayer } from '../test/layers.js';
 import { renderRoute, testClient } from '../test/render.js';
 import { encodeInline } from '../url/inline.js';
@@ -350,5 +353,161 @@ describe('Export image in Compare', () => {
     expect(within(dialog()).getByLabelText('Unsaved edits by')).toBeInTheDocument();
     // The saved copy beside it is not an edit.
     expect((await previewSvg()).match(/Unsaved edits/g)).toHaveLength(1);
+  }, 60_000);
+});
+
+/**
+ * The link on the image is the one of the view as the image shows it, asked for at the click:
+ * what is edited, chosen or navigated afterwards, while the link is made, is not in it.
+ */
+describe('the link on the exported image', () => {
+  const requests = (fetcher: { mock: { calls: unknown[][] } }) =>
+    fetcher.mock.calls.filter(([url]) => String(url).includes('/api/share'));
+  const tick = async (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(
+      await within(dialog()).findByRole('checkbox', { name: 'Print the link to this view' }),
+    );
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    sharePublication.reset();
+    auth.useGitHubSession.setState({ status: 'unknown' });
+  });
+
+  /** Signed in, with a stand-in service that answers every request with the same new link. */
+  function signedIn() {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    vi.spyOn(auth, 'sharingSession').mockResolvedValue({
+      kind: 'ready',
+      session: 'sealed',
+      accountId: 1,
+    });
+    return vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ id: 'Ab3dE9' }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    );
+  }
+
+  it('prints the portable link of the layer on show with no account and no request', async () => {
+    const user = userEvent.setup();
+    const fetcher = vi.spyOn(globalThis, 'fetch');
+    renderRoute('/analyze?layout=magic-romak&corpus=en-general&sample=1000&layer=1', {
+      storage: freshStorage(),
+    });
+    await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
+    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+
+    await user.click(exportButton());
+    // Opening and previewing print and publish nothing.
+    expect(await previewSvg()).not.toContain('share=1');
+    await tick(user);
+    await waitFor(async () =>
+      expect(await previewSvg()).toContain('layer=1&amp;layout=magic-romak&amp;share=1'),
+    );
+    expect(requests(fetcher)).toHaveLength(0);
+  }, 60_000);
+
+  it('asks for the layer on show when the image was made, not the one chosen while its link is made', async () => {
+    const user = userEvent.setup();
+    const fetcher = signedIn();
+    renderRoute('/analyze?layout=magic-romak&corpus=en-general&sample=1000&layer=1', {
+      storage: freshStorage(),
+    });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    await waitFor(() => expect(shownLayer()).toBe('Alpha 2'));
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    const compression = holdNextCompression();
+
+    await dragKey('LTR', 'LTM');
+    await screen.findByText('unsaved');
+    await compression.started;
+    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    try {
+      await user.click(exportButton());
+      await user.click(screen.getByRole('button', { name: 'Next layer' }));
+      await waitFor(() => expect(shownLayer()).not.toBe('Alpha 2'));
+    } finally {
+      compression.release();
+    }
+    await compression.finished;
+    // An edited layout only a stored link can carry: made on request, for the layer it was asked on.
+    await user.click(await within(dialog()).findByRole('checkbox', { name: /agree to publish/i }));
+    await user.click(within(dialog()).getByRole('button', { name: 'Create short link' }));
+    await waitFor(() => expect(requests(fetcher)).toHaveLength(1));
+    const sent = JSON.parse(String((requests(fetcher)[0]?.[1] as RequestInit).body)) as {
+      target: string;
+    };
+    expect(new URLSearchParams(sent.target.split('#')[0]?.split('?')[1]).get('layer')).toBe('1');
+  }, 60_000);
+
+  it('leaves the image without a link when the layout is edited while its link is made', async () => {
+    const user = userEvent.setup();
+    const fetcher = signedIn();
+    renderRoute('/analyze?layout=qwerty&corpus=en-general&sample=1000', {
+      storage: freshStorage(),
+    });
+    await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    const compression = holdNextCompression();
+
+    key('Key LHM: d').focus();
+    await user.keyboard('{Delete}');
+    await screen.findByTitle('Unsaved changes', { exact: true });
+    await compression.started;
+    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    try {
+      await user.click(exportButton());
+      // The editor moves on while the link for the first edit is still being written.
+      key('Key LHR: s').focus();
+      await user.keyboard('{Delete}');
+    } finally {
+      compression.release();
+    }
+    await compression.finished;
+    expect(
+      await within(dialog()).findByText(/view changed while the image was prepared/),
+    ).toBeInTheDocument();
+    // Never a link of the layout the image is not of, and none made unasked.
+    expect(within(dialog()).queryByRole('button', { name: 'Create short link' })).toBeNull();
+    expect(within(dialog()).queryByRole('checkbox', { name: /Print the link/ })).toBeNull();
+    expect(requests(fetcher)).toHaveLength(0);
+    await waitFor(() =>
+      expect(within(dialog()).getByRole('button', { name: 'Download PNG' })).toBeEnabled(),
+    );
+  }, 60_000);
+});
+
+describe('the link on the exported comparison', () => {
+  afterEach(() => sharePublication.reset());
+
+  it('is the pair as the image shows it, A before B and each on its layer, whatever follows', async () => {
+    const user = userEvent.setup();
+    const fetcher = vi.spyOn(globalThis, 'fetch');
+    const source = renderRoute(
+      '/compare?layout=qwerty&b=magic-romak&layerB=1&corpus=en-general&sample=1000',
+      { storage: freshStorage() },
+    );
+    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+
+    await user.click(exportButton());
+    // The pair is turned around behind the dialog (the address changes, as Back would): the image
+    // and its link are of the pair that was asked for.
+    source.push('/compare?layout=magic-romak&b=qwerty&layerA=1&corpus=en-general&sample=1000');
+    await user.click(
+      await within(dialog()).findByRole('checkbox', { name: 'Print the link to this view' }),
+    );
+    await waitFor(async () =>
+      expect(await previewSvg()).toContain(
+        'b=magic-romak&amp;layerB=1&amp;layout=qwerty&amp;share=1',
+      ),
+    );
+    expect(fetcher.mock.calls.filter(([url]) => String(url).includes('/api/share'))).toHaveLength(
+      0,
+    );
   }, 60_000);
 });

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useToasts } from '../state/toasts.js';
 import { dragKey } from '../test/analyze-editing.js';
+import { holdNextCompression } from '../test/held-compression.js';
 import { showLayer, shownLayer } from '../test/layers.js';
 import { MemoryStorage } from '../test/memory-storage.js';
 import { RecordingClient } from '../test/recording-client.js';
@@ -31,54 +32,6 @@ function noise(length: number): string {
     chars[i] = String.fromCharCode(32 + (seed % 95));
   }
   return chars.join('');
-}
-
-function holdNextCompression() {
-  const NativeCompressionStream = globalThis.CompressionStream;
-  let signalStarted = () => {};
-  let release = () => {};
-  let signalFinished = () => {};
-  const started = new Promise<void>((resolve) => {
-    signalStarted = resolve;
-  });
-  const mayFinish = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const finished = new Promise<void>((resolve) => {
-    signalFinished = resolve;
-  });
-  let held = false;
-
-  class HeldCompressionStream {
-    readonly readable: ReadableStream<Uint8Array>;
-    readonly writable: WritableStream<BufferSource>;
-
-    constructor(format: CompressionFormat) {
-      const stream = new NativeCompressionStream(format);
-      const writer = stream.writable.getWriter();
-      this.readable = stream.readable;
-      this.writable = new WritableStream({
-        async write(chunk) {
-          if (!held) {
-            held = true;
-            signalStarted();
-            await mayFinish;
-          }
-          await writer.write(chunk);
-        },
-        async close() {
-          await writer.close();
-          signalFinished();
-        },
-        abort(reason) {
-          return writer.abort(reason);
-        },
-      });
-    }
-  }
-
-  vi.stubGlobal('CompressionStream', HeldCompressionStream as unknown as typeof CompressionStream);
-  return { started, release, finished };
 }
 
 function holdNextDecompression() {

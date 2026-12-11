@@ -189,6 +189,11 @@ export function Workbench({
   });
   const editorState = useRef(state);
   editorState.current = state;
+  // How many times the layout in the editor has been replaced, an edit and an undo of it each once:
+  // a link asked for with an image is the image's only while this has not moved.
+  const layoutChanges = useRef({ layout: state.layout, count: 0 });
+  if (layoutChanges.current.layout !== state.layout)
+    layoutChanges.current = { layout: state.layout, count: layoutChanges.current.count + 1 };
   const send = useCallback(
     (action: UndoAction) => {
       if (
@@ -888,23 +893,36 @@ export function Workbench({
    * What Share offers, from the layout in the editor now and the layer on show, and nothing else:
    * neither the address bar, nor the texts and rules loaded, nor an analysis. An edit made a moment
    * ago is in it, written out before it is read.
+   *
+   * An image asks for it at its click, with what the image shows (`frozen`): the layer then, and
+   * the opening, the address and the layout as they were. Anything that moves while it is written
+   * leaves the image with no link, never with one for another view.
    */
-  const shareLink = async (): Promise<ShareOffer | null> => {
-    const opening = session.opening;
+  const shareLink = async (frozen?: {
+    opening: number;
+    history: number;
+    layer: number;
+    layoutChanges: number;
+  }): Promise<ShareOffer | null> => {
+    const opening = frozen?.opening ?? session.opening;
     const catalog = await publishedCatalog();
-    const history = historyRevision.current;
+    const history = frozen?.history ?? historyRevision.current;
     const snapshot = await session.linkSnapshot(opening);
     if (snapshot === null || historyRevision.current !== history) return null;
     if (snapshot.tooLarge)
       throw new Error(
         'This layout exceeds the 2 MB limit. Shorten its description or remove some content, then share again.',
       );
-    const layer = editorState.current.layer;
+    const layer = frozen?.layer ?? editorState.current.layer;
     const offer = await captureShareOffer(
       { route: 'analyze', a: { ref: snapshot.ref, layer } },
       catalog,
     );
-    return session.isCurrentOpening(opening) && historyRevision.current === history ? offer : null;
+    const unchanged =
+      session.isCurrentOpening(opening) &&
+      historyRevision.current === history &&
+      (frozen === undefined || layoutChanges.current.count === frozen.layoutChanges);
+    return unchanged ? offer : null;
   };
 
   // ------------------------------------------------------------------ outlines and playback
@@ -946,7 +964,14 @@ export function Workbench({
         settingsSummary(settings, corpora),
       ),
       // Asked for now, with the layout and layer the image shows, and kept with it.
-      link: freezeLink(shareLink),
+      link: freezeLink(() =>
+        shareLink({
+          opening: session.opening,
+          history: historyRevision.current,
+          layer: state.layer,
+          layoutChanges: layoutChanges.current.count,
+        }),
+      ),
     });
   };
 
