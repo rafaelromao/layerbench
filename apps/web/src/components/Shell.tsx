@@ -7,7 +7,6 @@ import type { ThemeChoice } from '../state/theme.js';
 import { useToasts } from '../state/toasts.js';
 import { ConflictDialog } from '../storage/ConflictDialog.js';
 import { StorageSettings } from '../storage/StorageSettings.js';
-import { PublicAddress } from './PublicAddress.js';
 import { StillWorking } from './StillWorking.js';
 import { useDismiss } from './use-dismiss.js';
 
@@ -184,14 +183,12 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <>
-      <PublicAddress />
-      {/* biome-ignore lint/a11y/useValidAnchor: a skip link is announced as a link; the click only keeps it from rewriting the address */}
+      {/* biome-ignore lint/a11y/useValidAnchor: a skip link is announced as a link; the click only moves focus */}
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:p-2"
         onClick={(e) => {
-          // Focus moves without the address changing: a layout that was never saved rides after
-          // its `#` (see `url/fragment.ts`), and `#main` there would replace it.
+          // A layout that was never saved rides after `#`; moving focus must not replace it.
           e.preventDefault();
           document.getElementById('main')?.focus();
         }}
