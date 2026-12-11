@@ -3,7 +3,7 @@ import { captureShareOffer } from './share-offer.js';
 
 const FIVE_MINUTES = 5 * 60_000;
 const ORIGIN = 'https://layerbench.github.io';
-const first = { layouts: ['qwerty'], compares: [] };
+const first = { layouts: ['qwerty', 'dvorak'], compares: ['qwerty/dvorak'] };
 const refreshed = { layouts: ['qwerty', 'colemak'], compares: ['qwerty/colemak'] };
 
 afterEach(() => {
