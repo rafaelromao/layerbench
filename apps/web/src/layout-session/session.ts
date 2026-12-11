@@ -21,6 +21,7 @@ import { forgetProposal } from '../proposals/proposals.js';
 import { CompositeStorage } from '../storage/composite.js';
 import { holdAddress } from '../url/address-hold.js';
 import type { Drafts } from './drafts.js';
+import { forgetLocalDraft, keepLocalDraft } from './local-draft.js';
 import {
   carriedLayout,
   type LayoutSource,
@@ -76,8 +77,11 @@ export interface LinkPort {
     localRef?: string,
     tooLarge?: boolean,
     draft?: DraftUpdate,
+    localDraft?: () => string,
   ): void;
   restore?(snapshot: { ref: string; tooLarge: boolean }, layer: number, localRef?: string): boolean;
+  /** Keep an edit in this tab immediately, before its inline representation is prepared. */
+  checkpoint?(ref: string, draft?: DraftUpdate): void;
   /** Hear external reference changes, such as Back, Forward, or a followed link. */
   subscribe(listener: (ref: string) => void): () => void;
 }
@@ -160,6 +164,8 @@ export interface LayoutSession {
   link(opening?: number): Promise<string | null>;
   /** The current link and whether its snapshot exceeds the reader's inflated limit. */
   linkSnapshot(opening?: number): Promise<{ ref: string; tooLarge: boolean } | null>;
+  /** Keep the current layout in this tab for navigation when it cannot fit in an address. */
+  localSnapshot(opening: number): string | null;
   /** Retry a prepared draft after an in-place settings change made room in the address. */
   retryDraft(opening: number): Promise<void>;
   /** Write nothing more, and stop listening to the link. */
@@ -272,6 +278,8 @@ export function createLayoutSession(
   let opened: { layout: Layout; startsUnsaved: boolean } | null = null;
   let editor: { layout: Layout; unsaved: boolean; draft?: DraftUpdate } | null = null;
   let editorRevision = 0;
+  /** Recent checkpoints in the current history entry; older entries remain available to Back. */
+  let checkpoints: { ref: string; revision: number | undefined; edit: number }[] = [];
   let deferredPick: { current: () => boolean; publishDraft?: () => void } | null = null;
   /** A draft waiting to be written, and the promise of its snapshot once it is. */
   let pending: {
@@ -322,10 +330,12 @@ export function createLayoutSession(
     localRef?: string,
     tooLarge = false,
     draft?: DraftUpdate,
+    localDraft?: () => string,
   ) => {
     if (disposed) return;
     if (link.current() === ref && how === 'edit' && !draft) return;
-    if (draft) link.write(ref, how, localRef, tooLarge, draft);
+    if (localDraft) link.write(ref, how, localRef, tooLarge, draft, localDraft);
+    else if (draft) link.write(ref, how, localRef, tooLarge, draft);
     else if (tooLarge) link.write(ref, how, localRef, true);
     else link.write(ref, how, localRef);
     publish();
@@ -344,7 +354,36 @@ export function createLayoutSession(
     const publishDraft = () => {
       if (state.opening !== opening || editorRevision !== revision || disposed) return;
       drafts.remember(ref, storedId, source, basedOn);
-      write(ref, 'edit', undefined, tooLarge, editor?.draft);
+      const current = editor;
+      if (!current) return;
+      const checkpoint = checkpoints.at(-1);
+      const draft: DraftUpdate = {
+        ...current.draft,
+        published() {
+          current.draft?.published();
+          if (
+            checkpoint?.edit !== revision ||
+            link.current() !== ref ||
+            link.revision?.() !== checkpoint.revision
+          )
+            return;
+          for (const kept of checkpoints) {
+            if (kept.revision === checkpoint.revision) forgetLocalDraft(kept.ref);
+          }
+          checkpoints = checkpoints.filter((kept) => kept.revision !== checkpoint.revision);
+        },
+      };
+      write(ref, 'edit', undefined, tooLarge, draft, () => {
+        const checkpoint = checkpoints.at(-1);
+        if (checkpoint?.edit === revision) return checkpoint.ref;
+        return keepLocalDraft({
+          layout: current.layout,
+          storedId,
+          source,
+          ...(basedOn ? { sha: basedOn } : {}),
+          unsaved: true,
+        });
+      });
     };
     if (state.opening === opening && editorRevision === revision && !disposed) {
       // A draft replacement must not invalidate a pick that is still reading its saved layout.
@@ -443,10 +482,12 @@ export function createLayoutSession(
     if (link.openSaved && customId(ref) !== null) {
       const opening = state.opening;
       const revision = link.revision?.();
+      const edit = editorRevision;
       const current = () =>
         !disposed &&
         sequence === pick &&
         opening === state.opening &&
+        edit === editorRevision &&
         revision === link.revision?.();
       const waiting = { current, publishDraft: deferredPick?.publishDraft };
       deferredPick = waiting;
@@ -484,6 +525,13 @@ export function createLayoutSession(
       if (disposed || state.status !== 'open' || state.opening !== expectedOpening) return null;
       const current = editor;
       const revision = editorRevision;
+      if (clean.ref.startsWith('local-draft:') && current) {
+        const { id: _own, ...rest } = current.layout;
+        const snapshot = await layoutSnapshot(storedId === null ? rest : { ...rest, id: storedId });
+        if (disposed || state.opening !== expectedOpening || state.status !== 'open') return null;
+        if (editorRevision === revision) return snapshot;
+        continue;
+      }
       if (!current?.unsaved || (opened?.startsUnsaved && current.layout === opened.layout)) {
         return clean.ref ? clean : { ref: link.current(), tooLarge: false };
       }
@@ -506,6 +554,26 @@ export function createLayoutSession(
 
   return {
     getState: () => state,
+
+    localSnapshot(opening) {
+      if (disposed || state.status !== 'open' || state.opening !== opening) return null;
+      const checkpoint = checkpoints.at(-1);
+      if (checkpoint?.edit === editorRevision && link.current() === checkpoint.ref)
+        return checkpoint.ref;
+      if (
+        link.current().startsWith('local-draft:') &&
+        opened?.startsUnsaved &&
+        editor?.layout === opened.layout
+      )
+        return link.current();
+      return keepLocalDraft({
+        layout: editor?.layout ?? state.layout,
+        storedId,
+        source,
+        ...(basedOn ? { sha: basedOn } : {}),
+        ...((editor?.unsaved ?? opened?.startsUnsaved) ? { unsaved: true as const } : {}),
+      });
+    },
 
     restoreClean(layout, layer) {
       if (disposed || state.status !== 'open') return false;
@@ -546,6 +614,28 @@ export function createLayoutSession(
           clean.tooLarge,
         );
       } else if (draft?.selection || !(opened?.startsUnsaved && layout === opened.layout)) {
+        if (link.checkpoint) {
+          const navigation = link.revision?.();
+          const local = keepLocalDraft({
+            layout,
+            storedId,
+            source,
+            ...(basedOn ? { sha: basedOn } : {}),
+            unsaved: true,
+          });
+          link.checkpoint(local, draft);
+          if (link.current() === local) {
+            checkpoints.push({ ref: local, revision: navigation, edit: revision });
+            const current = checkpoints.filter((checkpoint) => checkpoint.revision === navigation);
+            if (current.length > 2) {
+              const oldest = current[0];
+              forgetLocalDraft(oldest.ref);
+              checkpoints = checkpoints.filter((checkpoint) => checkpoint !== oldest);
+            }
+          } else {
+            forgetLocalDraft(local);
+          }
+        }
         // A draft opened from its own link is in the link already.
         const opening = state.opening;
         const request: NonNullable<typeof pending> = {

@@ -248,7 +248,7 @@ it('rejects every target the contract does not write', async () => {
     '/analyze?corpus=en-general&layout=qwerty&share=1',
     '/analyze?layout=qwerty&share=1&text=private',
     '/analyze?layout=qwerty&rules=custom%3Aprivate&share=1',
-    '/analyze?layout=qwerty&share=1#rulesSnapshot=v1.e30',
+    '/analyze?layout=qwerty&share=1#unexpected=value',
     '/analyze?layout=custom%3Amine&share=1',
     '/analyze?share=1&layout=qwerty',
     '/analyze/?layout=qwerty&share=1',

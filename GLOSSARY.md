@@ -74,7 +74,8 @@ from a combo on two thumbs. A bundled layout is its author's design and has none
 _Avoid_: standard layers, common layers, shared layers
 
 **Draft**:
-A layout's unsaved edits, carried whole in its link after the `#`. The tab that made a draft knows
+A layout's unsaved edits, normally carried whole in its link after the `#`. A draft too large for
+that link stays in the tab instead and cannot be opened after a reload or in another tab. The tab that made a draft knows
 which custom layout its edits were made on, so saving it saves that layout, or which bundled or
 community layout, so saving it offers to propose the change. Anywhere else the draft is known by
 the id it carries, its custom layout's: where that is saved, the draft is it with edits not saved,

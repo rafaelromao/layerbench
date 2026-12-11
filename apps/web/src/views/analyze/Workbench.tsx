@@ -174,12 +174,16 @@ export function Workbench({
         }),
       );
     let previous = signature(router.state.location.search as RawSearch);
-    return router.history.subscribe(({ action }) => {
+    const unsubscribe = router.history.subscribe(({ action }) => {
       const next = signature(router.state.location.search as RawSearch);
       if (action.type !== 'REPLACE') setLayerHistory(++layerHistoryRevision.current);
       if (action.type !== 'REPLACE' || previous !== next) historyRevision.current += 1;
       previous = next;
     });
+    return () => {
+      historyRevision.current += 1;
+      unsubscribe();
+    };
   }, [router]);
   const [state, dispatch] = useReducer(undoableEditReducer, null, () => {
     const start = initialUndoState(session.layout, session.compiled, params.layer);
@@ -188,12 +192,9 @@ export function Workbench({
     return session.startsUnsaved ? { ...start, dirty: true, saved: null } : start;
   });
   const editorState = useRef(state);
+  const layerRevision = useRef(0);
+  if (editorState.current.layer !== state.layer) layerRevision.current += 1;
   editorState.current = state;
-  // How many times the layout in the editor has been replaced, an edit and an undo of it each once:
-  // a link asked for with an image is the image's only while this has not moved.
-  const layoutChanges = useRef({ layout: state.layout, count: 0 });
-  if (layoutChanges.current.layout !== state.layout)
-    layoutChanges.current = { layout: state.layout, count: layoutChanges.current.count + 1 };
   const send = useCallback(
     (action: UndoAction) => {
       if (
@@ -844,7 +845,7 @@ export function Workbench({
       const localRef =
         !editorState.current.dirty && session.storedId !== null
           ? customRef(session.storedId)
-          : null;
+          : session.localSnapshot(opening);
       if (localRef === null) {
         toast.error(
           tooLarge
@@ -894,35 +895,34 @@ export function Workbench({
    * neither the address bar, nor the texts and rules loaded, nor an analysis. An edit made a moment
    * ago is in it, written out before it is read.
    *
-   * An image asks for it at its click, with what the image shows (`frozen`): the layer then, and
-   * the opening, the address and the layout as they were. Anything that moves while it is written
-   * leaves the image with no link, never with one for another view.
+   * It is read at the call, before anything is awaited: the opening, the address, the layout and the
+   * layer then. Anything that moves while it is written leaves it with no link, never with one for
+   * another view. An image asks for it at its click, so its link is the view it shows.
    */
-  const shareLink = async (frozen?: {
-    opening: number;
-    history: number;
-    layer: number;
-    layoutChanges: number;
-  }): Promise<ShareOffer | null> => {
-    const opening = frozen?.opening ?? session.opening;
+  const shareLink = async (): Promise<ShareOffer | null> => {
+    const opening = session.opening;
+    const captured = editorState.current;
+    const history = historyRevision.current;
+    const layer = layerRevision.current;
+    const currentLayout = () =>
+      session.isCurrentOpening(opening) &&
+      historyRevision.current === history &&
+      layerRevision.current === layer &&
+      editorState.current.layout === captured.layout &&
+      editorState.current.layer === captured.layer;
     const catalog = await publishedCatalog();
-    const history = frozen?.history ?? historyRevision.current;
+    if (!currentLayout()) return null;
     const snapshot = await session.linkSnapshot(opening);
-    if (snapshot === null || historyRevision.current !== history) return null;
+    if (snapshot === null || !currentLayout()) return null;
     if (snapshot.tooLarge)
       throw new Error(
         'This layout exceeds the 2 MB limit. Shorten its description or remove some content, then share again.',
       );
-    const layer = frozen?.layer ?? editorState.current.layer;
     const offer = await captureShareOffer(
-      { route: 'analyze', a: { ref: snapshot.ref, layer } },
+      { route: 'analyze', a: { ref: snapshot.ref, layer: captured.layer } },
       catalog,
     );
-    const unchanged =
-      session.isCurrentOpening(opening) &&
-      historyRevision.current === history &&
-      (frozen === undefined || layoutChanges.current.count === frozen.layoutChanges);
-    return unchanged ? offer : null;
+    return currentLayout() ? offer : null;
   };
 
   // ------------------------------------------------------------------ outlines and playback
@@ -964,14 +964,7 @@ export function Workbench({
         settingsSummary(settings, corpora),
       ),
       // Asked for now, with the layout and layer the image shows, and kept with it.
-      link: freezeLink(() =>
-        shareLink({
-          opening: session.opening,
-          history: historyRevision.current,
-          layer: state.layer,
-          layoutChanges: layoutChanges.current.count,
-        }),
-      ),
+      link: freezeLink(shareLink),
     });
   };
 

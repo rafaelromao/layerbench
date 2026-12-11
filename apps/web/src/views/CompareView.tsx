@@ -1,6 +1,6 @@
 import { type CorpusManifest, layoutLanguages, toCanonicalJson } from '@layerbench/core';
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Collapsible } from '../components/Collapsible.js';
 import { ErrorAlert } from '../components/ErrorAlert.js';
 import { FamilyFilter, useFamilyShown } from '../components/FamilyFilter.js';
@@ -31,11 +31,11 @@ import { type ShareImage, ShareImageDialog } from '../export/ShareImageDialog.js
 import { compareImage, unsavedVersion } from '../export/share-image.js';
 import { HELP, rulerShown } from '../guide/help.js';
 import { tabDrafts } from '../layout-session/drafts.js';
-import { carriedLayout, snapshotRef } from '../layout-session/open.js';
+import { layoutSnapshot, snapshotRef } from '../layout-session/open.js';
 import { freezeLink } from '../sharing/link-choice.js';
 import { useRememberSelection } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
-import { useCollection } from '../storage/use-storage.js';
+import { useCollection, useStorage } from '../storage/use-storage.js';
 import { addressTooLong } from '../url/address-budget.js';
 import { type Params, parseParams, type RawSearch, settingsOf, toSearch } from '../url/params.js';
 import { publishedCatalog } from '../url/published-catalog.js';
@@ -51,16 +51,14 @@ import { type LayoutState, useLayout, useTypedLayout } from './useLayout.js';
 
 const DEFAULT_B = 'qwerty';
 
-/** A loaded custom layout may stand in during its own local-ID-to-inline URL replacement. */
+/** Capture a side only when it belongs to the reference currently selected. */
 async function capturedLayoutRef(ref: string, loaded: LayoutState): Promise<string | null> {
-  if (!loaded.layout || !loaded.compiled) return null;
-  if (loaded.ref !== ref) {
-    if (
-      !ref.startsWith('inline:') ||
-      loaded.storedId === null ||
-      (await snapshotRef(loaded.layout, loaded.storedId)) !== ref
-    )
-      return null;
+  if (!loaded.layout || !loaded.compiled || loaded.ref !== ref) return null;
+  if (ref.startsWith('local-draft:')) {
+    const { id: _own, ...rest } = loaded.layout;
+    return (
+      await layoutSnapshot(loaded.storedId === null ? rest : { ...rest, id: loaded.storedId })
+    ).ref;
   }
   if (loaded.storedId === null || ref.startsWith('inline:')) return ref;
   return snapshotRef(loaded.layout, loaded.storedId);
@@ -70,49 +68,6 @@ function parsedLayer(value: string | undefined): number {
   if (value === undefined || !/^(0|[1-9]\d*)$/.test(value)) return 0;
   const layer = Number(value);
   return layer <= 31 ? layer : 0;
-}
-
-/**
- * Once the layout `ref` names under `key` has opened, a custom one named by its id travels in the link
- * whole, its id inside, as Analyze's does, so a link to the comparison opens anywhere: an id opens
- * only where the layout is saved.
- */
-function useCarriedInLink(key: 'layout' | 'b', ref: string, loaded: LayoutState) {
-  const navigate = useNavigate();
-  const { layout, storedId } = loaded;
-  const opened = loaded.ref === ref;
-  useEffect(() => {
-    if (!opened || !layout) return;
-    let cancelled = false;
-    void carriedLayout(ref, { layout, storedId }).then(({ ref: carried, tooLarge }) => {
-      if (cancelled || carried === ref) return;
-      if (tooLarge) {
-        toast.error('This layout stays on this device: its snapshot exceeds the 2 MB limit.');
-        return;
-      }
-      navigate({
-        to: '/compare',
-        search: ((prev: RawSearch) => {
-          const next = { ...prev, [key]: carried };
-          if (addressTooLong('compare', next, window.location.origin)) {
-            toast.error(
-              [
-                'This layout stays on this device because its snapshot would make the',
-                'comparison URL too long. Shorten the layout description to make it shareable.',
-              ].join(' '),
-            );
-            return prev;
-          }
-          return next;
-        }) as never,
-        replace: true,
-        resetScroll: false,
-      });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [key, ref, opened, layout, storedId, navigate]);
 }
 
 /**
@@ -138,6 +93,16 @@ export function CompareView() {
 function ComparePage({ search }: { search: RawSearch }) {
   const navigate = useNavigate();
   const router = useRouter();
+  const shareRevision = useRef(0);
+  useEffect(() => {
+    const unsubscribe = router.history.subscribe(() => {
+      shareRevision.current += 1;
+    });
+    return () => {
+      shareRevision.current += 1;
+      unsubscribe();
+    };
+  }, [router]);
   const client = useAnalysisClient();
   const params = useMemo(() => parseParams(search), [search]);
   const shown = useFamilyShown();
@@ -162,10 +127,9 @@ function ComparePage({ search }: { search: RawSearch }) {
   }, [client]);
 
   const custom = useCollection('layouts');
+  const storage = useStorage();
   const a = useLayout(params.layoutRef);
   const b = useLayout(refB);
-  useCarriedInLink('layout', params.layoutRef, a);
-  useCarriedInLink('b', refB, b);
   // Both sides are typed without the same features, as the Library ranks them. Each board draws
   // the keys as written and the combos as typed, as Analyze's does; the heat lands on the keys it
   // was measured on either way.
@@ -333,6 +297,8 @@ function ComparePage({ search }: { search: RawSearch }) {
   const requestedLayerB = parsedLayer(search.layerB);
   const layerA = a.compiled && requestedLayerA >= a.compiled.layers.length ? 0 : requestedLayerA;
   const layerB = b.compiled && requestedLayerB >= b.compiled.layers.length ? 0 : requestedLayerB;
+  const shareState = useRef({ a, b, layerA, layerB, storage });
+  shareState.current = { a, b, layerA, layerB, storage };
   const setLayerA = useCallback((layer: number) => setParams({ layerA: layer }), [setParams]);
   const setLayerB = useCallback((layer: number) => setParams({ layerB: layer }), [setParams]);
 
@@ -342,7 +308,16 @@ function ComparePage({ search }: { search: RawSearch }) {
    * before anything is encoded, so a pick made meanwhile cannot replace one midway.
    */
   const shareLink = async (): Promise<ShareOffer | null> => {
+    const revision = shareRevision.current;
+    const current = () =>
+      revision === shareRevision.current &&
+      shareState.current.a === a &&
+      shareState.current.b === b &&
+      shareState.current.layerA === layerA &&
+      shareState.current.layerB === layerB &&
+      shareState.current.storage === storage;
     const catalog = await publishedCatalog();
+    if (!current()) return null;
     if (a.ref === params.layoutRef && a.error) throw new Error(`Layout A: ${a.error}`);
     if (b.ref === refB && b.error) throw new Error(`Layout B: ${b.error}`);
     const [layoutARef, layoutBRef] = await Promise.all([
@@ -351,7 +326,7 @@ function ComparePage({ search }: { search: RawSearch }) {
     ]);
     if (!layoutARef || !layoutBRef || !a.layout || !b.layout)
       throw new Error('Wait for both layouts to finish loading before sharing.');
-    return captureShareOffer(
+    const offer = await captureShareOffer(
       {
         route: 'compare',
         a: { ref: layoutARef, layer: layerA },
@@ -359,6 +334,7 @@ function ComparePage({ search }: { search: RawSearch }) {
       },
       catalog,
     );
+    return current() ? offer : null;
   };
 
   // The Legend's lists, for each side that is open, on the layer it shows: a layer past the end,
@@ -439,13 +415,13 @@ function ComparePage({ search }: { search: RawSearch }) {
           {/* Each opens in Analyze on the text, rules and switches compared on. */}
           <div className="flex gap-1 max-sm:flex-1 sm:gap-2">
             <AnalyzeDestination
-              search={toSearch(params, { layoutRef: params.layoutRef })}
+              search={toSearch(params, { layoutRef: params.layoutRef, layer: layerA })}
               className="btn btn-sm btn-outline max-sm:flex-1 max-sm:px-1"
             >
               Analyze A
             </AnalyzeDestination>
             <AnalyzeDestination
-              search={toSearch(params, { layoutRef: refB })}
+              search={toSearch(params, { layoutRef: refB, layer: layerB })}
               className="btn btn-sm btn-outline max-sm:flex-1 max-sm:px-1"
             >
               Analyze B

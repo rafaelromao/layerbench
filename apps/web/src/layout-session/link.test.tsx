@@ -13,7 +13,7 @@ import { MemoryLink } from '../test/memory-link.js';
 import { MemoryStorage } from '../test/memory-storage.js';
 import { parseParams, type RawSearch } from '../url/params.js';
 import { webDrafts } from './drafts.js';
-import { layoutSnapshot } from './open.js';
+import { layoutSnapshot, openLayout } from './open.js';
 import { useRouterLink } from './router-link.js';
 import { createLayoutSession, type LinkPort } from './session.js';
 
@@ -253,6 +253,286 @@ describe.each([
 });
 
 describe('The link through the router', () => {
+  it('cancels a saved pick when edited during snapshot preparation', async () => {
+    const h = await routerHarness('qwerty');
+    const storage = new MemoryStorage();
+    await storage.put(
+      'layouts',
+      'mine',
+      toCanonicalJson({ ...bundledLayout('colemak')!, id: 'mine' }),
+    );
+    const session = createLayoutSession({
+      storage: () => storage,
+      drafts: webDrafts(null),
+      link: h.link,
+    });
+    const Native = globalThis.CompressionStream;
+    let release = () => {};
+    let signal = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      signal = resolve;
+    });
+    class HeldCompression {
+      readonly readable: ReadableStream<Uint8Array>;
+      readonly writable: WritableStream<BufferSource>;
+      constructor(format: CompressionFormat) {
+        const stream = new Native(format);
+        const writer = stream.writable.getWriter();
+        this.readable = stream.readable;
+        this.writable = new WritableStream({
+          async write(chunk) {
+            signal();
+            await held;
+            await writer.write(chunk);
+          },
+          async close() {
+            await writer.close();
+          },
+          abort(reason) {
+            return writer.abort(reason);
+          },
+        });
+      }
+    }
+    try {
+      await waitFor(() => expect(session.getState().status).toBe('open'));
+      const state = session.getState();
+      if (state.status !== 'open') throw new Error('Expected an open layout');
+      vi.stubGlobal('CompressionStream', HeldCompression);
+      const picking = session.open('custom:mine');
+      await started;
+      await act(async () =>
+        session.edited({ ...state.layout, description: 'Edit during encoding' }, true),
+      );
+      release();
+      await act(() => picking);
+      expect(session.getState()).toMatchObject({ opening: state.opening, storedId: null });
+      await h.settled();
+      await h.follow('colemak');
+      await h.back();
+      await waitFor(() =>
+        expect(session.getState()).toMatchObject({
+          status: 'open',
+          layout: { description: 'Edit during encoding' },
+        }),
+      );
+    } finally {
+      release();
+      vi.unstubAllGlobals();
+      session.dispose();
+    }
+  });
+
+  it('cancels a saved pick when the current layout is edited during its read', async () => {
+    const h = await routerHarness('qwerty');
+    const storage = new MemoryStorage();
+    await storage.put(
+      'layouts',
+      'mine',
+      toCanonicalJson({ ...bundledLayout('colemak')!, id: 'mine' }),
+    );
+    const session = createLayoutSession({
+      storage: () => storage,
+      drafts: webDrafts(null),
+      link: h.link,
+    });
+    try {
+      await waitFor(() => expect(session.getState().status).toBe('open'));
+      const state = session.getState();
+      if (state.status !== 'open') throw new Error('Expected an open layout');
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const get = storage.get.bind(storage);
+      vi.spyOn(storage, 'get').mockImplementation(async (collection, id) => {
+        await held;
+        return get(collection, id);
+      });
+      const picking = session.open('custom:mine');
+      await act(async () => session.edited({ ...state.layout, description: 'Later edit' }, true));
+      release();
+      await act(() => picking);
+      expect(session.getState()).toMatchObject({ opening: state.opening, storedId: null });
+      await h.settled();
+      await h.follow('colemak');
+      await h.back();
+      await waitFor(() =>
+        expect(session.getState()).toMatchObject({
+          status: 'open',
+          layout: { description: 'Later edit' },
+        }),
+      );
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it('preserves edits made during a pending pick across navigation and Back', async () => {
+    const h = await routerHarness('qwerty');
+    const storage = new MemoryStorage();
+    await storage.put(
+      'layouts',
+      'mine',
+      toCanonicalJson({ ...bundledLayout('colemak')!, id: 'mine' }),
+    );
+    const session = createLayoutSession({
+      storage: () => storage,
+      drafts: webDrafts(null),
+      link: h.link,
+    });
+    try {
+      await waitFor(() => expect(session.getState().status).toBe('open'));
+      const state = session.getState();
+      if (state.status !== 'open') throw new Error('Expected an open layout');
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const get = storage.get.bind(storage);
+      vi.spyOn(storage, 'get').mockImplementation(async (collection, id) => {
+        await held;
+        return get(collection, id);
+      });
+      const picking = session.open('custom:mine');
+      await act(async () =>
+        session.edited({ ...state.layout, description: 'While picking' }, true),
+      );
+      await h.settled();
+      await h.follow('colemak');
+      release();
+      await act(() => picking);
+      await h.back();
+      await waitFor(() =>
+        expect(session.getState()).toMatchObject({
+          status: 'open',
+          layout: { description: 'While picking' },
+        }),
+      );
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it('keeps an oversized unsaved edit in a local reference that can be reopened', async () => {
+    const h = await routerHarness('qwerty');
+    const storage = new MemoryStorage();
+    const session = createLayoutSession({
+      storage: () => storage,
+      drafts: webDrafts(null),
+      link: h.link,
+    });
+    try {
+      await waitFor(() => expect(session.getState().status).toBe('open'));
+      const state = session.getState();
+      if (state.status !== 'open') throw new Error('Expected an open layout');
+      const layout = { ...state.layout, description: 'x'.repeat(2_000_001) };
+      session.edited(layout, true);
+      await act(async () => {
+        await session.linkSnapshot();
+      });
+      await h.settled();
+      expect(h.link.current()).toMatch(/^local-draft:/);
+      const reopened = await openLayout(h.link.current(), storage);
+      expect(reopened).toMatchObject({ ok: true, layout, unsaved: true });
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it('releases superseded checkpoints in the same history entry', async () => {
+    const h = await routerHarness('qwerty');
+    const storage = new MemoryStorage();
+    const session = createLayoutSession(
+      { storage: () => storage, drafts: webDrafts(null), link: h.link },
+      { linkDelayMs: 60_000 },
+    );
+    try {
+      await waitFor(() => expect(session.getState().status).toBe('open'));
+      const state = session.getState();
+      if (state.status !== 'open') throw new Error('Expected an open layout');
+      const refs: string[] = [];
+      for (const description of ['first', 'second', 'third']) {
+        await act(async () => session.edited({ ...state.layout, description }, true));
+        await h.settled();
+        refs.push(h.link.current());
+      }
+      expect(await openLayout(refs[0], storage)).toMatchObject({ ok: false });
+      expect(await openLayout(refs[2], storage)).toMatchObject({
+        ok: true,
+        layout: { description: 'third' },
+      });
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it('keeps a checkpoint referenced by an earlier history entry', async () => {
+    const h = await routerHarness('qwerty');
+    const storage = new MemoryStorage();
+    const session = createLayoutSession(
+      { storage: () => storage, drafts: webDrafts(null), link: h.link },
+      { linkDelayMs: 60_000 },
+    );
+    try {
+      await waitFor(() => expect(session.getState().status).toBe('open'));
+      const first = session.getState();
+      if (first.status !== 'open') throw new Error('Expected an open layout');
+      await act(async () => session.edited({ ...first.layout, description: 'Earlier' }, true));
+      const earlierRef = h.link.current();
+      await h.follow('colemak');
+      await waitFor(() =>
+        expect(session.getState()).toMatchObject({ status: 'open', layout: { name: 'Colemak' } }),
+      );
+      const second = session.getState();
+      if (second.status !== 'open') throw new Error('Expected another layout');
+      for (const description of ['one', 'two', 'three']) {
+        await act(async () => session.edited({ ...second.layout, description }, true));
+        await h.settled();
+      }
+      await h.back();
+      await waitFor(() =>
+        expect(session.getState()).toMatchObject({
+          status: 'open',
+          layout: { description: 'Earlier' },
+          startsUnsaved: true,
+        }),
+      );
+      expect(h.link.current()).toBe(earlierRef);
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it('releases checkpoints once the same entry carries the complete inline draft', async () => {
+    const h = await routerHarness('qwerty');
+    const storage = new MemoryStorage();
+    const session = createLayoutSession(
+      { storage: () => storage, drafts: webDrafts(null), link: h.link },
+      { linkDelayMs: 60_000 },
+    );
+    try {
+      await waitFor(() => expect(session.getState().status).toBe('open'));
+      const state = session.getState();
+      if (state.status !== 'open') throw new Error('Expected an open layout');
+      await act(async () => session.edited({ ...state.layout, description: 'Draft' }, true));
+      const checkpoint = h.link.current();
+      await act(async () => {
+        await session.linkSnapshot();
+      });
+      await h.settled();
+      expect(h.link.current()).toMatch(/^inline:/);
+      await waitFor(async () =>
+        expect(await openLayout(checkpoint, storage)).toMatchObject({ ok: false }),
+      );
+    } finally {
+      session.dispose();
+    }
+  });
+
   it('keeps the rest of the link as it is, and starts a layout picked on its first layer', async () => {
     const h = await routerHarness('qwerty');
     h.link.write('colemak', 'edit');
