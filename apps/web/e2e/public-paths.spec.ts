@@ -61,6 +61,79 @@ test('Back and Forward restore a layout opened from a public address', async ({ 
     .toMatch(/^#layout=inline%3A/);
 });
 
+test('Back and Forward restore a renamed compact local layout', async ({ page }) => {
+  await page.goto('/library');
+  await page.getByRole('button', { name: 'New layout' }).click();
+  await page.getByLabel('New layout name').fill('History Draft');
+  await page.getByRole('button', { name: 'Create and edit' }).click();
+  await expect
+    .poll(() => page.evaluate(() => new URL(location.href).hash))
+    .toMatch(/^#layout=inline%3A/);
+
+  await page
+    .getByRole('region', { name: 'Layout' })
+    .getByRole('button', { name: 'Save as copy' })
+    .click();
+  const saveCopy = page.getByRole('dialog', { name: /as a copy/ });
+  await expect(saveCopy).toBeVisible();
+  await saveCopy.getByRole('textbox', { name: 'Name of the copy' }).fill('History Compact');
+  await saveCopy.getByRole('button', { name: 'Save copy' }).click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Saved History Compact' }).first(),
+  ).toBeVisible();
+  await page.goto('/analyze?layout=custom:history-compact');
+  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Name', exact: true }).first()).toHaveValue(
+    'History Compact',
+  );
+
+  const name = page.getByRole('textbox', { name: 'Name', exact: true }).first();
+  await name.fill('History Renamed');
+  await name.press('Tab');
+  await page
+    .getByRole('region', { name: 'Layout' })
+    .getByRole('button', { name: 'Save', exact: true })
+    .click();
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Saved History Renamed' }).first(),
+  ).toBeVisible();
+  await expect(name).toHaveValue('History Renamed');
+  await page.reload();
+  await expect(page.getByRole('textbox', { name: 'Name', exact: true }).first()).toHaveValue(
+    'History Renamed',
+  );
+  const localAddress = page.url();
+
+  await openLibrary(page);
+  await page.getByRole('link', { name: 'Analyze Magic Romak' }).click();
+  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  const publicAddress = page.url();
+  expect(new URL(page.url()).pathname).toBe('/analyze');
+  expect(new URL(page.url()).searchParams.get('layout')).toBe('magic-romak');
+  expect(new URL(page.url()).searchParams.get('corpus')).toBe('pt-br-general');
+
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: /Library/ })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page).toHaveURL(localAddress);
+  await expect(page.getByRole('textbox', { name: 'Name', exact: true }).first()).toHaveValue(
+    'History Renamed',
+  );
+  await expect
+    .poll(() => page.evaluate(() => new URL(location.href).hash))
+    .toMatch(/^#layout=inline%3A/);
+
+  await page.goForward();
+  await expect(page.getByRole('heading', { name: /Library/ })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page).toHaveURL(publicAddress);
+  expect(new URL(page.url()).pathname).toBe('/analyze');
+  expect(new URL(page.url()).searchParams.get('layout')).toBe('magic-romak');
+  expect(new URL(page.url()).searchParams.get('corpus')).toBe('pt-br-general');
+});
+
 test('ordered public Compare survives reload and keeps its internal query address', async ({
   page,
 }) => {
