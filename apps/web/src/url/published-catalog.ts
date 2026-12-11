@@ -1,6 +1,9 @@
 import type { PublishedCatalog } from '@layerbench/core';
 
-let loaded: PublishedCatalog | null = null;
+const CATALOG_TTL_MS = 5 * 60_000;
+
+let loaded: { catalog: PublishedCatalog; expiresAt: number } | null = null;
+let pending: Promise<PublishedCatalog | null> | null = null;
 
 function isCatalog(value: unknown): value is PublishedCatalog {
   const isList = (list: unknown): list is string[] =>
@@ -21,17 +24,27 @@ function isCatalog(value: unknown): value is PublishedCatalog {
  * regular link, never a public address that might not exist.
  */
 export async function publishedCatalog(): Promise<PublishedCatalog | null> {
-  if (loaded) return loaded;
-  try {
-    const response = await fetch(
-      new URL('preview/manifest.json', new URL(import.meta.env.BASE_URL, location.origin)),
-    );
-    if (!response.ok) return null;
-    const value: unknown = await response.json();
-    if (!isCatalog(value)) return null;
-    loaded = value;
-    return loaded;
-  } catch {
-    return null;
-  }
+  const now = Date.now();
+  if (loaded && now < loaded.expiresAt) return loaded.catalog;
+  if (loaded) loaded = null;
+  if (pending) return pending;
+
+  pending = (async () => {
+    try {
+      const response = await fetch(
+        new URL('preview/manifest.json', new URL(import.meta.env.BASE_URL, location.origin)),
+        { cache: 'no-cache' },
+      );
+      if (!response.ok) return null;
+      const value: unknown = await response.json();
+      if (!isCatalog(value)) return null;
+      loaded = { catalog: value, expiresAt: Date.now() + CATALOG_TTL_MS };
+      return value;
+    } catch {
+      return null;
+    }
+  })().finally(() => {
+    pending = null;
+  });
+  return pending;
 }
