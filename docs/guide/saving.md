@@ -410,12 +410,15 @@ or on the defaults if they have none, and may see different numbers than you do;
 settings by word. Because of that, sharing never stops for a custom text or a rule set that is
 missing, still loading or private to you: a loaded layout can always be shared.
 
-**Share link** picks the shortest link that reopens the layouts, and you are never asked to choose
-a format. An unchanged bundled or community layout (or two, in Compare) with the first layer shown
-is copied at once as its public address (see below), whatever settings you are looking at it on.
-Any other view, a selected layer other than the first or a custom or edited layout, opens a dialog
-instead. It holds the regular link to copy, which needs no account, and the option to create a
-short link. A custom copy of a public layout is still custom, even when its content matches.
+**Share link**, and **Export** when it prints a link on an image (see [Sharing an
+image](#sharing-an-image)), choose a view's link in one way, and you are never asked to choose a
+format. An unchanged bundled or community layout (or two, in Compare) with the first layer shown has a
+public address (see below), which is free, needs no sign-in or agreement, and is the same whatever
+settings you are looking at it on; **Share link** copies it at once. Any other view, a selected layer
+other than the first or a custom or edited layout, has a regular link, and a short link if you
+create one, so **Share link** opens a dialog instead. It holds the regular link to copy, which needs
+no account, and the option to create a short link. A custom copy of a public layout is still custom,
+even when its content matches.
 
 The regular link holds the layouts as they are now. Bundled and community layouts keep their public
 references; custom, new and edited layouts travel as snapshots, whether saved or not, kept after the
@@ -434,10 +437,19 @@ stays usable on this device.
 When short links are enabled, the dialog also asks you to agree before it creates one; nothing is
 published until you do. Sign in with GitHub to create one; opening it needs no sign-in. A public
 address follows the current public version of the layout, while a short link is for the layouts
-exactly as you shared them. Short links are public and unlisted: anyone with the link can open
-them, so never use one for private information. You can create ten a day (UTC). Inactive short
-links are removed in a monthly sweep after a year; the regular link remains available if the
-service is unavailable or the layouts are too large for a short link.
+exactly as you shared them: their contents, their order and the layer each shows.
+
+**Share link** and **Export** make a short link the same way, and share what they make. A short
+link made in one is the link the other shows for the same view, with no second link made and none
+more counted against your ten a day (UTC), for as long as the page stays open. A change to a layout's
+contents, the order of the two in **Compare** or a layer is another view and needs a link of its
+own; the settings you are looking at, and how an image looks, are not part of a view and never make a
+new one. If the answer to a request is lost, the button says **Retry** and sends the same request
+again, so one press can never make two links, even after you reload the page; **Abandon previous
+retry** gives it up. A retry belongs to the account that made it, is kept for 47 hours at most, and
+is never sent again unless you press the button. Inactive short links are removed in a monthly sweep
+after a year; the regular link remains available if the service is unavailable or the layouts are
+too large for a short link.
 
 JavaScript opens a short link's shared view. Its social preview is the generic LayerBench card, not
 a layout-specific card, and the homepage does not send a server redirect to the shared view.
@@ -510,13 +522,20 @@ picture about as high as one layout's. It also holds:
 - **What the numbers were made on.** The text, the rule set and the switches, as the line beside
   **Settings** says them, so a picture of one text is not read as a picture of another.
 - **A link, if you choose one.** The footer names LayerBench and, when you tick **Print the link to
-  this view**, the address of its layouts (see [Sharing a link](#sharing-a-link): not the settings
-  the picture was made on, which the line above says), in the preview and in every downloaded or
-  copied picture. Opening the dialog or downloading never creates a link. A view that
-  needs a short link (`/?share=<id>`) asks you first, says it is public and unlisted, and needs you
-  signed in; a link you made before for the same view is reused, and an edit or a swap of sides
-  needs a new one. If the view cannot have a link (no sign-in, no connection, today's limit
-  reached), the dialog says so and the image is made without one, with no address in its footer.
+  this view**, the address of the view the image was made from, in the preview and in every
+  downloaded or copied picture. It is the link **Share link** gives for that view
+  ([Sharing a link](#sharing-a-link)), in the same order: its public address, if it has one; else a
+  short link already made for the same view; else its regular link, if that is short enough to be
+  printed whole; else a short link, which the dialog offers to create, asks you first, says is public
+  and unlisted and needs you signed in for, and prints at once when it is made. Like every link, it
+  is of the layouts and the layers, not of the numbers: the settings the picture was made on are the
+  line above's to say. The link is kept with the picture it was chosen for: a layout edited, a pair
+  turned round or a layer changed after the picture was made does not give it another view's link,
+  and a picture made of the new view gets one of its own. What the picture looks like, **All layers**
+  among it, is not part of a view, so changing it makes no new link. Opening the dialog, previewing,
+  signing in or downloading never creates a link; only **Create short link**, with your agreement,
+  does. If the view cannot have a link (no sign-in, no connection, today's limit reached), the
+  dialog says so and the image is made without one, with no address in its footer.
 
 The image is made in your browser and goes nowhere until you post it: **Download PNG** saves it, and
 **Copy image**, where the browser allows it, puts it on the clipboard to paste into a post or a

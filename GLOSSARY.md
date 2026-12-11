@@ -194,7 +194,7 @@ _Avoid_: magic, advanced key, extra feature
 The one action that shares what **Analyze** or **Compare** shows. It shares layouts and nothing of the
 analysis: the layout, or the two of a comparison in order, its contents if it is custom or edited, and
 the layer each shows. The text, rule set and every other setting stay with the sender, and whoever opens
-the link uses their own, or the defaults.
+the link uses their own, or the defaults. **Export image** prints the same link, chosen the same way.
 _Avoid_: analysis link, snapshot link
 
 **Regular link**:
@@ -209,7 +209,10 @@ copy of it.
 _Avoid_: public alias, static link
 
 **Short link**:
-Also called a stored link. It is made from **Share link** only after the user agrees to publish it, and is a public, unlisted link to a snapshot of the layouts of an Analyze layout or Compare pair, without their analysis settings.
+Also called a stored link. It is made only after the user agrees to publish it, from **Share link** or
+from the **Export image** dialog, and is a public, unlisted link to the layouts of an Analyze layout or
+Compare pair, their contents, order and layers, without their analysis settings. The one made for a view
+is the one both show: it is made once, and the second place takes it as it is.
 Anyone with the link can open it; inactive links are removed monthly after a year.
 _Avoid_: private link
 

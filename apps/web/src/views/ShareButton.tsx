@@ -76,7 +76,7 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
         aria-label={sharing ? 'Preparing share link' : 'Share link'}
         aria-busy={sharing}
         disabled={sharing}
-        title="Copy a share link"
+        title="Copy a link to these layouts"
         onClick={() => void open()}
       >
         <svg
