@@ -105,7 +105,7 @@ describe('share target validation', () => {
     ]) {
       expect(rejected(`/analyze?layout=romak&${setting}&share=1`)).toMatch(/unsupported|unknown/i);
     }
-    expect(rejected(`/analyze?layout=romak&share=1#rulesSnapshot=v1.abc`)).toMatch(
+    expect(rejected(`/analyze?layout=romak&share=1#unexpected=value`)).toMatch(
       /unsupported|unknown/i,
     );
   });

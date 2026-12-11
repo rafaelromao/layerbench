@@ -2,6 +2,7 @@ import { bundledLayout, type Layout, toCanonicalJson } from '@layerbench/core';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { keepLocalDraft } from '../layout-session/local-draft.js';
 import { useToasts } from '../state/toasts.js';
 import { dragKey } from '../test/analyze-editing.js';
 import { showLayer, shownLayer } from '../test/layers.js';
@@ -320,7 +321,44 @@ describe('Analyze and Compare share links', () => {
     expect(screen.getByRole('region', { name: 'Combos' })).toBeInTheDocument();
   }, 60_000);
 
-  it('shares the editor layer selected while its edited layout is being compressed', async () => {
+  it('cancels Share when the editor layer changes while the catalog loads', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    renderRoute('/analyze?layout=magic-romak&corpus=en-general&sample=10000', {
+      storage: new MemoryStorage(),
+    });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    let release = () => {};
+    let signal = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      signal = resolve;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        signal();
+        await held;
+        return new Response('', { status: 503 });
+      }),
+    );
+    try {
+      await pressShare(user, true);
+      await started;
+      await user.click(screen.getByRole('button', { name: 'Next layer' }));
+      await user.click(screen.getByRole('button', { name: 'Previous layer' }));
+    } finally {
+      release();
+    }
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    expect(writeText).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  }, 60_000);
+
+  it('cancels Share when the editor layer changes during compression', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(async (_text: string) => {});
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
@@ -354,10 +392,9 @@ describe('Analyze and Compare share links', () => {
       compression.release();
     }
     await compression.finished;
-    await copyRegular(user);
-    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
-    const shared = new URL(writeText.mock.calls[0]?.[0] ?? '');
-    expect(shared.searchParams.get('layer')).toBe('2');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    expect(writeText).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
   }, 60_000);
 
   it('does not share an old opening after Back during draft compression', async () => {
@@ -474,6 +511,30 @@ describe('Analyze and Compare share links', () => {
     expect(source.currentPath()).toBe('/analyze');
     expect(new URLSearchParams(source.currentSearch()).get('corpus')).toBe('en-general');
     expect(writeText).not.toHaveBeenCalled();
+  }, 60_000);
+
+  it('does not share an Analyze layer superseded during target validation', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    renderRoute('/analyze?layout=magic-romak&corpus=en-general&sample=10000', {
+      storage: new MemoryStorage(),
+    });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    await dragKey('LTR', 'LTM');
+    await screen.findByText('unsaved');
+    const decompression = holdNextDecompression();
+    await pressShare(user, true);
+    await decompression.started;
+    try {
+      await user.click(screen.getByRole('button', { name: 'Next layer' }));
+    } finally {
+      decompression.release();
+    }
+    await decompression.finished;
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    expect(writeText).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
   }, 60_000);
 
   it('does not compare an old opening after Back during draft compression', async () => {
@@ -760,7 +821,7 @@ describe('Analyze and Compare share links', () => {
     });
   });
 
-  it('keeps the published layout and layer together when an added layer is too large', async () => {
+  it('keeps an oversized added layer and its selection together in a local draft', async () => {
     useToasts.setState({ toasts: [] });
     const base = bundledLayout('magic-romak')!;
     const original = {
@@ -784,23 +845,24 @@ describe('Analyze and Compare share links', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     fireEvent.change(screen.getByLabelText('New layer name'), { target: { value: 'Nav' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add layer' }));
-    await screen.findByText(/layout snapshot exceeds the 2 MB limit/i, {}, { timeout: 25_000 });
+    await waitFor(() =>
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^local-draft:/),
+    );
     const search = new URLSearchParams(source.currentSearch());
-    expect(search.get('layout')).toBe(layout);
-    expect(search.has('layer')).toBe(false);
+    expect(search.get('layer')).toBe(String(original.layers.length));
     fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
-    expect(shownLayer()).toBe('Alpha 1');
+    expect(shownLayer()).toBe('Nav');
     await showLayer(userEvent.setup(), 'Nav');
     expect(shownLayer()).toBe('Nav');
     expect(new URLSearchParams(source.currentSearch()).get('layer')).toBe(
-      String(original.layers.length - 1),
+      String(original.layers.length),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled());
     expect(new URLSearchParams(source.currentSearch()).has('layer')).toBe(false);
   }, 60_000);
 
-  it('resets the layer when an unrelated oversized edit falls back to the saved reference', async () => {
+  it('keeps the selected layer with an unrelated oversized local edit', async () => {
     useToasts.setState({ toasts: [] });
     const base = bundledLayout('colemak')!;
     const addedLayerIndex = base.layers.length;
@@ -839,22 +901,21 @@ describe('Analyze and Compare share links', () => {
     fireEvent.change(description, { target: { value: 'x'.repeat(3_000_000) } });
     fireEvent.blur(description);
     fireEvent.click(within(settings).getByRole('button', { name: 'Done' }));
-    await screen.findByText(/layout snapshot exceeds the 2 MB limit/i, {}, { timeout: 25_000 });
+    await waitFor(() =>
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^local-draft:/),
+    );
     const search = new URLSearchParams(source.currentSearch());
-    expect(search.get('layout')).toBe('custom:mine');
-    // `custom:mine` has none of the added layer: a stale index here would select the wrong layer
-    // on a clean reopen. The board itself, still showing the local unpublished draft, is untouched.
-    expect(search.has('layer')).toBe(false);
+    expect(search.get('layer')).toBe(String(addedLayerIndex));
     expect(shownLayer()).toBe('Nav');
     const layers = within(screen.getByRole('group', { name: 'Layers' }));
     fireEvent.click(layers.getByRole('button', { name: 'Previous layer' }));
     expect(shownLayer()).toBe(base.layers.at(-1)?.name ?? base.layers.at(-1)?.id);
     fireEvent.click(layers.getByRole('button', { name: 'Next layer' }));
     expect(shownLayer()).toBe('Nav');
-    expect(new URLSearchParams(source.currentSearch()).has('layer')).toBe(false);
+    expect(new URLSearchParams(source.currentSearch()).get('layer')).toBe(String(addedLayerIndex));
   }, 60_000);
 
-  it('does not publish a plain layer index that a local reorder has given another meaning', async () => {
+  it('keeps the selected layer identity paired with an oversized local reorder', async () => {
     useToasts.setState({ toasts: [] });
     const base = bundledLayout('colemak')!;
     const baseName = base.layers[0].name ?? base.layers[0].id;
@@ -902,22 +963,23 @@ describe('Analyze and Compare share links', () => {
     fireEvent.change(description, { target: { value: 'x'.repeat(3_000_000) } });
     fireEvent.blur(description);
     fireEvent.click(within(settings).getByRole('button', { name: 'Done' }));
-    await screen.findByText(/layout snapshot exceeds the 2 MB limit/i, {}, { timeout: 25_000 });
     await waitFor(() =>
-      expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe('custom:mine'),
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^local-draft:/),
     );
+    const beforeReorder = new URLSearchParams(source.currentSearch()).get('layout');
     fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     await user.click(screen.getByRole('button', { name: 'Move Second left' }));
     await waitFor(() =>
-      expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe('custom:mine'),
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).not.toBe(beforeReorder),
     );
     fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
-    const before = source.currentSearch();
-    // Second now sits where Nav last published; selecting it must stay local rather than write
-    // its index, which the saved reference (last published before the reorder) still has as Nav.
     await showLayer(user, 'Second');
     expect(shownLayer()).toBe('Second');
-    expect(source.currentSearch()).toBe(before);
+    const address = source.currentAddress();
+    source.unmount();
+    renderRoute(address, { client: new RecordingClient(), storage });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    expect(shownLayer()).toBe('Second');
   }, 60_000);
 
   const publishSymbolsReorder = async () => {
@@ -985,9 +1047,11 @@ describe('Analyze and Compare share links', () => {
     await screen.findByRole('region', { name: 'Layout' });
     fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     fireEvent.click(screen.getByRole('button', { name: 'Move Symbols left' }));
-    await waitFor(() =>
-      expect(new URLSearchParams(source.currentSearch()).get('layout')).not.toBe(layout),
-    );
+    await waitFor(() => {
+      const ref = new URLSearchParams(source.currentSearch()).get('layout');
+      expect(ref).toMatch(/^inline:/);
+      expect(ref).not.toBe(layout);
+    });
     fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
     await showLayer(userEvent.setup(), 'Symbols');
     const reordered = source.currentAddress();
@@ -1052,7 +1116,7 @@ describe('Analyze and Compare share links', () => {
           }),
         );
         expect(shownLayer()).toBe('Symbols');
-        expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe(layout);
+        expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^local-draft:/);
         if (supersededBy === 'Back') source.back();
         if (supersededBy === 'Previous layer') {
           fireEvent.click(
@@ -1066,7 +1130,7 @@ describe('Analyze and Compare share links', () => {
         compression.release();
       }
       await waitFor(() =>
-        expect(new URLSearchParams(source.currentSearch()).get('layout')).not.toBe(layout),
+        expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^inline:/),
       );
       expect(shownLayer()).toBe(expected);
       const address = source.currentAddress();
@@ -1078,7 +1142,7 @@ describe('Analyze and Compare share links', () => {
     60_000,
   );
 
-  it('keeps a layer selection local after a refused reorder, then publishes it with the draft', async () => {
+  it('keeps layer selection with the local reorder and after the draft fits again', async () => {
     useToasts.setState({ toasts: [] });
     const source = await publishSymbolsReorder();
     const setDescription = async (value: string) => {
@@ -1089,20 +1153,26 @@ describe('Analyze and Compare share links', () => {
       fireEvent.click(within(settings).getByRole('button', { name: 'Done' }));
     };
     await setDescription('x'.repeat(3_000_000));
-    const refusal = /layout snapshot exceeds the 2 MB limit/i;
-    await screen.findByText(refusal);
+    await waitFor(() =>
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^local-draft:/),
+    );
+    const beforeReorder = new URLSearchParams(source.currentSearch()).get('layout');
     fireEvent.click(screen.getByRole('tab', { name: 'Layers' }));
     fireEvent.click(screen.getByRole('button', { name: 'Move Symbols right' }));
-    await waitFor(() => expect(screen.getAllByText(refusal)).toHaveLength(2));
+    await waitFor(() =>
+      expect(new URLSearchParams(source.currentSearch()).get('layout')).not.toBe(beforeReorder),
+    );
     fireEvent.click(screen.getByRole('tab', { name: 'Board' }));
     await showLayer(userEvent.setup(), 'Ç extension');
     const publishedAddress = source.currentAddress();
     const layers = within(screen.getByRole('group', { name: 'Layers' }));
     fireEvent.click(layers.getByRole('button', { name: 'Next layer' }));
-    expect(shownLayer()).toBe('Numbers');
+    await waitFor(() => expect(shownLayer()).toBe('Numbers'));
     const refusedAddress = source.currentAddress();
-    expect(refusedAddress).toBe(publishedAddress);
+    expect(refusedAddress).not.toBe(publishedAddress);
 
+    // Keep the local draft in a history entry before replacing the current entry with the next edit.
+    source.push(refusedAddress);
     await setDescription('Fits again');
     await waitFor(() => {
       expect(source.currentAddress()).not.toBe(refusedAddress);
@@ -1115,7 +1185,7 @@ describe('Analyze and Compare share links', () => {
       storage: new MemoryStorage(),
     });
     await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
-    expect(shownLayer()).toBe('Ç extension');
+    expect(shownLayer()).toBe('Numbers');
     refused.unmount();
     renderRoute(repairedAddress, { client: new RecordingClient(), storage: new MemoryStorage() });
     await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
@@ -1299,19 +1369,6 @@ describe('Analyze and Compare share links', () => {
       await user.click(screen.getByRole('button', { name: 'Compare' }));
       await screen.findByRole('group', { name: 'Layers of A' }, { timeout: 25_000 });
       expect(shownLayer('Layers of A')).toBe('Alpha 2');
-      await waitFor(
-        () =>
-          expect(useToasts.getState().toasts.map(({ text }) => text)).toEqual(
-            expect.arrayContaining([
-              expect.stringMatching(
-                limit === '2 MB limit'
-                  ? /2 MB limit.*shorten/i
-                  : /comparison URL too long.*shorten the layout description/i,
-              ),
-            ]),
-          ),
-        { timeout: 25_000, container: document.createElement('div') },
-      );
       await waitFor(() => {
         expect(source.currentPath()).toBe('/compare');
         expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe(
@@ -1347,6 +1404,191 @@ describe('Analyze and Compare share links', () => {
       expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe('custom:mine');
       expect(client.analyses.at(-1)?.layout.name).toBe('My Large Layout');
     });
+  }, 60_000);
+
+  it('opens an oversized unsaved edit in Compare without losing it', async () => {
+    const storage = new MemoryStorage();
+    await storage.put(
+      'layouts',
+      'mine',
+      toCanonicalJson({
+        ...bundledLayout('qwerty')!,
+        id: 'mine',
+        name: 'Large layout',
+        description: 'x'.repeat(2_000_001),
+      }),
+    );
+    const client = new RecordingClient();
+    const source = renderRoute('/analyze?layout=custom:mine&corpus=en-general&sample=10000', {
+      client,
+      storage,
+    });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    await dragKey('LTP', 'LTR');
+    await screen.findByText('unsaved');
+    const edited = client.analyses.at(-1)?.layout;
+    await userEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    await screen.findByRole('group', { name: 'Layers of A' }, { timeout: 25_000 });
+    expect(source.currentPath()).toBe('/compare');
+    expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^local-draft:/);
+    await waitFor(() =>
+      expect(
+        client.analyses.filter(({ layout }) => layout.name === 'Large layout').length,
+      ).toBeGreaterThan(1),
+    );
+    expect(
+      client.analyses.some(({ layout }) => JSON.stringify(layout) === JSON.stringify(edited)),
+    ).toBe(true);
+  }, 60_000);
+
+  it('keeps an edit when leaving and returning while its encoding is pending', async () => {
+    const user = userEvent.setup();
+    const client = new RecordingClient();
+    const source = renderRoute('/analyze?layout=qwerty&corpus=en-general&sample=10000', {
+      client,
+      storage: new MemoryStorage(),
+    });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    const compression = holdNextCompression();
+    await dragKey('LTP', 'LTR');
+    await screen.findByText('unsaved');
+    await compression.started;
+    const edited = client.analyses.at(-1)?.layout;
+    const beforeNavigation = client.analyses.length;
+    try {
+      await user.click(screen.getAllByRole('link', { name: 'Library' })[0]);
+      await waitFor(() => expect(source.currentPath()).toBe('/library'));
+      source.back();
+    } finally {
+      compression.release();
+    }
+    await compression.finished;
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    await waitFor(() => expect(screen.getByText('unsaved')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(
+        client.analyses
+          .slice(beforeNavigation)
+          .some(({ layout }) => JSON.stringify(layout) === JSON.stringify(edited)),
+      ).toBe(true),
+    );
+  }, 60_000);
+
+  it.each([null, 'mine'])(
+    'shares a local Compare draft with its stored identity (%s)',
+    async (storedId) => {
+      const user = userEvent.setup();
+      const layout = { ...bundledLayout('qwerty')!, name: 'Local draft' };
+      const ref = keepLocalDraft({ layout, storedId, source: null, unsaved: true });
+      const writeText = vi.fn(async (_text: string) => {});
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+      renderRoute(`/compare?layout=${encodeURIComponent(ref)}&b=qwerty&corpus=en-general`, {
+        storage: new MemoryStorage(),
+        client: new RecordingClient(),
+      });
+      await screen.findByRole('group', { name: 'Layers of A' }, { timeout: 25_000 });
+      await screen.findByRole('group', { name: 'Layers of B' }, { timeout: 25_000 });
+      await pressShare(user);
+      await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+      const target = new URL(writeText.mock.calls[0]?.[0] ?? '');
+      const inline = new URLSearchParams(target.hash.slice(1)).get('layout');
+      expect(inline).toMatch(/^inline:/);
+      const decoded = await decodeInline(inline!.slice('inline:'.length));
+      expect(decoded).toMatchObject({
+        ok: true,
+        layout: { name: 'Local draft' },
+      });
+      if (!decoded.ok) throw new Error('Expected a layout');
+      expect(decoded.layout.id).toBe(storedId ?? undefined);
+    },
+    60_000,
+  );
+
+  it('opens a local Compare draft in Analyze with its edits still unsaved', async () => {
+    const ref = keepLocalDraft({
+      layout: { ...bundledLayout('magic-romak')!, name: 'Local draft' },
+      storedId: null,
+      source: { kind: 'bundled', id: 'magic-romak' },
+      unsaved: true,
+    });
+    const source = renderRoute(
+      `/compare?layout=${encodeURIComponent(ref)}&b=qwerty&layerA=1&corpus=en-general`,
+      { storage: new MemoryStorage(), client: new RecordingClient() },
+    );
+    await screen.findByRole('group', { name: 'Layers of A' });
+    await userEvent.click(screen.getByRole('link', { name: 'Analyze A' }));
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    expect(source.currentPath()).toBe('/analyze');
+    expect(shownLayer()).toBe('Alpha 2');
+    expect(screen.getByText('unsaved')).toBeInTheDocument();
+  }, 60_000);
+
+  it('does not share a stale Compare capture when a layout changes during encoding', async () => {
+    const user = userEvent.setup();
+    const ref = keepLocalDraft({
+      layout: { ...bundledLayout('qwerty')!, name: 'Local draft' },
+      storedId: null,
+      source: null,
+      unsaved: true,
+    });
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    renderRoute(`/compare?layout=${encodeURIComponent(ref)}&b=qwerty&corpus=en-general`, {
+      storage: new MemoryStorage(),
+      client: new RecordingClient(),
+    });
+    await screen.findByRole('group', { name: 'Layers of A' });
+    await screen.findByRole('group', { name: 'Layers of B' });
+    const compression = holdNextCompression();
+    await pressShare(user, true);
+    await compression.started;
+    try {
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Layout B' }), 'colemak');
+    } finally {
+      compression.release();
+    }
+    await compression.finished;
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    expect(writeText).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  }, 60_000);
+
+  it('does not share a Compare layout replaced in storage during encoding', async () => {
+    const user = userEvent.setup();
+    const oldStorage = new MemoryStorage();
+    const newStorage = new MemoryStorage();
+    const layout = bundledLayout('qwerty')!;
+    await oldStorage.put(
+      'layouts',
+      'mine',
+      toCanonicalJson({ ...layout, id: 'mine', name: 'Old' }),
+    );
+    await newStorage.put(
+      'layouts',
+      'mine',
+      toCanonicalJson({ ...layout, id: 'mine', name: 'New' }),
+    );
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    const source = renderRoute('/compare?layout=custom:mine&b=qwerty&corpus=en-general', {
+      storage: oldStorage,
+      client: new RecordingClient(),
+    });
+    await screen.findByText('A: Old');
+    await screen.findByRole('group', { name: 'Layers of B' });
+    const compression = holdNextCompression();
+    await pressShare(user, true);
+    await compression.started;
+    try {
+      source.swapStorage(newStorage);
+      await screen.findByText('A: New');
+    } finally {
+      compression.release();
+    }
+    await compression.finished;
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    expect(writeText).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
   }, 60_000);
 
   it('does not let a pending Analyze pick survive Back and Forward before effects run', async () => {
@@ -1484,26 +1726,10 @@ describe('Analyze and Compare share links', () => {
     expect(await screen.findByText('B: Right custom')).toBeInTheDocument();
   }, 60_000);
 
-  it('shares the loaded layouts while their local refs are being replaced by inline refs', async () => {
+  it('keeps custom Compare references compact until Share captures their contents', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(async (_text: string) => {});
-    const blockDecompression = vi.fn();
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
-    const NativeDecompressionStream = globalThis.DecompressionStream;
-    vi.stubGlobal(
-      'DecompressionStream',
-      class {
-        constructor() {
-          blockDecompression();
-        }
-
-        readable = new ReadableStream<Uint8Array>({ start() {} });
-        writable = new WritableStream<Uint8Array>({
-          write: () => new Promise<void>(() => {}),
-        });
-      },
-    );
-
     const storage = new MemoryStorage();
     await storage.put('layouts', 'left-layout', {
       ...toCanonicalJson(bundledLayout('qwerty')!),
@@ -1521,13 +1747,8 @@ describe('Analyze and Compare share links', () => {
     );
     await screen.findByText('A: Left custom');
     await screen.findByText('B: Right custom');
-    await waitFor(() => {
-      expect(new URLSearchParams(source.currentSearch()).get('layout')).toMatch(/^inline:/);
-      expect(new URLSearchParams(source.currentSearch()).get('b')).toMatch(/^inline:/);
-      expect(blockDecompression).toHaveBeenCalled();
-    });
-
-    vi.stubGlobal('DecompressionStream', NativeDecompressionStream);
+    expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe('custom:left-layout');
+    expect(new URLSearchParams(source.currentSearch()).get('b')).toBe('custom:right-layout');
     await pressShare(user);
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
     const target = new URL(writeText.mock.calls[0]?.[0] ?? '');

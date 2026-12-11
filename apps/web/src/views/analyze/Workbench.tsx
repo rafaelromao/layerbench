@@ -173,12 +173,16 @@ export function Workbench({
         }),
       );
     let previous = signature(router.state.location.search as RawSearch);
-    return router.history.subscribe(({ action }) => {
+    const unsubscribe = router.history.subscribe(({ action }) => {
       const next = signature(router.state.location.search as RawSearch);
       if (action.type !== 'REPLACE') setLayerHistory(++layerHistoryRevision.current);
       if (action.type !== 'REPLACE' || previous !== next) historyRevision.current += 1;
       previous = next;
     });
+    return () => {
+      historyRevision.current += 1;
+      unsubscribe();
+    };
   }, [router]);
   const [state, dispatch] = useReducer(undoableEditReducer, null, () => {
     const start = initialUndoState(session.layout, session.compiled, params.layer);
@@ -187,6 +191,8 @@ export function Workbench({
     return session.startsUnsaved ? { ...start, dirty: true, saved: null } : start;
   });
   const editorState = useRef(state);
+  const layerRevision = useRef(0);
+  if (editorState.current.layer !== state.layer) layerRevision.current += 1;
   editorState.current = state;
   const send = useCallback(
     (action: UndoAction) => {
@@ -838,7 +844,7 @@ export function Workbench({
       const localRef =
         !editorState.current.dirty && session.storedId !== null
           ? customRef(session.storedId)
-          : null;
+          : session.localSnapshot(opening);
       if (localRef === null) {
         toast.error(
           tooLarge
@@ -890,20 +896,28 @@ export function Workbench({
    */
   const shareLink = async (): Promise<ShareOffer | null> => {
     const opening = session.opening;
-    const catalog = await publishedCatalog();
+    const captured = editorState.current;
     const history = historyRevision.current;
+    const layer = layerRevision.current;
+    const currentLayout = () =>
+      session.isCurrentOpening(opening) &&
+      historyRevision.current === history &&
+      layerRevision.current === layer &&
+      editorState.current.layout === captured.layout &&
+      editorState.current.layer === captured.layer;
+    const catalog = await publishedCatalog();
+    if (!currentLayout()) return null;
     const snapshot = await session.linkSnapshot(opening);
-    if (snapshot === null || historyRevision.current !== history) return null;
+    if (snapshot === null || !currentLayout()) return null;
     if (snapshot.tooLarge)
       throw new Error(
         'This layout exceeds the 2 MB limit. Shorten its description or remove some content, then share again.',
       );
-    const layer = editorState.current.layer;
     const offer = await captureShareOffer(
-      { route: 'analyze', a: { ref: snapshot.ref, layer } },
+      { route: 'analyze', a: { ref: snapshot.ref, layer: captured.layer } },
       catalog,
     );
-    return session.isCurrentOpening(opening) && historyRevision.current === history ? offer : null;
+    return currentLayout() ? offer : null;
   };
 
   // ------------------------------------------------------------------ outlines and playback
