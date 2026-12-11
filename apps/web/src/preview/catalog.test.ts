@@ -277,4 +277,41 @@ describe('a Pages-shaped deployment', () => {
       await new Promise((r) => server.close(r));
     }
   });
+
+  it('serves the app and generated catalog under a non-root site prefix', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'catalog-prefix-'));
+    const real = async (svg: string) =>
+      new Uint8Array(await sharp(Buffer.from(svg)).png().toBuffer());
+    const siteUrl = `${SITE}/fork`;
+    const catalog = await buildCatalog(base({ render: real, siteUrl, promoted: [] }));
+    writeFiles(root, catalog.files);
+    writeFiles(
+      root,
+      new Map([
+        [
+          'preview/default.png',
+          await real('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>'),
+        ],
+      ]),
+    );
+    const server = pagesServer(root, '/fork');
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('no port');
+      const origin = `http://127.0.0.1:${address.port}`;
+      expect(await verifyServed(origin, siteUrl, catalog.manifest)).toBe(
+        manifestPaths(catalog.manifest).length,
+      );
+      expect((await fetch(`${origin}/fork/preview/manifest.json`)).status).toBe(200);
+      expect((await fetch(`${origin}/preview/manifest.json`)).status).toBe(404);
+      const page = await (
+        await fetch(`${origin}/fork${manifestPaths(catalog.manifest)[0]}`)
+      ).text();
+      expect(page).toContain(`href="${siteUrl}${manifestPaths(catalog.manifest)[0]}"`);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
