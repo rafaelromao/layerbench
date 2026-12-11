@@ -191,6 +191,8 @@ export function Workbench({
     return session.startsUnsaved ? { ...start, dirty: true, saved: null } : start;
   });
   const editorState = useRef(state);
+  const layerRevision = useRef(0);
+  if (editorState.current.layer !== state.layer) layerRevision.current += 1;
   editorState.current = state;
   const send = useCallback(
     (action: UndoAction) => {
@@ -896,10 +898,13 @@ export function Workbench({
     const opening = session.opening;
     const captured = editorState.current;
     const history = historyRevision.current;
+    const layer = layerRevision.current;
     const currentLayout = () =>
       session.isCurrentOpening(opening) &&
       historyRevision.current === history &&
-      editorState.current.layout === captured.layout;
+      layerRevision.current === layer &&
+      editorState.current.layout === captured.layout &&
+      editorState.current.layer === captured.layer;
     const catalog = await publishedCatalog();
     if (!currentLayout()) return null;
     const snapshot = await session.linkSnapshot(opening);
@@ -908,12 +913,11 @@ export function Workbench({
       throw new Error(
         'This layout exceeds the 2 MB limit. Shorten its description or remove some content, then share again.',
       );
-    const layer = editorState.current.layer;
     const offer = await captureShareOffer(
-      { route: 'analyze', a: { ref: snapshot.ref, layer } },
+      { route: 'analyze', a: { ref: snapshot.ref, layer: captured.layer } },
       catalog,
     );
-    return currentLayout() && editorState.current.layer === layer ? offer : null;
+    return currentLayout() ? offer : null;
   };
 
   // ------------------------------------------------------------------ outlines and playback

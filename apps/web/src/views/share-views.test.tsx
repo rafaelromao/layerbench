@@ -321,7 +321,44 @@ describe('Analyze and Compare share links', () => {
     expect(screen.getByRole('region', { name: 'Combos' })).toBeInTheDocument();
   }, 60_000);
 
-  it('shares the editor layer selected while its edited layout is being compressed', async () => {
+  it('cancels Share when the editor layer changes while the catalog loads', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    renderRoute('/analyze?layout=magic-romak&corpus=en-general&sample=10000', {
+      storage: new MemoryStorage(),
+    });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    let release = () => {};
+    let signal = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      signal = resolve;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        signal();
+        await held;
+        return new Response('', { status: 503 });
+      }),
+    );
+    try {
+      await pressShare(user, true);
+      await started;
+      await user.click(screen.getByRole('button', { name: 'Next layer' }));
+      await user.click(screen.getByRole('button', { name: 'Previous layer' }));
+    } finally {
+      release();
+    }
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    expect(writeText).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  }, 60_000);
+
+  it('cancels Share when the editor layer changes during compression', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(async (_text: string) => {});
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
@@ -355,10 +392,9 @@ describe('Analyze and Compare share links', () => {
       compression.release();
     }
     await compression.finished;
-    await copyRegular(user);
-    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
-    const shared = new URL(writeText.mock.calls[0]?.[0] ?? '');
-    expect(shared.searchParams.get('layer')).toBe('2');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    expect(writeText).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
   }, 60_000);
 
   it('does not share an old opening after Back during draft compression', async () => {
