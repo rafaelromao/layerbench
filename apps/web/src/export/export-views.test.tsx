@@ -409,6 +409,8 @@ describe('the link on the exported image', () => {
     await waitFor(async () =>
       expect(await previewSvg()).toContain('layer=1&amp;layout=magic-romak&amp;share=1'),
     );
+    // The layouts and the layer, and none of the settings the page is analysing with.
+    expect(await previewSvg()).not.toMatch(/corpus=|sample=|heat=|rules=/);
     expect(requests(fetcher)).toHaveLength(0);
   }, 60_000);
 
@@ -505,6 +507,7 @@ describe('the link on the exported comparison', () => {
         'b=magic-romak&amp;layerB=1&amp;layout=qwerty&amp;share=1',
       ),
     );
+    expect(await previewSvg()).not.toMatch(/corpus=|sample=|heat=|rules=/);
     expect(fetcher.mock.calls.filter(([url]) => String(url).includes('/api/share'))).toHaveLength(
       0,
     );
