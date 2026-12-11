@@ -2,13 +2,56 @@ import { bundledLayout, type Layout, toCanonicalJson } from '@layerbench/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as auth from '../auth/github-session.js';
 import type { AnalysisClient } from '../engine/protocol.js';
 import { tabDrafts } from '../layout-session/drafts.js';
-import { freshStorage, key } from '../test/analyze-editing.js';
+import { sharePublication } from '../sharing/publication.js';
+import { dragKey, freshStorage, key } from '../test/analyze-editing.js';
+import { holdNextCompression } from '../test/held-compression.js';
 import { showLayer, shownLayer } from '../test/layers.js';
 import { renderRoute, testClient } from '../test/render.js';
 import { encodeInline } from '../url/inline.js';
 import { inlineRef } from '../url/params.js';
+
+/**
+ * The published catalog every link asks for first, but for the next ask a test holds: it starts, and
+ * answers only once released, so a test can change the view while a link is still being made.
+ */
+const catalogHold = vi.hoisted(() => ({ next: null as null | (() => Promise<unknown>) }));
+vi.mock('../url/published-catalog.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../url/published-catalog.js')>();
+  return {
+    ...real,
+    publishedCatalog: (...args: Parameters<typeof real.publishedCatalog>) => {
+      const held = catalogHold.next;
+      catalogHold.next = null;
+      return held
+        ? (held() as ReturnType<typeof real.publishedCatalog>)
+        : real.publishedCatalog(...args);
+    },
+  };
+});
+
+/** Hold the next catalog ask: `started` once it is asked, `release()` lets it answer. */
+function holdNextCatalog() {
+  let release = () => {};
+  let signalStarted = () => {};
+  const started = new Promise<void>((resolve) => {
+    signalStarted = resolve;
+  });
+  const mayAnswer = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  catalogHold.next = async () => {
+    signalStarted();
+    await mayAnswer;
+    const real = await vi.importActual<typeof import('../url/published-catalog.js')>(
+      '../url/published-catalog.js',
+    );
+    return real.publishedCatalog();
+  };
+  return { started, release };
+}
 
 // There is no canvas under jsdom: the PNG is a stand-in, the card is real.
 vi.mock('./share-card.js', async (importOriginal) => {
@@ -333,5 +376,189 @@ describe('Export image in Compare', () => {
     expect(within(dialog()).getByLabelText('Unsaved edits by')).toBeInTheDocument();
     // The saved copy beside it is not an edit.
     expect((await previewSvg()).match(/Unsaved edits/g)).toHaveLength(1);
+  }, 60_000);
+});
+
+/**
+ * The link on the image is the one of the view as the image shows it, asked for at the click:
+ * what is edited, chosen or navigated while the link is made leaves the image with no link, never
+ * with one of another view.
+ */
+describe('the link on the exported image', () => {
+  const requests = (fetcher: { mock: { calls: unknown[][] } }) =>
+    fetcher.mock.calls.filter(([url]) => String(url).includes('/api/share'));
+  const tick = async (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(
+      await within(dialog()).findByRole('checkbox', { name: 'Print the link to this view' }),
+    );
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    sharePublication.reset();
+    auth.useGitHubSession.setState({ status: 'unknown' });
+  });
+
+  /** Signed in, with a stand-in service that answers every request with the same new link. */
+  function signedIn() {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    vi.spyOn(auth, 'sharingSession').mockResolvedValue({
+      kind: 'ready',
+      session: 'sealed',
+      accountId: 1,
+    });
+    return vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        new Response(JSON.stringify({ id: 'Ab3dE9' }), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+    );
+  }
+
+  it('prints the regular link of the layer on show with no account and no request', async () => {
+    const user = userEvent.setup();
+    const fetcher = vi.spyOn(globalThis, 'fetch');
+    renderRoute('/analyze?layout=magic-romak&corpus=en-general&sample=1000&layer=1', {
+      storage: freshStorage(),
+    });
+    await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
+    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+
+    await user.click(exportButton());
+    // Opening and previewing print and publish nothing.
+    expect(await previewSvg()).not.toContain('share=1');
+    await tick(user);
+    await waitFor(async () =>
+      expect(await previewSvg()).toContain('layer=1&amp;layout=magic-romak&amp;share=1'),
+    );
+    // The layouts and the layer, and none of the settings the page is analysing with.
+    expect(await previewSvg()).not.toMatch(/corpus=|sample=|heat=|rules=/);
+    expect(requests(fetcher)).toHaveLength(0);
+  }, 60_000);
+
+  it('leaves the image without a link when another layer is chosen while its link is made', async () => {
+    const user = userEvent.setup();
+    const fetcher = signedIn();
+    renderRoute('/analyze?layout=magic-romak&corpus=en-general&sample=1000&layer=1', {
+      storage: freshStorage(),
+    });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    await waitFor(() => expect(shownLayer()).toBe('Alpha 2'));
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    const compression = holdNextCompression();
+
+    await dragKey('LTR', 'LTM');
+    await screen.findByText('unsaved');
+    await compression.started;
+    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    try {
+      await user.click(exportButton());
+      await user.click(screen.getByRole('button', { name: 'Next layer' }));
+      await waitFor(() => expect(shownLayer()).not.toBe('Alpha 2'));
+    } finally {
+      compression.release();
+    }
+    await compression.finished;
+    // Never a link of the layer the image is not of, and none made unasked.
+    expect(
+      await within(dialog()).findByText(/view changed while the image was prepared/),
+    ).toBeInTheDocument();
+    expect(within(dialog()).queryByRole('button', { name: 'Create short link' })).toBeNull();
+    expect(within(dialog()).queryByRole('checkbox', { name: /Print the link/ })).toBeNull();
+    expect(requests(fetcher)).toHaveLength(0);
+  }, 60_000);
+
+  it('leaves the image without a link when the layout is edited while its link is made', async () => {
+    const user = userEvent.setup();
+    const fetcher = signedIn();
+    renderRoute('/analyze?layout=qwerty&corpus=en-general&sample=1000', {
+      storage: freshStorage(),
+    });
+    await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    const compression = holdNextCompression();
+
+    key('Key LHM: d').focus();
+    await user.keyboard('{Delete}');
+    await screen.findByTitle('Unsaved changes', { exact: true });
+    await compression.started;
+    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    try {
+      await user.click(exportButton());
+      // The editor moves on while the link for the first edit is still being written.
+      key('Key LHR: s').focus();
+      await user.keyboard('{Delete}');
+    } finally {
+      compression.release();
+    }
+    await compression.finished;
+    expect(
+      await within(dialog()).findByText(/view changed while the image was prepared/),
+    ).toBeInTheDocument();
+    // Never a link of the layout the image is not of, and none made unasked.
+    expect(within(dialog()).queryByRole('button', { name: 'Create short link' })).toBeNull();
+    expect(within(dialog()).queryByRole('checkbox', { name: /Print the link/ })).toBeNull();
+    expect(requests(fetcher)).toHaveLength(0);
+    await waitFor(() =>
+      expect(within(dialog()).getByRole('button', { name: 'Download PNG' })).toBeEnabled(),
+    );
+  }, 60_000);
+});
+
+describe('the link on the exported comparison', () => {
+  afterEach(() => sharePublication.reset());
+
+  const shown = (fetcher: { mock: { calls: unknown[][] } }) =>
+    fetcher.mock.calls.filter(([url]) => String(url).includes('/api/share'));
+
+  it('prints the pair as the image shows it, A before B and each on its layer', async () => {
+    const user = userEvent.setup();
+    const fetcher = vi.spyOn(globalThis, 'fetch');
+    renderRoute('/compare?layout=qwerty&b=magic-romak&layerB=1&corpus=en-general&sample=1000', {
+      storage: freshStorage(),
+    });
+    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+
+    await user.click(exportButton());
+    await user.click(
+      await within(dialog()).findByRole('checkbox', { name: 'Print the link to this view' }),
+    );
+    await waitFor(async () =>
+      expect(await previewSvg()).toContain(
+        'b=magic-romak&amp;layerB=1&amp;layout=qwerty&amp;share=1',
+      ),
+    );
+    expect(await previewSvg()).not.toMatch(/corpus=|sample=|heat=|rules=/);
+    expect(shown(fetcher)).toHaveLength(0);
+  }, 60_000);
+
+  it('leaves the image without a link when the pair is turned around while its link is made', async () => {
+    const user = userEvent.setup();
+    const fetcher = vi.spyOn(globalThis, 'fetch');
+    const source = renderRoute(
+      '/compare?layout=qwerty&b=magic-romak&layerB=1&corpus=en-general&sample=1000',
+      { storage: freshStorage() },
+    );
+    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+
+    // The link is held while it is made, so the pair can be turned around before it is known.
+    const catalog = holdNextCatalog();
+    try {
+      await user.click(exportButton());
+      await catalog.started;
+      // The pair is turned around behind the dialog (the address changes, as Back would): the link
+      // the click asked for is of a pair the image no longer sits on, so the image carries none.
+      source.push('/compare?layout=magic-romak&b=qwerty&layerA=1&corpus=en-general&sample=1000');
+    } finally {
+      catalog.release();
+    }
+    expect(
+      await within(dialog()).findByText(/view changed while the image was prepared/),
+    ).toBeInTheDocument();
+    expect(within(dialog()).queryByRole('checkbox', { name: /Print the link/ })).toBeNull();
+    expect(await previewSvg()).not.toContain('share=1');
+    expect(shown(fetcher)).toHaveLength(0);
   }, 60_000);
 });

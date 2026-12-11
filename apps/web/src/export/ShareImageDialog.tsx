@@ -1,15 +1,17 @@
 import type { CompiledLayout, Layout } from '@layerbench/core';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { signIn, useGitHubSession } from '../auth/github-session.js';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useGitHubSession } from '../auth/github-session.js';
 import { HelpLink } from '../components/HelpLink.js';
 import { Keyboard, typingCombos } from '../components/Keyboard.js';
 import { formatShare } from '../engine/heat.js';
 import { HELP } from '../guide/help.js';
+import { chooseLink, type FrozenLink } from '../sharing/link-choice.js';
+import { sharePublication } from '../sharing/publication.js';
+import { ShortLinkControl } from '../sharing/ShortLinkControl.js';
 import { toast } from '../state/toasts.js';
 import type { ShareOffer } from '../url/share-offer.js';
 import { creditOf, EDITOR_MAX, editorName, imageFileName, loginName } from './credits.js';
 import { rememberEditor, rememberedEditor } from './editor-name.js';
-import { createdImageLink, createImageLink } from './image-link.js';
 import { plain } from './plain-text.js';
 import {
   type Composed,
@@ -64,6 +66,12 @@ export interface ShareImage {
   heatNote: string | null;
   /** The text, the rules and the switches the numbers are made on. */
   settings: string;
+  /**
+   * The link the image can carry, asked for when the image was made, with the layouts and layers it
+   * shows (`freezeLink`), and so the one of this image whatever is edited after. Without it the
+   * image carries no link and the dialog offers none.
+   */
+  link?: Promise<FrozenLink>;
 }
 
 /** The two numbers a layout is judged by, in words, for the description: `Effort 6.55 good`. */
@@ -172,19 +180,10 @@ function allLayersHint(boards: ShareBoard[], on: boolean): string {
   return `${several ? 'Only the first layer of each layout is drawn' : 'Only the first layer is drawn'}. Tick to draw ${several ? 'each layout’s layers, side by side' : 'every layer, one under another'} (${which}).${note}`;
 }
 
-/** What the page offers for the link on the image. */
-export interface ShareLinkSource {
-  /**
-   * Share's own offer for exactly the view the image shows: its target, and the decision on how it
-   * is shared (a static public page needs no publication). Null when the view changed.
-   */
-  createTarget: () => Promise<ShareOffer | null>;
-}
-
-/** What the dialog knows of the link the image can carry, frozen when it opened. */
+/** What the dialog knows of the link the image can carry, read once from `ShareImage.link`. */
 type Frozen =
   | { state: 'pending' }
-  | { state: 'ready'; target: string; publicUrl: string | null }
+  | { state: 'ready'; offer: ShareOffer }
   | { state: 'none'; reason: string };
 
 /**
@@ -204,19 +203,7 @@ type Prepared = { palette: Palette; boards: SVGSVGElement[][]; all: boolean };
  * The boards are drawn here, out of sight, by the same component the page draws them with, then
  * copied into the image (`inlineBoard`), so what is saved is what the page shows.
  */
-export function ShareImageDialog({
-  image,
-  onClose,
-  linkSource,
-}: {
-  image: ShareImage;
-  onClose: () => void;
-  /**
-   * Where the image's link comes from: the page's own Share target, built from what is on show when
-   * the dialog opens. Without it the image carries no link.
-   */
-  linkSource?: ShareLinkSource;
-}) {
+export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const probes = useRef<SVGSVGElement>(null);
@@ -240,58 +227,34 @@ export function ShareImageDialog({
         ? 'These layouts have'
         : 'This layout has';
 
-  // The link the image can carry is fixed when the dialog opens, with the image, and is not made
-  // again for the colours, the credits or the layers chosen here: those do not change the view.
+  // The link the image can carry was fixed when the image was made, with its layouts and layers,
+  // and is only read here: opening, previewing, the colours, the credits or the layers chosen here
+  // neither ask for it again nor publish anything.
   const [frozen, setFrozen] = useState<Frozen>(
-    linkSource ? { state: 'pending' } : { state: 'none', reason: '' },
+    image.link ? { state: 'pending' } : { state: 'none', reason: '' },
   );
-  const [madeLink, setMadeLink] = useState<string | null>(null);
   const [includeLink, setIncludeLink] = useState(false);
-  const [linkBusy, setLinkBusy] = useState(false);
-  const [linkError, setLinkError] = useState<string | null>(null);
-  const sessionStatus = useGitHubSession((s) => s.status);
-  const sharingEnabled = import.meta.env.VITE_SNAPSHOT_SHARING_ENABLED === 'true';
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the source is read once, as the dialog opens
   useEffect(() => {
-    if (!linkSource) return;
+    if (!image.link) return;
     let cancelled = false;
-    linkSource.createTarget().then(
-      (offer) => {
-        if (cancelled) return;
-        if (!offer) {
-          setFrozen({ state: 'none', reason: 'The view changed while the image was prepared.' });
-          return;
-        }
-        const publicUrl = offer.decision.kind === 'public' ? offer.decision.url : null;
-        setFrozen({ state: 'ready', target: offer.path, publicUrl });
-        setMadeLink(publicUrl ?? createdImageLink(offer.path));
-      },
-      (e) => {
-        if (!cancelled)
-          setFrozen({
-            state: 'none',
-            reason: e instanceof Error ? e.message : 'This view cannot be shared.',
-          });
-      },
-    );
+    image.link.then((link) => {
+      if (cancelled) return;
+      setFrozen(
+        'offer' in link ? { state: 'ready', offer: link.offer } : { state: 'none', ...link },
+      );
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
-  /** The address printed on the image: only one the user chose, and only the one made for this view. */
-  const printedLink = includeLink && madeLink ? madeLink : null;
-  const needsPublishing = frozen.state === 'ready' && !frozen.publicUrl;
-  const makeLink = async () => {
-    if (frozen.state !== 'ready' || linkBusy) return;
-    setLinkBusy(true);
-    setLinkError(null);
-    const result = await createImageLink(frozen.target);
-    setLinkBusy(false);
-    if (result.ok) {
-      setMadeLink(result.url);
-      setIncludeLink(true);
-    } else setLinkError(result.error);
-  };
+  }, [image.link]);
+  const target = frozen.state === 'ready' ? frozen.offer.path : null;
+  // The short link made for exactly this view, here or in Share: the service is the one place it is.
+  const short = useSyncExternalStore(sharePublication.subscribe, () =>
+    target ? sharePublication.linkFor(target) : null,
+  );
+  const choice = frozen.state === 'ready' ? chooseLink(frozen.offer, short) : null;
+  /** The address printed on the image: only one the user chose, and only the one of this view. */
+  const printedLink = includeLink && choice?.kind === 'address' ? choice.url : null;
 
   // Every layer, not only the first: offered where a layout has more than one.
   const multiple = image.boards.some((b) => b.layers.length > 1);
@@ -483,7 +446,7 @@ export function ShareImageDialog({
           </div>
         )}
 
-        {linkSource && (
+        {image.link && (
           <fieldset
             className="form-control min-w-0 space-y-1"
             aria-busy={frozen.state === 'pending'}
@@ -495,59 +458,33 @@ export function ShareImageDialog({
                 {frozen.reason ? `${frozen.reason} ` : ''}The image is exported without a link.
               </p>
             )}
-            {frozen.state === 'ready' && (
+            {choice?.kind === 'address' && (
               <>
                 <label className="label cursor-pointer justify-start gap-2 py-0">
                   <input
                     type="checkbox"
                     className="checkbox checkbox-sm"
                     checked={includeLink}
-                    disabled={!madeLink}
                     onChange={(e) => setIncludeLink(e.target.checked)}
                   />
                   <span className="label-text text-sm">Print the link to this view</span>
                 </label>
-                {madeLink ? (
-                  <p className="break-all text-xs opacity-70">{madeLink}</p>
-                ) : needsPublishing ? (
-                  <>
-                    <p className="text-xs opacity-70">
-                      This view needs a short link, which is stored on LayerBench’s server. Anyone
-                      with the link can open it; links are public and unlisted, not for private
-                      information. Nothing is published unless you create it here.
-                    </p>
-                    {!sharingEnabled || sessionStatus === 'unavailable' ? (
-                      <p className="text-xs opacity-70" role="status">
-                        Short links are unavailable on this site. The image is exported without a
-                        link.
-                      </p>
-                    ) : sessionStatus !== 'signed-in' ? (
-                      <div className="flex items-center gap-2">
-                        <button type="button" className="btn btn-sm" onClick={() => void signIn()}>
-                          Sign in with GitHub
-                        </button>
-                        <span className="text-xs opacity-70">
-                          or export the image without a link.
-                        </span>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className="btn btn-sm w-fit"
-                        disabled={linkBusy}
-                        onClick={() => void makeLink()}
-                      >
-                        {linkBusy ? 'Creating…' : 'Create short link'}
-                      </button>
-                    )}
-                  </>
-                ) : null}
+                <p className="break-all text-xs opacity-70">{choice.url}</p>
               </>
             )}
-            {linkError && (
-              <p role="alert" className="text-xs">
-                {linkError} The image can still be exported without a link.
-              </p>
+            {choice?.kind === 'publish' && frozen.state === 'ready' && (
+              <>
+                <p className="text-xs opacity-70">
+                  This view needs a short link, which is stored on LayerBench’s server. Anyone with
+                  the link can open it; links are public and unlisted, not for private information.
+                  Nothing is published unless you create it here. The image can be exported without
+                  a link.
+                </p>
+                <ShortLinkControl
+                  target={frozen.offer.path}
+                  onCreated={() => setIncludeLink(true)}
+                />
+              </>
             )}
           </fieldset>
         )}

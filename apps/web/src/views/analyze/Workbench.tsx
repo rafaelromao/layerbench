@@ -71,6 +71,7 @@ import {
 } from '../../proposals/proposals.js';
 import { libraryLayoutNamed } from '../../proposals/target.js';
 import { useProposalUrl } from '../../proposals/use-proposal.js';
+import { freezeLink } from '../../sharing/link-choice.js';
 import { toast } from '../../state/toasts.js';
 import { useCollection, useStorage } from '../../storage/use-storage.js';
 import { addressTooLong } from '../../url/address-budget.js';
@@ -893,6 +894,10 @@ export function Workbench({
    * What Share offers, from the layout in the editor now and the layer on show, and nothing else:
    * neither the address bar, nor the texts and rules loaded, nor an analysis. An edit made a moment
    * ago is in it, written out before it is read.
+   *
+   * It is read at the call, before anything is awaited: the opening, the address, the layout and the
+   * layer then. Anything that moves while it is written leaves it with no link, never with one for
+   * another view. An image asks for it at its click, so its link is the view it shows.
    */
   const shareLink = async (): Promise<ShareOffer | null> => {
     const opening = session.opening;
@@ -944,8 +949,8 @@ export function Workbench({
         : 'Available once the analysis has caught up with your edits';
   const exportImage = () => {
     if (!shown || !current) return;
-    setSharing(
-      analyzeImage(
+    setSharing({
+      ...analyzeImage(
         {
           layout: state.layout,
           compiled: state.compiled,
@@ -958,7 +963,9 @@ export function Workbench({
         params.heat,
         settingsSummary(settings, corpora),
       ),
-    );
+      // Asked for now, with the layout and layer the image shows, and kept with it.
+      link: freezeLink(shareLink),
+    });
   };
 
   const clearOutline = useCallback(() => {
@@ -1637,13 +1644,7 @@ export function Workbench({
         <SubmitDialog layout={submitted} dirty={state.dirty} onClose={() => setSubmitting(false)} />
       )}
 
-      {sharing && (
-        <ShareImageDialog
-          image={sharing}
-          linkSource={{ createTarget: shareLink }}
-          onClose={() => setSharing(null)}
-        />
-      )}
+      {sharing && <ShareImageDialog image={sharing} onClose={() => setSharing(null)} />}
 
       {choosing && (
         <ProposeDialog

@@ -18,7 +18,7 @@ function isCatalog(value: unknown): value is PublishedCatalog {
 /**
  * The pages the static catalog has published, read from the site itself. A catalog that cannot be
  * read (not deployed yet, offline, malformed) says no page is ready: the caller then shares a
- * portable link, never a public address that might not exist.
+ * regular link, never a public address that might not exist.
  */
 export async function publishedCatalog(): Promise<PublishedCatalog | null> {
   if (loaded) return loaded;

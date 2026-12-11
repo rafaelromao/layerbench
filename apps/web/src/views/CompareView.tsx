@@ -32,6 +32,7 @@ import { compareImage, unsavedVersion } from '../export/share-image.js';
 import { HELP, rulerShown } from '../guide/help.js';
 import { tabDrafts } from '../layout-session/drafts.js';
 import { layoutSnapshot, snapshotRef } from '../layout-session/open.js';
+import { freezeLink } from '../sharing/link-choice.js';
 import { useRememberSelection } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
 import { useCollection, useStorage } from '../storage/use-storage.js';
@@ -264,8 +265,8 @@ function ComparePage({ search }: { search: RawSearch }) {
     if (!(a.layout && b.layout && a.compiled && b.compiled && scoredA && scoredB)) return;
     // The edits this tab sent along from Analyze are this user's; a link someone else made is not.
     const madeHere = (ref: string) => tabDrafts().originOf(ref) !== undefined;
-    setSharing(
-      compareImage(
+    setSharing({
+      ...compareImage(
         {
           layout: a.layout,
           compiled: a.compiled,
@@ -286,7 +287,9 @@ function ComparePage({ search }: { search: RawSearch }) {
         heatTop,
         settingsSummary(settings, corpora),
       ),
-    );
+      // Asked for now, with the layouts and layers the image shows, and kept with it.
+      link: freezeLink(shareLink),
+    });
   };
 
   // Each board's chosen layer is in the URL, independently, so reload and sharing restore both.
@@ -428,13 +431,7 @@ function ComparePage({ search }: { search: RawSearch }) {
         </div>
       </div>
 
-      {sharing && (
-        <ShareImageDialog
-          image={sharing}
-          linkSource={{ createTarget: shareLink }}
-          onClose={() => setSharing(null)}
-        />
-      )}
+      {sharing && <ShareImageDialog image={sharing} onClose={() => setSharing(null)} />}
 
       {params.without.length > 0 && (
         <div className="alert text-sm py-2" role="status">
