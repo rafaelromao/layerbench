@@ -1,8 +1,8 @@
 import { sharingSession } from '../auth/github-session.js';
+import { MESSAGES as snapshotMessages } from '../sharing/publication.js';
 import { MAX_STORED_TARGET_CHARS } from '../url/share-contract.js';
 import { verifyShareTarget } from '../url/share-link.js';
 import { publishSnapshot } from '../url/snapshot-api.js';
-import { snapshotMessages } from '../views/ShareButton.js';
 
 export type ImageLinkResult = { ok: true; url: string } | { ok: false; error: string };
 

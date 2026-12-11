@@ -398,3 +398,49 @@ describe('one message for each way it can fail', () => {
     expect(storage.size).toBe(0);
   });
 });
+
+describe('what a view of the service can watch', () => {
+  it('changes while a request is out and when an attempt becomes one to retry', async () => {
+    const hand = held();
+    const { service } = fixture({ transport: hand.transport });
+    const seen: { sending: readonly string[]; pending: string | null }[] = [];
+    const stop = service.subscribe(() => {
+      const { sending, pending } = service.getSnapshot();
+      seen.push({ sending, pending });
+    });
+
+    const first = service.publish(QWERTY);
+    await tick();
+    expect(service.getSnapshot()).toMatchObject({ sending: [QWERTY], pending: QWERTY });
+    hand.waiting[0]?.answer({ kind: 'unavailable' });
+    await first;
+
+    expect(service.getSnapshot()).toMatchObject({ sending: [], pending: QWERTY });
+    const retry = service.publish(QWERTY);
+    await tick();
+    hand.waiting[1]?.answer({ kind: 'created', id: 'Ab43Kd' });
+    await retry;
+    expect(service.getSnapshot()).toMatchObject({ sending: [], pending: null });
+    expect(seen.some((state) => state.sending.length > 0)).toBe(true);
+
+    const before = seen.length;
+    stop();
+    const other = service.publish(ROMAK);
+    await tick();
+    hand.waiting[2]?.answer({ kind: 'created', id: 'Zz9Zz9' });
+    await other;
+    expect(seen).toHaveLength(before);
+  });
+
+  it('is told when a link is made, so a view can show it', async () => {
+    const { service } = fixture();
+    let heard = 0;
+    service.subscribe(() => heard++);
+    const before = service.getSnapshot();
+
+    await service.publish(QWERTY);
+
+    expect(heard).toBeGreaterThan(0);
+    expect(service.getSnapshot()).not.toBe(before);
+  });
+});

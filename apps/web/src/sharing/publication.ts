@@ -55,6 +55,14 @@ interface Attempt {
   accountId: number;
 }
 
+/** What a view of the service shows: its stable value changes only when one of these does. */
+export interface PublicationSnapshot {
+  /** The targets a request is out for. */
+  sending: readonly string[];
+  /** The target of the attempt kept for a retry, if any. */
+  pending: string | null;
+}
+
 const SLOT = 'layerbench.snapshot.pending';
 
 /**
@@ -68,7 +76,7 @@ export const MAX_LINKS = 32;
 
 function defaults(): PublicationDeps {
   return {
-    session: sharingSession,
+    session: () => sharingSession(),
     transport: (session, target, key) =>
       publishSnapshot(import.meta.env.VITE_AUTH_ORIGIN ?? '', session, target, key),
     storage: () => {
@@ -96,7 +104,17 @@ export function createSharePublication(overrides: Partial<PublicationDeps> = {})
   const deps = { ...defaults(), ...overrides };
   const links = new Map<string, string>();
   const requests = new Map<string, Promise<PublishResult>>();
+  /** The target each request in `requests` is out for, by its key. */
+  const sending = new Map<string, string>();
   let memory: Attempt | null = null;
+  const listeners = new Set<() => void>();
+  let snapshot: PublicationSnapshot = { sending: [], pending: null };
+
+  /** A new snapshot, and the views that watch it told, whenever what they show may have changed. */
+  function changed() {
+    snapshot = { sending: [...sending.values()], pending: readSlot()?.target ?? null };
+    for (const listener of [...listeners]) listener();
+  }
 
   function readSlot(): Attempt | null {
     try {
@@ -131,6 +149,7 @@ export function createSharePublication(overrides: Partial<PublicationDeps> = {})
     } catch {
       // Keep the in-memory attempt if storage is unavailable.
     }
+    changed();
   }
 
   /** End an attempt, unless a newer one has taken the slot since. */
@@ -169,6 +188,7 @@ export function createSharePublication(overrides: Partial<PublicationDeps> = {})
       if (links.size <= MAX_LINKS) break;
       links.delete(oldest);
     }
+    changed();
   }
 
   async function send(attempt: Attempt, session: string): Promise<PublishResult> {
@@ -230,9 +250,34 @@ export function createSharePublication(overrides: Partial<PublicationDeps> = {})
         accountId: session.accountId,
       };
       if (!existing) writeSlot(attempt);
-      const request = send(attempt, session.session).finally(() => requests.delete(attempt.key));
+      const request = send(attempt, session.session).finally(() => {
+        requests.delete(attempt.key);
+        sending.delete(attempt.key);
+        changed();
+      });
       requests.set(attempt.key, request);
+      sending.set(attempt.key, attempt.target);
+      changed();
       return request;
+    },
+
+    /** Hear of every change to what `getSnapshot` shows. Returns the way to stop. */
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+
+    /** The targets a request is out for, and the target of the attempt kept for a retry. Stable until it changes. */
+    getSnapshot(): PublicationSnapshot {
+      return snapshot;
+    },
+
+    /** Forget every link, request and attempt: for tests, and a page that starts over. */
+    reset(): void {
+      links.clear();
+      requests.clear();
+      sending.clear();
+      writeSlot(null);
     },
 
     /** Give up on an attempt that may have succeeded; a request already on its way still lands. */
@@ -243,3 +288,6 @@ export function createSharePublication(overrides: Partial<PublicationDeps> = {})
 }
 
 export type SharePublication = ReturnType<typeof createSharePublication>;
+
+/** The service every flow shares: one page, one set of links, one attempt in the way. */
+export const sharePublication: SharePublication = createSharePublication();

@@ -1,61 +1,8 @@
 import { useRef, useState } from 'react';
-import { sharingSession, signIn, useGitHubSession } from '../auth/github-session.js';
+import { copyLink, ShortLinkControl } from '../sharing/ShortLinkControl.js';
 import { toast } from '../state/toasts.js';
-import { MAX_STORED_TARGET_CHARS, parseShareTarget } from '../url/share-contract.js';
 import type { LongLinkReason } from '../url/share-decision.js';
-import { verifyShareTarget } from '../url/share-link.js';
 import type { ShareOffer } from '../url/share-offer.js';
-import { type PublishOutcome, publishSnapshot } from '../url/snapshot-api.js';
-
-export const snapshotMessages: Record<Exclude<PublishOutcome['kind'], 'created'>, string> = {
-  'sign-in': 'Sign in again to create a short link.',
-  'account-quota': 'You have created ten links today. Try again tomorrow (UTC).',
-  'rate-limited': 'Too many requests. Try again shortly.',
-  blocked: 'Sharing is paused because the service reached its capacity.',
-  rejected: 'The sharing service rejected this request. Create a new link later.',
-  unavailable: 'Sharing is temporarily unavailable. Retry uses the same request.',
-};
-
-type Pending = { target: string; key: string; accountId: number };
-/** Keys the user gave up on: a retry still waiting on sign-in must not send them. */
-const abandonedKeys = new Set<string>();
-const pendingStorageKey = 'layerbench.snapshot.pending';
-let pendingInMemory: Pending | null = null;
-
-function readPending(): Pending | null {
-  try {
-    const value: unknown = JSON.parse(sessionStorage.getItem(pendingStorageKey) ?? 'null');
-    if (
-      value &&
-      typeof value === 'object' &&
-      'target' in value &&
-      typeof value.target === 'string' &&
-      'key' in value &&
-      typeof value.key === 'string' &&
-      'accountId' in value &&
-      typeof value.accountId === 'number' &&
-      Number.isSafeInteger(value.accountId) &&
-      value.accountId > 0 &&
-      /^\d+\.[0-9a-f-]{36}$/i.test(value.key) &&
-      // A pending request whose target is not a valid share is not one to retry.
-      parseShareTarget(value.target).ok
-    )
-      return { target: value.target, key: value.key, accountId: value.accountId };
-  } catch {
-    // Storage can be unavailable; keep the retry in memory for this page.
-  }
-  return pendingInMemory;
-}
-
-function savePending(value: Pending | null) {
-  pendingInMemory = value;
-  try {
-    if (value) sessionStorage.setItem(pendingStorageKey, JSON.stringify(value));
-    else sessionStorage.removeItem(pendingStorageKey);
-  } catch {
-    // Keep the in-memory retry if storage is unavailable.
-  }
-}
 
 const reasonText: Record<LongLinkReason, string> = {
   custom: 'This view includes a custom or edited layout, so it has no public page.',
@@ -71,24 +18,14 @@ const reasonText: Record<LongLinkReason, string> = {
 export function ShareButton({ createTarget }: { createTarget: () => Promise<ShareOffer | null> }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const regularInput = useRef<HTMLInputElement>(null);
-  const shortInput = useRef<HTMLInputElement>(null);
   const opening = useRef(0);
-  const retry = useRef<Pending | null>(readPending());
-  /** The attempt a conflict names: Abandon ends exactly this one. */
-  const conflict = useRef<string | null>(null);
-  const status = useGitHubSession((state) => state.status);
   const [offer, setOffer] = useState<ShareOffer | null>(null);
+  /** Each opening starts the short-link control afresh: consent is never carried over. */
+  const [shown, setShown] = useState(0);
   const [publicLink, setPublicLink] = useState<string | null>(null);
   const [reason, setReason] = useState<LongLinkReason | null>(null);
-  const [consent, setConsent] = useState(false);
   const [sharing, setSharing] = useState(false);
   const publicInput = useRef<HTMLInputElement>(null);
-  const [short, setShort] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [needsSignIn, setNeedsSignIn] = useState(false);
-  const [canAbandon, setCanAbandon] = useState(false);
-  const enabled = import.meta.env.VITE_SNAPSHOT_SHARING_ENABLED === 'true';
 
   const open = async () => {
     const capture = ++opening.current;
@@ -110,14 +47,9 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
       return;
     }
     setOffer(null);
-    setShort(null);
-    setError(null);
-    setNeedsSignIn(false);
-    setCanAbandon(false);
-    setConsent(false);
     setPublicLink(null);
     setReason(null);
-    retry.current = readPending();
+    setShown((count) => count + 1);
     if (made.decision.kind === 'public') {
       const url = made.decision.url;
       try {
@@ -134,106 +66,6 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
     setReason(made.decision.reason);
     setOffer(made);
     dialog.current?.showModal();
-  };
-
-  const publish = async () => {
-    if (!offer || busy || !consent) return;
-    const requested = retry.current;
-    setBusy(true);
-    setError(null);
-    try {
-      const current = (await createTarget())?.path ?? null;
-      if (current !== offer.path || !current)
-        throw new Error('The view changed. Close and open sharing again.');
-      const target = offer.path;
-      retry.current = requested;
-      if (
-        retry.current &&
-        Date.now() - Number(retry.current.key.split('.')[0]) > 48 * 60 * 60 * 1000
-      ) {
-        retry.current = null;
-        if (readPending()?.key === requested?.key) savePending(null);
-        throw new Error(
-          'The previous request may have succeeded, but its retry expired. Create a new short link only if you want another one.',
-        );
-      }
-      if (retry.current && retry.current.target !== target) {
-        conflict.current = retry.current.key;
-        setCanAbandon(true);
-        throw new Error(
-          'The earlier request may have succeeded. Reopen the original view to retry it, or abandon that retry to share this view.',
-        );
-      }
-      if (target.length > MAX_STORED_TARGET_CHARS)
-        throw new Error(
-          'These layouts are too large for a short link. Copy the regular link instead.',
-        );
-      const checked = await verifyShareTarget(target);
-      if (!checked.ok) throw new Error(checked.error);
-      const session = await sharingSession();
-      if (session.kind === 'sign-in') {
-        setNeedsSignIn(true);
-        throw new Error(snapshotMessages['sign-in']);
-      }
-      if (session.kind === 'unavailable') throw new Error(snapshotMessages.unavailable);
-      const existing = readPending();
-      if (
-        (requested && (requested.target !== target || requested.accountId !== session.accountId)) ||
-        (existing &&
-          (existing.target !== target ||
-            existing.accountId !== session.accountId ||
-            (requested && existing.key !== requested.key)))
-      ) {
-        conflict.current = (existing ?? requested)?.key ?? null;
-        setCanAbandon(true);
-        throw new Error(
-          'The earlier request may have succeeded under another view or account. Return to it, or abandon that retry.',
-        );
-      }
-      if (requested && abandonedKeys.has(requested.key))
-        throw new Error('That retry was abandoned. Share again to create a new short link.');
-      const pending = requested ??
-        existing ?? {
-          target,
-          key: `${Date.now()}.${crypto.randomUUID()}`,
-          accountId: session.accountId,
-        };
-      retry.current = pending;
-      if (!requested || existing?.key === requested.key) savePending(pending);
-      const result = await publishSnapshot(
-        import.meta.env.VITE_AUTH_ORIGIN ?? '',
-        session.session,
-        pending.target,
-        pending.key,
-      );
-      if (result.kind === 'created') {
-        const url = new URL(import.meta.env.BASE_URL, location.origin);
-        url.searchParams.set('share', result.id);
-        setShort(url.href);
-        if (readPending()?.key === pending.key) {
-          retry.current = null;
-          savePending(null);
-        }
-      } else {
-        setError(snapshotMessages[result.kind]);
-        if (result.kind === 'sign-in') setNeedsSignIn(true);
-      }
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create a short link.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const copy = async (value: string, input: HTMLInputElement | null) => {
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
-      await navigator.clipboard.writeText(value);
-      toast.info('Copied the link');
-    } catch {
-      input?.focus();
-      input?.select();
-    }
   };
 
   return (
@@ -325,82 +157,13 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={() => void copy(offer.link, regularInput.current)}
+                onClick={() => void copyLink(offer.link, regularInput.current)}
               >
                 Copy regular link
               </button>
             </div>
           )}
-          {short && (
-            <div>
-              <label>
-                Short link
-                <input
-                  ref={shortInput}
-                  aria-label="Short link to copy"
-                  className="input input-bordered w-full"
-                  value={short}
-                  readOnly
-                  autoFocus
-                  onFocus={(e) => e.currentTarget.select()}
-                />
-              </label>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => void copy(short, shortInput.current)}
-              >
-                Copy short link
-              </button>
-            </div>
-          )}
-          {error && <p role="alert">{error}</p>}
-          {offer && (
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                className="checkbox checkbox-sm"
-                checked={consent}
-                onChange={(e) => setConsent(e.target.checked)}
-              />
-              I agree to publish these layouts as a public, unlisted short link
-            </label>
-          )}
-          {canAbandon && (
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => {
-                const key = conflict.current;
-                conflict.current = null;
-                if (key) {
-                  abandonedKeys.add(key);
-                  if (readPending()?.key === key) savePending(null);
-                }
-                retry.current = readPending();
-                setCanAbandon(false);
-                setError(null);
-              }}
-            >
-              Abandon previous retry
-            </button>
-          )}
-          {!offer ? null : !enabled || status === 'unavailable' ? (
-            <p>Short links are unavailable on this site.</p>
-          ) : status !== 'signed-in' || needsSignIn ? (
-            <button type="button" className="btn btn-sm" onClick={() => void signIn()}>
-              Sign in with GitHub
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              disabled={!offer || busy || !!short || !consent}
-              onClick={() => void publish()}
-            >
-              {busy ? 'Creating…' : retry.current ? 'Retry' : 'Create short link'}
-            </button>
-          )}
+          {offer && <ShortLinkControl key={shown} target={offer.path} />}
           <div className="modal-action">
             <button
               type="button"
