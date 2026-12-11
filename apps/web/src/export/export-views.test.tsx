@@ -13,6 +13,46 @@ import { renderRoute, testClient } from '../test/render.js';
 import { encodeInline } from '../url/inline.js';
 import { inlineRef } from '../url/params.js';
 
+/**
+ * The published catalog every link asks for first, but for the next ask a test holds: it starts, and
+ * answers only once released, so a test can change the view while a link is still being made.
+ */
+const catalogHold = vi.hoisted(() => ({ next: null as null | (() => Promise<unknown>) }));
+vi.mock('../url/published-catalog.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../url/published-catalog.js')>();
+  return {
+    ...real,
+    publishedCatalog: (...args: Parameters<typeof real.publishedCatalog>) => {
+      const held = catalogHold.next;
+      catalogHold.next = null;
+      return held
+        ? (held() as ReturnType<typeof real.publishedCatalog>)
+        : real.publishedCatalog(...args);
+    },
+  };
+});
+
+/** Hold the next catalog ask: `started` once it is asked, `release()` lets it answer. */
+function holdNextCatalog() {
+  let release = () => {};
+  let signalStarted = () => {};
+  const started = new Promise<void>((resolve) => {
+    signalStarted = resolve;
+  });
+  const mayAnswer = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  catalogHold.next = async () => {
+    signalStarted();
+    await mayAnswer;
+    const real = await vi.importActual<typeof import('../url/published-catalog.js')>(
+      '../url/published-catalog.js',
+    );
+    return real.publishedCatalog();
+  };
+  return { started, release };
+}
+
 // There is no canvas under jsdom: the PNG is a stand-in, the card is real.
 vi.mock('./share-card.js', async (importOriginal) => {
   const real = await importOriginal<typeof import('./share-card.js')>();
@@ -503,10 +543,17 @@ describe('the link on the exported comparison', () => {
     );
     await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
 
-    await user.click(exportButton());
-    // The pair is turned around behind the dialog (the address changes, as Back would): the link
-    // the click asked for is of a pair the image no longer sits on, so the image carries none.
-    source.push('/compare?layout=magic-romak&b=qwerty&layerA=1&corpus=en-general&sample=1000');
+    // The link is held while it is made, so the pair can be turned around before it is known.
+    const catalog = holdNextCatalog();
+    try {
+      await user.click(exportButton());
+      await catalog.started;
+      // The pair is turned around behind the dialog (the address changes, as Back would): the link
+      // the click asked for is of a pair the image no longer sits on, so the image carries none.
+      source.push('/compare?layout=magic-romak&b=qwerty&layerA=1&corpus=en-general&sample=1000');
+    } finally {
+      catalog.release();
+    }
     expect(
       await within(dialog()).findByText(/view changed while the image was prepared/),
     ).toBeInTheDocument();
