@@ -53,7 +53,7 @@ const publicOffer: ShareOffer = {
   link: `${SITE}/analyze?layout=qwerty&share=1`,
   decision: { kind: 'public', url: PUBLIC_URL },
 };
-/** The shares Share makes: a layer other than the first (a portable link) and an edited layout (a stored one). */
+/** The shares Share makes: a layer other than the first (a regular link) and an edited layout (a stored one). */
 let layerOffer: ShareOffer;
 let editedOffer: ShareOffer;
 const SHORT = `${location.origin}/?share=Ab3dE9`;
@@ -187,7 +187,7 @@ describe('the link on an exported image', () => {
     await waitFor(() => expect(lastLink()).toBe(PUBLIC_URL));
   });
 
-  it('falls back to the portable link where no public page is ready, signed out, publishing nothing', async () => {
+  it('falls back to the regular link where no public page is ready, signed out, publishing nothing', async () => {
     auth.useGitHubSession.setState({ status: 'signed-out' });
     open(frozen(layerOffer));
     await userEvent.click(await screen.findByRole('checkbox', { name: /Print the link/ }));

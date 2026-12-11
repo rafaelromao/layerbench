@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ShareOffer } from '../url/share-offer.js';
-import { chooseLink, freezeLink, MAX_PORTABLE_LINK_CHARS } from './link-choice.js';
+import { chooseLink, freezeLink, MAX_REGULAR_LINK_CHARS } from './link-choice.js';
 
 const SITE = 'https://layerbench.example/';
 
@@ -23,7 +23,7 @@ const customOffer = offer('/analyze?share=1#layout=inline%3AAAAA', {
 });
 
 describe('the link an image prints', () => {
-  it('is the public alias first: free, with no account, and what a made link never replaces', () => {
+  it('is the public link first: free, with no account, and what a made link never replaces', () => {
     expect(chooseLink(publicOffer, 'https://layerbench.example/?share=abc')).toEqual({
       kind: 'address',
       url: 'https://layerbench.github.io/layerbench/layouts/qwerty/',
@@ -31,7 +31,7 @@ describe('the link an image prints', () => {
     });
   });
 
-  it('is the short link already made for the exact target, before the portable one', () => {
+  it('is the short link already made for the exact target, before the regular one', () => {
     expect(chooseLink(layerOffer, 'https://layerbench.example/?share=abc')).toEqual({
       kind: 'address',
       url: 'https://layerbench.example/?share=abc',
@@ -39,11 +39,11 @@ describe('the link an image prints', () => {
     });
   });
 
-  it('falls back to the portable link where no public page is ready: nothing is published for it', () => {
+  it('falls back to the regular link where no public page is ready: nothing is published for it', () => {
     expect(chooseLink(layerOffer, null)).toEqual({
       kind: 'address',
       url: `${SITE}analyze?layer=1&layout=qwerty&share=1`,
-      via: 'portable',
+      via: 'regular',
     });
   });
 
@@ -51,23 +51,23 @@ describe('the link an image prints', () => {
     expect(chooseLink(customOffer, null)).toEqual({ kind: 'publish' });
   });
 
-  it('does not print a portable link too long to be read on the card', () => {
-    const long = offer(`/analyze?layer=1&layout=${'x'.repeat(MAX_PORTABLE_LINK_CHARS)}&share=1`, {
+  it('does not print a regular link too long to be read on the card', () => {
+    const long = offer(`/analyze?layer=1&layout=${'x'.repeat(MAX_REGULAR_LINK_CHARS)}&share=1`, {
       kind: 'long',
       reason: 'layer',
     });
     expect(chooseLink(long, null)).toEqual({ kind: 'publish' });
   });
 
-  it('prints a portable link at the bound, whole', () => {
+  it('prints a regular link at the bound, whole', () => {
     const base = offer('/analyze?layer=1&layout=&share=1', { kind: 'long', reason: 'layer' });
-    const room = MAX_PORTABLE_LINK_CHARS - base.link.length;
+    const room = MAX_REGULAR_LINK_CHARS - base.link.length;
     const fits = offer(`/analyze?layer=1&layout=${'x'.repeat(room)}&share=1`, {
       kind: 'long',
       reason: 'layer',
     });
-    expect(fits.link.length).toBe(MAX_PORTABLE_LINK_CHARS);
-    expect(chooseLink(fits, null)).toMatchObject({ kind: 'address', via: 'portable' });
+    expect(fits.link.length).toBe(MAX_REGULAR_LINK_CHARS);
+    expect(chooseLink(fits, null)).toMatchObject({ kind: 'address', via: 'regular' });
   });
 });
 

@@ -393,7 +393,7 @@ describe('the link on the exported image', () => {
     );
   }
 
-  it('prints the portable link of the layer on show with no account and no request', async () => {
+  it('prints the regular link of the layer on show with no account and no request', async () => {
     const user = userEvent.setup();
     const fetcher = vi.spyOn(globalThis, 'fetch');
     renderRoute('/analyze?layout=magic-romak&corpus=en-general&sample=1000&layer=1', {

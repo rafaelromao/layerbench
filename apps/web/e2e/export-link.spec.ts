@@ -285,7 +285,7 @@ test('the whole link is printed on the card, and the preview, the copy and the d
   // A second download is the same picture.
   expect(await pixelsOf(page, await download(page, dialog))).toEqual(await pixelsOf(page, saved));
 
-  expect(asked, 'a portable link is made and printed without asking a server').toEqual([]);
+  expect(asked, 'a regular link is made and printed without asking a server').toEqual([]);
   expect(found).toEqual([]);
 
   // The address opens the view it was made for: its layer, on the reader's own settings.
