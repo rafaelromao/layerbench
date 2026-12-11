@@ -108,7 +108,8 @@ export function createSharePublication(overrides: Partial<PublicationDeps> = {})
   const sending = new Map<string, string>();
   let memory: Attempt | null = null;
   const listeners = new Set<() => void>();
-  let snapshot: PublicationSnapshot = { sending: [], pending: null };
+  /** Seeded from the stored attempt, so a reload shows the retry it left, not a fresh start. */
+  let snapshot: PublicationSnapshot = { sending: [], pending: readSlot()?.target ?? null };
 
   /** A new snapshot, and the views that watch it told, whenever what they show may have changed. */
   function changed() {

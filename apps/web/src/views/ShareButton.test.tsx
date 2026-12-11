@@ -2,7 +2,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as auth from '../auth/github-session.js';
-import { sharePublication } from '../sharing/publication.js';
+import { createSharePublication, sharePublication } from '../sharing/publication.js';
+import { ShortLinkControl } from '../sharing/ShortLinkControl.js';
 import { MAX_STORED_TARGET_CHARS } from '../url/share-contract.js';
 import type { ShareOffer } from '../url/share-offer.js';
 import { ShareButton as SharePress } from './ShareButton.js';
@@ -501,6 +502,23 @@ describe('short-link dialog', () => {
 });
 
 describe('a pending retry', () => {
+  it('shows Retry on the first render after a reload, not a fresh Create', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    const target = '/analyze?layout=qwerty&share=1';
+    sessionStorage.setItem(
+      'layerbench.snapshot.pending',
+      JSON.stringify({ target, key: `${Date.now()}.${crypto.randomUUID()}`, accountId: 1 }),
+    );
+    // A page that starts over builds its service over what the storage kept.
+    render(<ShortLinkControl target={target} publication={createSharePublication()} />);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create short link' })).not.toBeInTheDocument();
+    sessionStorage.clear();
+    auth.useGitHubSession.setState({ status: 'unknown' });
+    vi.unstubAllEnvs();
+  });
+
   it('is dropped when its target is not a valid share', async () => {
     vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
     auth.useGitHubSession.setState({ status: 'signed-in' });

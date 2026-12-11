@@ -246,6 +246,23 @@ describe('an ambiguous attempt', () => {
     expect(requests[1]?.key).toBe(requests[0]?.key);
   });
 
+  it('shows the attempt a reload left from its first snapshot, before anything is asked', async () => {
+    const { service, create, storage } = fixture({
+      transport: async () => ({ kind: 'unavailable' }),
+    });
+    await service.publish(QWERTY);
+
+    const reloaded = create();
+    expect(reloaded.getSnapshot()).toEqual({ sending: [], pending: QWERTY });
+
+    // What the storage holds that is no attempt to retry is not shown as one.
+    storage.set(
+      'layerbench.snapshot.pending',
+      JSON.stringify({ target: '/library?layout=qwerty&share=1', key: 'x', accountId: 1 }),
+    );
+    expect(create().getSnapshot().pending).toBeNull();
+  });
+
   it('ends at the account quota, which proves the key made nothing: another target may go', async () => {
     const answers: PublishOutcome[] = [
       { kind: 'account-quota' },
