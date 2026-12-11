@@ -134,6 +134,99 @@ test('Back and Forward restore a renamed compact local layout', async ({ page })
   expect(new URL(page.url()).searchParams.get('corpus')).toBe('pt-br-general');
 });
 
+test('Back and Forward restore a pending edit and layer just like a fresh open', async ({
+  page,
+}) => {
+  await page.goto('/layout/magic-romak/');
+  const name = page.getByRole('textbox', { name: 'Name', exact: true }).first();
+  await name.fill('History Pending');
+  await name.press('Tab');
+  await expect(page.getByTitle('Unsaved changes', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Next layer' }).click();
+  await expect(page.getByRole('group', { name: 'Layers' })).toContainText('Alpha 2');
+
+  const pendingAddress = page.url();
+  expect(new URL(pendingAddress).searchParams.get('layer')).toBe('1');
+  expect(new URL(pendingAddress).hash).toMatch(/^#layout=inline%3A/);
+
+  await openLibrary(page);
+  await page.goto('/layout/graphite/');
+  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: /Library/ })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page).toHaveURL(pendingAddress);
+  await expect(page.getByRole('textbox', { name: 'Name', exact: true }).first()).toHaveValue(
+    'History Pending',
+  );
+  await expect(page.getByTitle('Unsaved changes', { exact: true })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Layers' })).toContainText('Alpha 2');
+
+  await page.goForward();
+  await expect(page.getByRole('heading', { name: /Library/ })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+
+  await page.goto(pendingAddress);
+  await expect(page.getByRole('textbox', { name: 'Name', exact: true }).first()).toHaveValue(
+    'History Pending',
+  );
+  await expect(page.getByTitle('Unsaved changes', { exact: true })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Layers' })).toContainText('Alpha 2');
+});
+
+test('Undo survives changing layers on the same layout reference', async ({ page }) => {
+  await page.goto('/analyze?layout=magic-romak&corpus=pt-br-general&sample=10000');
+  await page.getByRole('button', { name: /^Key LHI:/ }).click();
+  await page
+    .getByRole('group', { name: 'Edit LHI' })
+    .getByRole('button', { name: 'Swap with…' })
+    .click();
+  await page.getByRole('button', { name: /^Key LHM:/ }).click();
+  await expect(page.getByTitle('Unsaved changes', { exact: true })).toBeVisible();
+  const undo = page.getByRole('region', { name: 'Summary' }).getByRole('button', { name: 'Undo' });
+  await expect(undo).toBeEnabled();
+  const layoutReference = new URL(page.url()).hash;
+  expect(layoutReference).toMatch(/^#layout=inline%3A/);
+
+  await page.getByRole('button', { name: 'Next layer' }).click();
+  await expect(page.getByRole('group', { name: 'Layers' })).toContainText('Alpha 2');
+  expect(new URL(page.url()).hash).toBe(layoutReference);
+
+  await undo.click();
+  await expect(page.getByTitle('Unsaved changes', { exact: true })).toHaveCount(0);
+});
+
+test('Back and Forward restore Compare order and each selected layer', async ({ page }) => {
+  const first = '/compare?layout=magic-romak&b=graphite&layerA=1&corpus=pt-br-general';
+  const second = '/compare?layout=graphite&b=magic-romak&layerB=1&corpus=en-general';
+
+  await page.goto(first);
+  await expect(page.getByRole('group', { name: 'Layers of A' })).toContainText('Alpha 2');
+  await page.goto(second);
+  await expect(page.getByRole('group', { name: 'Layers of B' })).toContainText('Alpha 2');
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/compare\?/);
+  expect(new URL(page.url()).searchParams.get('layout')).toBe('magic-romak');
+  expect(new URL(page.url()).searchParams.get('b')).toBe('graphite');
+  expect(new URL(page.url()).searchParams.get('layerA')).toBe('1');
+  await expect(page.getByRole('group', { name: 'Layers of A' })).toContainText('Alpha 2');
+
+  await page.goForward();
+  expect(new URL(page.url()).searchParams.get('layout')).toBe('graphite');
+  expect(new URL(page.url()).searchParams.get('b')).toBe('magic-romak');
+  expect(new URL(page.url()).searchParams.get('layerB')).toBe('1');
+  await expect(page.getByRole('group', { name: 'Layers of B' })).toContainText('Alpha 2');
+
+  await page.reload();
+  expect(new URL(page.url()).searchParams.get('layout')).toBe('graphite');
+  expect(new URL(page.url()).searchParams.get('b')).toBe('magic-romak');
+  expect(new URL(page.url()).searchParams.get('layerB')).toBe('1');
+  await expect(page.getByRole('group', { name: 'Layers of B' })).toContainText('Alpha 2');
+});
+
 test('ordered public Compare survives reload and keeps its internal query address', async ({
   page,
 }) => {

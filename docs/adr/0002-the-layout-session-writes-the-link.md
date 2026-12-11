@@ -11,3 +11,9 @@ and kept in memory in tests, and the same contract tests run against both.
 A public path is an opening and sharing form, not a second address for the active view. Opening one
 resolves it once to the router's ordinary Analyze or Compare address. Only an explicit Share action
 offers the readable public path; the shell never mirrors an active view into the address bar.
+
+Keeping a public path visible after opening it was also tried with route masking, but the real-browser
+check did not render the view reliably through that mask. Rewriting the address from the shell instead
+would make browser history and router state disagree, and could make a session mistake an external
+navigation for its own link write. Resolve-once redirects avoid both risks while the ordinary
+interactive URL keeps its settings and layer state.
