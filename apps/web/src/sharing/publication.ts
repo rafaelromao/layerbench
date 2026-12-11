@@ -192,7 +192,13 @@ export function createSharePublication(overrides: Partial<PublicationDeps> = {})
   }
 
   async function send(attempt: Attempt, session: string): Promise<PublishResult> {
-    const outcome = await deps.transport(session, attempt.target, attempt.key);
+    let outcome: PublishOutcome;
+    try {
+      outcome = await deps.transport(session, attempt.target, attempt.key);
+    } catch {
+      // The request may have left: it is no answer, and the attempt keeps its key for a retry.
+      return failure('unavailable', MESSAGES.unavailable);
+    }
     if (outcome.kind !== 'created') {
       // The Worker looks a key up before it counts the quota: over it, this key made nothing.
       if (outcome.kind === 'account-quota') end(attempt.key);
@@ -218,13 +224,16 @@ export function createSharePublication(overrides: Partial<PublicationDeps> = {})
       const early = requested && inTheWay(requested, target, null);
       if (early) return early;
       if (target.length > MAX_STORED_TARGET_CHARS)
-        return failure(
-          'too-large',
-          'These layouts are too large for a short link. Copy the regular link instead.',
-        );
-      const checked = await verifyShareTarget(target);
-      if (!checked.ok) return failure('invalid', checked.error);
-      const session = await deps.session();
+        return failure('too-large', 'These layouts are too large for a short link.');
+      let session: SharingSession;
+      try {
+        const checked = await verifyShareTarget(target);
+        if (!checked.ok) return failure('invalid', checked.error);
+        session = await deps.session();
+      } catch {
+        // Nothing has been sent yet: no key is taken, and a later try starts afresh.
+        return failure('unavailable', MESSAGES.unavailable);
+      }
       if (session.kind === 'sign-in') return failure('sign-in', MESSAGES['sign-in']);
       if (session.kind === 'unavailable') return failure('unavailable', MESSAGES.unavailable);
       // Everything above waited: look again, and decide with no await before the slot is taken.

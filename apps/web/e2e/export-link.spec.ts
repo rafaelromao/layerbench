@@ -324,6 +324,30 @@ test('Compare prints the pair as it is, A before B, and no setting', async ({ pa
   expect(found).toEqual([]);
 });
 
+test('the longest regular link of a bundled pair is printed whole, in a size that can be read', async ({
+  page,
+}) => {
+  test.slow();
+  const asked = watchShares(page);
+  // The two longest bundled names, each on its second layer: the longest a regular link gets.
+  await page.goto(
+    '/compare?layout=hands-down-promethium&b=hands-down-vibranium&layerA=1&layerB=1&corpus=en-general&sample=10000&heat=usage',
+  );
+  const dialog = await openExport(page);
+  await dialog.getByRole('checkbox', { name: PRINT }).check();
+  await expect(dialog.getByRole('button', { name: 'Download PNG' })).toBeEnabled({
+    timeout: 30_000,
+  });
+  const link = await printedLink(page, await previewSvg(page));
+  expect(link.text).toContain('hands-down-promethium');
+  expect(link.text).toContain('hands-down-vibranium');
+  expect(link.text.length).toBeLessThanOrEqual(140);
+  expect(link.x).toBeGreaterThanOrEqual(PAD - 1);
+  expect(link.x + link.width).toBeLessThanOrEqual(CARD - PAD + 1);
+  expect(link.size).toBeGreaterThanOrEqual(16);
+  expect(asked).toEqual([]);
+});
+
 test('a short link made in Share is the one Export prints, at no second charge', async ({
   page,
 }) => {

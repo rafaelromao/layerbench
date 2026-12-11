@@ -37,9 +37,15 @@ describe('one publication implementation', () => {
 
   it('keeps the pending attempt and its idempotency key in the service alone', () => {
     expect(using(/layerbench\.snapshot\.pending/)).toEqual(['sharing/publication.ts']);
-    expect(using(/idempotencyKey|crypto\.randomUUID\(\)/)).toEqual(
-      expect.not.arrayContaining(['views/ShareButton.tsx', 'export/ShareImageDialog.tsx']),
-    );
+    // The key is minted by the service and only carried by the transport: nowhere else.
+    expect(using(/deps\.uuid\(\)/)).toEqual(['sharing/publication.ts']);
+    expect(using(/idempotencyKey/)).toEqual(['url/snapshot-api.ts']);
+    for (const path of [
+      'views/ShareButton.tsx',
+      'export/ShareImageDialog.tsx',
+      'sharing/ShortLinkControl.tsx',
+    ])
+      expect(read(join(src, path)), path).not.toMatch(/randomUUID|sessionStorage/);
   });
 
   it('has Share and Export publish through the shared control and service, not each its own', () => {

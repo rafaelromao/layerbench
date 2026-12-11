@@ -195,7 +195,9 @@ _Avoid_: magic, advanced key, extra feature
 The one action that shares what **Analyze** or **Compare** shows. It shares layouts and nothing of the
 analysis: the layout, or the two of a comparison in order, its contents if it is custom or edited, and
 the layer each shows. The text, rule set and every other setting stay with the sender, and whoever opens
-the link uses their own, or the defaults. **Export image** prints the same link, chosen the same way.
+the link uses their own, or the defaults. **Export image** prints one of the same links for the view:
+its **Public link**, else a short link already made for it, else its **Regular link** where that is
+short enough.
 _Avoid_: analysis link, snapshot link
 
 **Regular link**:

@@ -419,9 +419,9 @@ settings by word. Because of that, sharing never stops for a custom text or a ru
 missing, still loading or private to you. A layout still has to fit the link's size limits.
 
 **Share link**, and **Export** when it prints a link on an image (see [Sharing an
-image](#sharing-an-image)), choose a view's link in one way, and you are never asked to choose a
+image](#sharing-an-image)), work from the same links for a view, and you are never asked to choose a
 format. An unchanged bundled or community layout (or two, in Compare) with the first layer shown has a
-public address (see below), which is free, needs no sign-in or agreement, and is the same whatever
+public link (see below), which is free, needs no sign-in or agreement, and is the same whatever
 settings you are looking at it on; **Share link** copies it at once. Any other view, a selected layer
 other than the first or a custom or edited layout, has a regular link, and a short link if you
 create one, so **Share link** opens a dialog instead. It holds the regular link to copy, which needs
@@ -486,7 +486,7 @@ place. Your own saved layouts, even of the same name, are never opened by these 
 
 The social preview of a public link is specific to the layout or the pair, and its address is only
 shared once the static page that carries it is published; until then, **Share link** offers the
-regular link above, without signing in, and never a public address that might not exist. A short link's `/?share=<id>` is different: it keeps the layouts as you
+regular link above, without signing in, and never a public link that might not exist. A short link's `/?share=<id>` is different: it keeps the layouts as you
 shared them, custom ones included, and its preview is always the generic card. All of these addresses stay
 on `layerbench.github.io`; the sign-in server is an internal service no link names.
 
@@ -531,9 +531,9 @@ picture about as high as one layout's. It also holds:
   **Settings** says them, so a picture of one text is not read as a picture of another.
 - **A link, if you choose one.** The footer names LayerBench and, when you tick **Print the link to
   this view**, the address of the view the image was made from, in the preview and in every
-  downloaded or copied picture. It is the link **Share link** gives for that view
-  ([Sharing a link](#sharing-a-link)), in the same order: its public address, if it has one; else a
-  short link already made for the same view; else its regular link, if that is short enough to be
+  downloaded or copied picture. It is one of the links **Share link** gives for that view
+  ([Sharing a link](#sharing-a-link)), the first that applies: its public link, if it has one; else a
+  short link already made for the same view, here or in **Share link**; else its regular link, if that is short enough to be
   printed whole; else a short link, which the dialog offers to create, asks you first, says is public
   and unlisted and needs you signed in for, and prints at once when it is made. Like every link, it
   is of the layouts and the layers, not of the numbers: the settings the picture was made on are the

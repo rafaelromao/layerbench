@@ -200,6 +200,37 @@ describe('an ambiguous attempt', () => {
     expect(requests).toHaveLength(6);
   });
 
+  it('is ambiguous too when the request throws: an answer, never a rejection, with the key kept', async () => {
+    let calls = 0;
+    const { service, requests } = fixture({
+      transport: async () => {
+        if (++calls === 1) throw new Error('the connection dropped');
+        return { kind: 'created', id: 'Ab43Kd' };
+      },
+    });
+
+    expect(await service.publish(QWERTY)).toMatchObject({ ok: false, kind: 'unavailable' });
+    expect(service.getSnapshot().pending).toBe(QWERTY);
+    expect(await service.publish(QWERTY)).toEqual({
+      ok: true,
+      url: 'https://layerbench.test/?share=Ab43Kd',
+    });
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.key).toBe(requests[0]?.key);
+  });
+
+  it('answers unavailable, with no key taken, when the session cannot be read', async () => {
+    const { service, requests } = fixture({
+      session: async () => {
+        throw new Error('the sign-in server failed');
+      },
+    });
+
+    expect(await service.publish(QWERTY)).toMatchObject({ ok: false, kind: 'unavailable' });
+    expect(service.getSnapshot().pending).toBeNull();
+    expect(requests).toHaveLength(0);
+  });
+
   it('is replayed with its key after a reload, by a service that only has the storage', async () => {
     const answers: PublishOutcome[] = [{ kind: 'unavailable' }, { kind: 'created', id: 'Ab43Kd' }];
     const { service, create, requests } = fixture({
@@ -381,7 +412,7 @@ describe('one message for each way it can fail', () => {
     expect(await service.publish(huge)).toMatchObject({
       ok: false,
       kind: 'too-large',
-      message: 'These layouts are too large for a short link. Copy the regular link instead.',
+      message: 'These layouts are too large for a short link.',
     });
     expect(requests).toHaveLength(0);
   });

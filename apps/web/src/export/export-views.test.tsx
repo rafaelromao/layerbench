@@ -341,7 +341,8 @@ describe('Export image in Compare', () => {
 
 /**
  * The link on the image is the one of the view as the image shows it, asked for at the click:
- * what is edited, chosen or navigated afterwards, while the link is made, is not in it.
+ * what is edited, chosen or navigated while the link is made leaves the image with no link, never
+ * with one of another view.
  */
 describe('the link on the exported image', () => {
   const requests = (fetcher: { mock: { calls: unknown[][] } }) =>
@@ -397,7 +398,7 @@ describe('the link on the exported image', () => {
     expect(requests(fetcher)).toHaveLength(0);
   }, 60_000);
 
-  it('asks for the layer on show when the image was made, not the one chosen while its link is made', async () => {
+  it('leaves the image without a link when another layer is chosen while its link is made', async () => {
     const user = userEvent.setup();
     const fetcher = signedIn();
     renderRoute('/analyze?layout=magic-romak&corpus=en-general&sample=1000&layer=1', {
@@ -420,13 +421,13 @@ describe('the link on the exported image', () => {
       compression.release();
     }
     await compression.finished;
-    // An edited layout only a stored link can carry: made on request, for the layer it was asked on.
-    await user.click(await within(dialog()).findByRole('checkbox', { name: /agree to publish/i }));
-    await user.click(within(dialog()).getByRole('button', { name: 'Create short link' }));
-    await waitFor(() => expect(requests(fetcher)).toHaveLength(1));
-    const init = requests(fetcher)[0]?.[1] as RequestInit | undefined;
-    const sent = JSON.parse(String(init?.body)) as { target: string };
-    expect(new URLSearchParams(sent.target.split('#')[0]?.split('?')[1]).get('layer')).toBe('1');
+    // Never a link of the layer the image is not of, and none made unasked.
+    expect(
+      await within(dialog()).findByText(/view changed while the image was prepared/),
+    ).toBeInTheDocument();
+    expect(within(dialog()).queryByRole('button', { name: 'Create short link' })).toBeNull();
+    expect(within(dialog()).queryByRole('checkbox', { name: /Print the link/ })).toBeNull();
+    expect(requests(fetcher)).toHaveLength(0);
   }, 60_000);
 
   it('leaves the image without a link when the layout is edited while its link is made', async () => {
@@ -469,19 +470,18 @@ describe('the link on the exported image', () => {
 describe('the link on the exported comparison', () => {
   afterEach(() => sharePublication.reset());
 
-  it('is the pair as the image shows it, A before B and each on its layer, whatever follows', async () => {
+  const shown = (fetcher: { mock: { calls: unknown[][] } }) =>
+    fetcher.mock.calls.filter(([url]) => String(url).includes('/api/share'));
+
+  it('prints the pair as the image shows it, A before B and each on its layer', async () => {
     const user = userEvent.setup();
     const fetcher = vi.spyOn(globalThis, 'fetch');
-    const source = renderRoute(
-      '/compare?layout=qwerty&b=magic-romak&layerB=1&corpus=en-general&sample=1000',
-      { storage: freshStorage() },
-    );
+    renderRoute('/compare?layout=qwerty&b=magic-romak&layerB=1&corpus=en-general&sample=1000', {
+      storage: freshStorage(),
+    });
     await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
 
     await user.click(exportButton());
-    // The pair is turned around behind the dialog (the address changes, as Back would): the image
-    // and its link are of the pair that was asked for.
-    source.push('/compare?layout=magic-romak&b=qwerty&layerA=1&corpus=en-general&sample=1000');
     await user.click(
       await within(dialog()).findByRole('checkbox', { name: 'Print the link to this view' }),
     );
@@ -491,8 +491,27 @@ describe('the link on the exported comparison', () => {
       ),
     );
     expect(await previewSvg()).not.toMatch(/corpus=|sample=|heat=|rules=/);
-    expect(fetcher.mock.calls.filter(([url]) => String(url).includes('/api/share'))).toHaveLength(
-      0,
+    expect(shown(fetcher)).toHaveLength(0);
+  }, 60_000);
+
+  it('leaves the image without a link when the pair is turned around while its link is made', async () => {
+    const user = userEvent.setup();
+    const fetcher = vi.spyOn(globalThis, 'fetch');
+    const source = renderRoute(
+      '/compare?layout=qwerty&b=magic-romak&layerB=1&corpus=en-general&sample=1000',
+      { storage: freshStorage() },
     );
+    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+
+    await user.click(exportButton());
+    // The pair is turned around behind the dialog (the address changes, as Back would): the link
+    // the click asked for is of a pair the image no longer sits on, so the image carries none.
+    source.push('/compare?layout=magic-romak&b=qwerty&layerA=1&corpus=en-general&sample=1000');
+    expect(
+      await within(dialog()).findByText(/view changed while the image was prepared/),
+    ).toBeInTheDocument();
+    expect(within(dialog()).queryByRole('checkbox', { name: /Print the link/ })).toBeNull();
+    expect(await previewSvg()).not.toContain('share=1');
+    expect(shown(fetcher)).toHaveLength(0);
   }, 60_000);
 });
