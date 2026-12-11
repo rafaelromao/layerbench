@@ -71,6 +71,7 @@ import {
 } from '../../proposals/proposals.js';
 import { libraryLayoutNamed } from '../../proposals/target.js';
 import { useProposalUrl } from '../../proposals/use-proposal.js';
+import { freezeLink } from '../../sharing/link-choice.js';
 import { toast } from '../../state/toasts.js';
 import { useCollection, useStorage } from '../../storage/use-storage.js';
 import { addressTooLong } from '../../url/address-budget.js';
@@ -930,8 +931,8 @@ export function Workbench({
         : 'Available once the analysis has caught up with your edits';
   const exportImage = () => {
     if (!shown || !current) return;
-    setSharing(
-      analyzeImage(
+    setSharing({
+      ...analyzeImage(
         {
           layout: state.layout,
           compiled: state.compiled,
@@ -944,7 +945,9 @@ export function Workbench({
         params.heat,
         settingsSummary(settings, corpora),
       ),
-    );
+      // Asked for now, with the layout and layer the image shows, and kept with it.
+      link: freezeLink(shareLink),
+    });
   };
 
   const clearOutline = useCallback(() => {
@@ -1623,13 +1626,7 @@ export function Workbench({
         <SubmitDialog layout={submitted} dirty={state.dirty} onClose={() => setSubmitting(false)} />
       )}
 
-      {sharing && (
-        <ShareImageDialog
-          image={sharing}
-          linkSource={{ createTarget: shareLink }}
-          onClose={() => setSharing(null)}
-        />
-      )}
+      {sharing && <ShareImageDialog image={sharing} onClose={() => setSharing(null)} />}
 
       {choosing && (
         <ProposeDialog

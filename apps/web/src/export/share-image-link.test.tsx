@@ -1,11 +1,14 @@
 import { bundledLayout, compileLayout } from '@layerbench/core';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useGitHubSession } from '../auth/github-session.js';
-import type { ShareOffer } from '../url/share-offer.js';
-import * as links from './image-link.js';
-import { type ShareImage, ShareImageDialog, type ShareLinkSource } from './ShareImageDialog.js';
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
+import * as auth from '../auth/github-session.js';
+import { type FrozenLink, freezeLink } from '../sharing/link-choice.js';
+import { sharePublication } from '../sharing/publication.js';
+import { ShortLinkControl } from '../sharing/ShortLinkControl.js';
+import { encodeInlineSnapshot } from '../url/inline.js';
+import { captureShareOffer, type ShareOffer } from '../url/share-offer.js';
+import { type ShareImage, ShareImageDialog } from './ShareImageDialog.js';
 import * as card from './share-card.js';
 
 vi.mock('./share-card.js', async (importOriginal) => {
@@ -19,15 +22,11 @@ vi.mock('./share-card.js', async (importOriginal) => {
     canCopyImage: vi.fn(() => true),
   };
 });
-vi.mock('./image-link.js', () => ({
-  createdImageLink: vi.fn(() => null),
-  createImageLink: vi.fn(),
-}));
 
 const qwerty = bundledLayout('qwerty');
 if (!qwerty) throw new Error('no Qwerty');
 const compiled = compileLayout(qwerty);
-const image: ShareImage = {
+const base: ShareImage = {
   boards: [
     {
       tag: null,
@@ -45,20 +44,23 @@ const image: ShareImage = {
   heatNote: null,
   settings: 'English',
 };
-const PATH = '/analyze?layout=qwerty&share=1';
-const TARGET: ShareOffer = {
-  path: PATH,
-  link: `https://layerbench.github.io${PATH}`,
-  decision: { kind: 'long', reason: 'custom' },
-};
-const SHORT = 'https://layerbench.github.io/?share=Ab3dE9';
 
-const open = (source: ShareLinkSource | undefined) =>
-  render(<ShareImageDialog image={image} linkSource={source} onClose={() => {}} />);
-const source = (over: Partial<ShareLinkSource> = {}): ShareLinkSource => ({
-  createTarget: vi.fn(async () => TARGET),
-  ...over,
-});
+const SITE = 'https://layerbench.example';
+/** A static public page: free to print, which needs no account. */
+const PUBLIC_URL = 'https://layerbench.github.io/layerbench/layouts/qwerty/';
+const publicOffer: ShareOffer = {
+  path: '/analyze?layout=qwerty&share=1',
+  link: `${SITE}/analyze?layout=qwerty&share=1`,
+  decision: { kind: 'public', url: PUBLIC_URL },
+};
+/** The shares Share makes: a layer other than the first (a portable link) and an edited layout (a stored one). */
+let layerOffer: ShareOffer;
+let editedOffer: ShareOffer;
+const SHORT = `${location.origin}/?share=Ab3dE9`;
+
+const frozen = (offer: ShareOffer): Promise<FrozenLink> => Promise.resolve({ offer });
+const open = (link: Promise<FrozenLink> | undefined) =>
+  render(<ShareImageDialog image={{ ...base, link }} onClose={() => {}} />);
 /** The text of the card in the preview. */
 async function previewSvg(): Promise<string> {
   const img = await screen.findByRole('img', { name: /Preview of the image/ });
@@ -66,122 +68,198 @@ async function previewSvg(): Promise<string> {
   return decodeURIComponent(src.slice(src.indexOf(',') + 1));
 }
 const lastLink = () => vi.mocked(card.composeCard).mock.calls.at(-1)?.[0].link;
+const created = (id: string) =>
+  new Response(JSON.stringify({ id }), {
+    status: 201,
+    headers: { 'Content-Type': 'application/json' },
+  });
+let fetcher: MockInstance<typeof fetch>;
+const requests = () => fetcher.mock.calls.filter(([url]) => String(url).includes('/api/share'));
+/** Consent is explicit: tick it, then press the button, as a person would. */
+async function createShort(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole('checkbox', { name: /agree to publish/i }));
+  await user.click(screen.getByRole('button', { name: 'Create short link' }));
+}
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
   vi.mocked(card.composeCard).mockClear();
-  vi.mocked(links.createImageLink).mockReset();
-  vi.mocked(links.createdImageLink).mockReturnValue(null);
-  useGitHubSession.setState({ status: 'signed-in' });
+  sharePublication.reset();
+  auth.useGitHubSession.setState({ status: 'signed-in' });
+  vi.spyOn(auth, 'sharingSession').mockResolvedValue({
+    kind: 'ready',
+    session: 'sealed',
+    accountId: 1,
+  });
+  fetcher = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => created('Ab3dE9'));
+  layerOffer = await captureShareOffer(
+    { route: 'analyze', a: { ref: 'romak', layer: 1 } },
+    null,
+    SITE,
+    '/',
+  );
+  const { blob } = await encodeInlineSnapshot(qwerty);
+  editedOffer = await captureShareOffer(
+    { route: 'analyze', a: { ref: `inline:${blob}`, layer: 0 } },
+    null,
+    SITE,
+    '/',
+  );
 });
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
-  useGitHubSession.setState({ status: 'unknown' });
+  auth.useGitHubSession.setState({ status: 'unknown' });
 });
 
 describe('the link on an exported image', () => {
   it('prints no address and publishes nothing when the preview opens', async () => {
-    open(source());
+    open(frozen(editedOffer));
     const svg = await previewSvg();
-    expect(svg).not.toContain('layerbench.github.io');
-    expect(links.createImageLink).not.toHaveBeenCalled();
+    expect(svg).not.toContain('layerbench.example');
+    expect(requests()).toHaveLength(0);
     expect(lastLink()).toBeNull();
   });
 
-  it('publishes only when asked, then prints the whole address the preview and the PNG share', async () => {
-    vi.mocked(links.createImageLink).mockResolvedValue({ ok: true, url: SHORT });
-    open(source());
-    await userEvent.click(await screen.findByRole('button', { name: 'Create short link' }));
-    expect(links.createImageLink).toHaveBeenCalledExactlyOnceWith(PATH);
-    await waitFor(async () => expect(await previewSvg()).toContain(SHORT));
+  it('publishes only with consent and a press, then prints the whole address preview and PNG share', async () => {
+    const user = userEvent.setup();
+    open(frozen(editedOffer));
+    const press = await screen.findByRole('button', { name: 'Create short link' });
+    // The consent is the Share dialog's own: nothing is sent before it is given.
+    expect(press).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: /agree to publish/i }));
+    await user.click(press);
     await waitFor(() => expect(lastLink()).toBe(SHORT));
+    expect(requests()).toHaveLength(1);
+    expect(await previewSvg()).toContain(SHORT);
+    expect(screen.getByRole('checkbox', { name: 'Print the link to this view' })).toBeChecked();
     // The PNG offered is the one of the card that shows the link.
-    await waitFor(() => expect(card.renderPng).toHaveBeenLastCalledWith(expect.anything()));
-    const rendered = vi.mocked(card.renderPng).mock.calls.at(-1)?.[0];
-    expect(rendered?.svg).toContain(SHORT);
+    await waitFor(() => {
+      const rendered = vi.mocked(card.renderPng).mock.calls.at(-1)?.[0];
+      expect(rendered?.svg).toContain(SHORT);
+    });
   });
 
   it('discloses what publishing means before it is done', async () => {
-    open(source());
-    expect(await screen.findByText(/public and unlisted/)).toBeInTheDocument();
+    open(frozen(editedOffer));
+    expect(await screen.findByText(/not for private information/)).toBeInTheDocument();
     expect(screen.getByText(/Nothing is published unless you create it here/)).toBeInTheDocument();
   });
 
-  it('reuses a link made for the exact target, and prints it only when chosen', async () => {
-    vi.mocked(links.createdImageLink).mockReturnValue(SHORT);
-    open(source());
+  it('reuses the short link Share made for the exact target, with no second request', async () => {
+    await sharePublication.publish(editedOffer.path);
+    expect(requests()).toHaveLength(1);
+    const user = userEvent.setup();
+    open(frozen(editedOffer));
     const box = await screen.findByRole('checkbox', { name: 'Print the link to this view' });
     expect(screen.queryByRole('button', { name: 'Create short link' })).toBeNull();
+    // Printed only when chosen.
     expect(await previewSvg()).not.toContain(SHORT);
-    await userEvent.click(box);
+    await user.click(box);
     await waitFor(async () => expect(await previewSvg()).toContain(SHORT));
-    expect(links.createImageLink).not.toHaveBeenCalled();
+    expect(requests()).toHaveLength(1);
+  });
+
+  it('leaves the short link it made for Share to show, with no second request', async () => {
+    const user = userEvent.setup();
+    open(frozen(editedOffer));
+    await createShort(user);
+    await waitFor(() => expect(lastLink()).toBe(SHORT));
+    // Share, asked for the same target, has the link already.
+    render(<ShortLinkControl target={editedOffer.path} />);
+    expect(await screen.findByLabelText('Short link to copy')).toHaveValue(SHORT);
+    expect(requests()).toHaveLength(1);
   });
 
   it('prints a static public address with no sign-in or publication', async () => {
-    useGitHubSession.setState({ status: 'signed-out' });
-    const pub = 'https://layerbench.github.io/compare/qwerty/colemak/';
-    open(
-      source({
-        createTarget: async () => ({ ...TARGET, decision: { kind: 'public', url: pub } }),
-      }),
-    );
+    auth.useGitHubSession.setState({ status: 'signed-out' });
+    open(frozen(publicOffer));
     await userEvent.click(await screen.findByRole('checkbox', { name: /Print the link/ }));
-    await waitFor(async () => expect(await previewSvg()).toContain(pub));
-    expect(links.createImageLink).not.toHaveBeenCalled();
+    await waitFor(async () => expect(await previewSvg()).toContain(PUBLIC_URL));
+    expect(requests()).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: /Sign in/ })).toBeNull();
+  });
+
+  it('prefers the public address to a short link already made for the same view', async () => {
+    await sharePublication.publish(publicOffer.path);
+    open(frozen(publicOffer));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Print the link/ }));
+    await waitFor(() => expect(lastLink()).toBe(PUBLIC_URL));
+  });
+
+  it('falls back to the portable link where no public page is ready, signed out, publishing nothing', async () => {
+    auth.useGitHubSession.setState({ status: 'signed-out' });
+    open(frozen(layerOffer));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Print the link/ }));
+    await waitFor(() => expect(lastLink()).toBe(layerOffer.link));
+    expect(layerOffer.link).toContain('layer=1');
+    // The card is SVG text, where an ampersand is written out.
+    expect(await previewSvg()).toContain(layerOffer.link.replaceAll('&', '&amp;'));
+    expect(requests()).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Create short link' })).toBeNull();
   });
 
   it('asks a signed-out user to sign in, and still exports without a link', async () => {
-    useGitHubSession.setState({ status: 'signed-out' });
-    open(source());
+    auth.useGitHubSession.setState({ status: 'signed-out' });
+    open(frozen(editedOffer));
     expect(await screen.findByRole('button', { name: 'Sign in with GitHub' })).toBeInTheDocument();
-    expect(await previewSvg()).not.toContain('layerbench.github.io');
+    expect(await previewSvg()).not.toContain('layerbench.example');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Download PNG' })).toBeEnabled());
+    expect(requests()).toHaveLength(0);
   });
 
   it('says why a view with no link cannot have one (a custom corpus), and exports without', async () => {
     open(
-      source({
-        createTarget: async () => {
-          throw new Error('A custom text cannot be shared.');
-        },
+      freezeLink(async () => {
+        throw new Error('A custom text cannot be shared.');
       }),
     );
     expect(await screen.findByText(/A custom text cannot be shared\./)).toBeInTheDocument();
     expect(screen.getByText(/exported without a link/)).toBeInTheDocument();
-    expect(await previewSvg()).not.toContain('layerbench.github.io');
+    expect(await previewSvg()).not.toContain('layerbench.example');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Download PNG' })).toBeEnabled());
+  });
+
+  it('says the view changed where its link was not for the layouts shown, and exports without', async () => {
+    open(freezeLink(async () => null));
+    expect(await screen.findByText(/view changed while the image was prepared/)).toBeVisible();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Download PNG' })).toBeEnabled());
   });
 
   it('says a link could not be made and keeps the image without one', async () => {
-    vi.mocked(links.createImageLink).mockResolvedValue({
-      ok: false,
-      error: 'You have created ten links today. Try again tomorrow (UTC).',
-    });
-    open(source());
-    await userEvent.click(await screen.findByRole('button', { name: 'Create short link' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/ten links today/);
-    expect(await previewSvg()).not.toContain('layerbench.github.io');
+    fetcher.mockImplementation(
+      async () => new Response('{}', { status: 429, headers: { 'X-Quota': 'account' } }),
+    );
+    const user = userEvent.setup();
+    open(frozen(editedOffer));
+    await createShort(user);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(await previewSvg()).not.toContain('layerbench.example');
     expect(lastLink()).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Download PNG' })).toBeEnabled());
   });
 
-  it('says short links are unavailable when sharing is off', async () => {
+  it('says short links are unavailable when sharing is off, and the image still exports', async () => {
     vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'false');
-    open(source());
+    open(frozen(editedOffer));
     expect(await screen.findByText(/Short links are unavailable/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Download PNG' })).toBeEnabled());
   });
 
-  it('does not make a new link for a cosmetic choice such as All layers or the credit', async () => {
-    const target = vi.fn(async () => TARGET);
-    vi.mocked(links.createdImageLink).mockReturnValue(SHORT);
-    open({ createTarget: target });
-    await userEvent.click(await screen.findByRole('checkbox', { name: /Print the link/ }));
-    await waitFor(() => expect(lastLink()).toBe(SHORT));
-    expect(target).toHaveBeenCalledTimes(1);
-    expect(links.createImageLink).not.toHaveBeenCalled();
+  it('asks for nothing again for a cosmetic choice such as the credit or the printed link', async () => {
+    const make = vi.fn(async () => layerOffer);
+    const link = freezeLink(make);
+    const user = userEvent.setup();
+    open(link);
+    await user.click(await screen.findByRole('checkbox', { name: /Print the link/ }));
+    await waitFor(() => expect(lastLink()).toBe(layerOffer.link));
+    await user.click(screen.getByRole('checkbox', { name: /Print the link/ }));
+    await waitFor(() => expect(lastLink()).toBeNull());
+    expect(make).toHaveBeenCalledTimes(1);
+    expect(requests()).toHaveLength(0);
   });
 
-  it('has no link controls without a source', async () => {
+  it('has no link controls without a link', async () => {
     open(undefined);
     await previewSvg();
     expect(screen.queryByText('Link on the image')).toBeNull();

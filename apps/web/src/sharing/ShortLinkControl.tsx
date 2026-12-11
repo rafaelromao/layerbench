@@ -24,10 +24,13 @@ export async function copyLink(value: string, input: HTMLInputElement | null) {
 export function ShortLinkControl({
   target,
   publication = sharePublication,
+  onCreated,
 }: {
   /** The canonical path of what is shared, `ShareOffer.path`: the identity of its link. */
   target: string;
   publication?: SharePublication;
+  /** Called with the link when this control's own press made it (not when one was already there). */
+  onCreated?: (url: string) => void;
 }) {
   const state = useSyncExternalStore(publication.subscribe, publication.getSnapshot);
   const status = useGitHubSession((session) => session.status);
@@ -45,7 +48,10 @@ export function ShortLinkControl({
     setError(null);
     setAttempt(null);
     const result = await publication.publish(target);
-    if (result.ok) return;
+    if (result.ok) {
+      onCreated?.(result.url);
+      return;
+    }
     setError(result.message);
     setNeedsSignIn(result.kind === 'sign-in');
     setAttempt(result.attempt ?? null);
