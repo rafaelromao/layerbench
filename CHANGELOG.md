@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.4.0 (2026-12-11)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### Breaking Changes
+* refactor(web)!: replace analysis snapshots with a minimal layout-sharing contract by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/269
+### Features
+* feat(web): move the language chips into the Summary, above the metrics by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/201
+* feat(library): add a Bundled layouts switch to Rank and filter by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/205
+* feat(web): put Key and A word in the Board tab, Legend and Summary in the board's card by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/206
+* feat(editor): keep the board in sight on a phone under the Board, Combos and Special Behaviors tabs by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/207
+* feat(web): add Export image to Analyze and Compare by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/210
+* feat(web): add the Summary, a rounded border and all layers to the exported image by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/211
+* feat(web): draw the two layouts side by side when Compare exports all layers by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/212
+* feat(web): show the Legend as a popup, shorten Export, and fit the export dialog to a phone by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/214
+* feat(rules): rate HSB and Onehand, redraw the Layer taps ruler, and draw the usage cards' bars by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/225
+* feat(rules): rate FSB on the Doc's scissors ruler carried to each rule set's count by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/226
+* feat(web): make Analyze and Compare links portable by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/222
+* feat(worker): store and expire D1 snapshot links by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/236
+* feat(analysis): rate inward and outward rolls in the summary by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/241
+* feat(web): create and open snapshot share links by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/238
+* feat(web): open public layouts and comparisons from readable static URLs by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/244
+* feat(web): choose public or stored links from one Share button by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/248
+* feat(web): print matching share links on exported images by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/243
+* feat(worker): email the owner when snapshot sharing is hard-blocked by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/252
+* feat(web): generate and publish social previews for public layouts and comparisons by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/249
+* feat(web): show readable public URLs in the address bar for eligible Analyze and Compare views by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/261
+### Bug Fixes
+* fix(editor): show the whole board when a pick is armed; Undo and Redo no longer scroll by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/200
+* fix(rules): measure trigram categories and hand balance on finger presses alone by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/199
+* fix(library): keep a card still when its language chip re-ranks the list by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/203
+* fix(editor): give A word, typed English examples by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/208
+* fix(deps): remove outdated claude skills by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/223
+* fix(editor): Save saves over a custom layout that was not found when it opened by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/228
+* fix(web): use a layout-neutral social preview by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/229
+* fix(web): validate the new JPEG social preview by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/231
+* fix(editor): move undo and redo beside summary languages by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/239
+* fix(analysis): recognize shifted dead keys with case folded by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/247
+* fix(analysis): separate case folding from modifier-dependent typing by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/254
+* fix(editor): explain unreachable thumb bindings by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/258
+* fix(ci): enable production short-link sharing by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/268
+* fix(editor): keep oversized drafts available locally by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/289
+
+## New Contributors
+* @dependabot[bot] made their first contribution in https://github.com/rafaelromao/layerbench/pull/262
+
+**Full Changelog**: https://github.com/rafaelromao/layerbench/compare/v0.3.0...v0.4.0
+
 ## 0.3.0 (2026-11-17)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
