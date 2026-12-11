@@ -1,4 +1,4 @@
-import { useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { signIn, useGitHubSession } from '../auth/github-session.js';
 import { toast } from '../state/toasts.js';
 import { type SharePublication, sharePublication } from './publication.js';
@@ -42,6 +42,10 @@ export function ShortLinkControl({
   const enabled = import.meta.env.VITE_SNAPSHOT_SHARING_ENABLED === 'true';
   const short = publication.linkFor(target);
   const busy = state.sending.includes(target);
+  // A link just made, or one made elsewhere, is put in reach to be copied.
+  useEffect(() => {
+    if (short) input.current?.focus();
+  }, [short]);
 
   const publish = async () => {
     if (!consent || busy || short) return;
@@ -69,7 +73,6 @@ export function ShortLinkControl({
               className="input input-bordered w-full"
               value={short}
               readOnly
-              autoFocus
               onFocus={(e) => e.currentTarget.select()}
             />
           </label>
