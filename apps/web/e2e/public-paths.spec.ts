@@ -21,6 +21,32 @@ test('a layout path opens Analyze with the link defaults, with or without the sl
   }
 });
 
+test('a public layout address survives app load and reload', async ({ page }) => {
+  await page.route('**/preview/manifest.json', (route) =>
+    route.fulfill({
+      json: {
+        version: 1,
+        app: 'app',
+        community: 'community',
+        renderer: 'renderer',
+        layouts: ['magic-romak'],
+        compares: [],
+        aliases: {},
+        images: {},
+        pages: 1,
+      },
+    }),
+  );
+  await page.goto('/layout/magic-romak/');
+  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page).toHaveURL(/\/layout\/magic-romak\/$/);
+
+  await page.reload();
+
+  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page).toHaveURL(/\/layout\/magic-romak\/$/);
+});
+
 test('a compare path keeps the order, and a layout can meet itself', async ({ page }) => {
   await page.goto('/compare/magic-romak/graphite/');
   await expect(page).toHaveURL(/\/compare\?b=graphite&layout=magic-romak$/);

@@ -24,7 +24,7 @@ export async function publishedCatalog(): Promise<PublishedCatalog | null> {
   if (loaded) return loaded;
   try {
     const response = await fetch(
-      new URL('catalog.json', new URL(import.meta.env.BASE_URL, location.origin)),
+      new URL('preview/manifest.json', new URL(import.meta.env.BASE_URL, location.origin)),
     );
     if (!response.ok) return null;
     const value: unknown = await response.json();
