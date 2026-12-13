@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { track } from '../analytics/client.js';
 import { signIn, useGitHubSession } from '../auth/github-session.js';
 import { toast } from '../state/toasts.js';
 import { type SharePublication, sharePublication } from './publication.js';
@@ -9,9 +10,11 @@ export async function copyLink(value: string, input: HTMLInputElement | null) {
     if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
     await navigator.clipboard.writeText(value);
     toast.info('Copied the link');
+    return true;
   } catch {
     input?.focus();
     input?.select();
+    return false;
   }
 }
 
@@ -56,6 +59,7 @@ export function ShortLinkControl({
       onCreated?.(result.url);
       return;
     }
+    track('operation_failed', { operation: 'share', category: 'unavailable' });
     setError(result.message);
     setNeedsSignIn(result.kind === 'sign-in');
     setAttempt(result.attempt ?? null);

@@ -7,6 +7,7 @@ import {
   redirect,
 } from '@tanstack/react-router';
 import { type ComponentType, lazy, Suspense } from 'react';
+import { recordShare } from './analytics/sharing.js';
 import { ErrorAlert } from './components/ErrorAlert.js';
 import {
   NotFoundScreen,
@@ -86,7 +87,7 @@ const homeRoute = createRoute({
     if (oauth || code.kind === 'absent') throw redirect({ to: '/library', search, replace: true });
     return { snapshotCode: code };
   },
-  loader: async ({ context }) => {
+  loader: async ({ context, preload, abortController }) => {
     const code = context.snapshotCode;
     if (code.kind !== 'code' || import.meta.env.VITE_SNAPSHOT_SHARING_ENABLED !== 'true')
       return { status: code.kind === 'invalid' ? 'invalid' : 'unavailable' };
@@ -126,6 +127,7 @@ const homeRoute = createRoute({
     // A stored target is read by the same contract and checked as a pasted address is.
     const verified = await verifyShareTarget(target);
     if (!verified.ok) return { status: 'invalid' };
+    if (!preload && !abortController.signal.aborted) recordShare('share_opened', verified.target);
     throw redirect({
       to: `/${verified.target.route}`,
       search: openedSearch(verified.target),
@@ -189,10 +191,11 @@ function shareView(path: '/analyze' | '/compare', Component: ComponentType) {
     getParentRoute: () => rootRoute,
     path,
     validateSearch: (search: Record<string, unknown>): RawSearch => search as RawSearch,
-    beforeLoad: async ({ search, location }) => {
+    beforeLoad: async ({ search, location, preload, abortController }) => {
       if (search.share === undefined) return { shareError: null };
       const opened = await openShareAddress(location.publicHref, window.location.origin);
       if (!opened.ok) return { shareError: opened.error };
+      if (!preload && !abortController.signal.aborted) recordShare('share_opened', opened.target);
       throw redirect({ to: path, search: openedSearch(opened.target), replace: true });
     },
     component: () => {

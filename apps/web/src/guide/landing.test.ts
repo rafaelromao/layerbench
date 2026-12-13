@@ -334,6 +334,8 @@ describe('landing analytics preferences', () => {
   const script = readFileSync(resolve(SITE, 'assets/analytics-preference.js'), 'utf8');
 
   function start({
+    path = '/layerbench/',
+    deliver = false,
     value = null,
     revision = null,
     gpc = false,
@@ -341,6 +343,8 @@ describe('landing analytics preferences', () => {
     failRead = false,
     failWrite = false,
   }: {
+    path?: string;
+    deliver?: boolean;
     value?: string | null;
     revision?: string | null;
     gpc?: boolean;
@@ -350,6 +354,10 @@ describe('landing analytics preferences', () => {
   } = {}) {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     if (active) doc.documentElement.dataset.analyticsEnabled = 'true';
+    if (deliver)
+      doc.documentElement.dataset.analyticsOrigin =
+        'https://layerbench-analytics-staging.example.workers.dev';
+    const fetch = vi.fn(async () => undefined);
     const browser = new EventTarget();
     const getItem = vi.fn((name: string) => {
       if (failRead) throw new Error('unavailable');
@@ -371,17 +379,21 @@ describe('landing analytics preferences', () => {
       revision = null;
     };
     runInNewContext(script, {
+      fetch,
+      URL,
+      performance: { getEntriesByType: () => [{ domContentLoadedEventEnd: 114 }] },
       document: doc,
       window: Object.assign(browser, {
         top: browser,
         self: browser,
-        location: new URL('https://rafaelromao.github.io/layerbench/'),
+        location: new URL(path, 'https://rafaelromao.github.io/'),
       }),
       navigator: { globalPrivacyControl: gpc },
       localStorage: { getItem, setItem, removeItem },
     });
     return {
       doc,
+      fetch,
       browser,
       getItem,
       setItem,
@@ -393,6 +405,34 @@ describe('landing analytics preferences', () => {
       dismiss: doc.querySelector<HTMLButtonElement>('#analytics-dismiss')!,
     };
   }
+
+  it('scopes delivery to this project, suppresses optional timing on withdrawal and sends no URL', () => {
+    for (const state of [
+      start({ deliver: true, gpc: true }),
+      start({ deliver: true, path: '/another/' }),
+      start({ deliver: true, active: false }),
+      start({ deliver: true, value: 'none' }),
+    ])
+      expect(state.fetch).not.toHaveBeenCalled();
+    const state = start({
+      deliver: true,
+      value: 'all',
+      revision: '1',
+      path: '/layerbench/?private#private',
+    });
+    state.essential.click();
+    state.browser.dispatchEvent(new Event('load'));
+    expect(state.fetch).toHaveBeenCalledTimes(1);
+    expect(state.fetch).toHaveBeenCalledWith(
+      'https://layerbench-analytics-staging.example.workers.dev/api/analytics',
+      expect.objectContaining({
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        redirect: 'error',
+        body: JSON.stringify({ version: 1, events: [{ name: 'landing_opened', dimensions: {} }] }),
+      }),
+    );
+  });
 
   it('has equal buttons and keeps the bar hidden in the shipped page', () => {
     const state = start({ active: false });

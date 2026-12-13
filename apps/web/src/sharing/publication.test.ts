@@ -1,5 +1,6 @@
 import { BUNDLED_LAYOUTS } from '@layerbench/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as analytics from '../analytics/client.js';
 import { encodeShareTarget, MAX_STORED_TARGET_CHARS } from '../url/share-contract.js';
 import type { PublishOutcome } from '../url/snapshot-api.js';
 import {
@@ -54,6 +55,19 @@ function fixture(
 }
 
 describe('one short link for one exact target', () => {
+  it('counts a confirmed publication once without its target, session or link ID', async () => {
+    const { service } = fixture();
+    const spy = vi.spyOn(analytics, 'track');
+    try {
+      await Promise.all([service.publish(COMPARE), service.publish(COMPARE)]);
+      await service.publish(COMPARE);
+      expect(spy.mock.calls).toEqual([
+        ['share_created', { route: 'compare', layoutType: 'public' }],
+      ]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
   it('creates a link once and returns it to every later ask for the same target', async () => {
     const { service, requests } = fixture();
     expect(service.linkFor(QWERTY)).toBeNull();

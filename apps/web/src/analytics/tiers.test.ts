@@ -7,12 +7,13 @@ describe('analytics event tiers', () => {
       Object.entries(EVENT_TIERS)
         .filter(([, tier]) => tier === 'essential')
         .map(([name]) => name),
-    ).toEqual(['app_opened', 'feature_opened', 'operation_failed']);
+    ).toEqual(['landing_opened', 'app_opened', 'feature_opened']);
     expect(
       Object.entries(EVENT_TIERS)
         .filter(([, tier]) => tier === 'optional')
         .map(([name]) => name),
     ).toEqual([
+      'page_loaded',
       'layout_opened',
       'layout_created',
       'layout_saved',
@@ -26,6 +27,7 @@ describe('analytics event tiers', () => {
       'share_opened',
       'github_signin_completed',
       'community_layout_submitted',
+      'operation_failed',
       'landing_cta_clicked',
     ]);
   });
