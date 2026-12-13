@@ -525,6 +525,18 @@ describe('all layers', () => {
       await screen.findByRole('region', { name: 'Preview of every layer' }),
     ).toBeInTheDocument();
   });
+
+  it('adds no border to the preview, as the card draws its own', async () => {
+    const user = userEvent.setup();
+    render(<ShareImageDialog image={image([several()])} onClose={() => {}} />);
+    const picture = () => screen.getByRole('img', { name: /Preview of the image/ });
+    await previewSvg();
+    expect(picture().className).not.toMatch(/\bborder\b/);
+    await user.click(option());
+    const scroller = await screen.findByRole('region', { name: 'Preview of every layer' });
+    expect(scroller.className).not.toMatch(/\bborder\b/);
+    expect(picture().className).not.toMatch(/\bborder\b/);
+  });
 });
 
 describe('the combos on the image', () => {
