@@ -5,6 +5,7 @@ import { branchWith, communityDoc } from '../test/community.js';
 import { MemoryStorage } from '../test/memory-storage.js';
 import { encodeInline } from '../url/inline.js';
 import { inlineRef } from '../url/params.js';
+import { keepLocalDraft } from './local-draft.js';
 import { carriedLayout, openLayout } from './open.js';
 
 const qwerty = bundledLayout('qwerty') as Layout;
@@ -23,6 +24,44 @@ const opened = async (ref: string, storage: MemoryStorage) => {
 };
 
 describe('Opening a reference', () => {
+  it('reopens a large local draft without requiring a readable inline layout or storage', async () => {
+    const layout = { ...qwerty, description: 'x'.repeat(2_000_001) };
+    const ref = keepLocalDraft({
+      layout,
+      storedId: null,
+      source: { kind: 'bundled', id: 'qwerty' },
+      unsaved: true,
+    });
+    const storage = await storageWith();
+    storage.get = async () => {
+      throw new Error('offline');
+    };
+    expect(await openLayout(ref, storage)).toEqual({
+      ok: true,
+      layout,
+      storedId: null,
+      source: { kind: 'bundled', id: 'qwerty' },
+      unsaved: true,
+    });
+  });
+
+  it('keeps distinct local draft versions and reports a missing draft', async () => {
+    const first = keepLocalDraft({ layout: qwerty, storedId: null, source: null, unsaved: true });
+    const second = keepLocalDraft({
+      layout: { ...qwerty, name: 'Changed' },
+      storedId: null,
+      source: null,
+      unsaved: true,
+    });
+    const storage = await storageWith();
+    expect((await opened(first, storage)).layout.name).toBe(qwerty.name);
+    expect((await opened(second, storage)).layout.name).toBe('Changed');
+    expect(await openLayout('local-draft:missing', storage)).toEqual({
+      ok: false,
+      error: 'This local draft is no longer available in this tab.',
+    });
+  });
+
   it('opens a bundled layout as a layout of its own, saying it is the bundled one', async () => {
     const o = await opened('qwerty', await storageWith());
     expect(o.layout.name).toBe('Qwerty');

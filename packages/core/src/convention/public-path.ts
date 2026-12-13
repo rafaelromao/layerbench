@@ -81,7 +81,7 @@ export function parsePublicPath(pathname: string): PublicPath | null {
 
 /**
  * The pages the static catalog has published, each as the path the site serves: a public path is
- * only shared once its page is listed here, and until then the caller shares a portable link.
+ * only shared once its page is listed here, and until then the caller shares a regular link.
  */
 export interface PublishedCatalog {
   /** Segments, as `publicSegment` writes them. */

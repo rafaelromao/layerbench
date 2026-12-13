@@ -11,7 +11,7 @@ export interface BlockAlertEnv {
   };
   /** The verified destination address. */
   BLOCK_ALERT_TO?: string;
-  /** A sender address on a domain with Email Routing enabled. */
+  /** A sender address on an Email Service domain (Email Routing-only domains work as legacy). */
   BLOCK_ALERT_FROM?: string;
 }
 
