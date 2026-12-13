@@ -124,7 +124,7 @@ function previewAlt(image: ShareImage, editor: string, all: boolean): string {
 /**
  * The preview. Every layer is tall: the preview then scrolls, at the width it can be read at, rather
  * than shrinking to a sliver. One layer is shown whole and capped in height, so the buttons stay in
- * reach.
+ * reach. The card draws its own border, rounded, so nothing here adds one or clips its corners.
  */
 function PreviewPicture({
   src,
@@ -146,13 +146,13 @@ function PreviewPicture({
         width={width}
         height={height}
         alt={alt}
-        className="mx-auto block h-auto w-auto max-h-[55vh] max-w-full rounded-box border border-base-300"
+        className="mx-auto block h-auto w-auto max-h-[55vh] max-w-full"
       />
     );
   }
   return (
     <section
-      className="max-h-[55vh] overflow-y-auto rounded-box border border-base-300"
+      className="max-h-[55vh] overflow-y-auto"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard.
       tabIndex={0}
       aria-label="Preview of every layer"
