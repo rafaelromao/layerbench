@@ -62,6 +62,7 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
         toast.info('Copied the public link. It follows the current public version.');
         return;
       } catch {
+        track('operation_failed', { operation: 'share', category: 'unavailable' });
         setPublicLink(url);
         dialog.current?.showModal();
         return;
