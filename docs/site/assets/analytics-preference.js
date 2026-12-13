@@ -90,7 +90,7 @@
   if (
     !configured ||
     !origin ||
-    !/^https:\/\/layerbench-analytics(?:-staging)?\.[a-z0-9-]+\.workers\.dev$/.test(origin)
+    !/^https:\/\/layerbench-analytics(?:-staging)?\.rafaelromao\.workers\.dev$/.test(origin)
   )
     return;
   function send(name, dimensions) {

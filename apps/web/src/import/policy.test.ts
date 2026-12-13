@@ -13,6 +13,19 @@ function sources(directive: string): string[] {
 }
 
 describe("the built page's content security policy", () => {
+  it('only adds the exact owned collection path, never a third-party script', () => {
+    const collector = 'https://layerbench-analytics.rafaelromao.workers.dev';
+    const policy = contentSecurityPolicy(AUTH, collector);
+    expect(policy.replace(` ${collector}/api/analytics`, '')).toBe(contentSecurityPolicy(AUTH));
+    expect(policy).toContain("script-src 'self';");
+    for (const other of [
+      `${collector}.invalid`,
+      `${collector}/path`,
+      'https://other.workers.dev',
+      '*',
+    ])
+      expect(() => contentSecurityPolicy(AUTH, other)).toThrow();
+  });
   it('lets the page ask the host an address is fetched from, so Import works there', () => {
     // The dev server sends no policy, so nothing else shows the browser blocking a fetch.
     const asked = keymapUrl('https://github.com/someone/zmk-config/blob/main/board.yaml');

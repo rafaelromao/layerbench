@@ -356,7 +356,7 @@ describe('landing analytics preferences', () => {
     if (active) doc.documentElement.dataset.analyticsEnabled = 'true';
     if (deliver)
       doc.documentElement.dataset.analyticsOrigin =
-        'https://layerbench-analytics-staging.example.workers.dev';
+        'https://layerbench-analytics-staging.rafaelromao.workers.dev';
     const fetch = vi.fn(async () => undefined);
     const browser = new EventTarget();
     const getItem = vi.fn((name: string) => {
@@ -424,7 +424,7 @@ describe('landing analytics preferences', () => {
     state.browser.dispatchEvent(new Event('load'));
     expect(state.fetch).toHaveBeenCalledTimes(1);
     expect(state.fetch).toHaveBeenCalledWith(
-      'https://layerbench-analytics-staging.example.workers.dev/api/analytics',
+      'https://layerbench-analytics-staging.rafaelromao.workers.dev/api/analytics',
       expect.objectContaining({
         credentials: 'omit',
         referrerPolicy: 'no-referrer',

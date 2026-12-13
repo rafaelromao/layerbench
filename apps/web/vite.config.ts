@@ -44,7 +44,14 @@ function authOriginFrom(value: string | undefined): string {
  * Import fetches by its address. It is the whole host, not the folder of the community layouts, because
  * an address is the reader's to give; the code refuses every other host before asking.
  */
-export function contentSecurityPolicy(authOrigin: string): string {
+export function contentSecurityPolicy(authOrigin: string, analyticsOrigin = ''): string {
+  if (
+    analyticsOrigin &&
+    !/^https:\/\/layerbench-analytics(?:-staging)?\.rafaelromao\.workers\.dev$/.test(
+      analyticsOrigin,
+    )
+  )
+    throw Error('Unexpected analytics collector');
   return [
     "default-src 'self'",
     "base-uri 'self'",
@@ -54,7 +61,7 @@ export function contentSecurityPolicy(authOrigin: string): string {
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",
-    `connect-src 'self' https://api.github.com ${RAW_ORIGIN}${authOrigin ? ` ${authOrigin}` : ''}`,
+    `connect-src 'self' https://api.github.com ${RAW_ORIGIN}${authOrigin ? ` ${authOrigin}` : ''}${analyticsOrigin ? ` ${analyticsOrigin}/api/analytics` : ''}`,
     "form-action 'none'",
   ].join('; ');
 }
@@ -200,7 +207,12 @@ function githubAuth(): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  const authOrigin = authOriginFrom(loadEnv(mode, import.meta.dirname, 'VITE_').VITE_AUTH_ORIGIN);
+  const env = loadEnv(mode, import.meta.dirname, 'VITE_');
+  const authOrigin = authOriginFrom(env.VITE_AUTH_ORIGIN);
+  const collector =
+    mode === 'production' && env.VITE_ANALYTICS_ENABLED === 'true' ? env.VITE_ANALYTICS_ORIGIN : '';
+  if (mode === 'production' && env.VITE_ANALYTICS_ENABLED === 'true' && !collector)
+    throw Error('Missing analytics collector');
   return {
     // The app is served from the root of a domain of its own (layerbench.github.io), so the
     // default is what production uses; VITE_BASE exists for a copy served from a subdirectory,
@@ -209,7 +221,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
-      staticHosting(contentSecurityPolicy(authOrigin)),
+      staticHosting(contentSecurityPolicy(authOrigin, collector)),
       landingPage(),
       githubAuth(),
     ],
