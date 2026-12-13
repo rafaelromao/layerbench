@@ -13,7 +13,7 @@ Web Analytics is excluded by the [payload audit](../../docs/analytics/decision.m
   browser, repository or build logs.
 - The Worker scheduled handler is inactive unless `AGGREGATION_ENABLED=true`.
   Configure a daily UTC cron only after confirming the account supports the SQL API,
-  D1 migration, atomic batch (including the 512 KiB bound json_each payload) and actual query
+   D1 migration, atomic batch (including the 1 MiB bound json_each payload) and actual query
   response contract, including numeric encoding, on staging.
 - `FIRST_COMPLETE_DAY` is the first fully monitored UTC day; never reconcile before it.
   `BACKFILL_DAY` adds one specific complete day within the last 80 days; clear it after recovery.
@@ -33,7 +33,7 @@ Web Analytics is excluded by the [payload audit](../../docs/analytics/decision.m
 - `reports.sql` contains starter queries for the private D1 console. Never publish raw
   data or a public report endpoint. Check `aggregated_days` for missing dates.
 
-At most 1,500 dimensions per day and eight days per invocation: at most 24,008 replacement
+At most 2,500 dimensions per day and eight days per invocation: at most 40,008 replacement
 row writes at steady state plus ingestion. Reconcile through a single scheduled job; never run
 overlapping backfills. A failure leaves a prior good reconciliation available. Monitor
 `refreshed_at` as well as missing days: an old result may be stale. No event archive.

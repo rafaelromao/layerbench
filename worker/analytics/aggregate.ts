@@ -19,8 +19,9 @@ export interface AggregateEnv {
   CF_ANALYTICS_TOKEN?: string;
 }
 
-const MAX_ROWS = 1500;
-const MAX_BYTES = 512 * 1024;
+// Includes every ordered pair of bundled IDs and two anonymous layout classes.
+export const MAX_ROWS = 2500;
+const MAX_BYTES = 1024 * 1024;
 const DAY_MS = 86_400_000;
 const PUBLIC_IDS = new Set(BUNDLED_IDS);
 
@@ -169,7 +170,8 @@ export async function aggregateRecentDays(env: AggregateEnv, timestamp: number):
         redirect: 'error',
         signal: AbortSignal.timeout(15_000),
       });
-      if (!response.ok) throw new Error('Analytics SQL query failed');
+      if (response.status !== 200 || response.headers.has('Content-Range'))
+        throw new Error('Analytics SQL query failed');
       stage = 'SQL response read';
       const reader = response.body?.getReader();
       if (!reader) throw Error('Empty response');
@@ -191,6 +193,13 @@ export async function aggregateRecentDays(env: AggregateEnv, timestamp: number):
       stage = 'response JSON';
       const data: unknown = JSON.parse(body);
       stage = 'aggregate validation';
+      if (
+        !data ||
+        typeof data !== 'object' ||
+        !('rows' in data) ||
+        !Number.isSafeInteger(data.rows)
+      )
+        throw Error('Missing SQL row count');
       await reconcileDay(env.AGGREGATES, day, data, new Date(timestamp).toISOString());
     } catch (error) {
       failed.push(`${day} (${error instanceof AggregateWriteError ? 'D1 reconciliation' : stage})`);

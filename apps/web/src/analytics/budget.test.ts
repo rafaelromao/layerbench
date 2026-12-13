@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { BUNDLED_IDS } from '@layerbench/core';
 import { expect, it } from 'vitest';
-import { reconcileDay } from '../../../../worker/analytics/aggregate.js';
+import { MAX_ROWS, reconcileDay } from '../../../../worker/analytics/aggregate.js';
 import { RESERVE } from '../../../../worker/analytics/budget.js';
 
 it('reconciles weighted page buckets once and rolls back an invalid replacement', async () => {
@@ -66,4 +67,7 @@ it('caps each UTC site independently even after repeated rejected reservations',
   } finally {
     db.close();
   }
+});
+it('reserves room for every ordered pair plus non-pair dimensions on both sites', () => {
+  expect((BUNDLED_IDS.length + 2) ** 2 + 500).toBeLessThanOrEqual(MAX_ROWS);
 });

@@ -9,6 +9,7 @@ import {
 } from '../../../../worker/analytics/aggregate.js';
 
 const valid = {
+  rows: 1,
   data: [{ site: 'app', event: 'github_signin_completed', dimensions: '{}', estimated_count: 3 }],
 };
 
@@ -18,6 +19,32 @@ function database() {
 }
 
 describe('daily product aggregates', () => {
+  it('refuses partial responses and absent row counts before any replacement', async () => {
+    const db = database();
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockImplementationOnce(async () => Response.json(valid, { status: 206 }))
+        .mockImplementation(async () => Response.json({ data: [] })),
+    );
+    try {
+      await expect(
+        aggregateRecentDays(
+          {
+            AGGREGATION_ENABLED: 'true',
+            AGGREGATES: db,
+            CF_ACCOUNT_ID: 'a'.repeat(32),
+            CF_ANALYTICS_TOKEN: 'test-token',
+          },
+          Date.parse('2026-12-09T12:00Z'),
+        ),
+      ).rejects.toThrow(/SQL request.*aggregate validation/);
+      expect(db.batch).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it('never fabricates days before collection or accepts arbitrary backfills', () => {
     const now = Date.parse('2026-12-09T12:00Z');
     expect(reconciliationDays({ FIRST_COMPLETE_DAY: '2026-12-07' }, now)).toEqual([
