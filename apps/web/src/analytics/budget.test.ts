@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import { BUNDLED_IDS } from '@layerbench/core';
 import { expect, it } from 'vitest';
 import { MAX_ROWS, reconcileDay } from '../../../../worker/analytics/aggregate.js';
 import { RESERVE } from '../../../../worker/analytics/budget.js';
+
+const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite');
 
 it('reconciles weighted page buckets once and rolls back an invalid replacement', async () => {
   const db = new DatabaseSync(':memory:');
