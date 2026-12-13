@@ -24,12 +24,25 @@ const TYPES: Record<string, string> = {
  * 301 from a directory without its trailing slash, a plain 404 otherwise, and never a fallback
  * document.
  */
-export function pagesServer(root: string): Server {
+export function pagesServer(root: string, basePath = ''): Server {
+  const mount = basePath === '/' ? '' : basePath.replace(/\/+$/, '');
   return createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://localhost');
+    let requestPath = url.pathname;
+    if (mount) {
+      if (requestPath === mount) {
+        response.writeHead(301, { Location: `${mount}/${url.search}` }).end();
+        return;
+      }
+      if (!requestPath.startsWith(`${mount}/`)) {
+        response.writeHead(404).end();
+        return;
+      }
+      requestPath = requestPath.slice(mount.length);
+    }
     let pathname: string;
     try {
-      pathname = decodeURIComponent(url.pathname);
+      pathname = decodeURIComponent(requestPath);
     } catch {
       response.writeHead(400).end();
       return;
@@ -81,11 +94,12 @@ export async function verifyServed(
   siteUrl: string,
   manifest: Manifest,
 ): Promise<number> {
+  const prefix = new URL(siteUrl).pathname.replace(/\/$/, '');
   const paths = manifestPaths(manifest);
   const images = new Set<string>();
   const bad: string[] = [];
   for (const path of paths) {
-    const response = await fetch(origin + path);
+    const response = await fetch(origin + prefix + path);
     const html = await response.text();
     const image = /property="og:image" content="([^"]+)"/.exec(html)?.[1];
     const ok =
@@ -98,12 +112,12 @@ export async function verifyServed(
       html.includes('<script type="module"');
     if (!ok) bad.push(path);
     if (image) images.add(image.slice(siteUrl.length));
-    const slashless = await fetch(origin + path.slice(0, -1), { redirect: 'manual' });
-    if (slashless.status !== 301 || slashless.headers.get('location') !== path)
+    const slashless = await fetch(origin + prefix + path.slice(0, -1), { redirect: 'manual' });
+    if (slashless.status !== 301 || slashless.headers.get('location') !== prefix + path)
       bad.push(`${path} (slash)`);
   }
   for (const path of [...images, '/preview/default.png']) {
-    const response = await fetch(origin + path);
+    const response = await fetch(origin + prefix + path);
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (
       response.status !== 200 ||
