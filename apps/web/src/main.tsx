@@ -2,6 +2,7 @@ import { BUNDLED_IDS } from '@layerbench/core';
 import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AnalyticsConsentBar } from './analytics/AnalyticsConsentBar.js';
 import { startAnalytics } from './analytics/client.js';
 import { initGitHubSession, returnFromGitHub } from './auth/github-session.js';
 import { AnalysisClientProvider, CustomCorporaProvider } from './engine/client-context.js';
@@ -38,6 +39,7 @@ if (!framed) {
           </CustomCorporaProvider>
         </StorageProvider>
       </AnalysisClientProvider>
+      <AnalyticsConsentBar />
     </StrictMode>,
   );
 }

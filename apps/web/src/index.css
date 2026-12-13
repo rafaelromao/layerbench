@@ -2031,3 +2031,14 @@ button.lb-language-chip[aria-pressed="true"] {
     animation: none;
   }
 }
+
+/* The consent bar is a dismissible overlay. Never change the document's scroll range or
+   scroll-padding: the Library preserves a card's viewport position during re-ranking. */
+.lb-consent p {
+  padding-inline-end: 2rem;
+}
+@media (min-width: 640px) {
+  .lb-consent p {
+    padding-inline-end: 0;
+  }
+}
