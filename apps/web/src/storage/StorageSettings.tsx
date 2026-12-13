@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { AnalyticsPreference } from '../analytics/AnalyticsPreference.js';
 import { signIn, signOut, useGitHubSession } from '../auth/github-session.js';
 import { HelpLink } from '../components/HelpLink.js';
 import { HELP } from '../guide/help.js';
@@ -130,6 +131,8 @@ export function StorageSettings() {
               </p>
             </>
           )}
+
+          <AnalyticsPreference />
 
           <div className="modal-action">
             <button type="button" className="btn btn-sm" onClick={() => dialog.current?.close()}>

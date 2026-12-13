@@ -23,6 +23,9 @@ often one finger presses two keys in a row. Where the definitions and costs come
 Everything runs in the browser, and no account is needed. None of your work leaves the page unless
 you sign in with GitHub to keep it in your own account.
 
+Analytics are not active yet. See the [analytics privacy contract](docs/analytics/privacy.md) for
+planned collection, the local opt-out and production activation requirements.
+
 ## Structure
 
 - `packages/core`: the engine, meaning geometry, the keymap model, the ZMK-faithful simulator, n-gram

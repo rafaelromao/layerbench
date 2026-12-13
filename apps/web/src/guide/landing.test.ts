@@ -64,8 +64,12 @@ describe('the landing page', () => {
       'content',
     );
     expect(policy).toContain("default-src 'none'");
-    // `script-src` and `style-src 'unsafe-inline'` are left out, so these would be blocked.
-    expect(all('script')).toEqual([]);
+    // Only the local preference script is allowed; inline and external scripts remain forbidden.
+    expect(policy).toContain("script-src 'self'");
+    expect(all('script').map((script) => attr(script, 'src'))).toEqual([
+      'assets/analytics-preference.js',
+    ]);
+    expect(all('script').every((script) => script.textContent?.trim() === '')).toBe(true);
     expect(all('style')).toEqual([]);
     expect(all('[style]').map((el) => el.outerHTML.slice(0, 80))).toEqual([]);
     const loaded = references.filter(({ el }) => el.tagName !== 'A').map(({ url }) => url);
@@ -210,7 +214,7 @@ describe('the landing page', () => {
       connectSrc.filter((source) => source !== "'self'").map((source) => new URL(source).host),
     );
     const privacy = [...page.querySelectorAll('h3')]
-      .find((h3) => h3.textContent === 'Private by construction')
+      .find((h3) => h3.textContent === 'Private by default')
       ?.closest('li');
     expect(privacy).not.toBeUndefined();
     const claim = privacy!.querySelector('p:not(.evidence)')!;
