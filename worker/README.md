@@ -78,8 +78,8 @@ the Workers Free release gate below has passed.
    reset the database as part of routine activation or rollback. Never delete
    unrelated resources or GitHub-stored data.
 
-Track the real production check in #263; the implementation PR or a successful
-Worker deploy alone does not complete activation.
+A merged PR or a successful Worker deploy alone does not complete activation: record the
+result as in [Production check](#production-check-2026-12-13).
 
 ## API
 
@@ -256,8 +256,7 @@ one-hour repeat and one email destination. Cloudflare recorded one `cf alerting 
 email at 12:14 UTC and the owner confirmed receipt. This verifies the delivery channel.
 Local workerd/D1 tests confirmed one warning across concurrent and repeated requests.
 No production block was forced, so the live transition-to-email path remains unverified.
-That deployment predates the CPU fix of the [2026-12-13 staging run](#workers-free-staging-run-2026-12-13):
-until the Worker is deployed again, creating a near-limit link can exceed 10 ms CPU.
+That version was replaced the same day: see [Production check](#production-check-2026-12-13).
 
 #### Optional isolated block-alert rehearsal
 
@@ -441,6 +440,41 @@ Limits of this run:
 - The cleanup sweep was not repeated on the provider: it has not changed since 2026-12-03,
   and local workerd still measures 15,000 reads and 5,000 writes.
 - `429 rate-limited` is covered by the local tests only.
+
+### Production check (2026-12-13)
+
+`ea3cbb42`, the revision with the CPU fix, deployed to `layerbench-auth` as version
+`e08d6a83-7df9-4777-9963-38ded88df286`, after the staging run above. The version before it,
+`7b74f667-9c72-45d1-8914-a840bb66dffc`, has the slow near-limit create. No pending migration,
+no block, the same bindings. `AUTH_ORIGIN` named this Worker, `VITE_SNAPSHOT_SHARING_ENABLED`
+was `true`, and the published manifest named `ea3cbb42`. Sharing had been enabled before the
+gate passed, by the direct rollout under Hard block.
+
+- [Release CI](https://github.com/rafaelromao/layerbench/actions/runs/49117588941) on
+  `2b013469`, the 0.4.0 release head with `ea3cbb42`: build, core and web tests, E2E with
+  the chunk check.
+- Anonymous API: unknown ID 404 and malformed ID 400, both `no-store` with the Pages origin;
+  another origin 403; preflight 204.
+- Public pages, signed out: the home page, a bundled and a community layout, and a Compare in
+  both orders had their metadata and PNG images, redirected without the slash, and kept the
+  view on reload, back and forward. Share on unchanged bundled layouts copied their public
+  address, whatever the analysis settings, with no sharing API call.
+- Signed in, on this version: a Compare of two synthetic custom layouts (46,281 bytes, layers
+  1 and 2) was created (201, 6 ms CPU), then opened signed out and reloaded with both.
+  Resolving it used 3 ms. The request that, by its time, exchanged the sign-in code used 9 ms:
+  one sample, on code this work did not touch, and close to the limit.
+- Signed in, on the version before, which has the same contract: Analyze and Compare each
+  created one link, Share and Export reused it with preview and download, and it opened signed
+  out after a reload. These were not repeated on this version.
+- One unexplained failure: a link created at 14:45:16 UTC on this version answered `503`
+  `unavailable` to anonymous opens from 14:45:25 to at least 14:45:46, and opened at 14:46:29.
+  D1 analytics show no query for the failed opens, no hard block was set and Cloudflare listed
+  no incident. The cause is unknown, as the Worker discards the exception. Production had no
+  other `503` in the seven days before, and this deployment did not change resolution.
+
+Rollback: the Worker's `SHARING_ENABLED: "false"` was exercised in staging. A local build with
+`VITE_SNAPSHOT_SHARING_ENABLED=false` kept the regular link, offered no short link and called
+no sharing API. No rollback was rehearsed in production.
 
 ### Workers Free staging run (2026-12-03)
 
