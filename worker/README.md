@@ -78,8 +78,8 @@ the Workers Free release gate below has passed.
    reset the database as part of routine activation or rollback. Never delete
    unrelated resources or GitHub-stored data.
 
-Track the real production check in #263; the implementation PR or a successful
-Worker deploy alone does not complete activation.
+A merged PR or a successful Worker deploy alone does not complete activation: record the
+result as in [Production check](#production-check-2026-12-13).
 
 ## API
 
@@ -111,14 +111,16 @@ Worker deploy alone does not complete activation.
   `unavailable`. Network failures and provider error responses that do not
   match the API are retryable unavailability, never expiry. A link requiring a
   first access write can temporarily fail even when warm links resolve.
+- An error the Worker catches and answers as `unavailable` leaves one line in Workers
+  Logs: `layerbench.snapshot.error`, then the error's name and message, with the link ID,
+  the reader's address and any long value replaced. No request is logged. Workers Free
+  keeps the line seven days.
 
 ## Workers Free release gate
 
-Status: the gate passed on 2026-12-03 (the staging run below), `layerbench-shares` was
-provisioned with both migrations, and `wrangler.jsonc` sets `SHARING_ENABLED: "true"` with
-its binding, so a deploy of this Worker enables sharing. Staging was removed afterwards. That
-run covered the Worker as it was then, not the validator now in this repository, whose CPU on
-Workers Free is still to be measured (see Validator CPU below). To
+Status: `layerbench-shares` is provisioned with both migrations, and `wrangler.jsonc` sets
+`SHARING_ENABLED: "true"` with its binding, so a deploy of this Worker enables sharing. The
+gate passed on Workers Free on 2026-12-13, within the limits of the staging run below. To
 set up another account, or to repeat the check, follow the steps in order; before provisioning
 or enabling,
 verify in the Cloudflare dashboard that the account hosting `layerbench-auth`
@@ -215,20 +217,141 @@ concurrent requests send at most one email per block, ordinary requests add no D
 and a failed send changes neither the response nor the block. The message holds only the reason,
 the time and a link to this section.
 
-It needs a domain in the Cloudflare account with Email Routing enabled and a verified
-destination address (free on Workers Free). Add a `send_email` binding named `BLOCK_ALERT` to
-`wrangler.jsonc`, restricted to the destination, and set both addresses as variables:
+Direct mail requires a `send_email` binding named `BLOCK_ALERT` restricted to `BLOCK_ALERT_TO`
+(a verified destination) and `BLOCK_ALERT_FROM` on a sending or routing domain. Production
+uses the native signal below instead. Inspect the budget row manually until delivery is verified.
+
+#### Native Cloudflare Monitor (#256)
+
+Without a sender domain, use [Cloudflare Monitors](https://developers.cloudflare.com/notifications/monitors/)
+for email delivery. `worker/wrangler.jsonc` sets `BLOCK_ALERT_MONITOR` to `"true"` in
+`vars` and uses this top-level setting:
 
 ```jsonc
-"send_email": [{ "name": "BLOCK_ALERT", "destination_address": "owner@example.com" }],
-// in "vars":
-"BLOCK_ALERT_TO": "owner@example.com",
-"BLOCK_ALERT_FROM": "layerbench@your-domain.example"
+"observability": {
+  "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 },
+  "traces": { "enabled": false }
+}
 ```
 
-Without such a domain, leave all three unset and check `blocked_at` as above, or choose another
-channel. The real-email check on a Workers Free staging Worker is still to be done by the owner:
-trip a block with the SQL in the staging run below, read the email, then clear the block.
+This replaces the direct send with one fixed warning on the transition. In **Observability →
+Alerts → Monitors**, create an account-level threshold monitor on **Workers Logs**. Count rows
+where `scriptName` equals `layerbench-auth` and `message` equals
+`layerbench.snapshot.blocked`. Trigger above zero over 15 minutes, evaluate automatically,
+and set repeats to one hour. Select email and include the [hard-block runbook](#hard-block)
+in the description. Check D1 for the reason and UTC time. Recovery notifications only mean the
+event aged out of the window; the block persists. Nearby transitions may be grouped, and
+sampling or ingestion limits can miss events.
+
+#### Production rollout (2026-12-13)
+
+The owner chose native notifications and a direct rollout, deferring the #293 CPU check.
+Deployed `a16f3649` plus #256 to `layerbench-auth` (version
+`7b74f667-9c72-45d1-8914-a840bb66dffc`). Verified the layout-only validator, warning marker,
+logs enabled with invocation logs and traces off, existing bindings and monthly schedule.
+No pending migrations. Anonymous unknown and malformed IDs returned 404 and 400 with
+`no-store` and the Pages origin. Verified the enabled Cloudflare monitor via `cf alerting
+policies list`: both filters above, one-minute evaluation, 15-minute window, threshold > 0,
+one-hour repeat and one email destination. Cloudflare recorded one `cf alerting policies test`
+email at 12:14 UTC and the owner confirmed receipt. This verifies the delivery channel.
+Local workerd/D1 tests confirmed one warning across concurrent and repeated requests.
+No production block was forced, so the live transition-to-email path remains unverified.
+That version was replaced the same day: see [Production check](#production-check-2026-12-13).
+
+#### Optional isolated block-alert rehearsal
+
+For a future rehearsal, use `layerbench-auth-staging` in a separate monitor and copy the
+observability and monitor settings above. Only run after the owner authorizes the isolated Workers Free
+environment from #293. Use a disposable D1 database separate from production and from CPU test
+fixtures; keep the local staging config under the ignored `worker/.wrangler/` directory and retain
+the authorized staging Worker, D1, origin, rate-limit namespaces, and secrets. Do not use
+`worker/wrangler.jsonc` for any staging mutation. Set `STAGING_DB` locally to the exact
+authorized staging database name; the commands below use it without exposing an ID.
+
+1. Before deploying or executing remote SQL, verify the Cloudflare account, Free plan, exact
+   staging Worker and D1 names, allowed origin, and approved test budget. Confirm the staging
+   database is disposable, unblocked, and contains no real user data. If #293 did not provision
+   a separate disposable database, create one only after owner approval:
+
+   ```sh
+   pnpm dlx wrangler@4 d1 create "$STAGING_DB"
+   ```
+
+   Put the returned database ID only in the ignored staging config. Verify that config points to
+   this D1, apply migrations locally, run the affected tests, then re-verify the account and
+   binding before applying migrations remotely:
+
+   ```sh
+   pnpm dlx wrangler@4 d1 migrations apply "$STAGING_DB" --local \
+     -c worker/.wrangler/wrangler.block-alert.staging.jsonc
+   pnpm --filter @layerbench/web test src/server/sharing.worker.test.ts src/server/block-alert.test.ts
+   pnpm dlx wrangler@4 d1 migrations apply "$STAGING_DB" --remote \
+     -c worker/.wrangler/wrangler.block-alert.staging.jsonc
+   ```
+
+   Add the monitor settings above to the authorized staging config, then deploy only that
+   config:
+
+   ```sh
+   pnpm dlx wrangler@4 deploy -c worker/.wrangler/wrangler.block-alert.staging.jsonc
+   ```
+
+   Confirm the deployment output names the authorized staging Worker and database. Verify the
+   binding and variables locally without logging address values.
+2. Create one ordinary test link for `/analyze?layout=qwerty&share=1` through the staging Worker
+   using a synthetic staging session. Keep its six-character ID locally for the blocked and
+   recovery resolution checks. Then save a sanitized baseline from the staging database:
+
+   ```sh
+   pnpm dlx wrangler@4 d1 execute "$STAGING_DB" --remote \
+     -c worker/.wrangler/wrangler.block-alert.staging.jsonc \
+     --command "SELECT create_day, creates, blocked_at, block_reason FROM snapshot_budget WHERE singleton = 1"
+   ```
+
+   Continue only when exactly one row is returned and `blocked_at` is `NULL`. Record the numeric
+   baseline locally; do not record addresses, credentials, session tokens, or request payloads.
+3. On this disposable database only, seed today's global creation counter so a normal request
+   crosses the real admission gate. Never set `blocked_at` directly; that bypasses `tripBlock` and
+   cannot exercise notification delivery:
+
+   ```sh
+   pnpm dlx wrangler@4 d1 execute "$STAGING_DB" --remote \
+     -c worker/.wrangler/wrangler.block-alert.staging.jsonc \
+     --command "UPDATE snapshot_budget SET create_day = unixepoch() / 86400, creates = 100 WHERE singleton = 1 AND blocked_at IS NULL"
+   ```
+
+   Re-read the row and confirm today's counter is `100` and the block is still unset before sending
+   requests. Stop if the result is not exact.
+4. Send four concurrent authenticated, layout-only requests using the staging-only test account
+   below its personal quota, the canonical target above, and four fresh idempotency keys. Stay
+   within the staging rate limits. The request shape and bounded synthetic concurrency are covered
+   locally by `signIn`/`create` in `apps/web/src/server/sharing.worker.test.ts`; those helpers stub
+   GitHub. Use only an isolated staging secret for remote synthetic sessions. Confirm the Worker responses
+   and persisted row show `503 blocked` and `daily-limit`; then confirm further create and anonymous
+   resolve requests (including the saved link) also return `503 blocked`. Never send production
+   user data.
+5. The owner checks the approved mailbox, including spam, and confirms exactly one message for the
+   transition despite concurrent and repeated blocked requests (count firing alerts separately
+   from recovery notices). Check the runbook link and compare the alert window with the D1 time;
+   confirm no layout, user ID, IP, or token appears. Record only sanitized
+   confirmation and time.
+6. Restore the saved day/count and clear the block on this disposable database only (substitute the
+   baseline values and the exact `blocked_at` timestamp from step 4):
+
+   ```sh
+   pnpm dlx wrangler@4 d1 execute "$STAGING_DB" --remote \
+     -c worker/.wrangler/wrangler.block-alert.staging.jsonc \
+     --command "UPDATE snapshot_budget SET create_day = <baseline-create-day>, creates = <baseline-creates>, blocked_at = NULL, block_reason = NULL WHERE singleton = 1 AND creates = 100 AND block_reason = 'daily-limit' AND blocked_at = <observed-blocked-at>"
+   ```
+
+   Re-read the row and verify both counters match the saved baseline and the block is clear. Verify
+   a fresh synthetic create and anonymous resolution succeed again. Do not clear a production
+   block.
+
+Record the tested SHA, date, sanitized Free-plan confirmation, staging identities (names only),
+receipt count and block/recovery results. A provider log does not prove receipt.
+
+### Local sharing metrics
 
 Reproduce local workerd/D1 metrics from the repo root:
 
@@ -256,21 +379,107 @@ or no D1 work; this calculation reserves no number of Worker invocations.
 D1/Worker failures fail closed. Do not widen these envelopes without rerunning
 the measurements and checking account usage.
 
-### Validator CPU, not yet measured on Workers Free
+### Staging check
 
-The validator checks a target by its shape alone: `parseShareTarget` in
-`apps/web/src/url/share-contract.ts`, on at most 48 KiB, with no inflation. Timed under
-Node 22.16 on a development machine (not a Workers isolate), on a maximal 48 KiB Compare
-target, over 2,000 calls: median 0.68 ms, 99th percentile at most 1.3 ms; the first call
-of a fresh process, the nearest stand-in for a cold isolate, took 4.1 to 4.5 ms in three
-runs. That is a share of the 10 ms Free CPU limit worth checking, and it is not a Workers
-measurement. Before relying on this validator on Workers Free, repeat the staging check
-below with it and read the CPU of creating a near-limit target and of a cold first call.
+[`staging-check.mjs`](staging-check.mjs) runs the behaviour checks against an isolated
+Worker; its header says how to call it. Give that Worker its own name, D1 database,
+rate-limit namespaces and `SESSION_SECRET`, a test origin in `ALLOWED_ORIGINS`, no OAuth
+client, and `observability` off, in a config under the ignored `worker/.wrangler/`
+directory. Apply the migrations, deploy with `--var SHARING_ENABLED:true`, and read CPU
+while the checks run:
+
+```sh
+pnpm dlx wrangler@4 tail <staging Worker> --format json |
+  jq -c '[.event.request.method, .event.response.status, .cpuTime]'
+```
+
+Read only those fields: a tail event also carries the request. A tail stops reporting after
+a new deployment, so start it again after each one. For `blocked`, set `blocked_at` and
+`block_reason` in the staging `snapshot_budget`, then clear them. Finish with
+`SHARING_ENABLED` `false`, which `disabled` checks.
+
+### Workers Free staging run (2026-12-13)
+
+`e55fcfae` with the CPU fix below, on an isolated Worker and D1 database
+(`layerbench-bench-293`), synthetic layouts and sessions only. The account had no Workers
+Paid subscription.
+
+Before the fix, the first create of a 49,151-byte Compare target used 14 ms CPU, above the
+10 ms Free limit (it still answered 201). The Worker form-encoded and re-parsed the inline
+layouts to check their canonical spelling, and sent the target to D1 in both statements of
+the creation batch. It does neither now.
+
+| Request, after the fix | Samples | CPU ms: min / median / max |
+|---|---|---|
+| First near-limit create after a deployment | 6 | 3 / 4.5 / 7 |
+| Later near-limit create | 7 | 1 / 2 / 4 |
+| Small, mixed or exactly 48 KiB create | 4 | 1 / 1 / 1 |
+| Anonymous resolution | 3 | 1 / 1 / 1 |
+| Replay and conflict | 2 | 1 / 1.5 / 2 |
+| Invalid target, no session, unknown ID, account quota | 5 | 0 / 1 / 3 |
+| Hard block, create and resolve | 2 | 1 / 1 / 1 |
+
+Deployment reported 20 ms startup CPU (limit 1 s). Behaviour passed: 201, immediate
+anonymous 200 with the exact target, `no-store` and CORS; replay 200 with the same ID; 409;
+400 for one byte over 48 KiB, an unsupported or repeated field, another field order, an
+absolute URL and a bad escape; 401; 404; 429 `account-quota` after ten; 503 `blocked`; and
+503 `unavailable` with sharing disabled. The browser, not the Worker, refuses a malformed
+layout snapshot, which the local tests cover.
+
+That day the whole account served a few hundred Worker requests (limit 100,000) with no
+failed invocation status, and the production database was 57 KB. The staging database held
+2.5 MB.
+The staging Worker is left deployed with sharing disabled, and its database is kept.
+
+Limits of this run:
+
+- A cold isolate is not proven: another request can reach the Worker right after a
+  deployment, so a first create may have found it started.
+- All requests reached one location, so cross-region resolution is unverified.
+- Six first creates support no percentile and certify no headroom.
+- The cleanup sweep was not repeated on the provider: it has not changed since 2026-12-03,
+  and local workerd still measures 15,000 reads and 5,000 writes.
+- `429 rate-limited` is covered by the local tests only.
+
+### Production check (2026-12-13)
+
+`ea3cbb42`, the revision with the CPU fix, deployed to `layerbench-auth` as version
+`e08d6a83-7df9-4777-9963-38ded88df286`, after the staging run above. The version before it,
+`7b74f667-9c72-45d1-8914-a840bb66dffc`, has the slow near-limit create. No pending migration,
+no block, the same bindings. `AUTH_ORIGIN` named this Worker, `VITE_SNAPSHOT_SHARING_ENABLED`
+was `true`, and the published manifest named `ea3cbb42`. Sharing had been enabled before the
+gate passed, by the direct rollout under Hard block.
+
+- [Release CI](https://github.com/rafaelromao/layerbench/actions/runs/49117588941) on
+  `2b013469`, the 0.4.0 release head with `ea3cbb42`: build, core and web tests, E2E with
+  the chunk check.
+- Anonymous API: unknown ID 404 and malformed ID 400, both `no-store` with the Pages origin;
+  another origin 403; preflight 204.
+- Public pages, signed out: the home page, a bundled and a community layout, and a Compare in
+  both orders had their metadata and PNG images, redirected without the slash, and kept the
+  view on reload, back and forward. Share on unchanged bundled layouts copied their public
+  address, whatever the analysis settings, with no sharing API call.
+- Signed in, on this version: a Compare of two synthetic custom layouts (46,281 bytes, layers
+  1 and 2) was created (201, 6 ms CPU), then opened signed out and reloaded with both.
+  Resolving it used 3 ms. The request that, by its time, exchanged the sign-in code used 9 ms:
+  one sample, on code this work did not touch, and close to the limit.
+- Signed in, on the version before, which has the same contract: Analyze and Compare each
+  created one link, Share and Export reused it with preview and download, and it opened signed
+  out after a reload. These were not repeated on this version.
+- One unexplained failure: a link created at 14:45:16 UTC on this version answered `503`
+  `unavailable` to anonymous opens from 14:45:25 to at least 14:45:46, and opened at 14:46:29.
+  D1 analytics show no query for the failed opens, no hard block was set and Cloudflare listed
+  no incident. The cause is unknown, as the Worker discards the exception. Production had no
+  other `503` in the seven days before, and this deployment did not change resolution.
+
+Rollback: the Worker's `SHARING_ENABLED: "false"` was exercised in staging. A local build with
+`VITE_SNAPSHOT_SHARING_ENABLED=false` kept the regular link, offered no short link and called
+no sharing API. No rollback was rehearsed in production.
 
 ### Workers Free staging run (2026-12-03)
 
-A record of the checks run on that date, on the Worker as it was then; the validator
-above was not part of it. An isolated Worker and D1 database
+A record of the checks run on that date, on the Worker as it was then, before the
+shape-only validator. An isolated Worker and D1 database
 (`layerbench-auth-staging`, `layerbench-shares-staging`) on a Workers Free account, with
 sessions minted under a staging-only `SESSION_SECRET`:
 

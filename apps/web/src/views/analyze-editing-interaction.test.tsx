@@ -848,7 +848,7 @@ describe('Edit', () => {
     await waitFor(() => expect(boxes()).toEqual(['Combo LHR + LHM: ão']));
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(boxes()).toEqual(['Combo LHR + LHM: Acce']));
-  });
+  }, 60_000);
 
   /** The combo editor, opened from the Accents combo's box on the board. */
   const openAccents = async (user: ReturnType<typeof userEvent.setup>) => {

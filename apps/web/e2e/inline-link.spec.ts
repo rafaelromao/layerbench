@@ -41,7 +41,10 @@ test('a layout never saved opens from after the #, and its edits are written the
   await page.getByRole('button', { name: /^Key LHI:/ }).focus();
   await page.keyboard.press('Delete');
   await expect(page.getByRole('button', { name: 'Key LHI: empty' })).toBeVisible();
-  await expect.poll(() => new URL(page.url()).hash).not.toBe(`#layout=inline%3A${BLOB}`);
-  expect(new URL(page.url()).hash).toMatch(/^#layout=inline%3A[\w-]+$/);
+  await expect(async () => {
+    const hash = new URL(page.url()).hash;
+    expect(hash).toMatch(/^#layout=inline%3A[\w-]+$/);
+    expect(hash).not.toBe(`#layout=inline%3A${BLOB}`);
+  }).toPass();
   expect(request(page)).not.toContain('inline');
 });

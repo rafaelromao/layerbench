@@ -1,10 +1,14 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as auth from '../auth/github-session.js';
+import { createSharePublication, sharePublication } from '../sharing/publication.js';
+import { ShortLinkControl } from '../sharing/ShortLinkControl.js';
 import { MAX_STORED_TARGET_CHARS } from '../url/share-contract.js';
 import type { ShareOffer } from '../url/share-offer.js';
 import { ShareButton as SharePress } from './ShareButton.js';
+
+beforeEach(() => sharePublication.reset());
 
 /** The offer of a long link: its target is the same address, relative to the site. */
 const longLink = (link: string): ShareOffer => {
@@ -435,32 +439,17 @@ describe('short-link dialog', () => {
     vi.unstubAllEnvs();
   });
 
-  it('replays the captured key when the first request succeeds during retry validation', async () => {
+  it('shows the link of a request still on its way when the view is reopened, with no second request', async () => {
     vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
     auth.useGitHubSession.setState({ status: 'signed-in' });
-    let finishAuth!: (value: { kind: 'ready'; session: string; accountId: number }) => void;
-    const authWait = new Promise<{ kind: 'ready'; session: string; accountId: number }>(
-      (resolve) => {
-        finishAuth = resolve;
-      },
-    );
     const session = vi
       .spyOn(auth, 'sharingSession')
-      .mockResolvedValueOnce({ kind: 'ready', session: 'sealed', accountId: 1 })
-      .mockReturnValueOnce(authWait);
+      .mockResolvedValue({ kind: 'ready', session: 'sealed', accountId: 1 });
     let finishFirst!: (value: Response) => void;
     const firstResponse = new Promise<Response>((resolve) => {
       finishFirst = resolve;
     });
-    const ok = () =>
-      new Response(JSON.stringify({ id: 'xPt0aO' }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    const fetcher = vi
-      .spyOn(globalThis, 'fetch')
-      .mockReturnValueOnce(firstResponse)
-      .mockResolvedValueOnce(ok());
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockReturnValueOnce(firstResponse);
     const target = async () => `${location.origin}/analyze?layout=qwerty&share=1`;
     const user = userEvent.setup();
     const first = render(<ShareButton createTarget={target} />);
@@ -472,17 +461,18 @@ describe('short-link dialog', () => {
     render(<ShareButton createTarget={target} />);
     await user.click(screen.getByRole('button', { name: 'Share link' }));
     await screen.findByLabelText('Regular link');
-    await publish(user, 'Retry');
-    await vi.waitFor(() => expect(session).toHaveBeenCalledTimes(2));
-    finishFirst(ok());
-    await vi.waitFor(() =>
-      expect(sessionStorage.getItem('layerbench.snapshot.pending')).toBeNull(),
+    expect(screen.getByRole('button', { name: 'Creating…' })).toBeDisabled();
+    finishFirst(
+      new Response(JSON.stringify({ id: 'xPt0aO' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
     );
-    finishAuth({ kind: 'ready', session: 'sealed', accountId: 1 });
-    await screen.findByLabelText('Short link to copy');
-    const a = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
-    const b = JSON.parse(String(fetcher.mock.calls[1]?.[1]?.body));
-    expect(b.idempotencyKey).toBe(a.idempotencyKey);
+    expect(await screen.findByLabelText('Short link to copy')).toHaveValue(
+      `${location.origin}/?share=xPt0aO`,
+    );
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem('layerbench.snapshot.pending')).toBeNull();
     fetcher.mockRestore();
     session.mockRestore();
     auth.useGitHubSession.setState({ status: 'unknown' });
@@ -512,6 +502,23 @@ describe('short-link dialog', () => {
 });
 
 describe('a pending retry', () => {
+  it('shows Retry on the first render after a reload, not a fresh Create', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    const target = '/analyze?layout=qwerty&share=1';
+    sessionStorage.setItem(
+      'layerbench.snapshot.pending',
+      JSON.stringify({ target, key: `${Date.now()}.${crypto.randomUUID()}`, accountId: 1 }),
+    );
+    // A page that starts over builds its service over what the storage kept.
+    render(<ShortLinkControl target={target} publication={createSharePublication()} />);
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create short link' })).not.toBeInTheDocument();
+    sessionStorage.clear();
+    auth.useGitHubSession.setState({ status: 'unknown' });
+    vi.unstubAllEnvs();
+  });
+
   it('is dropped when its target is not a valid share', async () => {
     vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
     auth.useGitHubSession.setState({ status: 'signed-in' });
@@ -612,5 +619,68 @@ describe('one Share button', () => {
     expect(create).toBeDisabled();
     await user.click(screen.getByRole('checkbox', { name: /agree to publish/i }));
     expect(create).toBeEnabled();
+  });
+});
+
+describe('the one service behind the dialog', () => {
+  const created = () =>
+    new Response(JSON.stringify({ id: 'xPt0aO' }), {
+      status: 201,
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+  it('shows a link already made for this exact target, with no request', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    const session = vi
+      .spyOn(auth, 'sharingSession')
+      .mockResolvedValue({ kind: 'ready', session: 'sealed', accountId: 1 });
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValue(created());
+    expect((await sharePublication.publish('/analyze?layout=qwerty&share=1')).ok).toBe(true);
+    fetcher.mockClear();
+
+    render(
+      <ShareButton createTarget={async () => `${location.origin}/analyze?layout=qwerty&share=1`} />,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Share link' }));
+
+    expect(await screen.findByLabelText('Short link to copy')).toHaveValue(
+      `${location.origin}/?share=xPt0aO`,
+    );
+    expect(screen.queryByRole('button', { name: 'Create short link' })).not.toBeInTheDocument();
+    expect(fetcher).not.toHaveBeenCalled();
+    fetcher.mockRestore();
+    session.mockRestore();
+    auth.useGitHubSession.setState({ status: 'unknown' });
+    vi.unstubAllEnvs();
+  });
+
+  it('publishes the very target its dialog shows, whatever the view became since', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    auth.useGitHubSession.setState({ status: 'signed-in' });
+    const session = vi
+      .spyOn(auth, 'sharingSession')
+      .mockResolvedValue({ kind: 'ready', session: 'sealed', accountId: 1 });
+    const fetcher = vi.spyOn(globalThis, 'fetch').mockResolvedValue(created());
+    let layout = 'qwerty';
+    const user = userEvent.setup();
+    render(
+      <ShareButton
+        createTarget={async () => `${location.origin}/analyze?layout=${layout}&share=1`}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await screen.findByLabelText('Regular link');
+    layout = 'colemak';
+
+    await publish(user, 'Create short link');
+
+    await screen.findByLabelText('Short link to copy');
+    const sent = JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body));
+    expect(sent.target).toBe('/analyze?layout=qwerty&share=1');
+    fetcher.mockRestore();
+    session.mockRestore();
+    auth.useGitHubSession.setState({ status: 'unknown' });
+    vi.unstubAllEnvs();
   });
 });
