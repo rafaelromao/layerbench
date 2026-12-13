@@ -24,7 +24,7 @@ Everything runs in the browser, and no account is needed. None of your work leav
 you sign in with GitHub to keep it in your own account.
 
 Analytics are not active yet. See the [analytics privacy contract](docs/analytics/privacy.md) for
-planned collection, the local opt-out and production activation requirements.
+planned essential usage counts, optional opt-in and production activation requirements.
 
 ## Structure
 

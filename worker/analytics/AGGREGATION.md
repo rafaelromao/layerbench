@@ -18,8 +18,8 @@ It does not configure Cloudflare Web Analytics or its separate traffic aggregate
 - Each run replaces seven complete UTC days atomically, including known zero-event days.
   Unknown/invalid/truncated data fails closed, preserving previous results. No raw rows,
   timestamps per event, IPs or visitor/session identifiers are archived.
-- Counts are sampling-weighted estimates of accepted events from opted-in visitors only,
-  not unique users or total usage. The sample is self-selected. Throttling,
+- Counts are sampling-weighted estimates of accepted events, not unique users or total usage.
+  Essential counts include visitors who have not objected; optional events are self-selected. Throttling,
   delivery failures and quotas can cause undercounting; the bounded server-only marker flags
   observed site throttling, not all lost events. Daily row cardinality and
   payload caps protect queries from unexpectedly large responses. The job attempts every day independently and reports failed UTC dates and fixed failure stages at the end;

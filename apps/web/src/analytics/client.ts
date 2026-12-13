@@ -1,16 +1,23 @@
 import {
   type AnalyticsEvent,
+  type AnalyticsTier,
   type Dimensions,
+  EVENT_TIERS,
   type EventName,
   MAX_BATCH_BYTES,
   MAX_BATCH_EVENTS,
   parseEvent,
   routeName,
 } from './events.js';
-import { analyticsEnabled, subscribeAnalyticsPreference } from './privacy.js';
+import {
+  analyticsConfigured,
+  essentialAllowed,
+  optionalAllowed,
+  subscribeAnalyticsPreference,
+} from './privacy.js';
 
 interface Options {
-  allowed: () => boolean;
+  allowed: (tier: AnalyticsTier) => boolean;
   publicIds: ReadonlySet<string>;
   deliver: (body: string) => unknown;
 }
@@ -26,10 +33,16 @@ export function createAnalyticsClient({ allowed, publicIds, deliver }: Options) 
     queue = [];
   }
 
+  function discardDisallowed(): void {
+    queue = queue.filter((event) => allowed(EVENT_TIERS[event.name]));
+    if (!queue.length) clear();
+  }
+
   function flush(): void {
+    discardDisallowed();
     const events = queue;
     clear();
-    if (!events.length || !allowed()) return;
+    if (!events.length) return;
     const body = JSON.stringify({ version: 1, events });
     if (new TextEncoder().encode(body).byteLength > MAX_BATCH_BYTES) {
       if (import.meta.env.DEV) console.warn('Analytics batch exceeds the byte limit');
@@ -43,18 +56,15 @@ export function createAnalyticsClient({ allowed, publicIds, deliver }: Options) 
   }
 
   function track<N extends EventName>(name: N, dimensions: Dimensions<N>): void {
-    if (!allowed()) {
-      clear();
-      return;
-    }
+    discardDisallowed();
     const event = parseEvent({ name, dimensions }, publicIds);
-    if (!event) return;
+    if (!event || !allowed(EVENT_TIERS[event.name])) return;
     queue.push(event);
     if (queue.length >= MAX_BATCH_EVENTS) flush();
     else if (timer === undefined) timer = setTimeout(flush, 30_000);
   }
 
-  return { track, flush, clear };
+  return { track, flush, discardDisallowed };
 }
 
 let client: ReturnType<typeof createAnalyticsClient> | undefined;
@@ -77,7 +87,8 @@ export function startAnalytics(publicIds: ReadonlySet<string>): void {
     return;
   }
   client = createAnalyticsClient({
-    allowed: analyticsEnabled,
+    allowed: (tier) =>
+      analyticsConfigured() && (tier === 'essential' ? essentialAllowed() : optionalAllowed()),
     publicIds,
     deliver: (body) =>
       fetch(endpoint, {
@@ -91,7 +102,7 @@ export function startAnalytics(publicIds: ReadonlySet<string>): void {
       }),
   });
   subscribeAnalyticsPreference(() => {
-    if (!analyticsEnabled()) client?.clear();
+    client?.discardDisallowed();
   });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') client?.flush();
