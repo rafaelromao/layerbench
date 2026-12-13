@@ -71,6 +71,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
+      - run: node --test worker/analytics/config.test.mjs
       - run: pnpm typecheck
       # The sign-in Worker's address goes into the page's code and its content security policy. It
       # is set for this step only: the unit tests expect the page's own origin.
@@ -163,7 +164,7 @@ jobs:
   # The consent bar changes the shared app shell. Exercise the actual phone regression and
   # consent flow on analytics feature PRs, rather than waiting for the release-wide E2E run.
   analytics-e2e:
-    if: github.event_name == 'pull_request' && (startsWith(github.head_ref, 'feat/analytics-consent-bar-') || startsWith(github.head_ref, 'feat/analytics-landing-') || github.head_ref == 'fix/library-proposal-e2e')
+    if: github.event_name == 'pull_request' && (startsWith(github.head_ref, 'feat/analytics-') || github.head_ref == 'fix/library-proposal-e2e')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -181,6 +182,15 @@ jobs:
         run: pnpm --filter @layerbench/web e2e analytics-consent.spec.ts library-layout.spec.ts --grep "analytics consent|a card stays"
       - if: github.head_ref == 'fix/library-proposal-e2e'
         run: pnpm --filter @layerbench/web e2e library-changes.spec.ts --repeat-each=2
+      - name: Build isolated analytics rehearsal
+        if: startsWith(github.head_ref, 'feat/analytics-')
+        env:
+          VITE_ANALYTICS_ENABLED: 'true'
+          VITE_ANALYTICS_ORIGIN: https://layerbench-analytics-staging.rafaelromao.workers.dev
+          VITE_AUTH_ORIGIN: https://layerbench-auth.rafaelromao.workers.dev
+        run: pnpm --filter @layerbench/web build
+      - if: startsWith(github.head_ref, 'feat/analytics-')
+        run: node apps/web/scripts/analytics-smoke.mjs
 
   # The app at https://layerbench.github.io is the GitHub Pages site of the repository
   # layerbench/layerbench.github.io. Pages publishes only the repository a workflow runs in, so the

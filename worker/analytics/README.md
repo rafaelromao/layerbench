@@ -24,7 +24,7 @@ Dry run: `pnpm dlx wrangler@4 deploy --dry-run -c worker/analytics/wrangler.json
 No deployment is performed by this change. The kill switch is ANALYTICS_ENABLED=false; do not turn
 it on until the privacy and production checklist in #277 passes. The app needs matching
 VITE_ANALYTICS_ENABLED and VITE_ANALYTICS_ORIGIN variables and a narrowly scoped connect-src;
-wiring those into the build is deliberately deferred to deployment validation.
+see the [operator runbook](../../docs/analytics/runbook.md) for the build and rollback procedure.
 
 Consent and event tiers are enforced in the browser; the anonymous collector cannot verify
 consent. It accepts the same strictly validated event schema without identifiers.
