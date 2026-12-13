@@ -31,7 +31,7 @@ unset CF_D1_READ_TOKEN
 ```
 
 Keep exports outside the repository. Check exit status before using files. Three parameterized
-SELECTs per report (`worker/analytics/cli.ts`), no retries, 15 s each, 366 days and 2,000
+SELECTs per report (`worker/analytics/cli.ts`), no retries, 15 s each, 366 days and 2,500
 output rows maximum. Split large exports into shorter ranges; watch D1 rows read. If the D1
 query endpoint rejects Read, confirm the permission and account in the dashboard; do not
 escalate to Edit. Check database ID, migrations, daily job and quotas before retrying.

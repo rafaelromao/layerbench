@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
 import { expect, it, vi } from 'vitest';
 import { options, queries, readD1, report } from '../../../../worker/analytics/cli.js';
 
+// Node 22 exposes sqlite at runtime, but Vite's client resolver cannot bundle it.
+const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite');
 const now = Date.parse('2026-02-02T12:30Z');
 function fixture() {
   const db = new DatabaseSync(':memory:');
@@ -39,6 +40,10 @@ it('runs all examples on the real D1 schema without write permission', async () 
     '2026-02',
   ]);
   expect(growth.metadata.throttled).toEqual([{ site: 'landing', day: '2026-02-01' }]);
+  const boundary = JSON.parse(
+    await fixture()('growth --from 2026-01-30 --to 2026-01-31 --format json'),
+  );
+  expect(boundary.metadata.partial).toBe(true);
   const csv = await fixture()('export --last 365d');
   expect(csv).toContain('""publicId"":""qwerty""');
   expect(csv).not.toContain('ingestion_throttled');

@@ -75,7 +75,7 @@ export function options([name, ...args]: string[], now = Date.now()) {
 }
 type Options = ReturnType<typeof options>;
 type Row = Record<string, string | number>;
-const limit = 2000;
+const limit = 2500;
 export function queries(o: Options) {
   const params = [date(o.start), date(o.end)];
   const events = reports[o.name];
@@ -129,7 +129,7 @@ export async function readD1(env: NodeJS.ProcessEnv, request = fetch) {
           body: JSON.stringify(q),
         },
       );
-      if (!response.ok) throw Error();
+      if (response.status !== 200 || response.headers.has('Content-Range')) throw Error();
       const body = (await response.json()) as {
         success: boolean;
         result: { success: boolean; results: Row[] }[];
@@ -148,7 +148,7 @@ const csv = (value: unknown) => {
 };
 export async function report(o: Options, read: Awaited<ReturnType<typeof readD1>>) {
   const [days, throttled, rows] = await Promise.all(queries(o).map(read));
-  if (rows.length > limit) throw Error('Report exceeds 2000 rows. Split the date range.');
+  if (rows.length > limit) throw Error(`Report exceeds ${limit} rows. Split the date range.`);
   const done = new Set(days.map((r) => r.day));
   const missing: string[] = [];
   for (let d = o.start; d <= o.end; d += day) if (!done.has(date(d))) missing.push(date(d));
@@ -158,7 +158,11 @@ export async function report(o: Options, read: Awaited<ReturnType<typeof readD1>
     site: o.site,
     missing,
     throttled,
-    partial: o.end === o.today || missing.length > 0 || throttled.length > 0,
+    partial:
+      o.end === o.today ||
+      missing.length > 0 ||
+      throttled.length > 0 ||
+      (o.monthly && (!date(o.start).endsWith('-01') || !date(o.end + day).endsWith('-01'))),
     note: 'Sampling-weighted accepted events, not visitors. Optional events are opt-in. Months cover selected days only. Missing days are unknown, not zero. No geography or unique counts.',
   };
   const data = rows.map(({ period, site, event, detail, estimated_events }) => ({
