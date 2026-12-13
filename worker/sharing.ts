@@ -10,6 +10,7 @@ import {
 
 export interface SharingEnv extends AuthEnv, BlockAlertEnv {
   SHARING_ENABLED?: string;
+  BLOCK_ALERT_MONITOR?: string;
   SHARES?: SnapshotDb;
   SHARE_LOOKUP_IP?: RateLimit;
   SHARE_LOOKUP_SITE?: RateLimit;
@@ -113,12 +114,16 @@ export async function handleSharing(
     });
   }
 
-  // Cloudflare supplies this header at ingress. It is used only in an ephemeral edge limiter.
-  // Sent after the response, and only by the request that records the block.
+  // Only the request that records the block reaches this callback.
   const onBlock = (reason: string, blockedAt: number) => {
+    if (env.BLOCK_ALERT_MONITOR === 'true') {
+      console.warn('layerbench.snapshot.blocked');
+      return;
+    }
     const sent = sendBlockAlert(env, reason, blockedAt);
     ctx?.waitUntil(sent);
   };
+  // Cloudflare supplies this header at ingress. It is used only in an ephemeral edge limiter.
   const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
   try {
     if (request.method === 'POST' && url.pathname === '/api/share' && origin) {
