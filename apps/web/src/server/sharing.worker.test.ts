@@ -46,6 +46,8 @@ beforeAll(async () => {
         let metrics = [];
         const warnings = [];
         console.warn = (...args) => warnings.push(args);
+        const errors = [];
+        console.error = (...args) => errors.push(args);
         const record = (result) => {
           metrics.push(result.meta);
           return result;
@@ -89,6 +91,8 @@ beforeAll(async () => {
             switch (url.pathname) {
               case '/_test/warnings':
                 return Response.json(warnings.splice(0));
+              case '/_test/errors':
+                return Response.json(errors.splice(0));
               case '/_test/collisions':
                 collisions = Number(url.searchParams.get('attempts'));
                 return new Response(null, { status: 204 });
@@ -99,7 +103,8 @@ beforeAll(async () => {
               }
             }
             if (request.headers.get('X-Test-Disabled')) testEnv.SHARING_ENABLED = 'false';
-            if (request.headers.get('X-Test-Outage')) testEnv.SHARES.prepare = () => { throw Error(); };
+            const outage = request.headers.get('X-Test-Outage');
+            if (outage) testEnv.SHARES.prepare = () => { throw Error(outage); };
             return worker.fetch(request, testEnv);
           }
         };
@@ -478,6 +483,24 @@ it('does no D1 work for disabled sharing, malformed IDs or oversized streamed bo
   expect(failed.status).toBe(503);
   expect(await failed.json()).toEqual({ error: 'unavailable' });
   expect(await collectMetrics()).toEqual({ statements: 0, reads: 0, writes: 0 });
+});
+
+it('logs why it answers unavailable, without the request’s ID, address or long values', async () => {
+  const errors = async () => (await runtime.dispatchFetch(`${worker}/_test/errors`)).json();
+  await errors();
+  const echoed = `/analyze?share=1#layout=inline%3A${'A'.repeat(40)}`;
+  const failed = await runtime.dispatchFetch(`${worker}/api/share/Ab43Kd`, {
+    headers: {
+      Origin: origin,
+      'CF-Connecting-IP': '192.0.2.44',
+      'X-Test-Outage': `D1_ERROR: Network connection lost. Ab43Kd 192.0.2.44 ${echoed}`,
+    },
+  });
+  expect(failed.status).toBe(503);
+  expect(await failed.json()).toEqual({ error: 'unavailable' });
+  expect(await errors()).toEqual([
+    ['layerbench.snapshot.error Error: D1_ERROR: Network connection lost. … … …'],
+  ]);
 });
 
 it('keeps the global capacity check atomic across different accounts', async () => {
