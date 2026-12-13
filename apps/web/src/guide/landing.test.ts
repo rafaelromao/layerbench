@@ -330,16 +330,19 @@ describe('the repository', () => {
 
 describe('landing analytics preferences', () => {
   const key = 'layerbench:analytics:landing';
+  const notice = `${key}:notice`;
   const script = readFileSync(resolve(SITE, 'assets/analytics-preference.js'), 'utf8');
 
   function start({
     value = null,
+    revision = null,
     gpc = false,
     active = true,
     failRead = false,
     failWrite = false,
   }: {
     value?: string | null;
+    revision?: string | null;
     gpc?: boolean;
     active?: boolean;
     failRead?: boolean;
@@ -348,15 +351,25 @@ describe('landing analytics preferences', () => {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     if (active) doc.documentElement.dataset.analyticsEnabled = 'true';
     const browser = new EventTarget();
-    const getItem = vi.fn(() => {
+    const getItem = vi.fn((name: string) => {
       if (failRead) throw new Error('unavailable');
+      if (name === notice) return revision;
+      expect(name).toBe(key);
       return value;
     });
     const setItem = vi.fn((name: string, next: string) => {
       if (failWrite) throw new Error('unavailable');
+      if (name === notice) {
+        revision = next;
+        return;
+      }
       expect(name).toBe(key);
       value = next;
     });
+    const removeItem = (name: string) => {
+      expect(name).toBe(notice);
+      revision = null;
+    };
     runInNewContext(script, {
       document: doc,
       window: Object.assign(browser, {
@@ -365,7 +378,7 @@ describe('landing analytics preferences', () => {
         location: new URL('https://rafaelromao.github.io/layerbench/'),
       }),
       navigator: { globalPrivacyControl: gpc },
-      localStorage: { getItem, setItem },
+      localStorage: { getItem, setItem, removeItem },
     });
     return {
       doc,
@@ -409,15 +422,30 @@ describe('landing analytics preferences', () => {
   });
 
   it.each(['all', 'essential', 'none'])('restores a stored %s choice', (value) => {
-    const state = start({ value });
+    const state = start({ value, revision: value === 'all' ? '1' : null });
     expect(state.bar.hidden).toBe(true);
     expect(state.essential.checked).toBe(value !== 'none');
     expect(state.optional.checked).toBe(value === 'all');
   });
 
+  it('requires fresh optional consent after activation and honors earlier objections', () => {
+    const inactive = start({ active: false });
+    inactive.optional.click();
+    expect(inactive.setItem).toHaveBeenCalledWith(key, 'all');
+    expect(inactive.setItem).not.toHaveBeenCalledWith(notice, expect.anything());
+    const active = start({ value: 'all' });
+    expect(active.bar.hidden).toBe(false);
+    expect(active.optional.checked).toBe(false);
+    active.allow.click();
+    expect(active.setItem).toHaveBeenCalledWith(notice, '1');
+    expect(active.optional.checked).toBe(true);
+    expect(start({ value: 'off' }).essential.checked).toBe(false);
+    expect(start({ value: 'on' }).bar.hidden).toBe(false);
+  });
+
   it('fails closed with GPC, malformed storage, read failure or failed write', () => {
     for (const state of [
-      start({ gpc: true, value: 'all' }),
+      start({ gpc: true, value: 'all', revision: '1' }),
       start({ value: 'bad' }),
       start({ failRead: true }),
     ]) {
@@ -425,7 +453,7 @@ describe('landing analytics preferences', () => {
       expect(state.essential.checked).toBe(false);
       expect(state.optional.checked).toBe(false);
     }
-    const state = start({ value: 'all', failWrite: true });
+    const state = start({ value: 'all', revision: '1', failWrite: true });
     state.essential.click();
     expect(state.essential.checked).toBe(false);
     expect(state.optional.checked).toBe(false);
@@ -447,8 +475,11 @@ describe('landing analytics preferences', () => {
     expect(state.bar.hidden).toBe(true);
     expect(state.setItem).not.toHaveBeenCalled();
     const other = start();
-    other.getItem.mockReturnValue('all');
+    other.getItem.mockImplementation((name) => (name === key ? 'all' : null));
     other.browser.dispatchEvent(new StorageEvent('storage', { key }));
+    expect(other.optional.checked).toBe(false);
+    other.getItem.mockImplementation((name) => (name === key ? 'all' : '1'));
+    other.browser.dispatchEvent(new StorageEvent('storage', { key: notice }));
     expect(other.bar.hidden).toBe(true);
     expect(other.optional.checked).toBe(true);
   });
