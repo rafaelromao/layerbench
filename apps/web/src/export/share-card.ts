@@ -764,7 +764,9 @@ export async function renderPng(card: Composed): Promise<Blob> {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(card.width * scale);
   canvas.height = Math.round(card.height * scale);
-  const ctx = canvas.getContext('2d');
+  // On the CPU, which is what `willReadFrequently` asks for: a GPU canvas can leave a card this
+  // large blank and say nothing, and the PNG is then transparent.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('The browser could not make an image.');
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
   return new Promise((resolve, reject) => {

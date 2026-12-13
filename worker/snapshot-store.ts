@@ -32,7 +32,7 @@ function randomId(): string {
 // transactional. The trigger counts only successful inserts.
 const gate = `
   WITH attempt(account_id, request_key, target_bytes, day) AS
-    (VALUES (?1, ?2, length(?3), unixepoch() / 86400)),
+    (VALUES (?1, ?2, ?3, unixepoch() / 86400)),
   gate AS (
     SELECT s.id, s.target, day,
       CASE
@@ -99,20 +99,23 @@ export async function createSnapshot(
 ): Promise<Creation> {
   // Try at most three independent IDs in the same statement as admission. A collision does not
   // repeat quota reads or spend a write; the primary key still guards against reassignment.
+  // The validated target is printable ASCII. Bind its byte count to both gates, but send
+  // the payload across the D1 boundary only once, for the insert.
+  const bytes = target.length;
   const [inserted, checked] = await db.batch<CreationRow>([
     db
       .prepare(
         `${gate},
          candidates(id, priority) AS (VALUES (?4, 1), (?5, 2), (?6, 3))
          INSERT INTO snapshots (id, target, account_id, request_key, created_day)
-         SELECT candidates.id, ?3, ?1, ?2, day FROM gate CROSS JOIN candidates
+         SELECT candidates.id, ?7, ?1, ?2, day FROM gate CROSS JOIN candidates
          WHERE status = 'candidate'
            AND NOT EXISTS (SELECT 1 FROM snapshots WHERE id = candidates.id)
          ORDER BY priority LIMIT 1
          ON CONFLICT(id) DO NOTHING RETURNING id`,
       )
-      .bind(account, key, target, randomId(), randomId(), randomId()),
-    db.prepare(`${gate} SELECT id, target, status FROM gate`).bind(account, key, target),
+      .bind(account, key, bytes, randomId(), randomId(), randomId(), target),
+    db.prepare(`${gate} SELECT id, target, status FROM gate`).bind(account, key, bytes),
   ]);
   const id = inserted?.results[0]?.id;
   if (id) return { status: 'created', id };

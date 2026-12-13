@@ -28,13 +28,31 @@ function fakeDb(status: string) {
 it('reports the block once, for the request that records it', async () => {
   const db = fakeDb('daily-limit');
   const seen: [string, number][] = [];
+  const sent: unknown[] = [];
+  const sends: Promise<void>[] = [];
   const onBlock = (reason: string, at: number) => void seen.push([reason, at]);
+  const notify = (reason: string, at: number) => {
+    onBlock(reason, at);
+    sends.push(
+      sendBlockAlert(
+        {
+          BLOCK_ALERT: { send: async (message) => void sent.push(message) },
+          BLOCK_ALERT_TO: 'owner@example.com',
+          BLOCK_ALERT_FROM: 'alerts@example.org',
+        },
+        reason,
+        at,
+      ),
+    );
+  };
   await Promise.all([
-    tripBlock(db, 'daily-limit', onBlock),
-    tripBlock(db, 'capacity', onBlock),
-    createSnapshot(db, 1, 'k', 't', onBlock),
+    tripBlock(db, 'daily-limit', notify),
+    tripBlock(db, 'capacity', notify),
+    createSnapshot(db, 1, 'k', 't', notify),
   ]);
+  await Promise.all(sends);
   expect(seen).toEqual([['daily-limit', 1_765_000_000]]);
+  expect(sent).toHaveLength(1);
 });
 
 it('trips from a creation and from a cold link', async () => {
@@ -52,6 +70,18 @@ it('trips from a creation and from a cold link', async () => {
 
 it('sends one plain message through the binding', async () => {
   const sent: unknown[] = [];
+  const message = blockAlertMessage('daily-limit', 1_765_000_000);
+  expect(message).toEqual({
+    subject: 'LayerBench snapshot sharing blocked: daily-limit',
+    text: [
+      'Snapshot sharing tripped its hard block and refuses every creation and resolution.',
+      '',
+      'Reason: daily-limit',
+      'Blocked at: 2025-12-06T05:46:40.000Z',
+      '',
+      'To investigate and clear the block, follow the steps in https://github.com/rafaelromao/layerbench/blob/main/worker/README.md#hard-block',
+    ].join('\n'),
+  });
   await sendBlockAlert(
     {
       BLOCK_ALERT: { send: async (message) => void sent.push(message) },
@@ -68,7 +98,7 @@ it('sends one plain message through the binding', async () => {
       ...blockAlertMessage('daily-limit', 1_765_000_000),
     },
   ]);
-  const { text } = blockAlertMessage('daily-limit', 1_765_000_000);
+  const { text } = message;
   expect(text).toContain('daily-limit');
   expect(text).toContain('2025-12-06T05:46:40.000Z');
   expect(text).toContain('worker/README.md#hard-block');
@@ -99,6 +129,22 @@ it('does nothing when unconfigured and never throws when the send fails', async 
       1,
     ),
   ).resolves.toBeUndefined();
+
+  const failingEnv = {
+    BLOCK_ALERT: {
+      send: async () => {
+        throw new Error('boom');
+      },
+    },
+    BLOCK_ALERT_TO: 'a@b.c',
+    BLOCK_ALERT_FROM: 'd@e.f',
+  };
+  for (const env of [{}, failingEnv]) {
+    const result = await createSnapshot(fakeDb('daily-limit'), 1, 'k', 't', (reason, at) => {
+      void sendBlockAlert(env, reason, at);
+    });
+    expect(result).toEqual({ status: 'blocked' });
+  }
 });
 
 it('keeps the block when the notification callback throws', async () => {
