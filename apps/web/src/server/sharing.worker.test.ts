@@ -44,6 +44,10 @@ beforeAll(async () => {
           return random(bytes);
         };
         let metrics = [];
+        const warnings = [];
+        console.warn = (...args) => warnings.push(args);
+        const errors = [];
+        console.error = (...args) => errors.push(args);
         const record = (result) => {
           metrics.push(result.meta);
           return result;
@@ -85,6 +89,10 @@ beforeAll(async () => {
             const url = new URL(request.url);
             const testEnv = observedEnv(env);
             switch (url.pathname) {
+              case '/_test/warnings':
+                return Response.json(warnings.splice(0));
+              case '/_test/errors':
+                return Response.json(errors.splice(0));
               case '/_test/collisions':
                 collisions = Number(url.searchParams.get('attempts'));
                 return new Response(null, { status: 204 });
@@ -95,7 +103,8 @@ beforeAll(async () => {
               }
             }
             if (request.headers.get('X-Test-Disabled')) testEnv.SHARING_ENABLED = 'false';
-            if (request.headers.get('X-Test-Outage')) testEnv.SHARES.prepare = () => { throw Error(); };
+            const outage = request.headers.get('X-Test-Outage');
+            if (outage) testEnv.SHARES.prepare = () => { throw Error(outage); };
             return worker.fetch(request, testEnv);
           }
         };
@@ -119,6 +128,7 @@ beforeAll(async () => {
       SHARE_CREATE_IP: { namespace_id: '21603', simple: { limit: 60, period: 60 } },
     },
     bindings: {
+      BLOCK_ALERT_MONITOR: 'true',
       ALLOWED_ORIGINS: origin,
       GITHUB_CLIENT_ID: 'id',
       GITHUB_CLIENT_SECRET: 'secret',
@@ -248,7 +258,7 @@ it('rejects every target the contract does not write', async () => {
     '/analyze?corpus=en-general&layout=qwerty&share=1',
     '/analyze?layout=qwerty&share=1&text=private',
     '/analyze?layout=qwerty&rules=custom%3Aprivate&share=1',
-    '/analyze?layout=qwerty&share=1#rulesSnapshot=v1.e30',
+    '/analyze?layout=qwerty&share=1#unexpected=value',
     '/analyze?layout=custom%3Amine&share=1',
     '/analyze?share=1&layout=qwerty',
     '/analyze/?layout=qwerty&share=1',
@@ -475,7 +485,27 @@ it('does no D1 work for disabled sharing, malformed IDs or oversized streamed bo
   expect(await collectMetrics()).toEqual({ statements: 0, reads: 0, writes: 0 });
 });
 
+it('logs why it answers unavailable, without the request’s ID, address or long values', async () => {
+  const errors = async () => (await runtime.dispatchFetch(`${worker}/_test/errors`)).json();
+  await errors();
+  const echoed = `/analyze?share=1#layout=inline%3A${'A'.repeat(40)}`;
+  const failed = await runtime.dispatchFetch(`${worker}/api/share/Ab43Kd`, {
+    headers: {
+      Origin: origin,
+      'CF-Connecting-IP': '192.0.2.44',
+      'X-Test-Outage': `D1_ERROR: Network connection lost. Ab43Kd 192.0.2.44 ${echoed}`,
+    },
+  });
+  expect(failed.status).toBe(503);
+  expect(await failed.json()).toEqual({ error: 'unavailable' });
+  expect(await errors()).toEqual([
+    ['layerbench.snapshot.error Error: D1_ERROR: Network connection lost. … … …'],
+  ]);
+});
+
 it('keeps the global capacity check atomic across different accounts', async () => {
+  const warnings = async () => (await runtime.dispatchFetch(`${worker}/_test/warnings`)).json();
+  await warnings();
   const db = await runtime.getD1Database('SHARES');
   const original = await db.prepare('SELECT create_day, creates FROM snapshot_budget').first<{
     create_day: number;
@@ -496,7 +526,15 @@ it('keeps the global capacity check atomic across different accounts', async () 
       'daily-limit',
     );
     // Once blocked, no further creation is admitted.
-    expect((await create(sessions[0]!)).status).toBe(503);
+    const repeated = await Promise.all([
+      ...sessions.map((session) => create(session)),
+      resolve('ABCDEF'),
+    ]);
+    for (const response of repeated) {
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ error: 'blocked' });
+    }
+    expect(await warnings()).toEqual([['layerbench.snapshot.blocked']]);
   } finally {
     if (original)
       await db

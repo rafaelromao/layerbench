@@ -1,4 +1,4 @@
-import { getPreset, type StorageAdapter } from '@layerbench/core';
+import { bundledLayout, getPreset, type StorageAdapter, toCanonicalJson } from '@layerbench/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -71,6 +71,49 @@ const cyanophageLsb = () =>
     .some((t) => t.includes('"Lat Stretch Bigrams" — the cyanophage-like definition'));
 
 describe('A custom rule set named by a link', () => {
+  it.each(['analyze', 'compare'])(
+    'analyzes a large layout with a private corpus and custom rules in %s',
+    async (route) => {
+      const storage = await withStrict();
+      const engine = testClient();
+      const text = Array.from(
+        { length: 30 },
+        () => 'The quick brown fox jumps over the lazy dog.',
+      ).join(' ');
+      const corpus = await engine.buildCustomCorpus(text, 'Private notes', 'en');
+      await storage.put('corpora', 'private-notes', await engine.corpusDocument(corpus.id));
+      await storage.put(
+        'layouts',
+        'large',
+        toCanonicalJson({
+          ...bundledLayout('qwerty')!,
+          id: 'large',
+          name: 'Large',
+          description: 'x'.repeat(2_000_001),
+        }),
+      );
+      const client = new RecordingClient(engine);
+      renderRoute(
+        `/${route}?layout=custom:large${route === 'compare' ? '&b=colemak' : ''}&corpus=custom:private-notes&rules=custom:strict&sample=10000`,
+        { client, storage },
+      );
+      await waitFor(
+        () => {
+          expect(
+            client.analyses.some(
+              (request) =>
+                request.layout.name === 'Large' &&
+                request.settings.rules.name === 'Strict' &&
+                request.settings.corpus.startsWith('custom:private-notes@'),
+            ),
+          ).toBe(true);
+        },
+        { timeout: 25_000 },
+      );
+    },
+    60_000,
+  );
+
   it('is waited for in Analyze: nothing is analyzed on other rules while it is read', async () => {
     const storage = await withStrict();
     const { release } = holdRuleSets(storage);
