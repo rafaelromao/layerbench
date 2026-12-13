@@ -2,14 +2,24 @@
 # for this operational report. Missing groups or API errors do not prove zero usage.
 query Usage($account: String!, $from: Date!, $to: Date!) {
   viewer {
-    accounts(filter: {accountTag: $account}) {
-      workersInvocationsAdaptive(limit: 7, filter: {date_geq: $from, date_leq: $to}) {
-        dimensions { date }
-        sum { requests errors }
+    accounts(filter: { accountTag: $account }) {
+      workersInvocationsAdaptive(limit: 7, filter: { date_geq: $from, date_leq: $to }) {
+        dimensions {
+          date
+        }
+        sum {
+          requests
+          errors
+        }
       }
-      d1AnalyticsAdaptiveGroups(limit: 7, filter: {date_geq: $from, date_leq: $to}) {
-        dimensions { date }
-        sum { rowsRead rowsWritten }
+      d1AnalyticsAdaptiveGroups(limit: 7, filter: { date_geq: $from, date_leq: $to }) {
+        dimensions {
+          date
+        }
+        sum {
+          rowsRead
+          rowsWritten
+        }
       }
     }
   }
