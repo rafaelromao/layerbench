@@ -4,6 +4,7 @@ import {
   priorDays,
   queryDay,
   reconcileDay,
+  reconciliationDays,
   validatedRows,
 } from '../../../../worker/analytics/aggregate.js';
 
@@ -17,6 +18,20 @@ function database() {
 }
 
 describe('daily product aggregates', () => {
+  it('never fabricates days before collection or accepts arbitrary backfills', () => {
+    const now = Date.parse('2026-12-09T12:00Z');
+    expect(reconciliationDays({ FIRST_COMPLETE_DAY: '2026-12-07' }, now)).toEqual([
+      '2026-12-08',
+      '2026-12-07',
+    ]);
+    expect(reconciliationDays({ BACKFILL_DAY: '2026-11-20' }, now)).toHaveLength(8);
+    expect(reconciliationDays({ BACKFILL_DAY: '2026-12-08' }, now)).toHaveLength(7);
+    for (const day of ['2026-12-09', '2026-01-01', '2026-02-30'])
+      expect(() => reconciliationDays({ BACKFILL_DAY: day }, now)).toThrow();
+    expect(() => queryDay('2026-12-07', 'private')).toThrow();
+    expect(() => validatedRows({ ...valid, rows: 2 })).toThrow();
+    expect(() => validatedRows({ data: [{ ...valid.data[0], estimated_count: '' }] })).toThrow();
+  });
   it('uses complete UTC days and weighted event counts', () => {
     expect(priorDays(Date.parse('2026-12-09T12:30:00Z'), 2)).toEqual(['2026-12-08', '2026-12-07']);
     expect(queryDay('2026-12-08')).toContain('SUM(_sample_interval)');

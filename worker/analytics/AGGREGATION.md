@@ -1,7 +1,7 @@
 # Daily product-event aggregates (staging only)
 
-This implements the product-event portion of #276 and starter private reports for #277.
-It does not configure Cloudflare Web Analytics or its separate traffic aggregates.
+First-party document, acquisition and timing buckets share the weighted event schema. Native
+Web Analytics is excluded by the [payload audit](../../docs/analytics/decision.md).
 
 - A separate D1 database must be created by the Cloudflare account operator. Apply
   migrations in this directory and bind it as `AGGREGATES`.
@@ -15,7 +15,9 @@ It does not configure Cloudflare Web Analytics or its separate traffic aggregate
   Configure a daily UTC cron only after confirming the account supports the SQL API,
   D1 migration, atomic batch (including the 512 KiB bound json_each payload) and actual query
   response contract, including numeric encoding, on staging.
-- Each run replaces seven complete UTC days atomically, including known zero-event days.
+- `FIRST_COMPLETE_DAY` is the first fully monitored UTC day; never reconcile before it.
+  `BACKFILL_DAY` adds one specific complete day within the last 80 days; clear it after recovery.
+  Each run replaces up to seven recent complete UTC days atomically per day, including known zero-event days.
   Unknown/invalid/truncated data fails closed, preserving previous results. No raw rows,
   timestamps per event, IPs or visitor/session identifiers are archived.
 - Counts are sampling-weighted estimates of accepted events, not unique users or total usage.
@@ -31,6 +33,8 @@ It does not configure Cloudflare Web Analytics or its separate traffic aggregate
 - `reports.sql` contains starter queries for the private D1 console. Never publish raw
   data or a public report endpoint. Check `aggregated_days` for missing dates.
 
-Production remains blocked on end-to-end validation, account provisioning and quota
-budget review. The traffic archive, full reports, quota monitors and operator-approved
-deployment procedure are not implemented by this change.
+At most 1,500 dimensions per day and eight days per invocation: at most 24,008 replacement
+row writes at steady state plus ingestion. Reconcile through a single scheduled job; never run
+overlapping backfills. A failure leaves a prior good reconciliation available. Monitor
+`refreshed_at` as well as missing days: an old result may be stale. No event archive.
+Production requires provider staging evidence and operator approval.
