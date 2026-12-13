@@ -170,6 +170,10 @@ describe('share target validation', () => {
   });
 
   it('requires the contract marker and the one canonical spelling of everything else', () => {
+    for (const ref of ['inline:abc', 'inline%3aabc', 'inline%3A%61bc', 'inline%3Aabc&']) {
+      expect(rejected(`/analyze?share=1#layout=${ref}`)).toMatch(/canonical|malformed/i);
+    }
+    expect(rejected('/compare?share=1#layout=inline%3Aa&b=inline%3Ab')).toMatch(/canonical/i);
     expect(rejected('/analyze?layout=romak')).toMatch(/share link|marker|version/i);
     expect(rejected('/analyze?layout=romak&share=2')).toMatch(/share link|marker|version/i);
     expect(rejected('/analyze?share=1&layout=romak')).toMatch(/canonical/i);

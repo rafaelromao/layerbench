@@ -71,9 +71,12 @@ function isLayer(layer: number): boolean {
 }
 
 function entriesOf(params: Record<string, string>): string {
-  const out = new URLSearchParams();
-  for (const key of Object.keys(params).sort()) out.append(key, params[key] as string);
-  return out.toString();
+  // Keys are fixed and validated values contain only URL-safe characters except the
+  // single reference separator. Avoid form-encoding entire inline layouts again.
+  return Object.keys(params)
+    .sort()
+    .map((key) => `${key}=${params[key]!.replace(':', '%3A')}`)
+    .join('&');
 }
 
 /** The one spelling of a target. Throws for what the contract cannot carry. */
@@ -112,6 +115,20 @@ function parseEntries(raw: string): [string, string][] {
   return raw === '' ? [] : [...new URLSearchParams(raw)];
 }
 
+function parseFragment(raw: string): [string, string][] {
+  // Only inline references belong here. Keep the general parser for malformed fields
+  // so they get the same diagnostics. The final round trip still checks spelling/order.
+  if (!raw || raw.indexOf('&') !== raw.lastIndexOf('&')) return parseEntries(raw);
+  const prefix = '=inline%3A';
+  const entries: [string, string][] = [];
+  for (const field of raw.split('&')) {
+    const separator = field.indexOf('=');
+    if (separator < 0 || !field.startsWith(prefix, separator)) return parseEntries(raw);
+    entries.push([field.slice(0, separator), INLINE + field.slice(separator + prefix.length)]);
+  }
+  return entries;
+}
+
 function repeated(entries: [string, string][]): boolean {
   return new Set(entries.map(([key]) => key)).size !== entries.length;
 }
@@ -131,7 +148,7 @@ export function parseShareTarget(target: string): ShareTargetResult {
   const rest = target.slice(match[0].length);
   const hashAt = rest.indexOf('#');
   const queryEntries = parseEntries(hashAt < 0 ? rest : rest.slice(0, hashAt));
-  const fragmentEntries = hashAt < 0 ? [] : parseEntries(rest.slice(hashAt + 1));
+  const fragmentEntries = hashAt < 0 ? [] : parseFragment(rest.slice(hashAt + 1));
 
   const layerKeys = route === 'analyze' ? ['layer'] : ['layerA', 'layerB'];
   const layoutKeys = route === 'analyze' ? ['layout'] : ['layout', 'b'];
