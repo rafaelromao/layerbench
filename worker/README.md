@@ -114,11 +114,9 @@ Worker deploy alone does not complete activation.
 
 ## Workers Free release gate
 
-Status: the gate passed on 2026-12-03 (the staging run below), `layerbench-shares` was
-provisioned with both migrations, and `wrangler.jsonc` sets `SHARING_ENABLED: "true"` with
-its binding, so a deploy of this Worker enables sharing. Staging was removed afterwards. That
-run covered the Worker as it was then, not the validator now in this repository, whose CPU on
-Workers Free is still to be measured (see Validator CPU below). To
+Status: `layerbench-shares` is provisioned with both migrations, and `wrangler.jsonc` sets
+`SHARING_ENABLED: "true"` with its binding, so a deploy of this Worker enables sharing. The
+gate passed on Workers Free on 2026-12-13, within the limits of the staging run below. To
 set up another account, or to repeat the check, follow the steps in order; before provisioning
 or enabling,
 verify in the Cloudflare dashboard that the account hosting `layerbench-auth`
@@ -254,6 +252,8 @@ one-hour repeat and one email destination. Cloudflare recorded one `cf alerting 
 email at 12:14 UTC and the owner confirmed receipt. This verifies the delivery channel.
 Local workerd/D1 tests confirmed one warning across concurrent and repeated requests.
 No production block was forced, so the live transition-to-email path remains unverified.
+That deployment predates the CPU fix of the [2026-12-13 staging run](#workers-free-staging-run-2026-12-13):
+until the Worker is deployed again, creating a near-limit link can exceed 10 ms CPU.
 
 #### Optional isolated block-alert rehearsal
 
@@ -376,21 +376,72 @@ or no D1 work; this calculation reserves no number of Worker invocations.
 D1/Worker failures fail closed. Do not widen these envelopes without rerunning
 the measurements and checking account usage.
 
-### Validator CPU, not yet measured on Workers Free
+### Staging check
 
-The validator checks a target by its shape alone: `parseShareTarget` in
-`apps/web/src/url/share-contract.ts`, on at most 48 KiB, with no inflation. Timed under
-Node 22.16 on a development machine (not a Workers isolate), on a maximal 48 KiB Compare
-target, over 2,000 calls: median 0.68 ms, 99th percentile at most 1.3 ms; the first call
-of a fresh process, the nearest stand-in for a cold isolate, took 4.1 to 4.5 ms in three
-runs. That is a share of the 10 ms Free CPU limit worth checking, and it is not a Workers
-measurement. Before relying on this validator on Workers Free, repeat the staging check
-below with it and read the CPU of creating a near-limit target and of a cold first call.
+[`staging-check.mjs`](staging-check.mjs) runs the behaviour checks against an isolated
+Worker; its header says how to call it. Give that Worker its own name, D1 database,
+rate-limit namespaces and `SESSION_SECRET`, a test origin in `ALLOWED_ORIGINS`, no OAuth
+client, and `observability` off, in a config under the ignored `worker/.wrangler/`
+directory. Apply the migrations, deploy with `--var SHARING_ENABLED:true`, and read CPU
+while the checks run:
+
+```sh
+pnpm dlx wrangler@4 tail <staging Worker> --format json |
+  jq -c '[.event.request.method, .event.response.status, .cpuTime]'
+```
+
+Read only those fields: a tail event also carries the request. A tail stops reporting after
+a new deployment, so start it again after each one. For `blocked`, set `blocked_at` and
+`block_reason` in the staging `snapshot_budget`, then clear them. Finish with
+`SHARING_ENABLED` `false`, which `disabled` checks.
+
+### Workers Free staging run (2026-12-13)
+
+`e55fcfae` with the CPU fix below, on an isolated Worker and D1 database
+(`layerbench-bench-293`), synthetic layouts and sessions only. The account had no Workers
+Paid subscription.
+
+Before the fix, the first create of a 49,151-byte Compare target used 14 ms CPU, above the
+10 ms Free limit (it still answered 201). The Worker form-encoded and re-parsed the inline
+layouts to check their canonical spelling, and sent the target to D1 in both statements of
+the creation batch. It does neither now.
+
+| Request, after the fix | Samples | CPU ms: min / median / max |
+|---|---|---|
+| First near-limit create after a deployment | 6 | 3 / 4.5 / 7 |
+| Later near-limit create | 7 | 1 / 2 / 4 |
+| Small, mixed or exactly 48 KiB create | 4 | 1 / 1 / 1 |
+| Anonymous resolution | 3 | 1 / 1 / 1 |
+| Replay and conflict | 2 | 1 / 1.5 / 2 |
+| Invalid target, no session, unknown ID, account quota | 5 | 0 / 1 / 3 |
+| Hard block, create and resolve | 2 | 1 / 1 / 1 |
+
+Deployment reported 20 ms startup CPU (limit 1 s). Behaviour passed: 201, immediate
+anonymous 200 with the exact target, `no-store` and CORS; replay 200 with the same ID; 409;
+400 for one byte over 48 KiB, an unsupported or repeated field, another field order, an
+absolute URL and a bad escape; 401; 404; 429 `account-quota` after ten; 503 `blocked`; and
+503 `unavailable` with sharing disabled. The browser, not the Worker, refuses a malformed
+layout snapshot, which the local tests cover.
+
+That day the whole account served a few hundred Worker requests (limit 100,000) with no
+failed invocation status, and the production database was 57 KB. The staging database held
+2.5 MB.
+The staging Worker is left deployed with sharing disabled, and its database is kept.
+
+Limits of this run:
+
+- A cold isolate is not proven: another request can reach the Worker right after a
+  deployment, so a first create may have found it started.
+- All requests reached one location, so cross-region resolution is unverified.
+- Six first creates support no percentile and certify no headroom.
+- The cleanup sweep was not repeated on the provider: it has not changed since 2026-12-03,
+  and local workerd still measures 15,000 reads and 5,000 writes.
+- `429 rate-limited` is covered by the local tests only.
 
 ### Workers Free staging run (2026-12-03)
 
-A record of the checks run on that date, on the Worker as it was then; the validator
-above was not part of it. An isolated Worker and D1 database
+A record of the checks run on that date, on the Worker as it was then, before the
+shape-only validator. An isolated Worker and D1 database
 (`layerbench-auth-staging`, `layerbench-shares-staging`) on a Workers Free account, with
 sessions minted under a staging-only `SESSION_SECRET`:
 
