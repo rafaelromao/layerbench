@@ -32,6 +32,7 @@ export type LayoutSessionView = SessionState &
     | 'isCurrentOpening'
     | 'link'
     | 'linkSnapshot'
+    | 'localSnapshot'
     | 'retryDraft'
   >;
 
@@ -107,6 +108,7 @@ export function useLayoutSession(): LayoutSessionView {
             isCurrentOpening: session.isCurrentOpening,
             link: session.link,
             linkSnapshot: session.linkSnapshot,
+            localSnapshot: session.localSnapshot,
             retryDraft: session.retryDraft,
           }
         : {
@@ -121,6 +123,7 @@ export function useLayoutSession(): LayoutSessionView {
             isCurrentOpening: () => false,
             link: async () => link.current(),
             linkSnapshot: async () => null,
+            localSnapshot: () => null,
             retryDraft: async () => {},
           },
     [session, state, link],
