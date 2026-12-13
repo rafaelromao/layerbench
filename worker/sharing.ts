@@ -79,6 +79,16 @@ function validTarget(target: string): boolean {
   return target.length <= MAX_STORED_TARGET_CHARS && parseShareTarget(target).ok;
 }
 
+/**
+ * What failed, for Workers Logs: the error's name and message, without the link ID or the reader's
+ * address, and without any long run of characters, such as a target or a session it might echo.
+ */
+function failure(error: unknown, ...requestValues: (string | null | undefined)[]): string {
+  let text = error instanceof Error ? `${error.name}: ${error.message}` : 'unknown';
+  for (const value of requestValues) if (value) text = text.replaceAll(value, '…');
+  return text.replace(/\S{32,}/g, '…').slice(0, 200);
+}
+
 export async function handleSharing(
   request: Request,
   env: SharingEnv,
@@ -125,6 +135,7 @@ export async function handleSharing(
   };
   // Cloudflare supplies this header at ingress. It is used only in an ephemeral edge limiter.
   const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  const id = /^\/api\/share\/([A-Za-z0-9]{6})$/.exec(url.pathname)?.[1];
   try {
     if (request.method === 'POST' && url.pathname === '/api/share' && origin) {
       if (!env.SESSION_SECRET) return reply({ error: 'unavailable' }, 503);
@@ -152,7 +163,6 @@ export async function handleSharing(
       }
     }
 
-    const id = /^\/api\/share\/([A-Za-z0-9]{6})$/.exec(url.pathname)?.[1];
     if (request.method !== 'GET' || !id) return reply({ error: 'bad-request' }, 400);
     if (
       !(await SHARE_LOOKUP_IP.limit({ key: ip })).success ||
@@ -162,7 +172,9 @@ export async function handleSharing(
     const opened = await openSnapshot(db, id, onBlock);
     if ('target' in opened) return reply(opened, 200);
     return reply(opened, opened.error === 'not-found' ? 404 : 503);
-  } catch {
+  } catch (error) {
+    const address = request.headers.get('CF-Connecting-IP');
+    console.error(`layerbench.snapshot.error ${failure(error, id, address)}`);
     return reply({ error: 'unavailable' }, 503);
   }
 }

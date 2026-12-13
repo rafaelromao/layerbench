@@ -111,6 +111,10 @@ result as in [Production check](#production-check-2026-12-13).
   `unavailable`. Network failures and provider error responses that do not
   match the API are retryable unavailability, never expiry. A link requiring a
   first access write can temporarily fail even when warm links resolve.
+- An error the Worker catches and answers as `unavailable` leaves one line in Workers
+  Logs: `layerbench.snapshot.error`, then the error's name and message, with the link ID,
+  the reader's address and any long value replaced. No request is logged. Workers Free
+  keeps the line seven days.
 
 ## Workers Free release gate
 
