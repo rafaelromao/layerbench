@@ -907,6 +907,35 @@ describe('a card no canvas can hold', () => {
   });
 });
 
+describe('the canvas a PNG is drawn on', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  // A GPU canvas can leave a card as large as this one blank, with no error: the PNG is then
+  // transparent, which most viewers show black. No test machine has the GPU to show it.
+  it('is drawn on the CPU', async () => {
+    vi.stubGlobal(
+      'Image',
+      class {
+        onload = () => {};
+        set src(_: string) {
+          queueMicrotask(() => this.onload());
+        }
+      },
+    );
+    const getContext = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue({ drawImage: vi.fn() } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((done) => done(new Blob()));
+
+    await renderPng({ svg: '<svg/>', width: 1200, height: 3824 });
+
+    expect(getContext).toHaveBeenCalledWith('2d', { willReadFrequently: true });
+  });
+});
+
 describe('the clipboard', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
