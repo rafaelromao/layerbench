@@ -7,6 +7,7 @@ import {
   redirect,
 } from '@tanstack/react-router';
 import { type ComponentType, lazy, Suspense } from 'react';
+import { track } from './analytics/client.js';
 import { recordShare } from './analytics/sharing.js';
 import { ErrorAlert } from './components/ErrorAlert.js';
 import {
@@ -89,8 +90,16 @@ const homeRoute = createRoute({
   },
   loader: async ({ context, preload, abortController }) => {
     const code = context.snapshotCode;
+    const failed = (status: string) => {
+      if (!preload && !abortController.signal.aborted)
+        track('operation_failed', {
+          operation: 'share',
+          category: status === 'invalid' ? 'invalid' : 'unavailable',
+        });
+      return { status };
+    };
     if (code.kind !== 'code' || import.meta.env.VITE_SNAPSHOT_SHARING_ENABLED !== 'true')
-      return { status: code.kind === 'invalid' ? 'invalid' : 'unavailable' };
+      return failed(code.kind === 'invalid' ? 'invalid' : 'unavailable');
     let target: string | undefined;
     try {
       const response = await fetch(
@@ -102,7 +111,7 @@ const homeRoute = createRoute({
         },
       );
       if (!response.headers.get('Content-Type')?.includes('application/json'))
-        return { status: 'unavailable' };
+        return failed('unavailable');
       const body: unknown = await response.json();
       if (
         response.status === 404 &&
@@ -111,7 +120,7 @@ const homeRoute = createRoute({
         'error' in body &&
         body.error === 'not-found'
       )
-        return { status: 'not-found' };
+        return failed('not-found');
       if (
         response.ok &&
         body !== null &&
@@ -121,12 +130,12 @@ const homeRoute = createRoute({
       )
         target = body.target;
     } catch {
-      return { status: 'unavailable' };
+      return failed('unavailable');
     }
-    if (!target) return { status: 'unavailable' };
+    if (!target) return failed('unavailable');
     // A stored target is read by the same contract and checked as a pasted address is.
     const verified = await verifyShareTarget(target);
-    if (!verified.ok) return { status: 'invalid' };
+    if (!verified.ok) return failed('invalid');
     if (!preload && !abortController.signal.aborted) recordShare('share_opened', verified.target);
     throw redirect({
       to: `/${verified.target.route}`,
@@ -194,7 +203,11 @@ function shareView(path: '/analyze' | '/compare', Component: ComponentType) {
     beforeLoad: async ({ search, location, preload, abortController }) => {
       if (search.share === undefined) return { shareError: null };
       const opened = await openShareAddress(location.publicHref, window.location.origin);
-      if (!opened.ok) return { shareError: opened.error };
+      if (!opened.ok) {
+        if (!preload && !abortController.signal.aborted)
+          track('operation_failed', { operation: 'share', category: 'invalid' });
+        return { shareError: opened.error };
+      }
       if (!preload && !abortController.signal.aborted) recordShare('share_opened', opened.target);
       throw redirect({ to: path, search: openedSearch(opened.target), replace: true });
     },

@@ -12,6 +12,7 @@ export async function copyLink(value: string, input: HTMLInputElement | null) {
     toast.info('Copied the link');
     return true;
   } catch {
+    track('operation_failed', { operation: 'share', category: 'unavailable' });
     input?.focus();
     input?.select();
     return false;

@@ -382,13 +382,13 @@ function LanguagesField({
   >(null);
   const measure = async () => {
     const measured = layoutWithoutLanguages(layout);
-    const started = performance.now();
+    const started = Date.now();
     setMeasuring(true);
     try {
       const verdicts = await onMeasure();
       track('analysis_completed', {
         language: 'mixed',
-        duration: durationBucket(performance.now() - started),
+        duration: durationBucket(Date.now() - started),
       });
       setOutcome({
         kind: 'found',
