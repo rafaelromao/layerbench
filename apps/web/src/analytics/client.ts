@@ -5,6 +5,7 @@ import {
   MAX_BATCH_BYTES,
   MAX_BATCH_EVENTS,
   parseEvent,
+  routeName,
 } from './events.js';
 import { analyticsEnabled, subscribeAnalyticsPreference } from './privacy.js';
 
@@ -95,4 +96,15 @@ export function startAnalytics(publicIds: ReadonlySet<string>): void {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') client?.flush();
   });
+}
+
+let lastRoute: ReturnType<typeof routeName> | undefined;
+
+/** Only canonical routes leave the browser; repeated mounts and query changes do not count. */
+export function recordRoute(pathname: string): void {
+  const route = routeName(pathname);
+  if (route === lastRoute) return;
+  if (lastRoute === undefined) track('app_opened', { route });
+  lastRoute = route;
+  track('feature_opened', { feature: route });
 }

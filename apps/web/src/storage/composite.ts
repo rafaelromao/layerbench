@@ -1246,3 +1246,8 @@ export class CompositeStorage implements StorageAdapter {
     return (await this.forgetIfGone(collection, id, wasMarked)) ? 'kept' : 'edited';
   }
 }
+
+/** Configured save destination, not confirmation that remote synchronization completed. */
+export function saveDestination(storage: StorageAdapter): 'github' | 'local' {
+  return storage instanceof CompositeStorage && storage.reachesRemote ? 'github' : 'local';
+}

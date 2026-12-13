@@ -5,6 +5,7 @@ import {
   toCanonicalJson,
 } from '@layerbench/core';
 import { describe, expect, it, vi } from 'vitest';
+import * as analytics from '../analytics/client.js';
 import { setCommunitySource } from '../community/community.js';
 import { proposalOf, recordProposal } from '../proposals/proposals.js';
 import { CompositeStorage } from '../storage/composite.js';
@@ -91,6 +92,32 @@ const ids = async (storage: MemoryStorage) =>
   (await storage.list('layouts')).map((e) => e.id).sort();
 
 describe('Opening a layout', () => {
+  it('counts one open when a saved layout is carried into its inline address', async () => {
+    const track = vi.spyOn(analytics, 'track');
+    const storage = new MemoryStorage();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    const { s, link } = session('custom:mine', { storage });
+    try {
+      await opened(s);
+      expect(link.current()).toMatch(/^inline:/);
+      expect(track).toHaveBeenCalledTimes(1);
+      expect(track).toHaveBeenLastCalledWith('layout_opened', {
+        layoutType: 'custom',
+        publicId: '',
+      });
+      link.visit('qwerty');
+      await opened(s);
+      expect(track).toHaveBeenCalledTimes(2);
+      expect(track).toHaveBeenLastCalledWith('layout_opened', {
+        layoutType: 'bundled',
+        publicId: 'qwerty',
+      });
+    } finally {
+      s.dispose();
+      track.mockRestore();
+    }
+  });
+
   it('captures a reopened local draft as layout content, not its tab-only reference', async () => {
     const layout = { ...bundledLayout('qwerty')!, description: 'x'.repeat(2_000_001) };
     const ref = keepLocalDraft({ layout, storedId: null, source: null, unsaved: true });

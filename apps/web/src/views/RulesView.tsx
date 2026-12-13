@@ -8,6 +8,7 @@ import {
 } from '@layerbench/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { track } from '../analytics/client.js';
 import { ErrorAlert } from '../components/ErrorAlert.js';
 import { HelpLink } from '../components/HelpLink.js';
 import { PresetSources, presetOf, RuleSources } from '../components/RuleSources.js';
@@ -208,6 +209,7 @@ export function RulesView() {
       );
       justSaved.current = customRef(id);
       send({ type: 'saved', ref: customRef(id) });
+      track('rules_customized', {});
       toast.info(`Saved rule set ${id}`);
       customSets.refresh();
       navigate({
