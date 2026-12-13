@@ -44,6 +44,8 @@ beforeAll(async () => {
           return random(bytes);
         };
         let metrics = [];
+        const warnings = [];
+        console.warn = (...args) => warnings.push(args);
         const record = (result) => {
           metrics.push(result.meta);
           return result;
@@ -85,6 +87,8 @@ beforeAll(async () => {
             const url = new URL(request.url);
             const testEnv = observedEnv(env);
             switch (url.pathname) {
+              case '/_test/warnings':
+                return Response.json(warnings.splice(0));
               case '/_test/collisions':
                 collisions = Number(url.searchParams.get('attempts'));
                 return new Response(null, { status: 204 });
@@ -119,6 +123,7 @@ beforeAll(async () => {
       SHARE_CREATE_IP: { namespace_id: '21603', simple: { limit: 60, period: 60 } },
     },
     bindings: {
+      BLOCK_ALERT_MONITOR: 'true',
       ALLOWED_ORIGINS: origin,
       GITHUB_CLIENT_ID: 'id',
       GITHUB_CLIENT_SECRET: 'secret',
@@ -476,6 +481,8 @@ it('does no D1 work for disabled sharing, malformed IDs or oversized streamed bo
 });
 
 it('keeps the global capacity check atomic across different accounts', async () => {
+  const warnings = async () => (await runtime.dispatchFetch(`${worker}/_test/warnings`)).json();
+  await warnings();
   const db = await runtime.getD1Database('SHARES');
   const original = await db.prepare('SELECT create_day, creates FROM snapshot_budget').first<{
     create_day: number;
@@ -496,7 +503,15 @@ it('keeps the global capacity check atomic across different accounts', async () 
       'daily-limit',
     );
     // Once blocked, no further creation is admitted.
-    expect((await create(sessions[0]!)).status).toBe(503);
+    const repeated = await Promise.all([
+      ...sessions.map((session) => create(session)),
+      resolve('ABCDEF'),
+    ]);
+    for (const response of repeated) {
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({ error: 'blocked' });
+    }
+    expect(await warnings()).toEqual([['layerbench.snapshot.blocked']]);
   } finally {
     if (original)
       await db

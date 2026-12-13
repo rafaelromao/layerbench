@@ -215,20 +215,140 @@ concurrent requests send at most one email per block, ordinary requests add no D
 and a failed send changes neither the response nor the block. The message holds only the reason,
 the time and a link to this section.
 
-It needs a domain in the Cloudflare account with Email Routing enabled and a verified
-destination address (free on Workers Free). Add a `send_email` binding named `BLOCK_ALERT` to
-`wrangler.jsonc`, restricted to the destination, and set both addresses as variables:
+Direct mail requires a `send_email` binding named `BLOCK_ALERT` restricted to `BLOCK_ALERT_TO`
+(a verified destination) and `BLOCK_ALERT_FROM` on a sending or routing domain. Production
+uses the native signal below instead. Inspect the budget row manually until delivery is verified.
+
+#### Native Cloudflare Monitor (#256)
+
+Without a sender domain, use [Cloudflare Monitors](https://developers.cloudflare.com/notifications/monitors/)
+for email delivery. `worker/wrangler.jsonc` sets `BLOCK_ALERT_MONITOR` to `"true"` in
+`vars` and uses this top-level setting:
 
 ```jsonc
-"send_email": [{ "name": "BLOCK_ALERT", "destination_address": "owner@example.com" }],
-// in "vars":
-"BLOCK_ALERT_TO": "owner@example.com",
-"BLOCK_ALERT_FROM": "layerbench@your-domain.example"
+"observability": {
+  "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 },
+  "traces": { "enabled": false }
+}
 ```
 
-Without such a domain, leave all three unset and check `blocked_at` as above, or choose another
-channel. The real-email check on a Workers Free staging Worker is still to be done by the owner:
-trip a block with the SQL in the staging run below, read the email, then clear the block.
+This replaces the direct send with one fixed warning on the transition. In **Observability →
+Alerts → Monitors**, create an account-level threshold monitor on **Workers Logs**. Count rows
+where `scriptName` equals `layerbench-auth` and `message` equals
+`layerbench.snapshot.blocked`. Trigger above zero over 15 minutes, evaluate automatically,
+and set repeats to one hour. Select email and include the [hard-block runbook](#hard-block)
+in the description. Check D1 for the reason and UTC time. Recovery notifications only mean the
+event aged out of the window; the block persists. Nearby transitions may be grouped, and
+sampling or ingestion limits can miss events.
+
+#### Production rollout (2026-12-13)
+
+The owner chose native notifications and a direct rollout, deferring the #293 CPU check.
+Deployed `a16f3649` plus #256 to `layerbench-auth` (version
+`7b74f667-9c72-45d1-8914-a840bb66dffc`). Verified the layout-only validator, warning marker,
+logs enabled with invocation logs and traces off, existing bindings and monthly schedule.
+No pending migrations. Anonymous unknown and malformed IDs returned 404 and 400 with
+`no-store` and the Pages origin. Verified the enabled Cloudflare monitor via `cf alerting
+policies list`: both filters above, one-minute evaluation, 15-minute window, threshold > 0,
+one-hour repeat and one email destination. Cloudflare recorded one `cf alerting policies test`
+email at 12:14 UTC and the owner confirmed receipt. This verifies the delivery channel.
+Local workerd/D1 tests confirmed one warning across concurrent and repeated requests.
+No production block was forced, so the live transition-to-email path remains unverified.
+
+#### Optional isolated block-alert rehearsal
+
+For a future rehearsal, use `layerbench-auth-staging` in a separate monitor and copy the
+observability and monitor settings above. Only run after the owner authorizes the isolated Workers Free
+environment from #293. Use a disposable D1 database separate from production and from CPU test
+fixtures; keep the local staging config under the ignored `worker/.wrangler/` directory and retain
+the authorized staging Worker, D1, origin, rate-limit namespaces, and secrets. Do not use
+`worker/wrangler.jsonc` for any staging mutation. Set `STAGING_DB` locally to the exact
+authorized staging database name; the commands below use it without exposing an ID.
+
+1. Before deploying or executing remote SQL, verify the Cloudflare account, Free plan, exact
+   staging Worker and D1 names, allowed origin, and approved test budget. Confirm the staging
+   database is disposable, unblocked, and contains no real user data. If #293 did not provision
+   a separate disposable database, create one only after owner approval:
+
+   ```sh
+   pnpm dlx wrangler@4 d1 create "$STAGING_DB"
+   ```
+
+   Put the returned database ID only in the ignored staging config. Verify that config points to
+   this D1, apply migrations locally, run the affected tests, then re-verify the account and
+   binding before applying migrations remotely:
+
+   ```sh
+   pnpm dlx wrangler@4 d1 migrations apply "$STAGING_DB" --local \
+     -c worker/.wrangler/wrangler.block-alert.staging.jsonc
+   pnpm --filter @layerbench/web test src/server/sharing.worker.test.ts src/server/block-alert.test.ts
+   pnpm dlx wrangler@4 d1 migrations apply "$STAGING_DB" --remote \
+     -c worker/.wrangler/wrangler.block-alert.staging.jsonc
+   ```
+
+   Add the monitor settings above to the authorized staging config, then deploy only that
+   config:
+
+   ```sh
+   pnpm dlx wrangler@4 deploy -c worker/.wrangler/wrangler.block-alert.staging.jsonc
+   ```
+
+   Confirm the deployment output names the authorized staging Worker and database. Verify the
+   binding and variables locally without logging address values.
+2. Create one ordinary test link for `/analyze?layout=qwerty&share=1` through the staging Worker
+   using a synthetic staging session. Keep its six-character ID locally for the blocked and
+   recovery resolution checks. Then save a sanitized baseline from the staging database:
+
+   ```sh
+   pnpm dlx wrangler@4 d1 execute "$STAGING_DB" --remote \
+     -c worker/.wrangler/wrangler.block-alert.staging.jsonc \
+     --command "SELECT create_day, creates, blocked_at, block_reason FROM snapshot_budget WHERE singleton = 1"
+   ```
+
+   Continue only when exactly one row is returned and `blocked_at` is `NULL`. Record the numeric
+   baseline locally; do not record addresses, credentials, session tokens, or request payloads.
+3. On this disposable database only, seed today's global creation counter so a normal request
+   crosses the real admission gate. Never set `blocked_at` directly; that bypasses `tripBlock` and
+   cannot exercise notification delivery:
+
+   ```sh
+   pnpm dlx wrangler@4 d1 execute "$STAGING_DB" --remote \
+     -c worker/.wrangler/wrangler.block-alert.staging.jsonc \
+     --command "UPDATE snapshot_budget SET create_day = unixepoch() / 86400, creates = 100 WHERE singleton = 1 AND blocked_at IS NULL"
+   ```
+
+   Re-read the row and confirm today's counter is `100` and the block is still unset before sending
+   requests. Stop if the result is not exact.
+4. Send four concurrent authenticated, layout-only requests using the staging-only test account
+   below its personal quota, the canonical target above, and four fresh idempotency keys. Stay
+   within the staging rate limits. The request shape and bounded synthetic concurrency are covered
+   locally by `signIn`/`create` in `apps/web/src/server/sharing.worker.test.ts`; those helpers stub
+   GitHub. Use only an isolated staging secret for remote synthetic sessions. Confirm the Worker responses
+   and persisted row show `503 blocked` and `daily-limit`; then confirm further create and anonymous
+   resolve requests (including the saved link) also return `503 blocked`. Never send production
+   user data.
+5. The owner checks the approved mailbox, including spam, and confirms exactly one message for the
+   transition despite concurrent and repeated blocked requests (count firing alerts separately
+   from recovery notices). Check the runbook link and compare the alert window with the D1 time;
+   confirm no layout, user ID, IP, or token appears. Record only sanitized
+   confirmation and time.
+6. Restore the saved day/count and clear the block on this disposable database only (substitute the
+   baseline values and the exact `blocked_at` timestamp from step 4):
+
+   ```sh
+   pnpm dlx wrangler@4 d1 execute "$STAGING_DB" --remote \
+     -c worker/.wrangler/wrangler.block-alert.staging.jsonc \
+     --command "UPDATE snapshot_budget SET create_day = <baseline-create-day>, creates = <baseline-creates>, blocked_at = NULL, block_reason = NULL WHERE singleton = 1 AND creates = 100 AND block_reason = 'daily-limit' AND blocked_at = <observed-blocked-at>"
+   ```
+
+   Re-read the row and verify both counters match the saved baseline and the block is clear. Verify
+   a fresh synthetic create and anonymous resolution succeed again. Do not clear a production
+   block.
+
+Record the tested SHA, date, sanitized Free-plan confirmation, staging identities (names only),
+receipt count and block/recovery results. A provider log does not prove receipt.
+
+### Local sharing metrics
 
 Reproduce local workerd/D1 metrics from the repo root:
 

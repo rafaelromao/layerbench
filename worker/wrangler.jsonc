@@ -11,7 +11,10 @@
   "main": "auth.ts",
   "compatibility_date": "2026-06-01",
   "workers_dev": true,
-  "observability": { "enabled": false },
+  "observability": {
+    "logs": { "enabled": true, "invocation_logs": false, "head_sampling_rate": 1 },
+    "traces": { "enabled": false }
+  },
   "triggers": { "crons": ["0 3 1 * *"] },
   "ratelimits": [
     { "name": "SHARE_LOOKUP_IP", "namespace_id": "21601", "simple": { "limit": 60, "period": 60 } },
@@ -33,6 +36,7 @@
     }
   ],
   "vars": {
+    "BLOCK_ALERT_MONITOR": "true",
     // The Workers Free release gate in worker/README.md passed on 2026-12-03. Set to "false" to
     // pause sharing (rollback in the README).
     "SHARING_ENABLED": "true",
