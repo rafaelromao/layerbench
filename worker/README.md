@@ -462,6 +462,11 @@ gate passed, by the direct rollout under Hard block.
 - Signed in, on the version before, which has the same contract: Analyze and Compare each
   created one link, Share and Export reused it with preview and download, and it opened signed
   out after a reload. These were not repeated on this version.
+- One unexplained failure: a link created at 14:45:16 UTC on this version answered `503`
+  `unavailable` to anonymous opens from 14:45:25 to at least 14:45:46, and opened at 14:46:29.
+  D1 analytics show no query for the failed opens, no hard block was set and Cloudflare listed
+  no incident. The cause is unknown, as the Worker discards the exception. Production had no
+  other `503` in the seven days before, and this deployment did not change resolution.
 
 Rollback: the Worker's `SHARING_ENABLED: "false"` was exercised in staging. A local build with
 `VITE_SNAPSHOT_SHARING_ENABLED=false` kept the regular link, offered no short link and called
