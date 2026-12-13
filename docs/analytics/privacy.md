@@ -21,7 +21,11 @@ this design alone; the operator must confirm the exact scope, necessity, proport
 provider processing, disclosures and applicable legal basis under #277 before enabling it.
 Optional analytics require informed consent with equally prominent choices and withdrawal.
 If essential measurement is not approved, keep collection disabled until a compliant design
-is implemented. No pre-activation preference substitutes for informed consent.
+is implemented. No pre-activation preference substitutes for informed consent. Each site pairs
+`all` with a fixed `:notice` revision only when the visitor opts in on the active site. This
+revision is identical for everyone. Bump it on material changes to the disclosure. Without a
+matching revision, ask again before sending optional events. Preserve `none`, the earlier
+`off` objection and `essential` across activation; an earlier `on` is not consent.
 No collection in development, tests, previews, or forks by default.
 
 ## Data contract
