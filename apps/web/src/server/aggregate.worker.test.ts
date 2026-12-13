@@ -1,0 +1,115 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+  aggregateRecentDays,
+  priorDays,
+  queryDay,
+  reconcileDay,
+  validatedRows,
+} from '../../../../worker/analytics/aggregate.js';
+
+const valid = {
+  data: [{ site: 'app', event: 'github_signin_completed', dimensions: '{}', estimated_count: 3 }],
+};
+
+function database() {
+  const bind = vi.fn((...values: unknown[]) => ({ bind, values }));
+  return { prepare: vi.fn(() => ({ bind })), batch: vi.fn(async () => []) };
+}
+
+describe('daily product aggregates', () => {
+  it('uses complete UTC days and weighted event counts', () => {
+    expect(priorDays(Date.parse('2026-12-09T12:30:00Z'), 2)).toEqual(['2026-12-08', '2026-12-07']);
+    expect(queryDay('2026-12-08')).toContain('SUM(_sample_interval)');
+    expect(queryDay('2026-12-08')).toContain("timestamp < toDateTime('2026-12-09 00:00:00')");
+    expect(() => queryDay('2026-02-30')).toThrow();
+    expect(() => queryDay("2026-12-08'")).toThrow();
+  });
+
+  it('rejects unknown or private data rather than forwarding it', () => {
+    expect(validatedRows(valid)).toEqual(valid.data);
+    expect(() =>
+      validatedRows({
+        data: [{ ...valid.data[0], dimensions: '{"token":"secret"}' }],
+      }),
+    ).toThrow();
+    expect(() => validatedRows({ data: Array(5001).fill(valid.data[0]) })).toThrow();
+    expect(() => validatedRows({ data: [{ ...valid.data[0], dimensions: '{' }] })).toThrow(
+      'Invalid aggregate dimensions',
+    );
+  });
+
+  it('preserves server-only throttling markers on either site', () => {
+    const marker = {
+      site: 'landing',
+      event: 'ingestion_throttled',
+      dimensions: '{}',
+      estimated_count: 1,
+    };
+    expect(validatedRows({ data: [marker] })).toEqual([marker]);
+    expect(() => validatedRows({ data: [{ ...marker, dimensions: '{"private":"x"}' }] })).toThrow();
+  });
+
+  it('replaces and marks one day atomically; invalid results do not write', async () => {
+    const db = database();
+    await reconcileDay(db, '2026-12-08', valid, '2026-12-09T12:00:00Z');
+    expect(db.batch).toHaveBeenCalledTimes(1);
+    expect(db.prepare).toHaveBeenCalledTimes(3);
+    await expect(reconcileDay(db, '2026-12-08', {}, '2026-12-09T12:00:00Z')).rejects.toThrow();
+    expect(db.batch).toHaveBeenCalledTimes(1);
+  });
+
+  it('continues reconciling other days when one fails', async () => {
+    const db = database();
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+      .mockImplementation(async () => Response.json(valid));
+    vi.stubGlobal('fetch', fetch);
+    try {
+      await expect(
+        aggregateRecentDays(
+          {
+            AGGREGATION_ENABLED: 'true',
+            AGGREGATES: db,
+            CF_ACCOUNT_ID: 'a'.repeat(32),
+            CF_ANALYTICS_TOKEN: 'test-token',
+          },
+          Date.parse('2026-12-09T12:00:00Z'),
+        ),
+      ).rejects.toThrow('2026-12-08 (SQL request)');
+      expect(fetch).toHaveBeenCalledTimes(7);
+      expect(db.batch).toHaveBeenCalledTimes(6);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it('reports safe failure stages without leaking provider details', async () => {
+    const db = database();
+    db.batch.mockRejectedValueOnce(new Error('private database details'));
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('private invalid JSON'))
+      .mockResolvedValueOnce(Response.json({ data: [{ private: 'secret' }] }))
+      .mockImplementation(async () => Response.json(valid));
+    vi.stubGlobal('fetch', fetch);
+    try {
+      await expect(
+        aggregateRecentDays(
+          {
+            AGGREGATION_ENABLED: 'true',
+            AGGREGATES: db,
+            CF_ACCOUNT_ID: 'a'.repeat(32),
+            CF_ANALYTICS_TOKEN: 'test-token',
+          },
+          Date.parse('2026-12-09T12:00:00Z'),
+        ),
+      ).rejects.toThrow(
+        /^Analytics aggregation failed for: 2026-12-08 \(response JSON\), 2026-12-07 \(aggregate validation\), 2026-12-06 \(D1 reconciliation\)$/,
+      );
+      expect(fetch).toHaveBeenCalledTimes(7);
+      expect(db.batch).toHaveBeenCalledTimes(5);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
