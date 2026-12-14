@@ -374,3 +374,60 @@ it('counts CT and TC in the default Portuguese news sample', async () => {
     ).toBe(false);
   }
 }, 60_000);
+
+/** Both H and R already have direct keys, as in the two screenshots in #317. */
+function redundantCombo(symbol: 'h' | 'r'): Layout {
+  const layout = board();
+  const bindings = layout.layers[0].bindings;
+  bindings.RHI = kp('h');
+  bindings.RHM = kp('a');
+  bindings.LTC = { kind: 'none' };
+  layout.combos = [
+    ...(layout.combos ?? []),
+    { id: 'redundant', keys: ['RHI', 'RHM'], binding: kp(symbol), role: 'typing' },
+  ];
+  return layout;
+}
+
+describe('redundant typing combo (#317)', () => {
+  it.each(['fold', 'model'] as const)('does not replace either direct key in %s mode', (caseMode) => {
+    for (const symbol of ['h', 'r'] as const) {
+      const report = analyze(redundantCombo(symbol), 'har rah', {
+        caseMode,
+        ruleSet: layoutsDoc(),
+      });
+      expect(report.coverage.unproducible.size).toBe(0);
+      expect(report.stats.chords).toBe(0);
+      expect([...physicalPairs(report, 'no_space')]).toEqual([
+        ['ha', 1],
+        ['ar', 1],
+        ['ra', 1],
+        ['ah', 1],
+      ]);
+    }
+  });
+
+  it.each(['en-general', 'pt-br-general'])(
+    'retargeting an unused redundant combo leaves SFB, SFS and Effort unchanged on %s',
+    async (corpus) => {
+      const settings = { ...DEFAULT_SETTINGS, corpus, rules: layoutsDoc() };
+      const loader = nodeCorpusLoader(corporaRoot());
+      const { stream, options } = analysisRun(
+        settings,
+        await loadText(settings, (id) => loader.load(id)),
+      );
+      const h = analyze(redundantCombo('h'), stream, options);
+      const r = analyze(redundantCombo('r'), stream, options);
+      expect([...physicalPairs(h, 'no_space')]).toEqual([...physicalPairs(r, 'no_space')]);
+      for (const id of ['sfb', 'sfs', 'effort']) {
+        expect(result(h, id)).toEqual(result(r, id));
+      }
+      expect(h.stats.chords).toBe(r.stats.chords);
+      const pos = h.compiled.combos.find((c) => c.id === 'redundant')?.pos;
+      expect(pos).toBeDefined();
+      expect(h.simulation.presses.presses.some((p) => p.pos === pos)).toBe(false);
+      expect(r.simulation.presses.presses.some((p) => p.pos === pos)).toBe(false);
+    },
+    60_000,
+  );
+});
