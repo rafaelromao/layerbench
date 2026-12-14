@@ -445,7 +445,7 @@ export class Simulator {
     const top = m.highestActiveLayer();
     // Where a chord is among the ways in, one that can be pressed with what is held goes first, then
     // the one of fewer physical keys: a chord presses each of its keys, so a redundant combo does not
-    // pre-empt a key. Its own layer, and its modifiers, are a key more each.
+    // pre-empt a key. Its own layer, where that is off, is one key more, and so are any modifiers.
     const chorded = list.some((c) => c.combo !== undefined);
     const far = (c: ActivatorCandidate) =>
       chorded && this.outOfReach(c.pos, this.plannerHolds) ? 1 : 0;
