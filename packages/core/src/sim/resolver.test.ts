@@ -362,6 +362,35 @@ describe('typing combos compete with other eligible typing paths', () => {
     expect(trace(repeat, 'yy').keys).toEqual(['combo:c', 'R1']);
   });
 
+  it('leaves a declared doubled-letter policy to the direct key, not the redundant chord', () => {
+    const layout = withChord();
+    layout.layers[0].bindings.R1 = { kind: 'key_repeat' };
+    const declared = { ...layout, typingRules: { doubledLetters: [{ way: 'tapTwice' as const }] } };
+    expect(trace(declared, 'yy').keys).toEqual(['RHI', 'RHI']);
+  });
+
+  it('takes the direct key for a capital too, in the model case', () => {
+    const layout = withChord();
+    layout.layers[0].bindings.R1 = { kind: 'sk', mod: 'LSHIFT' };
+    layout.keys.shift = { key: 'R1', kind: 'sk' };
+    const t = trace(layout, 'Y', { caseMode: 'model' });
+    expect(t).toMatchObject({ out: 'Y', keys: ['R1', 'RHI'] });
+  });
+
+  it('is beaten by a macro or an adaptive key too, each one physical key', () => {
+    const macro = withChord();
+    macro.layers[0].bindings.RHI = { kind: 'macro', symbols: 'y' };
+    expect(trace(macro, 'y').keys).toEqual(['RHI']);
+    const adaptive = withChord();
+    adaptive.layers[0].bindings.LHM = kp('a');
+    adaptive.layers[0].bindings.RHI = {
+      kind: 'adaptive',
+      default: kp('q'),
+      triggers: [{ afterAny: ['a'], binding: kp('y') }],
+    };
+    expect(trace(adaptive, 'ay').keys).toEqual(['LHM', 'RHI']);
+  });
+
   it('keeps the order set by hand for a symbol, the combo not first', () => {
     const layout = {
       ...withChord(),
@@ -467,6 +496,18 @@ describe('typing combos compete with other eligible typing paths', () => {
 
     it('types nothing when it is a command', () => {
       expect(trace(withDeadKey('command'), 'ý').out.trim()).toBe('');
+    });
+
+    it('accents the letter of the direct key, not of a redundant chord', () => {
+      const layout = withDeadKey();
+      layout.combos?.push({ id: 'y', keys: ['LHM', 'LHI'], binding: kp('y') });
+      expect(trace(layout, 'ý').keys).toEqual(['combo:dk', 'RHR']);
+    });
+
+    it('comes after a chord for the whole letter, however many keys the chord has', () => {
+      const layout = withDeadKey();
+      layout.combos?.push({ id: 'whole', keys: ['LBM', 'LBI', 'LHM', 'LHI'], binding: kp('ý') });
+      expect(trace(layout, 'ý').keys).toEqual(['combo:whole']);
     });
   });
 
@@ -1446,6 +1487,23 @@ describe('the Shift a capital takes: the cheapest press that gives it, part of t
     const t = trace(combo, 'R', model);
     expect(t).toMatchObject({ out: 'R', keys: ['combo:shift', 'R0'] });
     expect(t.presses).toBe(2);
+  });
+
+  it('weighs two chords that tap a one-shot Shift by the same-finger pairs they make', () => {
+    // No Shift key: the first chord listed has the top key of the left middle finger, which `a` is
+    // under, so the chord on the other hand is the one.
+    const chords: Layout = {
+      ...twoThumbs({ L1: kp('x'), R1: kp('y') }),
+      combos: [
+        { id: 'same-finger', keys: ['LTM', 'LTR'], binding: SK },
+        { id: 'other-hand', keys: ['RTM', 'RTR'], binding: SK },
+      ],
+    };
+    delete chords.keys.shift;
+    expect(trace(chords, 'A', model)).toMatchObject({
+      out: 'A',
+      keys: ['combo:other-hand', 'LHM'],
+    });
   });
 
   it('takes a held Shift of the typing hand where it costs less effort than the other hand’s', () => {
