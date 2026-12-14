@@ -452,6 +452,31 @@ describe('typing combos compete with other eligible typing paths', () => {
       expect(trace(layout, '1z').keys).toEqual(['L1', 'RHM', 'R0', 'RHI']);
     });
 
+    it('is the way where the key to the layer is out of reach of a held thumb', () => {
+      // The key is the one that holds the other layer, held still.
+      const same = layered({
+        L1: {
+          kind: 'hold_tap',
+          tap: { kind: 'sl', layer: 'mid' },
+          hold: { kind: 'mo', layer: 'num' },
+        },
+      });
+      expect(trace(same, '1z').keys).toEqual(['L1', 'RHM', 'combo:c', 'RHI']);
+      // The key is the other thumb of the hand whose thumb holds.
+      const pair = layered({
+        R0: { kind: 'mo', layer: 'num' },
+        R1: { kind: 'sl', layer: 'mid' },
+      });
+      expect(trace(pair, '1z').keys).toEqual(['R0', 'RHM', 'combo:c', 'RHI']);
+    });
+
+    it('types its letter where the key for it is out of reach of a held thumb', () => {
+      const layout = layered({ R0: { kind: 'mo', layer: 'num' }, R1: kp('e') });
+      layout.combos = [{ id: 'e', keys: ['LBP', 'LBR'], binding: kp('e') }];
+      expect(trace(layout, 'e').keys).toEqual(['R1']);
+      expect(trace(layout, '1e').keys).toEqual(['R0', 'RHM', 'combo:e']);
+    });
+
     it('is the way where no key brings the layer on', () => {
       expect(trace(layered({}), 'z').keys).toEqual(['combo:c', 'RHI']);
     });

@@ -443,15 +443,23 @@ export class Simulator {
     // A layer that comes on only as others do together is not reached by one key.
     if (!list) return !this.directOnly && this.activateWhen(target, events, depth);
     const top = m.highestActiveLayer();
-    // The physical keys a way in presses, one more where its own layer has to come on first. A
-    // chord presses each of its keys, so a redundant combo does not pre-empt a key.
+    // Where a chord is among the ways in, one that can be pressed with what is held goes first, then
+    // the one of fewer physical keys: a chord presses each of its keys, so a redundant combo does not
+    // pre-empt a key. Its own layer, and its modifiers, are a key more each.
+    const chorded = list.some((c) => c.combo !== undefined);
+    const far = (c: ActivatorCandidate) =>
+      chorded && this.outOfReach(c.pos, this.plannerHolds) ? 1 : 0;
     const reach = (c: ActivatorCandidate) =>
-      this.compiled.positions[c.pos].members.length + (m.isLayerActive(c.viaLayer) ? 0 : 1);
+      chorded
+        ? this.compiled.positions[c.pos].members.length * (c.taps ?? 1) +
+          (m.isLayerActive(c.viaLayer) ? 0 : 1) +
+          (c.requiredMods?.length ? 1 : 0)
+        : 0;
     const ranked = [...list].sort((a, b) => {
       const aOk = a.from === undefined || a.from === top ? 0 : 1;
       const bOk = b.from === undefined || b.from === top ? 0 : 1;
       if (aOk !== bOk) return aOk - bOk;
-      const byKeys = reach(a) - reach(b);
+      const byKeys = far(a) - far(b) || reach(a) - reach(b);
       if (byKeys !== 0) return byKeys;
       const aTop = a.viaLayer === top ? 0 : m.isLayerActive(a.viaLayer) ? 1 : 2;
       const bTop = b.viaLayer === top ? 0 : m.isLayerActive(b.viaLayer) ? 1 : 2;
@@ -1407,14 +1415,30 @@ export class Simulator {
         }
       }
     }
-    let best: {
+    type Way = {
       events: KeyEvent[];
       presses: number;
+      /** The layer keys it leaves held. */
+      held: number;
       /** Worked out only when another way ties with it in presses and held keys. */
       cost: PressCost | null;
       state: typeof start;
       holds: number[];
-    } | null = null;
+    };
+    const beats = (a: Way, b: Way | null): boolean => {
+      if (b === null) return true;
+      if (a.presses !== b.presses) return a.presses < b.presses;
+      if (a.held !== b.held) return a.held < b.held;
+      a.cost ??= this.wordCostWith(a.events);
+      b.cost ??= this.wordCostWith(b.events);
+      return compareCost(a.cost, b.cost) < 0;
+    };
+    // The best way of all, and the best of those that press no key out of reach of what is held.
+    // Where a chord is among the ways the second is taken: a key that cannot be pressed makes no
+    // chord redundant.
+    let best: Way | null = null;
+    let near: Way | null = null;
+    let chorded = false;
     for (const p of cands) {
       const shifts = this.asksShift(p);
       this.shiftPicks.length = 0;
@@ -1430,25 +1454,22 @@ export class Simulator {
             if (weigh && e.pos === before) presses += REPEATED_TAP_EXTRA;
             before = e.pos;
           }
-          const held = this.plannerHolds.size;
-          let cost: PressCost | null = null;
-          let better =
-            best === null ||
-            presses < best.presses ||
-            (presses === best.presses && held < best.holds.length);
-          if (!better && best !== null && presses === best.presses && held === best.holds.length) {
-            cost = this.wordCostWith(events);
-            best.cost ??= this.wordCostWith(best.events);
-            better = compareCost(cost, best.cost) < 0;
-          }
-          if (better) {
-            best = {
-              events,
-              presses,
-              cost,
-              state: m.state.snapshot(),
-              holds: [...this.plannerHolds],
-            };
+          const way: Way = {
+            events,
+            presses,
+            held: this.plannerHolds.size,
+            cost: null,
+            state: start,
+            holds,
+          };
+          chorded ||= events.some((e) => e.kind === 'chord');
+          const overall = beats(way, best);
+          const reachable = !this.pressesOutOfReach(events, holds) && beats(way, near);
+          if (overall || reachable) {
+            way.state = m.state.snapshot();
+            way.holds = [...this.plannerHolds];
+            if (overall) best = way;
+            if (reachable) near = way;
           }
         }
         restore(start, holds);
@@ -1456,9 +1477,35 @@ export class Simulator {
       }
     }
     this.shiftPicks.length = 0;
-    if (best === null) return null;
-    restore(best.state, best.holds);
-    return best.events;
+    const taken = chorded ? (near ?? best) : best;
+    if (taken === null) return null;
+    restore(taken.state, taken.holds);
+    return taken.events;
+  }
+
+  /**
+   * Whether a key, or a chord, cannot be pressed while these keys are held down: one of its keys is
+   * held, or is a thumb of a hand whose thumb is.
+   */
+  private outOfReach(pos: number, held: Iterable<number>): boolean {
+    const { keys, positions } = this.compiled;
+    for (const h of held) {
+      const blocks = (k: number) =>
+        k === h || (keys[k].thumb && keys[h].thumb && keys[k].hand === keys[h].hand);
+      if (positions[pos].members.some(blocks)) return true;
+    }
+    return false;
+  }
+
+  /** Whether a way presses a key out of reach of what is held down when it comes to it. */
+  private pressesOutOfReach(events: readonly KeyEvent[], held: readonly number[]): boolean {
+    const down = new Set(held);
+    for (const e of events) {
+      if (e.kind === 'hold_release') down.delete(e.pos);
+      else if (this.outOfReach(e.pos, down)) return true;
+      else if (e.kind === 'hold_press') down.add(e.pos);
+    }
+    return false;
   }
 
   /**
