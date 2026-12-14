@@ -482,7 +482,10 @@ main > section + section {
   margin-bottom: 0;
 }
 
+/* The width is stated so the lazy image's height is reserved before it loads; without it, what
+   is below moves and a link to an anchor there stops short. */
 .phone-shot {
+  width: 100%;
   max-width: 20rem;
   justify-self: center;
 }
@@ -804,6 +807,14 @@ sup a {
 
 .credits {
   max-width: 52rem;
+}
+
+/* The privacy notice: one readable column. */
+.notice {
+  max-width: 44rem;
+}
+.notice h3 {
+  margin-top: 2rem;
 }
 
 /* A fixed, non-modal consent region, with equally weighted choices in both themes. */

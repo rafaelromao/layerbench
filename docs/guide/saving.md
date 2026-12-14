@@ -606,11 +606,11 @@ joins everyone's Library once the pull request is merged.
 ## Analytics preferences
 
 Check **Storage** for the app's analytics status. The landing page has its own controls in
-**Privacy and analytics**. When active, LayerBench counts document and feature openings to
-improve the sites. Turn off **Essential usage counts** to stop both tiers. Optional analytics
-require consent and include product actions, public layout IDs, error categories, referral
-categories and timing ranges. Global Privacy Control overrides both settings. Changes stop
-future delivery; they cannot identify your earlier events for removal.
+**Privacy and analytics**. LayerBench counts document and feature openings to improve the sites.
+Turn off **Essential usage counts** to stop both tiers. Optional analytics require consent and
+include product actions, public layout IDs, error categories, referral categories and timing
+ranges. Global Privacy Control overrides both settings. Changes stop future delivery; they cannot
+identify your earlier events for removal.
 
 No tracking cookies, visitor IDs, layout documents, custom text, rules or GitHub identity go
 into analytics. Cloudflare processes network information for delivery and rate limits.

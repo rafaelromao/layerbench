@@ -48,8 +48,8 @@ export function AnalyticsConsentBar() {
     >
       <div className="mx-auto max-w-[1600px] p-3 flex flex-col sm:flex-row sm:items-center gap-2">
         <p className="text-xs flex-1">
-          When active, essential counts are on by default; turn them off in Storage settings.
-          Optional analytics need consent. No layouts, corpora, rules or GitHub account data.{' '}
+          Essential counts are on by default; turn them off in Storage settings. Optional analytics
+          need consent. No layouts, corpora, rules or GitHub account data.{' '}
           <a className="underline" href="https://rafaelromao.github.io/layerbench/#privacy">
             Privacy details
           </a>
