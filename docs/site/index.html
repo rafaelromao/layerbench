@@ -626,11 +626,16 @@
                 to those services. The app keeps GitHub credentials out of links and exports.
                 Its security policy permits connections to itself, <code>api.github.com</code>,
                 <code>raw.githubusercontent.com</code> and its sign-in and sharing worker.
-                Usage analytics are planned to help improve LayerBench, but are not active yet.
-                They will use Cloudflare only after privacy and security validation, without
-                tracking cookies, persistent user identifiers, or your layouts, corpora and rules.
-                Planned essential usage counts can be turned off; optional product analytics require opt-in.
-                Global Privacy Control takes priority. Neither tier is active yet.
+                Each site shows its analytics status in its own settings. When enabled, a separate
+                LayerBench Worker on Cloudflare counts visits and feature openings to improve the sites.
+                Turn these counts off below or in the app’s Storage settings. Optional analytics
+                require consent and include actions, public layout IDs, language and format categories,
+                error categories, broad referral sources and timing ranges. No tracking cookies,
+                visitor IDs, private layouts, corpora, rules or GitHub identity are included.
+                Cloudflare processes network information including IP addresses for delivery and rate limits.
+                Analytics Engine retains events for three months; private daily totals may be kept indefinitely.
+                Withdraw at any time to stop future delivery. Global Privacy Control overrides both tiers.
+                <a href="https://github.com/rafaelromao/layerbench/blob/main/docs/analytics/decision.md">Privacy review and limitations</a>.
                 This choice is separate from the app's. The landing page has its own preference.
               </p>
               <fieldset class="analytics-settings">

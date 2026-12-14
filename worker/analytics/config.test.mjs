@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { configs } from './config.mjs';
+import { usage } from './monitor.mjs';
+
+test('usage distinguishes missing groups from zero and flags pressure', async () => {
+  const group = (date, sum) => ({ dimensions: { date }, sum });
+  const account = {
+    workersInvocationsAdaptive: [
+      group('2026-12-11', { requests: 50000, errors: 0 }),
+      group('2026-12-12', { requests: 12, errors: 0 }),
+    ],
+    d1AnalyticsAdaptiveGroups: [group('2026-12-12', { rowsRead: 0, rowsWritten: 0 })],
+  };
+  const rows = await usage(
+    { CF_ACCOUNT_ID: 'a'.repeat(32), CF_ANALYTICS_TOKEN: 'fixture' },
+    async () => Response.json({ data: { viewer: { accounts: [account] } } }),
+    Date.parse('2026-12-13'),
+  );
+  assert.deepEqual(
+    rows.slice(-3).map((r) => r.status),
+    ['review', 'ok', 'unknown'],
+  );
+});
+
+const id = '00000000-0000-0000-0000-000000000000';
+test('no shared deployment names, datasets or throttles; both defaults fail closed', () => {
+  const prod = configs('production', id);
+  const stage = configs('staging', id);
+  for (const pair of [prod, stage]) {
+    assert.equal(pair.ingest.vars.ANALYTICS_ENABLED, 'false');
+    assert.equal(pair.aggregate.vars.AGGREGATION_ENABLED, 'false');
+    assert.deepEqual(pair.aggregate.triggers.crons, []);
+    assert.equal(pair.aggregate.workers_dev, false);
+    assert.equal(pair.aggregate.vars.DATASET, pair.ingest.analytics_engine_datasets[0].dataset);
+    assert.equal(
+      pair.ingest.d1_databases[0].database_name,
+      pair.aggregate.d1_databases[0].database_name,
+    );
+  }
+  assert.notEqual(prod.aggregate.vars.DATASET, stage.aggregate.vars.DATASET);
+  assert.notEqual(prod.ingest.name, stage.ingest.name);
+  assert.notEqual(prod.aggregate.name, stage.aggregate.name);
+  assert.equal(
+    new Set([...prod.ingest.ratelimits, ...stage.ingest.ratelimits].map((r) => r.namespace_id))
+      .size,
+    6,
+  );
+});
+test('can stop ingestion independently and reject malformed recovery commands', () => {
+  const pair = configs('staging', id, 'drain', '2026-01-01');
+  assert.equal(pair.ingest.vars.ANALYTICS_ENABLED, 'false');
+  assert.equal(pair.aggregate.triggers.crons.length, 1);
+  assert.throws(() => configs('production', id, 'daily'));
+  assert.throws(() => configs('production', id, 'daily', '2026-02-30'));
+  assert.throws(() => configs('production', id, 'daily', '2026-01-01', '2025-12-01'));
+  assert.throws(() => configs('production', 'layerbench-shares'));
+});
