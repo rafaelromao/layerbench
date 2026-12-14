@@ -252,7 +252,7 @@ describe('the cheapest way to type a character', () => {
   });
 });
 
-describe('a combo is a way to type, or it is not: the cost does not decide', () => {
+describe('typing combos compete with other eligible typing paths', () => {
   const kp = (symbol: string) => ({ kind: 'kp' as const, symbol });
   /** `y` on the home row, and on a chord of the bottom pinky and ring, which costs more effort. */
   const withChord = (
@@ -285,13 +285,17 @@ describe('a combo is a way to type, or it is not: the cost does not decide', () 
     ],
   });
 
-  it('is used where it types, though a key does the same for less', () => {
-    expect(trace(withChord(), 'y').keys).toEqual(['combo:c']);
+  it('prefers a single key even when a redundant combo has lower effort', () => {
+    expect(trace(withChord(), 'y').keys).toEqual(['RHI']);
+    const layout = withChord({ keys: ['LHM', 'LHI'] });
+    layout.layers[0].bindings.LBP = kp('y');
+    layout.layers[0].bindings.RHI = { kind: 'none' };
+    expect(trace(layout, 'y').keys).toEqual(['LBP']);
   });
 
-  it('is listed first among the ways to type its symbol', () => {
+  it('lists the direct key before a redundant combo', () => {
     const ways = enumerateProducers(compileLayout(withChord()), 'fold').bySymbol.get('y') ?? [];
-    expect(ways.map((p) => p.id)).toEqual(['combo:c', 'direct:base/RHI']);
+    expect(ways.map((p) => p.id)).toEqual(['direct:base/RHI', 'combo:c']);
   });
 
   it('is never pressed when it is a command, and is no way to type', () => {
@@ -301,8 +305,38 @@ describe('a combo is a way to type, or it is not: the cost does not decide', () 
     expect(ways.map((p) => p.id)).toEqual(['direct:base/RHI']);
   });
 
-  it('is used through the layer key that reaches it, where it works on another layer', () => {
-    expect(trace(withChord({ layers: ['mid'] }), 'y').keys).toEqual(['R0', 'combo:c']);
+  it('does not activate a layer for a combo when a direct key works', () => {
+    expect(trace(withChord({ layers: ['mid'] }), 'y').keys).toEqual(['RHI']);
+  });
+
+  it('activates a layer for a combo when no direct key works', () => {
+    const layout = withChord({ layers: ['mid'] });
+    layout.layers[0].bindings.RHI = { kind: 'none' };
+    const t = trace(layout, 'y');
+    expect(t.keys).toEqual(['R0', 'combo:c']);
+    expect(t.presses).toBe(2);
+  });
+
+  it('compares a two-key chord with the two physical presses through a layer', () => {
+    const layout = withChord();
+    layout.layers[0].bindings.RHI = { kind: 'none' };
+    layout.layers[1].bindings.RHI = kp('y');
+    expect(trace(layout, 'y').keys).toEqual(['R0', 'RHI']);
+    // The home-row chord ties in physical presses and wins on effort (no extra event).
+    const cheap = withChord({ keys: ['LHM', 'LHI'] });
+    cheap.layers[0].bindings.RHI = { kind: 'none' };
+    cheap.layers[1].bindings.LBP = kp('y');
+    expect(trace(cheap, 'y').keys).toEqual(['combo:c']);
+  });
+
+  it('chooses a two-key chord rather than three physical presses through layers', () => {
+    const layout = withChord();
+    layout.layers[0].bindings.RHI = { kind: 'none' };
+    layout.layers[1].bindings.LHM = { kind: 'sl', layer: 'lost' };
+    layout.layers[2].bindings.RHI = kp('y');
+    const t = trace(layout, 'y');
+    expect(t.keys).toEqual(['combo:c']);
+    expect(t.presses).toBe(1);
   });
 
   it('falls through to the other ways where nothing brings its layer on', () => {
@@ -315,6 +349,17 @@ describe('a combo is a way to type, or it is not: the cost does not decide', () 
       typingPaths: { y: [{ producer: 'direct:base/RHI' }, { producer: 'combo:c' }] },
     };
     expect(trace(layout, 'y').keys).toEqual(['RHI']);
+  });
+
+  it('honors an explicit combo-first order and a disabled direct path', () => {
+    const layout = withChord();
+    const ordered = { ...layout, typingPaths: { y: [{ producer: 'combo:c' }] } };
+    expect(trace(ordered, 'y').keys).toEqual(['combo:c']);
+    const disabled = {
+      ...layout,
+      typingPaths: { y: [{ producer: 'direct:base/RHI', enabled: false }] },
+    };
+    expect(trace(disabled, 'y').keys).toEqual(['combo:c']);
   });
 
   describe('a dead key on a combo', () => {
