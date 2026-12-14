@@ -9,6 +9,11 @@ const SHARE = {
 } as const;
 
 const FIELDS = {
+  landing_opened: {},
+  page_loaded: {
+    source: ['unknown', 'github', 'layerbench', 'external'],
+    duration: ['under-100ms', '100-500ms', '500-2000ms', 'over-2000ms', 'unknown'],
+  },
   app_opened: { route: ROUTES },
   feature_opened: { feature: [...ROUTES, 'editor', 'export', 'storage'] },
   layout_opened: { layoutType: LAYOUT_TYPES, publicId: 'public-id' },
@@ -49,6 +54,8 @@ export type AnalyticsTier = 'essential' | 'optional';
 
 /** Proposed audience-measurement scope; legal approval is required before activation. */
 export const EVENT_TIERS = {
+  landing_opened: 'essential',
+  page_loaded: 'optional',
   app_opened: 'essential',
   feature_opened: 'essential',
   layout_opened: 'optional',
@@ -64,7 +71,7 @@ export const EVENT_TIERS = {
   share_opened: 'optional',
   github_signin_completed: 'optional',
   community_layout_submitted: 'optional',
-  operation_failed: 'essential',
+  operation_failed: 'optional',
   landing_cta_clicked: 'optional',
 } as const satisfies Record<EventName, AnalyticsTier>;
 
@@ -94,11 +101,31 @@ function isName(name: unknown): name is EventName {
   return typeof name === 'string' && Object.hasOwn(FIELDS, name);
 }
 
-/** A public ID is optional for community layouts until the collector can verify their catalog.
+/** Leave community IDs empty until the collector can independently verify their catalog.
  * A custom layout never has an ID, even if its local ID matches a public one.
  */
 function validLayout(type: string, id: string): boolean {
-  return type === 'bundled' ? id !== '' : type === 'custom' ? id === '' : true;
+  return type === 'bundled' ? id !== '' : id === '';
+}
+
+export function siteAllows(site: string, name: EventName): boolean {
+  return (
+    name === 'page_loaded' ||
+    (site === 'landing') === (name === 'landing_opened' || name === 'landing_cta_clicked')
+  );
+}
+
+export function languageBucket(value: string | undefined) {
+  return LANGUAGES.find((language) => language === value) ?? 'other';
+}
+export function durationBucket(ms: number): Dimensions<'analysis_completed'>['duration'] {
+  return ms < 100
+    ? 'under-100ms'
+    : ms < 500
+      ? '100-500ms'
+      : ms < 2000
+        ? '500-2000ms'
+        : 'over-2000ms';
 }
 
 /** Reconstruct the event from allowed primitives; never forward the incoming object. */

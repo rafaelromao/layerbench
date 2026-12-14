@@ -1,3 +1,4 @@
+import { createdLink } from '../analytics/sharing.js';
 import { sharingSession } from '../auth/github-session.js';
 import { MAX_STORED_TARGET_CHARS, parseShareTarget } from '../url/share-contract.js';
 import { verifyShareTarget } from '../url/share-link.js';
@@ -207,6 +208,7 @@ export function createSharePublication(overrides: Partial<PublicationDeps> = {})
     }
     const url = deps.linkOf(outcome.id);
     remember(attempt.target, url);
+    createdLink(attempt.target);
     end(attempt.key);
     return { ok: true, url };
   }

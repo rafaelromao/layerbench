@@ -967,6 +967,7 @@ export function LibraryView() {
             setClash({ layout, message, taken: e.taken, overwrite, settle }),
           );
         }
+        track('operation_failed', { operation: 'save', category: 'other' });
         toast.error(`Save failed: ${e instanceof Error ? e.message : String(e)}`);
         return null;
       }

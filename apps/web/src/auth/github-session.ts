@@ -308,6 +308,7 @@ async function exchange(back: SignInReturn): Promise<void> {
     track('github_signin_completed', {});
     return;
   }
+  track('operation_failed', { operation: 'signin', category: 'unavailable' });
   toast.error(SIGN_IN_FAILED);
   await renew();
 }

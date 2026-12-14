@@ -13,8 +13,9 @@ disable both tiers. Preferences are not identifiers. Separate app and landing ke
 the choices independent, including in local preview. The landing origin rafaelromao.github.io
 is shared with other project pages; namespacing avoids collisions, not same-origin access.
 
-The proposed essential tier contains app_opened, feature_opened and operation_failed with
-bounded route/feature/operation/category values only. All remaining events are optional.
+The proposed essential tier contains app_opened, feature_opened and landing_opened with
+bounded route/feature values only. All remaining events are optional. In particular,
+operation_failed can reveal an attempt to sign in, share or submit and is not audience measurement.
 The proposed basis is limited audience measurement with objection, where an exemption or
 legitimate interest is actually applicable. Neither eligibility nor anonymity is established by
 this design alone; the operator must confirm the exact scope, necessity, proportionality,

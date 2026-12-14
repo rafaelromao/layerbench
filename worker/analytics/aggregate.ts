@@ -1,4 +1,4 @@
-import { parseEvent, THROTTLE_MARKER } from '../../apps/web/src/analytics/events.js';
+import { parseEvent, siteAllows, THROTTLE_MARKER } from '../../apps/web/src/analytics/events.js';
 import { BUNDLED_IDS } from '../../packages/core/src/layouts/bundled-ids.js';
 
 interface Statement {
@@ -71,7 +71,7 @@ export function validatedRows(value: unknown): Row[] {
     }
     const marker = row.event === THROTTLE_MARKER && row.dimensions === '{}';
     const event = marker ? null : parseEvent({ name: row.event, dimensions }, PUBLIC_IDS);
-    if (!marker && (!event || (event.name === 'landing_cta_clicked') !== (row.site === 'landing')))
+    if (!marker && (!event || !siteAllows(row.site, event.name)))
       throw new Error('Invalid aggregate event');
     const count =
       typeof row.estimated_count === 'string' ? Number(row.estimated_count) : row.estimated_count;

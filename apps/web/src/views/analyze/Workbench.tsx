@@ -585,6 +585,7 @@ export function Workbench({
           void customLayouts.refresh();
           return;
         }
+        track('operation_failed', { operation: 'save', category: 'other' });
         toast.error(
           saved.reason === 'conflict'
             ? 'Someone else changed this layout; reload and try again'
@@ -778,6 +779,7 @@ export function Workbench({
           void customLayouts.refresh();
         } else {
           setDuplicateNamed(name);
+          track('operation_failed', { operation: 'save', category: 'other' });
           toast.error(`Save as copy failed: ${result.error}`);
         }
         return;

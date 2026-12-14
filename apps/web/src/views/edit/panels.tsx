@@ -35,6 +35,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { track } from '../../analytics/client.js';
 import { Keyboard } from '../../components/Keyboard.js';
 import { layerColourOf } from '../../components/layer-colour.js';
 import type { ProducerDTO } from '../../engine/protocol.js';
@@ -1361,13 +1362,20 @@ export function ExportPanel({ state, send }: PanelProps) {
     a.href = url;
     a.download = `${slug(layout.name) || 'layout'}.keymap.yaml`;
     a.click();
+    track('layout_exported', { format: 'yaml' });
     URL.revokeObjectURL(url);
   };
   const copy = () =>
     navigator.clipboard
       ?.writeText(yaml)
-      .then(() => toast.info('Copied the keymap-drawer YAML'))
-      .catch(() => toast.error('The browser would not copy; select the text instead'));
+      .then(() => {
+        track('layout_exported', { format: 'yaml' });
+        toast.info('Copied the keymap-drawer YAML');
+      })
+      .catch(() => {
+        track('operation_failed', { operation: 'export', category: 'unavailable' });
+        toast.error('The browser would not copy; select the text instead');
+      });
   return (
     // No form: Enter on a format choice would otherwise load the text into the editor.
     <div className="space-y-2 min-w-0">
@@ -1447,6 +1455,11 @@ export function ExportPanel({ state, send }: PanelProps) {
             <textarea
               wrap="off"
               aria-label="Layout JSON"
+              onCopy={(event) => {
+                const { selectionStart, selectionEnd } = event.currentTarget;
+                if (!state.jsonText && selectionStart === 0 && selectionEnd === text.length)
+                  track('layout_exported', { format: 'json' });
+              }}
               className="textarea textarea-bordered lb-export-text font-mono text-xs"
               value={text}
               onChange={(e) => send({ type: 'jsonChange', text: e.target.value })}

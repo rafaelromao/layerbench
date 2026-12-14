@@ -1,4 +1,4 @@
-// Local preferences only: this script does not collect or send analytics.
+// Only the deployment workflow can configure delivery. No provider scripts.
 (() => {
   const key = 'layerbench:analytics:landing';
   const notice = `${key}:notice`;
@@ -85,4 +85,70 @@
     if (event.key === key || event.key === notice || event.key === null) refresh();
   });
   refresh();
+
+  const origin = document.documentElement.dataset.analyticsOrigin;
+  if (
+    !configured ||
+    !origin ||
+    !/^https:\/\/layerbench-analytics(?:-staging)?\.[a-z0-9-]+\.workers\.dev$/.test(origin)
+  )
+    return;
+  function send(name, dimensions) {
+    const choice = preference();
+    if (
+      choice !== 'all' &&
+      !(choice !== 'none' && choice !== 'unavailable' && name === 'landing_opened')
+    )
+      return;
+    try {
+      void fetch(`${origin}/api/analytics`, {
+        method: 'POST',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        redirect: 'error',
+        keepalive: true,
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify({ version: 1, events: [{ name, dimensions }] }),
+      }).catch(() => {});
+    } catch {
+      /* Navigation never depends on analytics. */
+    }
+  }
+  send('landing_opened', {});
+  if (preference() === 'all')
+    window.addEventListener(
+      'load',
+      () => {
+        try {
+          const host = document.referrer ? new URL(document.referrer).hostname : '';
+          const source = !host
+            ? 'unknown'
+            : host === 'github.com'
+              ? 'github'
+              : ['layerbench.github.io', 'rafaelromao.github.io'].includes(host)
+                ? 'layerbench'
+                : 'external';
+          const ms = performance.getEntriesByType('navigation')[0]?.domContentLoadedEventEnd;
+          const duration = !ms
+            ? 'unknown'
+            : ms < 100
+              ? 'under-100ms'
+              : ms < 500
+                ? '100-500ms'
+                : ms < 2000
+                  ? '500-2000ms'
+                  : 'over-2000ms';
+          send('page_loaded', { source, duration });
+        } catch {
+          /* Timing not available. */
+        }
+      },
+      { once: true },
+    );
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest?.('a[data-cta]');
+    const cta = link?.dataset.cta;
+    if (event.isTrusted && ['open-app', 'guide', 'github'].includes(cta))
+      send('landing_cta_clicked', { cta });
+  });
 })();
