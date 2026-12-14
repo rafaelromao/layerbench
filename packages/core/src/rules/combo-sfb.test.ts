@@ -390,22 +390,25 @@ function redundantCombo(symbol: 'h' | 'r'): Layout {
 }
 
 describe('redundant typing combo (#317)', () => {
-  it.each(['fold', 'model'] as const)('does not replace either direct key in %s mode', (caseMode) => {
-    for (const symbol of ['h', 'r'] as const) {
-      const report = analyze(redundantCombo(symbol), 'har rah', {
-        caseMode,
-        ruleSet: layoutsDoc(),
-      });
-      expect(report.coverage.unproducible.size).toBe(0);
-      expect(report.stats.chords).toBe(0);
-      expect([...physicalPairs(report, 'no_space')]).toEqual([
-        ['ha', 1],
-        ['ar', 1],
-        ['ra', 1],
-        ['ah', 1],
-      ]);
-    }
-  });
+  it.each(['fold', 'model'] as const)(
+    'does not replace either direct key in %s mode',
+    (caseMode) => {
+      for (const symbol of ['h', 'r'] as const) {
+        const report = analyze(redundantCombo(symbol), 'har rah', {
+          caseMode,
+          ruleSet: layoutsDoc(),
+        });
+        expect(report.coverage.unproducible.size).toBe(0);
+        expect(report.stats.chords).toBe(0);
+        expect([...physicalPairs(report, 'no_space')]).toEqual([
+          ['ha', 1],
+          ['ar', 1],
+          ['ra', 1],
+          ['ah', 1],
+        ]);
+      }
+    },
+  );
 
   it.each(['en-general', 'pt-br-general'])(
     'retargeting an unused redundant combo leaves SFB, SFS and Effort unchanged on %s',

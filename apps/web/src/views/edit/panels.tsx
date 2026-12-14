@@ -1313,8 +1313,8 @@ export function PathsPanel({
       <CarouselHint>
         Left alone, a character is typed the cheapest way: the fewest physical keys pressed (each
         key of a combo counts), then fewer held layer keys and same-finger pairs, then the least
-        effort. A dead key comes last.
-        Drag an alternative or use the arrows to set an order, and that order is tried instead.
+        effort. A dead key comes last. Drag an alternative or use the arrows to set an order, and
+        that order is tried instead.
       </CarouselHint>
     </div>
   );
