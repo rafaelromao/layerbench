@@ -1481,8 +1481,9 @@ export class Simulator {
 
   /**
    * Whether a token that ends on a space, a macro's `, `, is typed in one press rather than its mark
-   * and then the space bar: by the fewest presses, as any way of typing is chosen, the press that
-   * types both winning a tie. Each is tried from where the board is, and the board is left there.
+   * and then the space bar: by the fewest physical keys pressed, as any way of typing is chosen, the
+   * press that types both winning a tie. Each is tried from where the board is, and the board is
+   * left there.
    */
   private together(token: string): boolean {
     const both = this.pressesFor(token);
@@ -1491,7 +1492,10 @@ export class Simulator {
     return apart === null || both <= apart + 1;
   }
 
-  /** How many presses the cheapest way of typing the token takes from here, or null. */
+  /**
+   * How many physical keys the cheapest way of typing the token presses from here, or null: each key
+   * of a chord counts, as in `cheapest`, though the press log records the chord as one event.
+   */
   private pressesFor(token: string): number | null {
     const m = this.machine;
     const start = m.state.snapshot();
@@ -1505,7 +1509,9 @@ export class Simulator {
     this.standIns.clear();
     if (events === null) return null;
     let presses = 0;
-    for (const e of events) if (e.kind !== 'hold_release') presses++;
+    for (const e of events) {
+      if (e.kind !== 'hold_release') presses += this.compiled.positions[e.pos].members.length;
+    }
     return presses;
   }
 
