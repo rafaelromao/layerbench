@@ -4,7 +4,7 @@
 to object. Optional events need opt-in. Privacy requests go to
 [GitHub issues](https://github.com/rafaelromao/layerbench/issues).
 
-**Collection is still off.** Provisioning production and enabling collection are separate approvals.
+**Collection is on since 2026-12-14**, on both sites.
 
 First-party events only. No third-party script, tracking cookie,
 visitor key or session identifier. The collector receives network metadata including source IP
@@ -23,7 +23,7 @@ removing a script cannot reliably cancel its existing listeners. Do not register
 beacon on either site. No native dashboard, geography, unique visitors, browser/device,
 raw referrers or Core Web Vitals. See [Cloudflare RUM](https://developers.cloudflare.com/speed/observatory/rum-beacon/).
 
-## Still required before collection
+## Conditions
 
 1. Record the basis for the essential counts (document and canonical route only) under GDPR/ePrivacy
    and LGPD where applicable: necessity, balancing, right to object, provider terms/DPA,

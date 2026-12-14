@@ -1,6 +1,6 @@
 # Analytics operations: deployment and recovery
 
-**Off pending approval.** Read [decision](decision.md), [privacy](privacy.md) and
+**Enabled in production since 2026-12-14.** Read [decision](decision.md), [privacy](privacy.md) and
 [event definitions](events.md). This procedure uses GitHub Pages and Cloudflare Free only.
 No Web Analytics site, token, DNS change, hosted dashboard, raw export or third-party script.
 No deploy secrets in GitHub Actions. The operator runs Wrangler locally from reviewed main.
