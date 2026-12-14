@@ -394,6 +394,40 @@ describe('typing combos compete with other eligible typing paths', () => {
     expect(trace(disabled, 'y').keys).toEqual(['combo:c']);
   });
 
+  describe('a combo that brings a layer on', () => {
+    /** `z` on a layer a thumb holds, which a redundant chord taps as a one-shot; `1` on another. */
+    const layered = (bindings: Record<string, Binding>): Layout => ({
+      format: 'layerbench/layout@1',
+      name: 'A chord to a layer',
+      hostLocale: 'symbols',
+      geometry: { preset: '3x5+2' },
+      keys: { space: 'L0' },
+      layers: [
+        { id: 'base', bindings: { L0: kp(' '), ...bindings } },
+        { id: 'mid', bindings: { '*': { kind: 'trans' }, RHI: kp('z') } },
+        { id: 'num', bindings: { '*': { kind: 'trans' }, RHM: kp('1') } },
+      ],
+      combos: [{ id: 'c', keys: ['LBP', 'LBR'], binding: { kind: 'sl', layer: 'mid' } }],
+    });
+
+    it('does not pre-empt a key that holds the layer', () => {
+      const layout = layered({ L1: { kind: 'mo', layer: 'mid' } });
+      expect(trace(layout, 'z').keys).toEqual(['L1', 'RHI']);
+    });
+
+    it('does not pre-empt a base key seen through a held layer', () => {
+      const layout = layered({
+        L1: { kind: 'mo', layer: 'num' },
+        R0: { kind: 'sl', layer: 'mid' },
+      });
+      expect(trace(layout, '1z').keys).toEqual(['L1', 'RHM', 'R0', 'RHI']);
+    });
+
+    it('is the way where no key brings the layer on', () => {
+      expect(trace(layered({}), 'z').keys).toEqual(['combo:c', 'RHI']);
+    });
+  });
+
   describe('a dead key on a combo', () => {
     /** An acute accent on a combo, a key for `é`, and keys for `y` and `e`, which `ý` composes with. */
     const withDeadKey = (role?: 'command'): Layout => ({

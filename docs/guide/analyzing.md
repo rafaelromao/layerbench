@@ -214,8 +214,8 @@ layer can change from word to word, as **How is this typed?** shows.
 
 A macro or any key that types several characters at once is pressed wherever the text has them all,
 before typing them one at a time is tried. One that types a mark and then a space, such as `, ` or
-`. `, types the word's space with its mark, when that takes no more presses than the mark and then
-the space bar: it is one press, the word's last, counted as the mark's key would be, with **Space**
+`. `, types the word's space with its mark, when that presses no more physical keys than the mark
+and then the space bar, each key of a combo counted: it is one press, the word's last, counted as the mark's key would be, with **Space**
 on or off, and named with the space as the board draws it: `,␣`. Its space ends the word, so the
 next letter starts one, and the words are counted as with the space bar; with **Space** on it pairs
 with the next word's first letter too, as the space bar does. Where no space follows the mark, the

@@ -443,10 +443,16 @@ export class Simulator {
     // A layer that comes on only as others do together is not reached by one key.
     if (!list) return !this.directOnly && this.activateWhen(target, events, depth);
     const top = m.highestActiveLayer();
+    // The physical keys a way in presses, one more where its own layer has to come on first. A
+    // chord presses each of its keys, so a redundant combo does not pre-empt a key.
+    const reach = (c: ActivatorCandidate) =>
+      this.compiled.positions[c.pos].members.length + (m.isLayerActive(c.viaLayer) ? 0 : 1);
     const ranked = [...list].sort((a, b) => {
       const aOk = a.from === undefined || a.from === top ? 0 : 1;
       const bOk = b.from === undefined || b.from === top ? 0 : 1;
       if (aOk !== bOk) return aOk - bOk;
+      const byKeys = reach(a) - reach(b);
+      if (byKeys !== 0) return byKeys;
       const aTop = a.viaLayer === top ? 0 : m.isLayerActive(a.viaLayer) ? 1 : 2;
       const bTop = b.viaLayer === top ? 0 : m.isLayerActive(b.viaLayer) ? 1 : 2;
       if (aTop !== bTop) return aTop - bTop;
