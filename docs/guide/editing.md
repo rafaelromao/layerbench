@@ -473,9 +473,9 @@ keeps the page where it is, at either end too:
   go down together. The analysis presses it as it would a key: it types, adapts to the key before
   it, accents the next letter, turns a layer on, or, held, does what its hold does; a tap dance on a
   combo types its second part when its keys are pressed together twice. **Typing**, ticked by
-  default, makes the combo the way to type what it makes, wherever it works: it is not weighed
-  against the other ways, it goes first, and the others follow where it cannot work. A dead key on a
-  combo makes no letter, so it is not one of those ways: like any dead key, it types only the letters
+  default, makes the combo an eligible way to type what it makes, alongside the other ways.
+  A directly available single key costs fewer physical presses than a combo. Typing paths can
+  explicitly prefer the combo. A dead key on a combo makes no letter: like any dead key, it types only the letters
   nothing else types whole. Unticked, it is
   a command: on the keyboard, never pressed by the analysis, with *not typed* on its card, and not
   drawn on the board. The board draws it on the gap between its keys, its hold
@@ -498,8 +498,8 @@ keeps the page where it is, at either end too:
   on a key at its left. Left alone, a character is typed
   the cheapest way from where the typist is: the fewest presses, then the one that leaves no layer
   key held, then the one that makes the fewest same-finger pairs with the keys before it in the
-  word, then the less effort. A combo used for typing is not weighed in that: its way comes first.
-  A dead key is not weighed either: its way comes last, used only where no key, macro or combo
+  word, then the less effort. Every physical key of a combo counts when comparing presses, though
+  the combo remains one event in the metrics. A dead key's way comes last, used only where no key, macro or combo
   types the accented letter whole.
   Drag or use the arrows to put one way first instead, and that order is kept. Two cards come before them, in the same shape, for rules that hold for the whole layout,
   each with its ways in a list: **Shift kind**, how a capital is typed, with the shift key tapped
