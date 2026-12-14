@@ -6,14 +6,17 @@ blob3 canonical JSON dimensions. Use `SUM(_sample_interval)` rather than raw cou
 Bundled IDs are checked against the current source catalog. Community IDs are omitted until an
 independently verified public community catalog can be supported by the collector.
 
-The Cloudflare rate limit bindings are location-local approximations, not a global daily budget.
+The Cloudflare rate limit bindings are location-local approximations. The dedicated analytics
+D1 binding `BUDGET` reserves one slot atomically per accepted batch or marker per UTC site/day.
+The thousandth slot signals exhaustion. At most 2 × (999 × 20 + 1) = 39,962 data points/day,
+2,000 counter writes. An unavailable budget fails closed. Denials still consume reads.
 The endpoint is public: Origin is forgeable, and even rejected requests consume Workers quota.
 The shared rafaelromao.github.io origin hosts other projects; attribution to the landing page is
 not verified by Origin. JSON bodies use text/plain to avoid CORS preflights.
 Site throttling emits an ingestion_throttled marker at most once per site/location/minute,
 subject to approximate rate limits. It signals potentially incomplete data, not the number of
 dropped requests; source throttling, outages and sampling can also make data incomplete.
-Before production, verify account-wide headroom, decide a conservative global ingestion budget,
+Before production, verify account-wide headroom, review the global ingestion budget,
 and configure monitoring/alerts and rollback. Do not rely on CORS or these rate limits alone.
 The source address is used transiently by the Cloudflare rate limiter, not in event data or logs.
 
