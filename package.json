@@ -11,7 +11,6 @@
   },
   "packageManager": "pnpm@11.11.0",
   "scripts": {
-    "layerbench-analytics": "node --experimental-strip-types worker/analytics/cli.ts",
     "check": "biome check .",
     "check:fix": "biome check --write .",
     "format": "biome format --write .",
