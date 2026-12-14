@@ -200,8 +200,9 @@ each character on this keymap (the layer key first, the shift, the combo, the ad
 measures those presses. A letter on a layer costs its layer key too, and a one-shot that is used up
 by the wrong key counts as wasted.
 
-When a character can be typed more than one way, it takes the fewest presses, then the way that
-leaves no layer key held, then the one that makes the fewest same-finger pairs with the keys before
+When a character can be typed more than one way, it takes the fewest physical keys pressed (each
+key of a combo counts, so a key of its own beats a combo that types the same, though the combo is
+one press in the measures), then the way that leaves no layer key held, then the one that makes the fewest same-finger pairs with the keys before
 it in the word, then the one with less effort on cyanophage's grid, where a thumb is free, so what
 is typed never depends on what a thumb costs. Where the layout has a Repeat key, a letter typed
 again by tapping the same key again counts as three presses: one finger tapping a key twice is worse
