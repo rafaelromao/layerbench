@@ -285,6 +285,49 @@ describe('same-finger attribution', () => {
   });
 });
 
+/**
+ * The reporter's published layout (community `polyglot-2t`), cut down: C is a key of the left thumb,
+ * not a combo, the one combo shares that key, and the space bar is the thumb's other key.
+ */
+function published(): Layout {
+  return {
+    format: 'layerbench/layout@1',
+    name: 'Thumb C regression',
+    hostLocale: 'symbols',
+    geometry: { preset: '3x6+3' },
+    keys: { space: 'L0' },
+    layers: [{ id: 'base', bindings: { L0: kp(' '), L1: kp('c'), LHI: kp('t'), RBR: kp(',') } }],
+    combos: [{ id: 's', keys: ['RBR', 'L1'], binding: kp(';'), layers: ['base'], role: 'typing' }],
+  };
+}
+
+describe.each(universes)('C on a thumb key that a combo shares, %s', (universe) => {
+  const sfb = (text: string) => {
+    const preset = layoutsDoc();
+    const report = analyze(published(), text, {
+      ruleSet: { ...preset, globals: { ...preset.globals, universe } },
+    });
+    expect(report.coverage.unproducible.size).toBe(0);
+    return items(report, 'sfb');
+  };
+
+  it.each(['c;', ';c'])('counts %s, the thumb pressing its key and the combo on it', (text) => {
+    expect(sfb(text)).toEqual([[text, 1]]);
+  });
+
+  it.each(['ct', 'tc'])('does not count %s, a thumb and an index finger', (text) => {
+    expect(sfb(text)).toEqual([]);
+  });
+
+  // The space bar is the other left thumb key: its pairs show only with the Space switch on.
+  it.each([
+    ['c t', 'c␣'],
+    ['t c', '␣c'],
+  ])('counts the pair with the space in %s only with space counted', (text, pair) => {
+    expect(sfb(text)).toEqual(universe === 'with_space' ? [[pair, 1]] : []);
+  });
+});
+
 it('counts CT and TC in the default Portuguese news sample', async () => {
   const settings = { ...DEFAULT_SETTINGS, corpus: 'pt-br-general', rules: layoutsDoc() };
   const loader = nodeCorpusLoader(corporaRoot());
