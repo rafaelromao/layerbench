@@ -26,3 +26,19 @@ FROM daily_events
 WHERE event = 'ingestion_throttled'
 GROUP BY day, site
 ORDER BY day DESC, site;
+
+-- Budget consumption. A site at 1000 is closed for the remainder of the UTC day.
+SELECT day, site, batches FROM ingestion_budget ORDER BY day DESC LIMIT 14;
+
+-- Optional document loads; bucket counts combine across days, percentiles do not.
+SELECT site, json_extract(dimensions,'$.source') AS source,
+  json_extract(dimensions,'$.duration') AS duration, SUM(estimated_count) AS loads
+FROM daily_events WHERE event='page_loaded' AND day >= date('now','-30 days')
+GROUP BY 1,2,3;
+
+-- Days with data missing in the previous week.
+WITH RECURSIVE days(day) AS (
+  SELECT date('now','-7 days') UNION ALL SELECT date(day,'+1 day') FROM days
+  WHERE day < date('now','-1 day')
+)
+SELECT day FROM days WHERE NOT EXISTS (SELECT 1 FROM aggregated_days a WHERE a.day=days.day);

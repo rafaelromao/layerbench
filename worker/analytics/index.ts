@@ -5,12 +5,14 @@ import {
   THROTTLE_MARKER,
 } from '../../apps/web/src/analytics/events.js';
 import { BUNDLED_IDS } from '../../packages/core/src/layouts/bundled-ids.js';
+import { type Budget, reserve } from './budget.js';
 
 interface RateLimit {
   limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
 export interface AnalyticsEnv {
+  BUDGET?: Budget;
   ANALYTICS_ENABLED?: string;
   EVENTS?: { writeDataPoint(point: { indexes: string[]; blobs: string[] }): void };
   SOURCE_LIMIT?: RateLimit;
@@ -65,6 +67,7 @@ export async function handleAnalytics(request: Request, env: AnalyticsEnv): Prom
   if (
     env.ANALYTICS_ENABLED !== 'true' ||
     !env.EVENTS ||
+    !env.BUDGET ||
     !env.SOURCE_LIMIT ||
     !env.SITE_LIMIT ||
     !env.THROTTLE_NOTICE
@@ -83,7 +86,10 @@ export async function handleAnalytics(request: Request, env: AnalyticsEnv): Prom
     if (!source || !(await env.SOURCE_LIMIT.limit({ key: source })).success) return response(429);
     if (!(await env.SITE_LIMIT.limit({ key: site })).success) {
       // A bounded signal, not an exact rejection count. Never let attackers amplify writes.
-      if ((await env.THROTTLE_NOTICE.limit({ key: site })).success) {
+      if (
+        (await env.THROTTLE_NOTICE.limit({ key: site })).success &&
+        (await reserve(env.BUDGET, site))
+      ) {
         env.EVENTS.writeDataPoint({
           indexes: [`${site}:${THROTTLE_MARKER}`],
           blobs: [site, THROTTLE_MARKER, '{}'],
@@ -104,6 +110,15 @@ export async function handleAnalytics(request: Request, env: AnalyticsEnv): Prom
     // Prevent landing-page requests from claiming application activity or vice versa.
     if (batch.events.some((event) => !siteAllows(site, event.name))) {
       return response(400);
+    }
+    const slot = await reserve(env.BUDGET, site);
+    if (!slot) return response(429);
+    if (slot === 1000) {
+      env.EVENTS.writeDataPoint({
+        indexes: [`${site}:${THROTTLE_MARKER}`],
+        blobs: [site, THROTTLE_MARKER, '{}'],
+      });
+      return response(429);
     }
     for (const event of batch.events) {
       env.EVENTS.writeDataPoint({

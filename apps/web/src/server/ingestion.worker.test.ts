@@ -8,6 +8,7 @@ function environment() {
   const writeDataPoint = vi.fn();
   const limit = vi.fn().mockResolvedValue({ success: true });
   const env: AnalyticsEnv = {
+    BUDGET: { prepare: () => ({ bind: () => ({ first: async () => ({ batches: 1 }) }) }) },
     ANALYTICS_ENABLED: 'true',
     EVENTS: { writeDataPoint },
     SOURCE_LIMIT: { limit },
@@ -33,6 +34,17 @@ function request(body: unknown, origin = allowed, headers = {}) {
 const valid = { version: 1, events: [{ name: 'rules_customized', dimensions: {} }] };
 
 describe('analytics ingestion', () => {
+  it('requires a global reservation and emits a single exhaustion signal at the cap', async () => {
+    const { env, writeDataPoint } = environment();
+    expect((await handleAnalytics(request(valid), { ...env, BUDGET: undefined })).status).toBe(503);
+    const first = vi.fn().mockResolvedValueOnce({ batches: 1000 }).mockResolvedValue(null);
+    env.BUDGET = { prepare: () => ({ bind: () => ({ first }) }) };
+    for (let i = 0; i < 2; i++)
+      expect((await handleAnalytics(request(valid), env)).status).toBe(429);
+    expect(writeDataPoint.mock.calls).toEqual([
+      [{ indexes: ['app:ingestion_throttled'], blobs: ['app', 'ingestion_throttled', '{}'] }],
+    ]);
+  });
   it('writes canonical events only and does not persist request metadata', async () => {
     const { env, writeDataPoint } = environment();
     expect((await handleAnalytics(request(valid), env)).status).toBe(204);
