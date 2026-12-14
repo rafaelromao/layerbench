@@ -424,7 +424,8 @@ number.
 A card draws the fingers' share of its number as bars, but for **Row usage**, **Column usage** and
 **Keystrokes per layer**, which draw their own: a bar for each row, top to thumb, for each column a
 finger reaches, outer pinky to inner, with the thumbs' presses apart as *Thumb*, and for each layer,
-named as the layout names it. Each bar gives its share.
+named as the layout names it. Each bar gives its share. On a same-finger number the bars and the
+hands are those of the finger that made both presses: a combo's other fingers get none of it.
 
 ### What the badges mean
 
