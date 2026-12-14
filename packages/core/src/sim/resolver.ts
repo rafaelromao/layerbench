@@ -1382,7 +1382,8 @@ export class Simulator {
    * the least effort (`wordCostWith`); then the candidates' own order. Those measures are fixed —
    * the default effort grid, not the rule set's — so what is typed never depends on the rules it
    * is scored by. A way that asks for Shift, where more than one key gives it, is a way for each of
-   * them, in `holdMod`'s order: Shift is part of the word, held or one-shot.
+   * them, in `holdMod`'s order: Shift is part of the word, held or one-shot. Where a chord is among
+   * the ways, one that presses a key out of reach of what is held comes after the others.
    */
   private cheapest(cands: Producer[], token: string): KeyEvent[] | null {
     if (cands.length === 0 || (cands.length === 1 && !this.asksShift(cands[0])))

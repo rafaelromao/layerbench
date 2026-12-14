@@ -424,7 +424,7 @@ describe('typing combos compete with other eligible typing paths', () => {
   });
 
   describe('a combo that brings a layer on', () => {
-    /** `z` on a layer a thumb holds, which a redundant chord taps as a one-shot; `1` on another. */
+    /** `z` on a layer of its own, which a redundant chord taps as a one-shot; `1` on another. */
     const layered = (bindings: Record<string, Binding>): Layout => ({
       format: 'layerbench/layout@1',
       name: 'A chord to a layer',

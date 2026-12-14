@@ -499,8 +499,9 @@ keeps the page where it is, at either end too:
   the cheapest way from where the typist is: the fewest presses, then the one that leaves no layer
   key held, then the one that makes the fewest same-finger pairs with the keys before it in the
   word, then the less effort. Every physical key of a combo counts when comparing presses, though
-  the combo remains one event in the metrics. A dead key's way comes last, used only where no key, macro or combo
-  types the accented letter whole.
+  the combo remains one event in the metrics. A combo still wins over a key that cannot be pressed
+  just then, one held down or on a thumb of the hand whose other thumb holds one. A dead key's way
+  comes last, used only where no key, macro or combo types the accented letter whole.
   Drag or use the arrows to put one way first instead, and that order is kept. Two cards come before them, in the same shape, for rules that hold for the whole layout,
   each with its ways in a list: **Shift kind**, how a capital is typed, with the shift key tapped
   once before the letter (**Sticky (one-shot)**) or held while the letter goes down (**Hold**), and
