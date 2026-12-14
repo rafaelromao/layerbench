@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
-import { options, queries, readD1, report } from '../../../../worker/analytics/cli.js';
+import { options, queries, readD1, report, tierOf } from '../../../../worker/analytics/cli.js';
+import { EVENT_TIERS, THROTTLE_MARKER } from './events.js';
 
 // Node 22 exposes sqlite at runtime, but Vite's client resolver cannot bundle it.
 const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite');
@@ -85,4 +86,10 @@ it('does not expose provider errors or credentials', async () => {
     /^D1 read failed.*quota\.$/,
   );
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+it('labels every event with the consent tier the wire contract collects it under', () => {
+  for (const [event, tier] of Object.entries(EVENT_TIERS))
+    expect([event, tierOf(event)]).toEqual([event, tier]);
+  expect(tierOf(THROTTLE_MARKER)).toBe('diagnostic');
 });

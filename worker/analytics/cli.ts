@@ -18,6 +18,17 @@ const reports = {
   reliability: ['operation_failed', 'ingestion_throttled'],
 };
 type Report = keyof typeof reports;
+
+/**
+ * The consent tier a stored event was collected under. It mirrors `EVENT_TIERS` in
+ * apps/web/src/analytics/events.ts, which this Node script cannot import; a test keeps them equal.
+ */
+export function tierOf(event: string): 'essential' | 'optional' | 'diagnostic' {
+  if (event === 'ingestion_throttled') return 'diagnostic';
+  return ['app_opened', 'feature_opened', 'landing_opened'].includes(event)
+    ? 'essential'
+    : 'optional';
+}
 const help = `layerbench-analytics ${Object.keys(reports).join('|')}
   [--last 30d | --from YYYY-MM-DD --to YYYY-MM-DD] [--site app|landing|both]
   [--monthly] [--format table|json|csv]
@@ -171,12 +182,7 @@ export async function report(o: Options, read: Awaited<ReturnType<typeof readD1>
     event,
     detail,
     estimated_events,
-    tier:
-      event === 'ingestion_throttled'
-        ? 'diagnostic'
-        : ['app_opened', 'feature_opened', 'landing_opened'].includes(String(event))
-          ? 'essential'
-          : 'optional',
+    tier: tierOf(String(event)),
   }));
   if (o.format === 'json') return JSON.stringify({ metadata, data }, null, 2);
   if (o.format === 'csv') {
