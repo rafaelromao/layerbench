@@ -25,7 +25,7 @@ No deployment is performed by this change. The kill switch is ANALYTICS_ENABLED=
 it on until the privacy and production checklist in #277 passes. The app needs matching
 VITE_ANALYTICS_ENABLED and VITE_ANALYTICS_ORIGIN variables and a narrowly scoped connect-src;
 see the [activation procedure](../../docs/analytics/activation.md) for the build, stop, `drain`
-and rollback steps, and [private reporting](../../docs/analytics/runbook.md) for the read-only CLI.
+and rollback steps. Reports come from a read-only CLI in the operator's private repository.
 
 Consent and event tiers are enforced in the browser; the anonymous collector cannot verify
 consent. It accepts the same strictly validated event schema without identifiers.

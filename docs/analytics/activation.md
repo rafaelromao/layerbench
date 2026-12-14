@@ -4,7 +4,8 @@
 [event definitions](events.md). This procedure uses GitHub Pages and Cloudflare Free only.
 No Web Analytics site, token, DNS change, hosted dashboard, raw export or third-party script.
 No deploy secrets in GitHub Actions. The operator runs Wrangler locally from reviewed main.
-For terminal setup, read-only permissions and export syntax, see [private reporting](runbook.md).
+Reports come from a read-only CLI kept in the operator's private repository
+(`layerbench-analytics-cli`); its README has terminal setup, D1 Read permission and export syntax.
 
 ## Evidence and gates (2026-12-13 UTC)
 
@@ -16,7 +17,7 @@ For terminal setup, read-only permissions and export syntax, see [private report
 | #273, #275 | Typed allowlists, filtered queues, isolated enabled-build Brave checks on both origins, publication deduplication | Full live staging delivery, authenticated share and sign-in smoke |
 | #274 | Local Worker tests, D1 reservation cap, separate Wrangler bundles | Remote bindings, rate limits, quota alerts and rollback smoke |
 | #276 | Local Wrangler migrations and no-op rerun, weighted SQL fixtures, rollback, partial-response rejection, bounded recovery | Analytics Engine SQL shape, retention, CPU, D1 batch limits and daily reconciliation on staging |
-| #277, #304 | Account usage query and private CLI fixtures | Read-only provider report comparison and production smoke after approval |
+| #277, #304 | Account usage query; private CLI fixtures and a contract check against this schema and `EVENT_TIERS` | Read-only provider report comparison and production smoke after approval |
 
 Wrangler OAuth returned 403 for RUM site listing and Analytics Engine SQL. Empty GraphQL
 RUM/Engine groups do not establish absence. Before provisioning, confirm resources and plan
