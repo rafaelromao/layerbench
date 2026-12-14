@@ -1,6 +1,12 @@
-# Operator decision: analytics (pending)
+# Operator decision: analytics
 
-**Keep off until approved.** First-party events only. No third-party script, tracking cookie,
+**Decided 2026-12-14:** essential counts are on by default, on a legitimate interest with a right
+to object. Optional events need opt-in. Privacy requests go to
+[GitHub issues](https://github.com/rafaelromao/layerbench/issues).
+
+**Collection is still off.** Provisioning production and enabling collection are separate approvals.
+
+First-party events only. No third-party script, tracking cookie,
 visitor key or session identifier. The collector receives network metadata including source IP
 and origin. Cloudflare processes that metadata for delivery, security and rate limiting;
 the event dataset does not contain IPs. A public endpoint cannot authenticate attribution.
@@ -17,13 +23,12 @@ removing a script cannot reliably cancel its existing listeners. Do not register
 beacon on either site. No native dashboard, geography, unique visitors, browser/device,
 raw referrers or Core Web Vitals. See [Cloudflare RUM](https://developers.cloudflare.com/speed/observatory/rum-beacon/).
 
-## Decision required before collection
+## Still required before collection
 
-1. Confirm with the responsible privacy reviewer whether strictly limited first-party
-   audience counts (document and canonical route only) qualify for the applicable audience
-   measurement exemption and lawful basis, including GDPR/ePrivacy and LGPD where applicable.
-   Document necessity, balancing, right to object, provider terms/DPA, subprocessors, transfers,
-   retention, owner contact and rights process. No claim of automatic exemption or anonymity.
+1. Record the basis for the essential counts (document and canonical route only) under GDPR/ePrivacy
+   and LGPD where applicable: necessity, balancing, right to object, provider terms/DPA,
+   subprocessors, transfers, retention and rights process. No claim of automatic exemption or
+   anonymity.
 2. Confirm informed opt-in for [optional events](events.md), including public layout IDs,
    categorized failures, sign-in completion, timing and acquisition buckets. GPC and withdrawal
    stop future delivery; already accepted records cannot be linked back to an individual.
