@@ -32,6 +32,7 @@ test('no shared deployment names, datasets or throttles; both defaults fail clos
     assert.equal(pair.aggregate.vars.AGGREGATION_ENABLED, 'false');
     assert.deepEqual(pair.aggregate.triggers.crons, []);
     assert.equal(pair.aggregate.workers_dev, false);
+    assert.ok(pair.aggregate.compatibility_flags.includes('fetch_redirect_error'));
     assert.equal(pair.aggregate.vars.DATASET, pair.ingest.analytics_engine_datasets[0].dataset);
     assert.equal(
       pair.ingest.d1_databases[0].database_name,
