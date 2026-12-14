@@ -1,7 +1,64 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAnalyticsClient } from './client.js';
 
-afterEach(() => vi.useRealTimers());
+// Vitest's jsdom environment exposes its JSDOM instance, which can move the page to another URL.
+const { jsdom } = globalThis as unknown as { jsdom: { reconfigure(o: { url: string }): void } };
+const testUrl = window.location.href;
+const setVisibility = (state: DocumentVisibilityState) => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
+  document.dispatchEvent(new Event('visibilitychange'));
+};
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(document, 'visibilityState');
+  jsdom.reconfigure({ url: testUrl });
+});
+
+describe('the production client', () => {
+  it('delivers pending events when the page is hidden, and not before', async () => {
+    jsdom.reconfigure({ url: 'https://layerbench.github.io/' });
+    vi.stubEnv('PROD', true);
+    vi.stubEnv('VITE_ANALYTICS_ENABLED', 'true');
+    vi.stubEnv('VITE_ANALYTICS_ORIGIN', 'https://layerbench-analytics.rafaelromao.workers.dev');
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetch);
+    vi.resetModules();
+    const { startAnalytics, track } = await import('./client.js');
+    startAnalytics(new Set());
+    track('app_opened', { route: 'library' });
+    setVisibility('visible');
+    expect(fetch).not.toHaveBeenCalled();
+    setVisibility('hidden');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, init] = fetch.mock.calls[0];
+    expect(String(url)).toBe('https://layerbench-analytics.rafaelromao.workers.dev/api/analytics');
+    expect(init).toMatchObject({
+      method: 'POST',
+      keepalive: true,
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+    });
+    expect(JSON.parse(init.body).events).toEqual([
+      { name: 'app_opened', dimensions: { route: 'library' } },
+    ]);
+    setVisibility('hidden');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends nothing in a test build, hidden or not', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    vi.resetModules();
+    const { startAnalytics, track } = await import('./client.js');
+    startAnalytics(new Set());
+    track('app_opened', { route: 'library' });
+    setVisibility('hidden');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});
 
 describe('best-effort analytics client', () => {
   it('batches up to twenty and flushes a partial batch after thirty seconds', () => {

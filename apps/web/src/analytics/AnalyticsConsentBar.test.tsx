@@ -50,6 +50,19 @@ describe('analytics consent bar', () => {
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
   });
 
+  it('does not show inside a frame', () => {
+    const self = Object.getOwnPropertyDescriptor(window, 'self')!;
+    Object.defineProperty(window, 'self', { configurable: true, get: () => ({}) });
+    try {
+      render(<AnalyticsConsentBar />);
+      expect(screen.queryByRole('region')).not.toBeInTheDocument();
+    } finally {
+      Object.defineProperty(window, 'self', self);
+    }
+    render(<AnalyticsConsentBar />);
+    expect(screen.getByRole('region')).toBeInTheDocument();
+  });
+
   it('dismisses for the current visit only, without storing consent', async () => {
     const user = userEvent.setup();
     const { unmount } = render(<AnalyticsConsentBar />);
