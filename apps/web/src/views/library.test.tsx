@@ -348,18 +348,11 @@ describe('Ranking layouts', () => {
   const cards = () =>
     [...document.querySelectorAll('article')].filter((a) => a.querySelector('dt')) as HTMLElement[];
 
-  /**
-   * The listed layouts' names, in the order of their cards, scored or not. Read from the elements
-   * themselves: a wait asks again on every change to the page, and a role query over thirty-odd
-   * cards each time took longer than the ranking it waited for.
-   */
-  const cardNames = () => {
-    const names = [...document.querySelectorAll('article')].map(
-      (card) => card.querySelector('h3')?.textContent ?? '',
-    );
-    expect(names).not.toHaveLength(0);
-    return names;
-  };
+  /** The listed layouts' names, in the order of their cards, scored or not. */
+  const cardNames = () =>
+    screen
+      .getAllByRole('article')
+      .map((card) => within(card).getByRole('heading', { level: 3 }).textContent ?? '');
 
   it('shows Effort and SFB on every layout, and sorts by either', async () => {
     const user = userEvent.setup();
