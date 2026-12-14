@@ -1,9 +1,43 @@
 import { describe, expect, it } from 'vitest';
-import { parseBatch, parseEvent, routeName } from './events.js';
+import {
+  durationBucket,
+  languageBucket,
+  parseBatch,
+  parseEvent,
+  routeName,
+  siteAllows,
+} from './events.js';
 
 const ids = new Set(['qwerty', 'colemak']);
 
 describe('analytics wire contract', () => {
+  it('separates sites and bounds acquisition, duration and language', () => {
+    expect(siteAllows('app', 'landing_opened')).toBe(false);
+    expect(siteAllows('landing', 'app_opened')).toBe(false);
+    expect(siteAllows('landing', 'page_loaded')).toBe(true);
+    expect(languageBucket('private-name')).toBe('other');
+    expect([99, 100, 500, 2000].map(durationBucket)).toEqual([
+      'under-100ms',
+      '100-500ms',
+      '500-2000ms',
+      'over-2000ms',
+    ]);
+    expect(
+      parseEvent(
+        {
+          name: 'page_loaded',
+          dimensions: { source: 'https://private.invalid', duration: 'unknown' },
+        },
+        ids,
+      ),
+    ).toBeNull();
+    expect(
+      parseEvent(
+        { name: 'layout_opened', dimensions: { layoutType: 'community', publicId: 'qwerty' } },
+        ids,
+      ),
+    ).toBeNull();
+  });
   it('rebuilds allowed events and rejects any unknown keys or values', () => {
     const value = {
       name: 'layout_opened',

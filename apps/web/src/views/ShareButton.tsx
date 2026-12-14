@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react';
+import { track } from '../analytics/client.js';
+import { createdLink } from '../analytics/sharing.js';
 import { copyLink, ShortLinkControl } from '../sharing/ShortLinkControl.js';
 import { toast } from '../state/toasts.js';
 import type { LongLinkReason } from '../url/share-decision.js';
@@ -35,6 +37,7 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
       made = await createTarget();
     } catch (e) {
       if (capture === opening.current) {
+        track('operation_failed', { operation: 'share', category: 'other' });
         toast.error(e instanceof Error ? e.message : 'This view cannot be shared.');
         setSharing(false);
       }
@@ -55,9 +58,11 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
       try {
         if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
         await navigator.clipboard.writeText(url);
+        createdLink(made.path);
         toast.info('Copied the public link. It follows the current public version.');
         return;
       } catch {
+        track('operation_failed', { operation: 'share', category: 'unavailable' });
         setPublicLink(url);
         dialog.current?.showModal();
         return;
@@ -157,7 +162,9 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={() => void copyLink(offer.link, regularInput.current)}
+                onClick={async () => {
+                  if (await copyLink(offer.link, regularInput.current)) createdLink(offer.path);
+                }}
               >
                 Copy regular link
               </button>

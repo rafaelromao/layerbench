@@ -1,6 +1,7 @@
 import {
   MAX_BATCH_BYTES,
   parseBatch,
+  siteAllows,
   THROTTLE_MARKER,
 } from '../../apps/web/src/analytics/events.js';
 import { BUNDLED_IDS } from '../../packages/core/src/layouts/bundled-ids.js';
@@ -101,9 +102,7 @@ export async function handleAnalytics(request: Request, env: AnalyticsEnv): Prom
     const batch = parseBatch(value, PUBLIC_IDS);
     if (!batch) return response(400);
     // Prevent landing-page requests from claiming application activity or vice versa.
-    if (
-      batch.events.some((event) => (event.name === 'landing_cta_clicked') !== (site === 'landing'))
-    ) {
+    if (batch.events.some((event) => !siteAllows(site, event.name))) {
       return response(400);
     }
     for (const event of batch.events) {

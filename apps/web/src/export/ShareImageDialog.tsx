@@ -1,5 +1,6 @@
 import type { CompiledLayout, Layout } from '@layerbench/core';
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { track } from '../analytics/client.js';
 import { useGitHubSession } from '../auth/github-session.js';
 import { HelpLink } from '../components/HelpLink.js';
 import { Keyboard, typingCombos } from '../components/Keyboard.js';
@@ -521,8 +522,14 @@ export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClos
               onClick={() => {
                 if (!png) return;
                 copyImage(png).then(
-                  () => toast.info('Copied the image — paste it into your post or chat'),
-                  () => toast.error('The browser would not copy the image — download it instead'),
+                  () => {
+                    track('layout_exported', { format: 'png' });
+                    toast.info('Copied the image — paste it into your post or chat');
+                  },
+                  () => {
+                    track('operation_failed', { operation: 'export', category: 'unavailable' });
+                    toast.error('The browser would not copy the image — download it instead');
+                  },
                 );
               }}
             >
@@ -536,7 +543,10 @@ export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClos
             className="btn btn-primary btn-sm"
             disabled={png === null}
             onClick={() => {
-              if (png) downloadBlob(png, fileName);
+              if (png) {
+                downloadBlob(png, fileName);
+                track('layout_exported', { format: 'png' });
+              }
             }}
           >
             Download <span className="sr-only sm:not-sr-only">PNG</span>

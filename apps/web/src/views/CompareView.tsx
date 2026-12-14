@@ -1,6 +1,12 @@
-import { type CorpusManifest, layoutLanguages, toCanonicalJson } from '@layerbench/core';
+import {
+  BUNDLED_IDS,
+  type CorpusManifest,
+  layoutLanguages,
+  toCanonicalJson,
+} from '@layerbench/core';
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { track } from '../analytics/client.js';
 import { Collapsible } from '../components/Collapsible.js';
 import { ErrorAlert } from '../components/ErrorAlert.js';
 import { FamilyFilter, useFamilyShown } from '../components/FamilyFilter.js';
@@ -130,6 +136,26 @@ function ComparePage({ search }: { search: RawSearch }) {
   const storage = useStorage();
   const a = useLayout(params.layoutRef);
   const b = useLayout(refB);
+  const lastPair = useRef<[string, string] | null>(null);
+  useEffect(() => {
+    if (!a.compiled || !b.compiled || a.ref !== params.layoutRef || b.ref !== refB) return;
+    if (lastPair.current?.[0] === a.ref && lastPair.current[1] === b.ref) return;
+    lastPair.current = [a.ref, b.ref];
+    const kind = (ref: string) =>
+      BUNDLED_IDS.some((id) => id === ref)
+        ? 'bundled'
+        : ref.startsWith('community:')
+          ? 'community'
+          : 'custom';
+    const aType = kind(a.ref),
+      bType = kind(b.ref);
+    track('comparison_opened', {
+      aType,
+      bType,
+      aPublicId: aType === 'bundled' ? a.ref : '',
+      bPublicId: bType === 'bundled' ? b.ref : '',
+    });
+  }, [a, b, params.layoutRef, refB]);
   // Both sides are typed without the same features, as the Library ranks them. Each board draws
   // the keys as written and the combos as typed, as Analyze's does; the heat lands on the keys it
   // was measured on either way.

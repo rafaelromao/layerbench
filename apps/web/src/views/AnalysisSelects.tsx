@@ -1,12 +1,24 @@
 import { type CorpusManifest, getPreset, PRESET_IDS, type TextClass } from '@layerbench/core';
 import type { ReactNode } from 'react';
+import { track } from '../analytics/client.js';
+import { languageBucket } from '../analytics/events.js';
 import { FeatureSwitches, Switch } from '../components/FeatureSwitches.js';
 import { HelpLink } from '../components/HelpLink.js';
 import { customId, customRef } from '../custom/ref.js';
 import { HELP } from '../guide/help.js';
 import { useCollection } from '../storage/use-storage.js';
 import { type Params, SAMPLE_SIZES } from '../url/params.js';
-import { CUSTOM_TEXTS, orderCorpora } from './corpus-groups.js';
+import { CUSTOM_TEXTS, isTransient, orderCorpora } from './corpus-groups.js';
+
+function selected(corpora: CorpusManifest[], id: string) {
+  const corpus = corpora.find((c) => c.id === id);
+  if (!corpus) return;
+  const custom = customId(id) !== null || isTransient(corpus);
+  track('corpus_selected', {
+    corpusType: custom ? 'custom' : 'bundled',
+    language: custom ? 'other' : languageBucket(corpus.language),
+  });
+}
 
 /** A corpus picker's options: English, then the rest by name, in one list; custom texts after. */
 function CorpusOptions({ corpora }: { corpora: CorpusManifest[] }) {
@@ -45,7 +57,10 @@ export function CorpusSelect({
       aria-label="Corpus"
       className={`select select-sm select-bordered min-w-0 ${className}`}
       value={value}
-      onChange={(e) => onChange(e.target.value)}
+      onChange={(e) => {
+        selected(corpora, e.target.value);
+        onChange(e.target.value);
+      }}
     >
       <CorpusOptions corpora={corpora} />
       {!corpora.some((c) => c.id === value) && <option value={value}>{value}</option>}
@@ -254,7 +269,10 @@ function MixWith({
           aria-label="Mix with"
           className="select select-sm select-bordered"
           value={params.corpus2 ?? ''}
-          onChange={(e) => onParams({ corpus2: e.target.value === '' ? null : e.target.value })}
+          onChange={(e) => {
+            selected(corpora, e.target.value);
+            onParams({ corpus2: e.target.value === '' ? null : e.target.value });
+          }}
         >
           <option value="">—</option>
           <CorpusOptions corpora={corpora.filter((c) => c.id !== params.corpus)} />

@@ -2,6 +2,7 @@ import {
   type AnalyticsEvent,
   type AnalyticsTier,
   type Dimensions,
+  durationBucket,
   EVENT_TIERS,
   type EventName,
   MAX_BATCH_BYTES,
@@ -107,6 +108,34 @@ export function startAnalytics(publicIds: ReadonlySet<string>): void {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') client?.flush();
   });
+  // A later opt-in never authorizes reporting a previous page load.
+  if (analyticsConfigured() && optionalAllowed()) {
+    const loaded = () => {
+      try {
+        const navigation = performance.getEntriesByType('navigation')[0] as
+          | PerformanceNavigationTiming
+          | undefined;
+        const host = document.referrer ? new URL(document.referrer).hostname : '';
+        const source = !host
+          ? 'unknown'
+          : host === 'github.com'
+            ? 'github'
+            : ['layerbench.github.io', 'rafaelromao.github.io'].includes(host)
+              ? 'layerbench'
+              : 'external';
+        track('page_loaded', {
+          source,
+          duration: navigation?.domContentLoadedEventEnd
+            ? durationBucket(navigation.domContentLoadedEventEnd)
+            : 'unknown',
+        });
+      } catch {
+        /* Navigation timing is optional. */
+      }
+    };
+    if (document.readyState === 'complete') loaded();
+    else window.addEventListener('load', loaded, { once: true });
+  }
 }
 
 let lastRoute: ReturnType<typeof routeName> | undefined;

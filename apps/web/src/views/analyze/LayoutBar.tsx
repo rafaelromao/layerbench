@@ -9,6 +9,8 @@ import {
   withAddedLanguages,
 } from '@layerbench/core';
 import { useState } from 'react';
+import { track } from '../../analytics/client.js';
+import { durationBucket } from '../../analytics/events.js';
 import { Switch, SwitchGroup } from '../../components/FeatureSwitches.js';
 import { addedText, verdictText } from '../../engine/measure-languages.js';
 import { ProposedBadge } from '../../proposals/ProposedBadge.js';
@@ -380,9 +382,14 @@ function LanguagesField({
   >(null);
   const measure = async () => {
     const measured = layoutWithoutLanguages(layout);
+    const started = Date.now();
     setMeasuring(true);
     try {
       const verdicts = await onMeasure();
+      track('analysis_completed', {
+        language: 'mixed',
+        duration: durationBucket(Date.now() - started),
+      });
       setOutcome({
         kind: 'found',
         layout: measured,
@@ -393,6 +400,7 @@ function LanguagesField({
           : languages,
       });
     } catch (e) {
+      track('operation_failed', { operation: 'analysis', category: 'other' });
       setOutcome({
         kind: 'failed',
         layout: measured,
