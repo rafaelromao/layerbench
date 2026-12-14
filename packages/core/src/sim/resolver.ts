@@ -951,7 +951,7 @@ export class Simulator {
    * their hand: a thumb holding a modifier presses nothing else.
    */
   private heldAndPressed(events: readonly KeyEvent[]): number[] {
-    const { keys, positions } = this.compiled;
+    const { positions } = this.compiled;
     const down = new Set<number>();
     const out: number[] = [];
     for (const e of events) {
@@ -960,12 +960,7 @@ export class Simulator {
         for (const k of members) down.delete(k);
         continue;
       }
-      for (const k of members) {
-        const thumb = keys[k].thumb;
-        const hand = keys[k].hand;
-        if (down.has(k) || (thumb && [...down].some((d) => keys[d].thumb && keys[d].hand === hand)))
-          out.push(k);
-      }
+      for (const k of members) if (this.keyOutOfReach(k, down)) out.push(k);
       if (e.kind === 'hold_press' && e.leafKind === 'mod') for (const k of members) down.add(k);
     }
     return out;
@@ -1483,18 +1478,17 @@ export class Simulator {
     return taken.events;
   }
 
-  /**
-   * Whether a key, or a chord, cannot be pressed while these keys are held down: one of its keys is
-   * held, or is a thumb of a hand whose thumb is.
-   */
-  private outOfReach(pos: number, held: Iterable<number>): boolean {
-    const { keys, positions } = this.compiled;
-    for (const h of held) {
-      const blocks = (k: number) =>
-        k === h || (keys[k].thumb && keys[h].thumb && keys[k].hand === keys[h].hand);
-      if (positions[pos].members.some(blocks)) return true;
-    }
-    return false;
+  /** Whether a key cannot be pressed now: it is held, or it and a held key are one hand's thumbs. */
+  private keyOutOfReach(k: number, held: ReadonlySet<number>): boolean {
+    const { keys } = this.compiled;
+    if (held.has(k)) return true;
+    const { thumb, hand } = keys[k];
+    return thumb && [...held].some((h) => keys[h].thumb && keys[h].hand === hand);
+  }
+
+  /** Whether a key, or a chord with one such key, is out of reach of what is held down. */
+  private outOfReach(pos: number, held: ReadonlySet<number>): boolean {
+    return this.compiled.positions[pos].members.some((k) => this.keyOutOfReach(k, held));
   }
 
   /** Whether a way presses a key out of reach of what is held down when it comes to it. */
