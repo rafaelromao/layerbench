@@ -619,45 +619,16 @@
               </p>
             </li>
             <li>
-              <h3 id="privacy">Private by default</h3>
+              <h3>Private by default</h3>
               <p>
                 No account of ours is required. Layout analysis and editing run in your browser.
                 Signing in with GitHub or explicitly sharing a layout can send the work you choose
                 to those services. The app keeps GitHub credentials out of links and exports.
                 Its security policy permits connections to itself, <code>api.github.com</code>,
-                <code>raw.githubusercontent.com</code> and its sign-in and sharing worker.
-                Each site shows its analytics status in its own settings. When enabled, a separate
-                LayerBench Worker on Cloudflare counts visits and feature openings to improve the sites.
-                Turn these counts off below or in the app’s Storage settings. Optional analytics
-                require consent and include actions, public layout IDs, language and format categories,
-                error categories, broad referral sources and timing ranges. No tracking cookies,
-                visitor IDs, private layouts, corpora, rules or GitHub identity are included.
-                Cloudflare processes network information including IP addresses for delivery and rate limits.
-                Analytics Engine retains events for three months; private daily totals may be kept indefinitely.
-                Withdraw at any time to stop future delivery. Global Privacy Control overrides both tiers.
-                The LayerBench maintainer is responsible for this data. The basic counts rest on a
-                legitimate interest in knowing whether the sites and their features are used, and you
-                can object at any time; optional analytics rest on your consent. Stored counts cannot
-                be linked to you, so a past visit cannot be looked up or deleted on its own. Ask a
-                question or make a privacy request through
-                <a href="https://github.com/rafaelromao/layerbench/issues">GitHub issues</a>; they are
-                public, so leave personal details out. You can also complain to your data protection
-                authority.
-                <a href="https://github.com/rafaelromao/layerbench/blob/main/docs/analytics/decision.md">Privacy review and limitations</a>.
-                This choice is separate from the app's. The landing page has its own preference.
+                <code>raw.githubusercontent.com</code>, its sign-in and sharing worker and, when
+                analytics is enabled, its analytics worker.
               </p>
-              <fieldset class="analytics-settings">
-                <legend>Privacy and analytics</legend>
-                <label>
-                  <input id="analytics-essential" type="checkbox" disabled />
-                  Essential usage counts
-                </label>
-                <label>
-                  <input id="analytics-optional" type="checkbox" disabled />
-                  Optional product analytics
-                </label>
-                <p id="analytics-status">Analytics are not active on this page.</p>
-              </fieldset>
+              <p><a href="#privacy">Privacy and analytics</a> says what is counted and how to turn it off.</p>
               <p class="evidence">
                 In the source: <code>apps/web/vite.config.ts</code>,
                 <code>apps/web/src/server/github-auth.test.ts</code>,
@@ -721,6 +692,78 @@
               </li>
             </ul>
           </aside>
+        </div>
+      </section>
+
+      <section id="privacy" aria-labelledby="privacy-title">
+        <div class="wrap">
+          <h2 id="privacy-title">Privacy and analytics</h2>
+          <p class="section-lede">
+            What the two sites count, what they never send, and how to turn it off.
+          </p>
+          <div class="notice">
+            <h3>What is counted</h3>
+            <p>
+              Each site shows its analytics status in its own settings. When enabled, a separate
+              LayerBench Worker on Cloudflare counts visits and feature openings to improve the sites.
+              These basic counts are on unless you turn them off.
+            </p>
+            <p>
+              Optional analytics require consent and include actions, public layout IDs, language and
+              format categories, error categories, broad referral sources and timing ranges.
+            </p>
+
+            <h3>Your choices</h3>
+            <p>
+              Turn the counts off below or in the app’s Storage settings. The two sites keep separate
+              preferences: these switches are for this page. Withdraw at any time to stop future
+              delivery. Global Privacy Control overrides both tiers.
+            </p>
+            <fieldset class="analytics-settings">
+              <legend>Analytics on this page</legend>
+              <label>
+                <input id="analytics-essential" type="checkbox" disabled />
+                Essential usage counts
+              </label>
+              <label>
+                <input id="analytics-optional" type="checkbox" disabled />
+                Optional product analytics
+              </label>
+              <p id="analytics-status">Analytics are not active on this page.</p>
+            </fieldset>
+
+            <h3>What is never included</h3>
+            <p>
+              No tracking cookies, visitor IDs, private layouts, corpora, rules or GitHub identity.
+              Stored counts cannot be linked to you, so a past visit cannot be looked up or deleted on
+              its own.
+            </p>
+
+            <h3>Who handles it, and for how long</h3>
+            <p>
+              The LayerBench maintainer is responsible for this data. Cloudflare processes network
+              information including IP addresses for delivery and rate limits. Analytics Engine retains
+              events for three months; private daily totals may be kept indefinitely.
+            </p>
+
+            <h3>On what basis</h3>
+            <p>
+              The basic counts rest on a legitimate interest in knowing whether the sites and their
+              features are used, and you can object at any time; optional analytics rest on your
+              consent.
+            </p>
+
+            <h3>Questions and complaints</h3>
+            <p>
+              Ask a question or make a privacy request through
+              <a href="https://github.com/rafaelromao/layerbench/issues">GitHub issues</a>; they are
+              public, so leave personal details out. You can also complain to your data protection
+              authority.
+            </p>
+            <p>
+              <a href="https://github.com/rafaelromao/layerbench/blob/main/docs/analytics/decision.md">Privacy review and limitations</a>.
+            </p>
+          </div>
         </div>
       </section>
 
@@ -1159,7 +1202,7 @@
     <section id="analytics-consent" class="analytics-consent" aria-label="Analytics preferences" hidden>
       <div class="wrap analytics-consent-inner">
         <p>
-          Essential usage counts are on by default when active; turn them off in the privacy settings.
+          Essential usage counts are on by default; turn them off in the privacy settings.
           Optional analytics are off unless allowed. Layouts, corpora, rules and GitHub account data
           are never included. <a href="#privacy">Privacy details</a>
         </p>
