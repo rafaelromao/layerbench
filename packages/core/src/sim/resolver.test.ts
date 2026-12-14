@@ -296,6 +296,8 @@ describe('typing combos compete with other eligible typing paths', () => {
   it('lists the direct key before a redundant combo', () => {
     const ways = enumerateProducers(compileLayout(withChord()), 'fold').bySymbol.get('y') ?? [];
     expect(ways.map((p) => p.id)).toEqual(['direct:base/RHI', 'combo:c']);
+    // The Typing Paths card names the physical keys: one for the key, one for each key of the chord.
+    expect(ways.map((p) => p.cost)).toEqual([1, 2]);
   });
 
   it('is never pressed when it is a command, and is no way to type', () => {
@@ -343,12 +345,42 @@ describe('typing combos compete with other eligible typing paths', () => {
     expect(trace(withChord({ layers: ['lost'] }), 'y').keys).toEqual(['RHI']);
   });
 
+  it('is the way where the direct key is on a layer nothing brings on', () => {
+    const layout = withChord();
+    layout.layers[0].bindings.RHI = { kind: 'none' };
+    layout.layers[2].bindings.RHI = kp('y');
+    expect(trace(layout, 'y').keys).toEqual(['combo:c']);
+  });
+
+  it('does not pre-empt the Repeat key for a doubled letter', () => {
+    const repeat = withChord();
+    repeat.layers[0].bindings.R1 = { kind: 'key_repeat' };
+    // A key and a redundant chord: the key, then Repeat, not the chord twice.
+    expect(trace(repeat, 'yy').keys).toEqual(['RHI', 'R1']);
+    // Only the chord: the chord, then Repeat, not the chord twice.
+    repeat.layers[0].bindings.RHI = { kind: 'none' };
+    expect(trace(repeat, 'yy').keys).toEqual(['combo:c', 'R1']);
+  });
+
   it('keeps the order set by hand for a symbol, the combo not first', () => {
     const layout = {
       ...withChord(),
       typingPaths: { y: [{ producer: 'direct:base/RHI' }, { producer: 'combo:c' }] },
     };
     expect(trace(layout, 'y').keys).toEqual(['RHI']);
+  });
+
+  it('honors an explicit direct-first order where the default is the combo', () => {
+    // The home-row chord ties the key on a layer in physical presses and wins on effort.
+    const layout = withChord({ keys: ['LHM', 'LHI'] });
+    layout.layers[0].bindings.RHI = { kind: 'none' };
+    layout.layers[1].bindings.LBP = kp('y');
+    expect(trace(layout, 'y').keys).toEqual(['combo:c']);
+    const ordered = {
+      ...layout,
+      typingPaths: { y: [{ producer: 'direct:mid/LBP' }, { producer: 'combo:c' }] },
+    };
+    expect(trace(ordered, 'y').keys).toEqual(['R0', 'LBP']);
   });
 
   it('honors an explicit combo-first order and a disabled direct path', () => {
@@ -1344,15 +1376,42 @@ describe('the Shift a capital takes: the cheapest press that gives it, part of t
     expect(e).toMatchObject({ out: 'E', keys: ['RHI', 'R0'] });
   });
 
-  it('weighs a combo that taps a one-shot Shift', () => {
+  it('weighs a combo that taps a one-shot Shift by the physical keys it presses', () => {
     // The only key Shift is R1, which would press the right thumb twice for `R` on R0; the combo
-    // of the left top ring and pinky taps one too.
+    // of the left top ring and pinky taps one too, but with two keys: a one-key Shift is fewer
+    // physical presses than the chord, even where it makes a same-finger pair.
     const combo: Layout = {
       ...twoThumbs({ L0: kp(' '), L1: kp('x'), R0: kp('r'), LTR: kp('w'), LTP: kp('q') }, 'R1'),
       combos: [{ id: 'shift', keys: ['LTR', 'LTP'], binding: SK }],
     };
     combo.keys.space = 'L0';
-    expect(trace(combo, 'R', model)).toMatchObject({ out: 'R', keys: ['combo:shift', 'R0'] });
+    const t = trace(combo, 'R', model);
+    expect(t).toMatchObject({ out: 'R', keys: ['R1', 'R0'] });
+    expect(t.presses).toBe(2);
+  });
+
+  it('types a capital with a combo that taps a one-shot Shift where no key can give it', () => {
+    // Shift is held on R1, a right thumb that cannot be held while R0, the other right thumb, types
+    // `r`: the combo of the left top ring and pinky is the way, one event of two physical keys.
+    const combo: Layout = {
+      ...twoThumbs(
+        {
+          L0: kp(' '),
+          L1: kp('x'),
+          R0: kp('r'),
+          R1: { kind: 'mod', mod: 'LSHIFT' },
+          LTR: kp('w'),
+          LTP: kp('q'),
+        },
+        'R1',
+      ),
+      combos: [{ id: 'shift', keys: ['LTR', 'LTP'], binding: SK }],
+    };
+    combo.keys.space = 'L0';
+    combo.keys.shift = { key: 'R1', kind: 'hold' };
+    const t = trace(combo, 'R', model);
+    expect(t).toMatchObject({ out: 'R', keys: ['combo:shift', 'R0'] });
+    expect(t.presses).toBe(2);
   });
 
   it('takes a held Shift of the typing hand where it costs less effort than the other hand’s', () => {
