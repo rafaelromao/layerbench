@@ -521,11 +521,7 @@ function blockedByLayer(compiled: CompiledLayout): ReadonlySet<number>[] {
   return compiled.layers.map((l) => new Set(blockedThumbs(compiled, l.idx)));
 }
 
-/**
- * Whether a way is a typing combo's own: the combo makes the symbol. A dead key on a combo makes no
- * letter, it accents the next one, so its letters are ways like any other and the cheapest wins:
- * the keys that type an accented letter beat the dead key, which types what they do not.
- */
+/** Whether a producer types its output directly through a combo. */
 export const pressesCombo = (p: Producer) => p.kind === 'combo';
 
 /**
@@ -625,8 +621,11 @@ export function enumerateProducers(
         afterAny: o.afterAny,
         afterTags: o.afterTags,
         mods,
-        // A tap dance's later branches cost a chord more each, as they do on a key.
-        cost: 0.5 + o.taps + (mods.length ? 1 : 0),
+        // Estimate physical keys, including every tap of a chord and a layer activation.
+        cost:
+          c.keys.length * o.taps +
+          (c.layerMask === null || (c.layerMask & 1) !== 0 ? 0 : 1) +
+          (mods.length ? 1 : 0),
         dynamic: o.dynamic,
         ...(o.kind === 'direct' ? {} : { via: o.kind }),
       };
@@ -640,15 +639,14 @@ export function enumerateProducers(
   // Folding letter case does not fold accents: Shift may still be needed to select a dead key's
   // accent for a lowercase letter.
   for (const p of deadKeyProducers(compiled, bySymbol, fold, blocked)) add(p);
-  // Default ordering: a typing combo's own ways first, since it is not weighed against the rest,
-  // and a dead key's last, since it is used only where nothing types the letter whole (as the
-  // resolver's tiers have them); then cheapest first, then non-dynamic before dynamic.
+  // Default ordering: dead keys last (as in the resolver), then estimated physical presses,
+  // non-combo before combo on a tie, then non-dynamic before dynamic.
   for (const [, list] of bySymbol) {
     list.sort(
       (a, b) =>
-        Number(pressesCombo(b)) - Number(pressesCombo(a)) ||
         Number(a.kind === 'deadkey') - Number(b.kind === 'deadkey') ||
         a.cost - b.cost ||
+        Number(pressesCombo(a)) - Number(pressesCombo(b)) ||
         Number(a.dynamic) - Number(b.dynamic) ||
         // Byte order, not locale order: this tie-break decides which producer types a symbol, and
         // the pinned reports depend on it.
@@ -713,7 +711,7 @@ function deadKeyProducers(
       id: `combo:${c.id}`,
       step: { layer: null, pos: c.pos, binding: c.binding, mode: 'chord', taps: 1, combo: c.idx },
       dk,
-      cost: 1.5 + (onBase ? 0 : 1),
+      cost: c.keys.length + (onBase ? 0 : 1),
     });
   }
 
