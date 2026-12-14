@@ -72,6 +72,11 @@ export function sameFinger(a: Attrs, b: Attrs): boolean {
   return a.fingers.some((f) => b.fingers.includes(f));
 }
 
+/** The fingers that press both: a chord's other fingers are not among them. */
+export function sharedFingers(a: Attrs, b: Attrs): Finger[] {
+  return a.fingers.filter((f) => b.fingers.includes(f));
+}
+
 export function sameHand(a: Attrs, b: Attrs): boolean {
   return a.hand !== 'both' && a.hand === b.hand;
 }

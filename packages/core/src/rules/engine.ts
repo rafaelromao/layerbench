@@ -4,10 +4,21 @@ import type { CompiledLayout } from '../layout/compile.js';
 import { layerTapsByKey } from '../presses/layer-taps.js';
 import type { Ngrams, PressLog, Shape, Universe } from '../presses/press-log.js';
 import type { SimulationTables } from '../tables/tables.js';
-import { type Attrs, adjacentFingerPair, attrDistance, buildAttrs } from './attrs.js';
+import {
+  type Attrs,
+  adjacentFingerPair,
+  attrDistance,
+  buildAttrs,
+  sharedFingers,
+} from './attrs.js';
 import { classifyBand } from './bands.js';
 import { chordEffort, chordShares, defaultEffort, keyEffort } from './effort.js';
-import { compilePredicate, type Ngram, type PredicateContext } from './predicates.js';
+import {
+  compilePredicate,
+  type Ngram,
+  type PredicateContext,
+  sameFingerPairs,
+} from './predicates.js';
 import {
   type Aggregate,
   DEFAULT_GLOBALS,
@@ -360,6 +371,7 @@ function evalNgram(rule: Rule, ctx: Ctx): RuleResult {
   const sources = ngramSources(rule, ctx);
 
   const match = compilePredicate(rule.where, ctx);
+  const paired = sameFingerPairs(rule.where, n);
   const aggregate: Aggregate = rule.aggregate ?? 'percent_of_ngrams';
   const model = ctx.globals.distance_model;
   const breakdownBy = rule.breakdown_by;
@@ -417,12 +429,17 @@ function evalNgram(rule: Rule, ctx: Ctx): RuleResult {
         }
       }
 
+      // A rule that asks for one finger is about the finger that made both presses, so a chord's
+      // other fingers and their hand get none of it. Any other rule's are the last press's.
       const last = ngram[ngram.length - 1];
-      if (last.fingers.length > 0) {
-        const fShare = c / last.fingers.length;
-        for (const f of last.fingers) bump(perFinger, f, fShare);
-      }
-      if (last.hand !== 'both') bump(perHand, last.hand as Hand, c);
+      const fingers =
+        paired.length > 0
+          ? [...new Set(paired.flatMap(([a, b]) => sharedFingers(ngram[a], ngram[b])))]
+          : last.fingers;
+      for (const f of fingers) bump(perFinger, f, c / fingers.length);
+      if (paired.length > 0) {
+        for (const f of fingers) bump(perHand, fingerHand(f), c / fingers.length);
+      } else if (last.hand !== 'both') bump(perHand, last.hand as Hand, c);
       if (breakdownBy) {
         const bk =
           breakdownBy === 'layer'

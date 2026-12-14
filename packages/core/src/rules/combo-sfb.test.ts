@@ -31,6 +31,7 @@ function board(): Layout {
         bindings: {
           L0: { kind: 'hold_tap', tap: kp(' '), hold: { kind: 'mod', mod: 'LSHIFT' } },
           L1: kp('e'),
+          R0: { kind: 'mod', mod: 'LSHIFT' },
           LHI: kp('t'),
           RHI: kp('a'),
           LTP: kp('b'),
@@ -68,7 +69,12 @@ function board(): Layout {
 
 const universes = ['no_space', 'with_space'] as const;
 
-function run(text: string, preset: RuleSet, universe: Universe, caseMode: 'fold' | 'model' = 'fold') {
+function run(
+  text: string,
+  preset: RuleSet,
+  universe: Universe,
+  caseMode: 'fold' | 'model' = 'fold',
+) {
   return analyze(board(), text, {
     caseMode,
     ruleSet: { ...preset, globals: { ...preset.globals, universe } },
@@ -146,11 +152,14 @@ describe.each([
       }
     });
 
-    it.each(['ct', 'tc', 'ce', 'ec'])('keeps lowercase %s when Shift modeling is enabled', (text) => {
-      const report = run(text, preset(), universe, 'model');
-      expect([...physicalPairs(report, universe)]).toEqual([[text, 1]]);
-      expect(items(report, 'sfb')).toEqual([[text, 1]]);
-    });
+    it.each(['ct', 'tc', 'ce', 'ec'])(
+      'keeps lowercase %s when Shift modeling is enabled',
+      (text) => {
+        const report = run(text, preset(), universe, 'model');
+        expect([...physicalPairs(report, universe)]).toEqual([[text, 1]]);
+        expect(items(report, 'sfb')).toEqual([[text, 1]]);
+      },
+    );
 
     it.each([
       ['c t', 'c␣'],
@@ -167,32 +176,122 @@ describe.each([
   });
 });
 
-describe('SFB attribution', () => {
+describe('capitals typed through the combo', () => {
+  it('keeps the capital next to T a same-finger pair', () => {
+    const report = run('Ct', layoutsDoc(), 'no_space', 'model');
+    expect(report.coverage.unproducible.size).toBe(0);
+    expect(items(report, 'sfb')).toEqual([['Ct', 1]]);
+  });
+
+  it('counts the Shift press between T and a capital as its own press', () => {
+    const report = run('tC', layoutsDoc(), 'no_space', 'model');
+    expect(items(report, 'sfb')).toEqual([]);
+    expect(items(report, 'sfs')).toEqual([['t_C', 1]]);
+  });
+});
+
+/** One rule's result for a text typed on the fixture. */
+const attribution = (
+  text: string,
+  id: string,
+  rules: RuleSet = layoutsDoc(),
+  universe: Universe = 'no_space',
+) => result(run(text, rules, universe), id);
+
+describe('same-finger attribution', () => {
+  // A chord's other fingers take no part in a same-finger pair, whichever press the chord is.
   it.each([
     ['ct', 'LI'],
+    ['tc', 'LI'],
     ['ce', 'LT'],
-  ])('credits the shared finger when a chord comes first: %s', (text, finger) => {
-    expect(result(run(text, layoutsDoc(), 'no_space'), 'sfb').per_finger).toEqual({
-      [finger]: 100,
-    });
+    ['ec', 'LT'],
+    ['cd', 'LI'],
+    ['dc', 'LI'],
+  ])('credits only the shared finger: %s', (text, finger) => {
+    for (const id of ['sfb', 'sfb_distance']) {
+      expect(attribution(text, id).per_finger).toEqual({ [finger]: 100 });
+      expect(attribution(text, id).per_hand).toEqual({ L: 100 });
+    }
   });
 
-  // #311: Known breakdown defect, separate from the SFB count. The engine currently credits
-  // every finger of the last event. An unexpected pass forces removal of the expected-failure
-  // marker when shared-finger attribution is corrected.
-  it.fails('credits only the shared index finger when a chord comes last', () => {
-    expect(result(run('tc', layoutsDoc(), 'no_space'), 'sfb').per_finger).toEqual({ LI: 100 });
+  // Only one pair of each text shares a finger: C and the space bar, on the left thumb.
+  it.each(['c t', 't c'])('credits the thumb alone for a space beside the combo: %s', (text) => {
+    expect(attribution(text, 'sfb', layoutsDoc(), 'with_space').per_finger).toEqual({ LT: 100 });
   });
 
-  it.fails('credits only the shared thumb when a chord comes last', () => {
-    expect(result(run('ec', layoutsDoc(), 'no_space'), 'sfb').per_finger).toEqual({ LT: 100 });
+  // Z is T and the right index: its own hands are both, but the shared finger is on the left.
+  it.each(['tz', 'zt'])('gives a chord across hands to the shared finger’s hand: %s', (text) => {
+    expect(attribution(text, 'sfb').per_finger).toEqual({ LI: 100 });
+    expect(attribution(text, 'sfb').per_hand).toEqual({ L: 100 });
+  });
+
+  it.each([
+    ['tac', 'LI'],
+    ['cat', 'LI'],
+    ['eac', 'LT'],
+    ['cae', 'LT'],
+  ])('does the same across a skipped key: %s', (text, finger) => {
+    for (const id of ['sfs', 'sfs_weighted', 'finger_speed'])
+      expect(attribution(text, id).per_finger).toEqual({ [finger]: 100 });
+  });
+
+  it('reads the fingers from any rule that asks for one finger, not from its id', () => {
+    const custom: RuleSet = {
+      globals: {},
+      rules: [
+        {
+          id: 'mine',
+          ngram: { n: 2 },
+          where: { all: [{ all: [{ same_finger: true }] }, { same_key: false }] },
+          aggregate: 'count',
+        },
+        {
+          id: 'either',
+          ngram: { n: 2 },
+          where: { any: [{ same_finger: true }, { all: [{ same_finger: true }] }] },
+          aggregate: 'count',
+        },
+        {
+          id: 'maybe',
+          ngram: { n: 2 },
+          where: { any: [{ same_finger: true }, { same_hand: true }] },
+          aggregate: 'count',
+        },
+      ],
+    };
+    expect(attribution('tc', 'mine', custom).per_finger).toEqual({ LI: 100 });
+    expect(attribution('tc', 'either', custom).per_finger).toEqual({ LI: 100 });
+    // A pair that need not share a finger keeps the last press's fingers.
+    expect(attribution('tc', 'maybe', custom).per_finger).toEqual({ LI: 50, LT: 50 });
+  });
+
+  it('leaves every other rule crediting the last press', () => {
+    const custom: RuleSet = {
+      globals: {},
+      rules: [
+        { id: 'pairs', ngram: { n: 2 }, aggregate: 'count' },
+        { id: 'usage', ngram: { n: 1 }, aggregate: 'per_finger' },
+      ],
+    };
+    expect(attribution('tc', 'pairs', custom).per_finger).toEqual({ LI: 50, LT: 50 });
+    expect(attribution('tz', 'pairs', custom).per_hand).toEqual({});
+    expect(attribution('tc', 'usage', custom).per_finger).toEqual({ LI: 75, LT: 25 });
+  });
+
+  it('keeps a chord’s share of each key split between its members', () => {
+    const report = run('tc', layoutsDoc(), 'no_space');
+    const key = (id: string) => report.compiled.keyIndex.get(id)!;
+    expect(result(report, 'sfb').per_key).toEqual({ [key('LHI')]: 0.75, [key('L0')]: 0.25 });
   });
 });
 
 it('counts CT and TC in the default Portuguese news sample', async () => {
   const settings = { ...DEFAULT_SETTINGS, corpus: 'pt-br-general', rules: layoutsDoc() };
   const loader = nodeCorpusLoader(corporaRoot());
-  const { stream, options } = analysisRun(settings, await loadText(settings, (id) => loader.load(id)));
+  const { stream, options } = analysisRun(
+    settings,
+    await loadText(settings, (id) => loader.load(id)),
+  );
 
   // Count adjacent letters in exactly the same 100,000 non-space input symbols, independently
   // of the simulator. Do not pin counts to a particular revision of the shipped news corpus.
@@ -226,6 +325,9 @@ it('counts CT and TC in the default Portuguese news sample', async () => {
     expect(count, label).toBeGreaterThan(0);
     expect(pairs.get(label), label).toBe(count);
     expect(sfbs.find((item) => item.label === label)?.count, label).toBe(count);
-    expect(repeats.some((item) => item.label === label), label).toBe(false);
+    expect(
+      repeats.some((item) => item.label === label),
+      label,
+    ).toBe(false);
   }
 }, 60_000);

@@ -264,6 +264,25 @@ export function compilePredicate(
   };
 }
 
+/**
+ * The pairs of n-gram positions a condition cannot match without one finger pressing both: what
+ * `same_finger: true` asks for, through every `all` and by every branch of an `any`.
+ */
+export function sameFingerPairs(pred: Predicate | null | undefined, n: number): [number, number][] {
+  if (!pred) return [];
+  if ('all' in pred && Array.isArray(pred.all))
+    return pred.all.flatMap((p) => sameFingerPairs(p, n));
+  if ('any' in pred && Array.isArray(pred.any)) {
+    const [first = [], ...rest] = pred.any.map((p) => sameFingerPairs(p, n));
+    return first.filter(([a, b]) => rest.every((r) => r.some(([c, d]) => a === c && b === d)));
+  }
+  if ('none' in pred) return [];
+  const { at, same_finger } = pred as PredicateLeaf;
+  if (same_finger !== true) return [];
+  const keys = at ?? Array.from({ length: n }, (_, i) => i);
+  return keys.slice(1).map((b, i) => [keys[i], b]);
+}
+
 /** Evaluate a predicate directly (convenience for tests and one-off checks). */
 export function matchPredicate(
   pred: Predicate | null | undefined,
