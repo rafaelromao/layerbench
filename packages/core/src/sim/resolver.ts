@@ -36,7 +36,6 @@ import {
   enumerateProducers,
   type Producer,
   type ProducerIndex,
-  pressesCombo,
   repeatProducers,
 } from './producers.js';
 
@@ -135,17 +134,6 @@ export function findHomeKeys(compiled: CompiledLayout): Record<Finger, number> {
     home[f] = best;
   }
   return home;
-}
-
-/**
- * A tier with a typing combo's own ways taken first, as a tier of their own: the combo is the way,
- * wherever it works, and is not weighed against the rest of the tier. A dead key's letters stay in
- * the rest (`pressesCombo`).
- */
-function combosFirst(tier: Producer[]): Producer[][] {
-  const combos = tier.filter(pressesCombo);
-  if (combos.length === 0 || combos.length === tier.length) return [tier];
-  return [combos, tier.filter((p) => !pressesCombo(p))];
 }
 
 /**
@@ -348,12 +336,10 @@ export class Simulator {
 
   /**
    * The ways to type a token, in tiers: the first tier that works is used, and inside it the
-   * cheapest way. A typing combo is not weighed against the other ways: where the symbol has no
-   * order of its own, the ways it makes the symbol are the first tier, and the rest follow it, for
-   * where the combo does not work; a dead key's ways go last the same way, for where nothing types
-   * the accented letter whole (`deadKeysLast`). Otherwise one tier, except for a doubled letter of a layout that
-   * declared how those are typed, which tries each way that is on in turn: the repeat key's, then
-   * tapping the key again.
+   * cheapest way, whether it uses a key or a typing combo. A dead key's ways go last, for where
+   * nothing types the accented letter whole (`deadKeysLast`). Otherwise one tier, except for a
+   * doubled letter of a layout that declared how those are typed, which tries each way that is on
+   * in turn: the repeat key's, then tapping the key again.
    */
   private candidatesFor(token: string): Producer[][] {
     const doubled = this.repeatsLast(token);
@@ -362,7 +348,7 @@ export class Simulator {
     const ways = this.doubledWays;
     const handSet = (this.userPaths.get(symbol)?.length ?? 0) > 0;
     const tiers = this.tiersFor(symbol, ordinary, repeats, doubled, ways);
-    return handSet ? tiers : tiers.flatMap(combosFirst).flatMap(deadKeysLast);
+    return handSet ? tiers : tiers.flatMap(deadKeysLast);
   }
 
   /** Whether the token is the symbol just typed: a doubled letter. */
@@ -1378,7 +1364,8 @@ export class Simulator {
   }
 
   /**
-   * Every way to type the token, each tried from the same state: the fewest presses win, tapping the
+   * Every way to type the token, each tried from the same state: the fewest physical keys pressed
+   * win (each member of a chord counts here, even though the press log records one event), tapping the
    * key that just typed the same character again counting as three (`REPEATED_TAP_EXTRA`); then the
    * way that leaves fewer layer keys held, since a held key still has to come up, and holding it
    * through what follows can change that (releasing it ends the one-shot shift a sentence armed);
@@ -1433,7 +1420,8 @@ export class Simulator {
           let before = this.wordKeys.length > 0 ? this.wordKeys[this.wordKeys.length - 1] : -1;
           for (const e of events) {
             if (e.kind === 'hold_release') continue;
-            presses += weigh && e.pos === before ? 1 + REPEATED_TAP_EXTRA : 1;
+            presses += this.compiled.positions[e.pos].members.length;
+            if (weigh && e.pos === before) presses += REPEATED_TAP_EXTRA;
             before = e.pos;
           }
           const held = this.plannerHolds.size;
