@@ -79,6 +79,9 @@ const SHIFT_TRIES = 16;
 /** Layer taps another key can make instead: nothing they do depends on which key it was. */
 const STAND_IN_KINDS: ReadonlySet<BindingKind> = new Set(['sl', 'tog', 'to']);
 
+/** Ways into a layer that let it go again, where a toggle or a switch leaves it on. */
+const LETS_GO: ReadonlySet<string | undefined> = new Set(['sl', 'mo', 'lt']);
+
 const NO_KEYS: ReadonlySet<number> = new Set();
 
 /** A press that gives a modifier: a key tapped as a sticky one or held, or a combo tapped. */
@@ -435,7 +438,8 @@ export class Simulator {
     return ordered;
   }
 
-  private activate(target: number, events: KeyEvent[], depth: number): boolean {
+  /** Brings `target` on, or leaves the board as it was; `then` is the position pressed next. */
+  private activate(target: number, events: KeyEvent[], depth: number, then?: number): boolean {
     if (depth > 2) return false;
     const m = this.machine;
     if (m.isLayerActive(target)) return true;
@@ -443,31 +447,16 @@ export class Simulator {
     // A layer that comes on only as others do together is not reached by one key.
     if (!list) return !this.directOnly && this.activateWhen(target, events, depth);
     const top = m.highestActiveLayer();
-    // Where a chord is among the ways in, one that can be pressed with what is held goes first, then
-    // the one of fewer physical keys: a chord presses each of its keys, so a redundant combo does not
-    // pre-empt a key. Its own layer, where that is off, is one key more, and so are any modifiers.
-    const chorded = list.some((c) => c.combo !== undefined);
-    const far = (c: ActivatorCandidate) =>
-      chorded && this.outOfReach(c.pos, this.plannerHolds) ? 1 : 0;
-    const reach = (c: ActivatorCandidate) =>
-      chorded
-        ? this.compiled.positions[c.pos].members.length * (c.taps ?? 1) +
-          (m.isLayerActive(c.viaLayer) ? 0 : 1) +
-          (c.requiredMods?.length ? 1 : 0)
-        : 0;
-    const ranked = [...list].sort((a, b) => {
-      const aOk = a.from === undefined || a.from === top ? 0 : 1;
-      const bOk = b.from === undefined || b.from === top ? 0 : 1;
-      if (aOk !== bOk) return aOk - bOk;
-      const byKeys = far(a) - far(b) || reach(a) - reach(b);
-      if (byKeys !== 0) return byKeys;
-      const aTop = a.viaLayer === top ? 0 : m.isLayerActive(a.viaLayer) ? 1 : 2;
-      const bTop = b.viaLayer === top ? 0 : m.isLayerActive(b.viaLayer) ? 1 : 2;
-      if (aTop !== bTop) return aTop - bTop;
-      return a.order - b.order;
-    });
+    const own = list
+      .filter((c) => c.from === undefined || c.from === top)
+      .sort((a, b) => {
+        const aTop = a.viaLayer === top ? 0 : m.isLayerActive(a.viaLayer) ? 1 : 2;
+        const bTop = b.viaLayer === top ? 0 : m.isLayerActive(b.viaLayer) ? 1 : 2;
+        if (aTop !== bTop) return aTop - bTop;
+        return a.order - b.order;
+      });
+    const ranked = own.some((c) => c.combo !== undefined) ? this.chordsYield(own, then) : own;
     for (const cand of ranked) {
-      if (cand.from !== undefined && cand.from !== top) continue;
       const snap = m.state.snapshot();
       const startLen = events.length;
       const holdsBefore = new Set(this.plannerHolds);
@@ -486,7 +475,7 @@ export class Simulator {
       // The key that brings the layer on is on a layer that is on: a layer reached by way of another
       // is not reached directly.
       if (ok && !m.isLayerActive(cand.viaLayer))
-        ok = !this.directOnly && this.activate(cand.viaLayer, events, depth + 1);
+        ok = !this.directOnly && this.activate(cand.viaLayer, events, depth + 1, cand.pos);
       if (ok && cand.combo !== undefined) {
         // A combo's keys pressed together, on a layer it fires on, typing nothing.
         if (!m.comboAvailable(cand.combo)) ok = false;
@@ -560,6 +549,40 @@ export class Simulator {
     }
     // The machine turns a conditional layer off however else it came on: its condition may still.
     return !this.directOnly && this.activateWhen(target, events, depth);
+  }
+
+  /**
+   * The ways into a layer where a chord is among them, from their own order. A chord presses each
+   * of its keys, so a later way of fewer keys goes ahead of it: a redundant combo does not pre-empt
+   * a key. A later way also goes ahead of one that cannot be pressed with what is held, or that
+   * would hold `then` out of reach. It does so only where it leaves the layer on no longer than the
+   * way it passes: nothing turns a latched layer off. The rest keep their order.
+   */
+  private chordsYield(ways: ActivatorCandidate[], then: number | undefined): ActivatorCandidate[] {
+    const m = this.machine;
+    const members = (pos: number) => this.compiled.positions[pos].members;
+    const far = (c: ActivatorCandidate) =>
+      this.outOfReach(c.pos, this.plannerHolds) ||
+      (then !== undefined &&
+        (c.kind === 'mo' || c.kind === 'lt') &&
+        this.outOfReach(then, new Set(members(c.pos))));
+    // Its own layer, where that is off, is one key more, and so are any modifiers.
+    const reach = (c: ActivatorCandidate) =>
+      members(c.pos).length * (c.taps ?? 1) +
+      (m.isLayerActive(c.viaLayer) ? 0 : 1) +
+      (c.requiredMods?.length ? 1 : 0);
+    const passes = (b: ActivatorCandidate, a: ActivatorCandidate) =>
+      (b.kind === a.kind || LETS_GO.has(b.kind)) &&
+      !far(b) &&
+      (far(a) || (a.combo !== undefined && reach(b) < reach(a)));
+    const out = [...ways];
+    // Each way moved up is nearer than the one it passes, or of fewer keys, so this ends.
+    for (let i = 0; i < out.length; ) {
+      const j = out.findIndex((b, at) => at > i && passes(b, out[i]));
+      if (j < 0) i++;
+      else out.splice(i, 0, ...out.splice(j, 1));
+    }
+    return out;
   }
 
   /**
@@ -900,7 +923,7 @@ export class Simulator {
     const top = m.highestActiveLayer();
     for (let li = top + 1; li < this.compiled.layers.length; li++) {
       if ((mask & (1 << li)) === 0) continue;
-      if (this.activate(li, events, 0) && m.comboAvailable(comboIdx)) return true;
+      if (this.activate(li, events, 0, combo.pos) && m.comboAvailable(comboIdx)) return true;
     }
     return false;
   }
@@ -1011,7 +1034,7 @@ export class Simulator {
       }
       let r = m.resolve(step.pos);
       if (!(r.layer === step.layer && r.binding === step.binding)) {
-        if (step.layer === null || !this.activate(step.layer, events, 0)) {
+        if (step.layer === null || !this.activate(step.layer, events, 0, step.pos)) {
           ok = false;
           break;
         }

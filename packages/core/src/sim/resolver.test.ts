@@ -452,6 +452,48 @@ describe('typing combos compete with other eligible typing paths', () => {
       expect(trace(layout, '1z').keys).toEqual(['L1', 'RHM', 'R0', 'RHI']);
     });
 
+    it.each(['tog', 'to'] as const)(
+      'is not pre-empted by a `%s` key, which would leave the layer on',
+      (kind) => {
+        const layout = layered({ RHI: kp('a'), R0: { kind, layer: 'mid' } });
+        const t = trace(layout, 'za');
+        expect(t.keys).toEqual(['combo:c', 'RHI', 'RHI']);
+        expect(t.out).toBe('za');
+      },
+    );
+
+    it('leaves the keys to the layer in their own order where it is not the one to yield', () => {
+      // A tap dance's second tap and a `tog` key bring the layer on; a three-key chord too.
+      const keys: Record<string, Binding> = {
+        RHI: kp('a'),
+        LHI: { kind: 'tap_dance', bindings: [kp('x'), { kind: 'sl', layer: 'mid' }] },
+        LHM: { kind: 'tog', layer: 'mid' },
+      };
+      const without = layered(keys);
+      without.combos = [];
+      const withThree = layered(keys);
+      withThree.combos = [
+        { id: 'c', keys: ['LBP', 'LBR', 'LBM'], binding: { kind: 'sl', layer: 'mid' } },
+      ];
+      expect(trace(without, 'za').keys).toEqual(['LHI', 'LHI', 'RHI', 'RHI']);
+      expect(trace(withThree, 'za').keys).toEqual(trace(without, 'za').keys);
+    });
+
+    it('does not take a declared activator its place', () => {
+      const layout = layered({
+        LHI: { kind: 'tap_dance', bindings: [kp('x'), { kind: 'sl', layer: 'mid' }] },
+        LHM: { kind: 'sl', layer: 'mid' },
+      });
+      layout.activators = { mid: [{ via: 'key:base/LHI' }] };
+      expect(trace(layout, 'z').keys).toEqual(['LHI', 'LHI', 'RHI']);
+    });
+
+    it('is kept where holding the layer on a thumb would take a thumb key of the layer', () => {
+      const layout = layered({ R0: { kind: 'mo', layer: 'mid' } });
+      layout.layers[1].bindings.R1 = kp('v');
+      expect(trace(layout, 'v').keys).toEqual(['combo:c', 'R1']);
+    });
+
     it('is the way where the key to the layer is out of reach of a held thumb', () => {
       // The key is the one that holds the other layer, held still.
       const same = layered({
