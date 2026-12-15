@@ -432,3 +432,103 @@ describe('redundant typing combo (#317)', () => {
     60_000,
   );
 });
+
+/** Reporter screenshot (#319): T + H types C, with H and F on the right index. */
+const reporter: Layout = {
+  format: 'layerbench/layout@1',
+  name: 'Cross-hand C regression',
+  hostLocale: 'symbols',
+  geometry: { preset: '3x6+3' },
+  keys: { space: 'L0' },
+  layers: [
+    {
+      id: 'base',
+      bindings: {
+        L0: kp(' '),
+        LHI: kp('t'),
+        RHI: kp('h'),
+        RHM: kp('a'),
+        RHR: kp('i'),
+        RHP: kp('o'),
+        RBI: kp('f'),
+        RTI: kp('y'),
+      },
+    },
+  ],
+  combos: [
+    { id: 'c', keys: ['LHI', 'RHI'], binding: kp('c'), layers: ['base'], role: 'typing' },
+    { id: 'z', keys: ['LHI', 'RTI'], binding: kp('z'), layers: ['base'], role: 'typing' },
+  ],
+};
+
+describe.each([layoutsDoc, cyanophage])('reported T+H combo', (preset) => {
+  describe.each(universes)('%s', (universe) => {
+    const analyzeText = (text: string) => {
+      const rules = preset();
+      const report = analyze(reporter, text, {
+        caseMode: 'fold',
+        ruleSet: { ...rules, globals: { ...rules.globals, universe } },
+      });
+      expect(report.coverage.unproducible.size).toBe(0);
+      return report;
+    };
+
+    it.each(['ch', 'hc', 'ct', 'tc', 'cc'])('counts %s once as a repeat', (text) => {
+      const report = analyzeText(text);
+      expect(items(report, 'sfb')).toEqual([]);
+      expect(items(report, 'repeats')).toEqual([[text, 1]]);
+      expect(result(report, 'repeats').items[0].distance).toBe(
+        text === 'cc' ? null : 0,
+      );
+      if (text.includes('h')) {
+        expect(result(report, 'repeats').per_finger).toEqual({ RI: 100 });
+        const key = report.compiled.keyIndex.get('RHI')!;
+        const focus = evaluateFocus(report.simulation, report.compiled, report.ruleSet, {
+          key,
+          layer: 0,
+        });
+        expect(focus.rules.find((rule) => rule.id === 'sfb')).toBeUndefined();
+        expect(focus.rules.find((rule) => rule.id === 'repeats')?.count).toBe(1);
+      }
+    });
+
+    it.each(['cf', 'fc'])('counts movement %s using the H and F positions', (text) => {
+      const report = analyzeText(text);
+      expect(items(report, 'sfb')).toEqual([[text, 1]]);
+      expect(items(report, 'repeats')).toEqual([]);
+      const key = (id: string) => report.compiled.keys[report.compiled.keyIndex.get(id)!];
+      const h = key('RHI');
+      const f = key('RBI');
+      expect(result(report, 'sfb').items[0].distance).toBeCloseTo(
+        Math.hypot(h.x - f.x, h.y - f.y),
+      );
+      expect(result(report, 'sfb').per_finger).toEqual({ RI: 100 });
+      expect(items(report, 'sfb_2u')).toEqual([]);
+    });
+
+    it.each(['zf', 'fz'])('measures two-row movement %s from the top-row member', (text) => {
+      const report = analyzeText(text);
+      expect(items(report, 'sfb')).toEqual([[text, 1]]);
+      expect(items(report, 'sfb_2u')).toEqual([[text, 1]]);
+    });
+
+    it.each(['ca', 'ac', 'CAIO', 'cz', 'zc'])('does not invent an SFB or repeat in %s', (text) => {
+      const report = analyzeText(text.toLowerCase());
+      expect(items(report, 'sfb')).toEqual([]);
+      expect(items(report, 'repeats')).toEqual([]);
+    });
+
+    it.each(['cah', 'hac'])('excludes a repeated member from SFS in %s', (text) => {
+      const report = analyzeText(text);
+      for (const id of ['sfs', 'sfs_weighted', 'finger_speed']) {
+        expect(items(report, id)).toEqual([]);
+      }
+    });
+
+    it.each(['caf', 'fac'])('keeps real skip movement in %s', (text) => {
+      const report = analyzeText(text);
+      expect(items(report, 'sfs')).toHaveLength(1);
+      expect(result(report, 'finger_speed').items[0].distance).toBeGreaterThan(0);
+    });
+  });
+});
