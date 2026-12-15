@@ -477,9 +477,7 @@ describe.each([layoutsDoc, cyanophage])('reported T+H combo', (preset) => {
       const report = analyzeText(text);
       expect(items(report, 'sfb')).toEqual([]);
       expect(items(report, 'repeats')).toEqual([[text, 1]]);
-      expect(result(report, 'repeats').items[0].distance).toBe(
-        text === 'cc' ? null : 0,
-      );
+      expect(result(report, 'repeats').items[0].distance).toBe(text === 'cc' ? null : 0);
       if (text.includes('h')) {
         expect(result(report, 'repeats').per_finger).toEqual({ RI: 100 });
         const key = report.compiled.keyIndex.get('RHI')!;
