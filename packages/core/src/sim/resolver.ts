@@ -36,6 +36,7 @@ import {
   enumerateProducers,
   type Producer,
   type ProducerIndex,
+  pressesCombo,
   repeatProducers,
 } from './producers.js';
 
@@ -662,6 +663,8 @@ export class Simulator {
     const found: KeyEvent[] = [];
     for (const peer of peers) {
       if (peer.from !== undefined && peer.from !== top) continue;
+      // A key held down, or the other thumb of a hand whose thumb holds one, cannot stand in.
+      if (this.outOfReach(peer.pos, this.plannerHolds)) continue;
       m.state.restore(beforeTap);
       m.recomputeMask();
       const r = m.resolve(peer.pos);
@@ -1389,9 +1392,7 @@ export class Simulator {
   }
 
   /**
-   * Every way to type the token, each tried from the same state: the fewest physical keys pressed
-   * win (each member of a chord counts here, even though the press log records one event, but not
-   * between ways that each leave a layer switched on), tapping the
+   * Every way to type the token, each tried from the same state: the fewest presses win, tapping the
    * key that just typed the same character again counting as three (`REPEATED_TAP_EXTRA`); then the
    * way that leaves fewer layer keys held, since a held key still has to come up, and holding it
    * through what follows can change that (releasing it ends the one-shot shift a sentence armed);
@@ -1399,10 +1400,14 @@ export class Simulator {
    * the least effort (`wordCostWith`); then the candidates' own order. Those measures are fixed —
    * the default effort grid, not the rule set's — so what is typed never depends on the rules it
    * is scored by. A way that asks for Shift, where more than one key gives it, is a way for each of
-   * them, in `holdMod`'s order: Shift is part of the word, held or one-shot. Where a chord is among
-   * the ways, one that presses a key out of reach of what is held comes after the others, and then
-   * one that leaves a layer switched on: a chord is redundant only where the keys leave the board
-   * as usable as it does.
+   * them, in `holdMod`'s order: Shift is part of the word, held or one-shot.
+   *
+   * Where a chord is among the ways, each key of it is a press, so a key of its own beats a combo
+   * that is redundant. Such a way takes the place of what a chord would have typed only if it leaves
+   * the board no worse: no key pressed that cannot be, no layer left on that the chord leaves off
+   * or another one, no key left held that the chord does not hold. Otherwise the chord stays the
+   * way, as it was before the keys counted, since a layer left on or a key held can hide or block
+   * what comes next, and nothing here turns it off.
    */
   private cheapest(cands: Producer[], token: string): KeyEvent[] | null {
     if (cands.length === 0 || (cands.length === 1 && !this.asksShift(cands[0])))
@@ -1432,11 +1437,15 @@ export class Simulator {
     }
     type Way = {
       events: KeyEvent[];
+      /** Keys pressed, each key of a chord counted. */
       presses: number;
+      /** Presses, a chord one: how the ways were compared before a chord's keys counted. */
+      eventPresses: number;
+      chord: boolean;
+      /** A typing combo types it whole: the way it came first before the keys counted. */
+      viaCombo: boolean;
       /** Whether it presses a key out of reach of what is held down. */
       far: boolean;
-      /** Whether it leaves a layer switched on that was off. */
-      latches: boolean;
       /** The layer keys it leaves held. */
       held: number;
       /** Worked out only when another way ties with it in presses and held keys. */
@@ -1444,21 +1453,15 @@ export class Simulator {
       state: typeof start;
       holds: number[];
     };
-    const beats = (a: Way, b: Way | null, guarded: boolean): boolean => {
-      if (b === null) return true;
-      if (guarded && a.far !== b.far) return b.far;
-      if (guarded && a.latches !== b.latches) return b.latches;
-      if (a.presses !== b.presses) return a.presses < b.presses;
+    const beats = (a: Way, b: Way, keys: boolean): boolean => {
+      const [x, y] = keys ? [a.presses, b.presses] : [a.eventPresses, b.eventPresses];
+      if (x !== y) return x < y;
       if (a.held !== b.held) return a.held < b.held;
       a.cost ??= this.wordCostWith(a.events);
       b.cost ??= this.wordCostWith(b.events);
       return compareCost(a.cost, b.cost) < 0;
     };
-    // The best way by presses alone, and the best where a chord is among the ways: a key that
-    // cannot be pressed, or that leaves a layer on behind it, makes no chord redundant.
-    let best: Way | null = null;
-    let guard: Way | null = null;
-    let chorded = false;
+    const ways: Way[] = [];
     for (const p of cands) {
       const shifts = this.asksShift(p);
       this.shiftPicks.length = 0;
@@ -1466,55 +1469,56 @@ export class Simulator {
       for (let tries = 1; ; tries++) {
         const events = this.tryProducer(p, token);
         if (events) {
-          // Two ways that each leave a layer on make neither redundant: a chord is one press there.
-          const latches =
-            (m.state.persistentMask & ~start.persistentMask) !== 0 ||
-            (m.state.locks & ~start.locks) !== 0;
           let presses = 0;
+          let eventPresses = 0;
           let before = this.wordKeys.length > 0 ? this.wordKeys[this.wordKeys.length - 1] : -1;
           for (const e of events) {
             if (e.kind === 'hold_release') continue;
-            presses += latches ? 1 : this.compiled.positions[e.pos].members.length;
-            if (weigh && e.pos === before) presses += REPEATED_TAP_EXTRA;
+            const again = weigh && e.pos === before ? REPEATED_TAP_EXTRA : 0;
+            presses += this.compiled.positions[e.pos].members.length + again;
+            eventPresses += 1 + again;
             before = e.pos;
           }
-          const way: Way = {
+          ways.push({
             events,
             presses,
+            eventPresses,
+            chord: events.some((e) => e.kind === 'chord'),
+            viaCombo: pressesCombo(p),
             far: this.pressesOutOfReach(events, holds),
-            latches,
             held: this.plannerHolds.size,
             cost: null,
-            state: start,
-            holds,
-          };
-          chorded ||= events.some((e) => e.kind === 'chord');
-          const fewest = beats(way, best, false);
-          const guarded = beats(way, guard, true);
-          if (fewest || guarded) {
-            way.state = m.state.snapshot();
-            way.holds = [...this.plannerHolds];
-            if (fewest) best = way;
-            if (guarded) guard = way;
-          }
+            state: m.state.snapshot(),
+            holds: [...this.plannerHolds],
+          });
         }
         restore(start, holds);
         if (!shifts || tries === SHIFT_TRIES || !this.nextShiftPicks()) break;
       }
     }
     this.shiftPicks.length = 0;
-    const taken = chorded ? guard : best;
-    if (taken === null) return null;
-    restore(taken.state, taken.holds);
-    // A chord leaves nothing held, so a way of single keys taken over one lets go of what it held:
-    // a layer key left down would be in the way of what comes next.
-    if (chorded && !taken.events.some((e) => e.kind === 'chord')) {
-      for (const pos of taken.holds) {
-        if (holds.includes(pos)) continue;
-        taken.events.push(...m.perform({ type: 'hold_release', pos }));
-        this.plannerHolds.delete(pos);
+    if (ways.length === 0) return null;
+    // The way before the keys of a chord counted: a typing combo first, else the fewest presses.
+    const combos = ways.filter((w) => w.viaCombo);
+    const pool = combos.length > 0 ? combos : ways;
+    let taken = pool[0];
+    for (const w of pool) if (beats(w, taken, false)) taken = w;
+    if (ways.some((w) => w.chord)) {
+      const before = taken;
+      const same = (a: typeof start, b: typeof start) =>
+        a.persistentMask === b.persistentMask && a.locks === b.locks;
+      const safe = (w: Way) =>
+        w === before ||
+        (!w.far &&
+          (same(w.state, start) || same(w.state, before.state)) &&
+          w.holds.every((pos) => before.holds.includes(pos)));
+      taken = before;
+      for (const w of ways) {
+        if (w === taken || !safe(w)) continue;
+        if ((taken.far && !w.far) || (taken.far === w.far && beats(w, taken, true))) taken = w;
       }
     }
+    restore(taken.state, taken.holds);
     return taken.events;
   }
 

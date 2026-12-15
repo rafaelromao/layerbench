@@ -567,31 +567,97 @@ describe('typing combos compete with other eligible typing paths', () => {
       },
     );
 
-    it('counts the chord as one press where either way leaves a layer on', () => {
-      // `a` is on `mid`, which a chord of home keys toggles, and on `num`, which a key of the top
-      // pinky switches to and leaves. Counting the chord's keys, the key would win and hide `z`.
-      const layout = layered({ LTP: { kind: 'to', layer: 'num' } });
-      layout.layers[1].bindings = { '*': { kind: 'trans' }, RHI: kp('a'), RHM: kp('z') };
-      layout.layers[2].bindings = { '*': { kind: 'trans' }, RTP: kp('a') };
-      layout.combos = [{ id: 'c', keys: ['LHM', 'LHI'], binding: { kind: 'tog', layer: 'mid' } }];
-      expect(trace(layout, 'az')).toMatchObject({ out: 'az', keys: ['combo:c', 'RHI', 'RHM'] });
-    });
-
-    it('lets go of a layer held by a way taken over a chord', () => {
-      // `v` is on a combo's layer, or on the layer that `a`'s own key holds.
-      const layout = layered({
-        LHM: { kind: 'hold_tap', tap: kp('a'), hold: { kind: 'mo', layer: 'num' } },
+    describe('where single keys would leave the board worse than the chord does', () => {
+      const board = (layers: Record<string, Binding>[], combos: Layout['combos']): Layout => ({
+        format: 'layerbench/layout@1',
+        name: 'A board',
+        hostLocale: 'symbols',
+        geometry: { preset: '3x5+2' },
+        keys: { space: 'L0' },
+        layers: layers.map((bindings, i) => ({
+          id: ['base', 'mid', 'num'][i],
+          bindings:
+            i === 0 ? { L0: kp(' '), ...bindings } : { '*': { kind: 'trans' }, ...bindings },
+        })) as Layout['layers'],
+        combos,
       });
-      layout.layers[1].bindings = { '*': { kind: 'trans' }, L1: kp('v') };
-      layout.layers[2].bindings = { '*': { kind: 'trans' }, R1: kp('v') };
-      layout.combos = [{ id: 'c', keys: ['LBM', 'LBI'], binding: { kind: 'to', layer: 'mid' } }];
-      const r = explain(compileLayout(layout), 'va', opts);
-      expect(r.steps.map((s) => `${s.kind} ${s.key}`)).toEqual([
-        'hold_press LHM',
-        'tap R1',
-        'hold_release LHM',
-        'tap LHM',
-      ]);
+
+      it('keeps the combo where a key would switch to another layer than the combo does', () => {
+        // `z` is on `mid`, which a key toggles on, and on a combo of `num`, which a key switches to.
+        const layout = board(
+          [
+            { LBR: { kind: 'tog', layer: 'mid' }, R1: { kind: 'to', layer: 'num' } },
+            { R1: kp('v'), LBM: kp('z') },
+            { RHR: kp('a') },
+          ],
+          [{ id: 'c', keys: ['LHR', 'R0'], binding: kp('z'), layers: ['num'] }],
+        );
+        expect(trace(layout, 'za')).toMatchObject({ out: 'za', keys: ['R1', 'combo:c', 'RHR'] });
+      });
+
+      it('keeps a combo that switches to a layer over a key that switches to another', () => {
+        const layout = board(
+          [
+            { LHI: kp('v'), R0: { kind: 'to', layer: 'mid' }, LBP: { kind: 'to', layer: 'num' } },
+            { LHI: kp('a'), LHR: kp('2') },
+            {},
+          ],
+          [{ id: 'c', keys: ['LBM', 'LBR', 'R0'], binding: kp('2'), layers: ['num'] }],
+        );
+        expect(trace(layout, '2v')).toMatchObject({ out: '2v', keys: ['LBP', 'combo:c', 'LHI'] });
+      });
+
+      it('keeps the way main takes where the key that would do is out of reach of a held thumb', () => {
+        const layout = board(
+          [
+            { LHI: kp('v'), R0: kp('z'), R1: { kind: 'mo', layer: 'num' } },
+            { LHI: kp('z') },
+            { RHI: kp('1') },
+          ],
+          [{ id: 'c', keys: ['LBM', 'LHR'], binding: { kind: 'tog', layer: 'mid' } }],
+        );
+        expect(trace(layout, '1zv').out).toBe('1zv');
+      });
+
+      it('does not let a key beside a held thumb stand in for the key that brings a layer on', () => {
+        const layout = board(
+          [
+            {
+              R0: { kind: 'sl', layer: 'num' },
+              LBM: { kind: 'sl', layer: 'num' },
+              R1: { kind: 'lt', layer: 'mid', tap: kp('z') },
+            },
+            { LHI: kp('1') },
+            { LTM: kp('a') },
+          ],
+          [{ id: 'c', keys: ['LBI', 'L1'], binding: kp('a') }],
+        );
+        const t = trace(layout, '1a');
+        expect(t.out).toBe('1a');
+        expect(t.keys).not.toContain('R0');
+      });
+
+      it('keeps a held layer held for a combo it never presses, as it would be without it', () => {
+        const layout = board(
+          [{ R1: { kind: 'lt', layer: 'num', tap: kp('z') } }, { LBM: kp('v') }],
+          [{ id: 'c', keys: ['R1', 'LTM', 'R0'], binding: kp('v') }],
+        );
+        layout.layers[1].id = 'num';
+        const t = trace(layout, 'vv');
+        expect(t.out).toBe('vv');
+        expect(t.keys).toEqual(['combo:c', 'combo:c']);
+      });
+
+      it('takes a key over a combo only where the layer is already held', () => {
+        const layout = board(
+          [{ R0: { kind: 'mo', layer: 'num' } }, { RHI: kp('1'), RHM: kp('2') }],
+          [{ id: 'c', keys: ['LBI', 'LBM', 'LBR'], binding: kp('1') }],
+        );
+        layout.layers[1].id = 'num';
+        const t = trace(layout, '1212');
+        expect(t.out).toBe('1212');
+        expect(t.keys).toEqual(['combo:c', 'R0', 'RHM', 'RHI', 'RHM']);
+      });
     });
 
     it('types its letter where the key for it is out of reach of a held thumb', () => {
