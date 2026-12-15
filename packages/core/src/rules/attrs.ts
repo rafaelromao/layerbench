@@ -86,7 +86,10 @@ export function physicalPair(
   a: Attrs,
   b: Attrs,
   keys: readonly GeometryKey[] = [],
-): [Pick<Attrs, 'x' | 'y' | 'row' | 'col' | 'hand'>, Pick<Attrs, 'x' | 'y' | 'row' | 'col' | 'hand'>] {
+): [
+  Pick<Attrs, 'x' | 'y' | 'row' | 'col' | 'hand'>,
+  Pick<Attrs, 'x' | 'y' | 'row' | 'col' | 'hand'>,
+] {
   const member = (chord: Attrs, single: Attrs): GeometryKey | undefined => {
     if (chord.members.length < 2 || single.members.length !== 1) return undefined;
     const exact = chord.members.includes(single.members[0]) ? keys[single.members[0]] : undefined;

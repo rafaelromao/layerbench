@@ -90,7 +90,7 @@ describe('Same-finger bigrams through a typing combo', () => {
       const all = count(pairs);
       expect(all).toBeGreaterThan(0);
       expect(barOf('LT')).toBe('100.00%');
-      expect(within(card()).queryByTitle(/^LI: /)).toBeNull();
+      expect(barOf('LI')).toBe('0.00%');
       const repeats = (reports.at(-1) as ReportDTO).results.find((r) => r.id === 'repeats');
       for (const pair of REPEATS) expect(repeats?.items.some((i) => i.label === pair)).toBe(true);
       return sfb.value as number;

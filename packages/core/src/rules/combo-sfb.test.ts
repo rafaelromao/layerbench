@@ -217,7 +217,9 @@ describe('same-finger attribution', () => {
 
   // Only one pair of each text shares a finger: C and the space bar, on the left thumb.
   it.each(['c t', 't c'])('credits the thumb alone for a space beside the combo: %s', (text) => {
-    expect(attribution(text, 'repeats', layoutsDoc(), 'with_space').per_finger).toEqual({ LT: 100 });
+    expect(attribution(text, 'repeats', layoutsDoc(), 'with_space').per_finger).toEqual({
+      LT: 100,
+    });
   });
 
   // Z is T and the right index: its own hands are both, but the shared finger is on the left.
@@ -368,7 +370,10 @@ it('counts CT and TC as repeated keys in the default Portuguese news sample', as
   for (const [label, count] of expected) {
     expect(count, label).toBeGreaterThan(0);
     expect(pairs.get(label), label).toBe(count);
-    expect(sfbs.some((item) => item.label === label), label).toBe(false);
+    expect(
+      sfbs.some((item) => item.label === label),
+      label,
+    ).toBe(false);
     expect(repeats.find((item) => item.label === label)?.count, label).toBe(count);
   }
 }, 60_000);
@@ -497,9 +502,7 @@ describe.each([layoutsDoc, cyanophage])('reported T+H combo', (preset) => {
       const key = (id: string) => report.compiled.keys[report.compiled.keyIndex.get(id)!];
       const h = key('RHI');
       const f = key('RBI');
-      expect(result(report, 'sfb').items[0].distance).toBeCloseTo(
-        Math.hypot(h.x - f.x, h.y - f.y),
-      );
+      expect(result(report, 'sfb').items[0].distance).toBeCloseTo(Math.hypot(h.x - f.x, h.y - f.y));
       expect(result(report, 'sfb').per_finger).toEqual({ RI: 100 });
       expect(items(report, 'sfb_2u')).toEqual([]);
     });

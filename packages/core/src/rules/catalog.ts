@@ -282,7 +282,8 @@ export function bigramRules(): Rule[] {
       aggregate: 'percent_of_symbols',
     }),
     rule('repeats', 'Repeated keys', 'bigram', {
-      description: 'The same physical key pressed twice in a row, including a chord and its member.',
+      description:
+        'The same physical key pressed twice in a row, including a chord and its member.',
       ngram: { n: 2, skip: 0 },
       where: { same_key: true },
       aggregate: 'percent_of_ngrams',
