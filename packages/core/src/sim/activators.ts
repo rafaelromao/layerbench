@@ -18,6 +18,8 @@ export interface ActivatorCandidate {
   from?: number;
   /** A combo rather than a key: its keys pressed together. `pos` is the combo's own position. */
   combo?: number;
+  /** What brings the layer on: `sl`, `mo`, `lt`, `tog` or `to`. */
+  kind?: string;
   /** How many times it is tapped, for a tap dance's later branch. Absent for once. */
   taps?: number;
 }
@@ -190,6 +192,7 @@ export function discoverActivators(
             user: false,
             order: orderOf(t, order++),
             requiredMods: t.requiredMods,
+            kind: t.kind,
             ...(t.taps ? { taps: t.taps } : {}),
           });
           activators.set(t.target, list);
@@ -219,6 +222,7 @@ export function discoverActivators(
             order: orderOf(t, order++),
             requiredMods: t.requiredMods,
             combo: combo.idx,
+            kind: t.kind,
             ...(t.taps ? { taps: t.taps } : {}),
           });
           activators.set(t.target, list);
@@ -257,6 +261,7 @@ export function discoverActivators(
         user: true,
         order: -1000 + i,
         requiredMods: d.requires?.mods?.map((m) => [m]) ?? existing?.requiredMods,
+        ...(existing?.kind ? { kind: existing.kind } : {}),
         ...(existing?.taps ? { taps: existing.taps } : {}),
       };
       if (d.from && d.from !== '*') cand.from = c.layerIndex.get(d.from);

@@ -138,17 +138,6 @@ export function findHomeKeys(compiled: CompiledLayout): Record<Finger, number> {
 }
 
 /**
- * A tier with a typing combo's own ways taken first, as a tier of their own: the combo is the way,
- * wherever it works, and is not weighed against the rest of the tier. A dead key's letters stay in
- * the rest (`pressesCombo`).
- */
-function combosFirst(tier: Producer[]): Producer[][] {
-  const combos = tier.filter(pressesCombo);
-  if (combos.length === 0 || combos.length === tier.length) return [tier];
-  return [combos, tier.filter((p) => !pressesCombo(p))];
-}
-
-/**
  * A tier with its dead keys' ways put last, as a tier of their own: an accented letter that a key,
  * a macro or a combo types whole is typed that way wherever it works, and the dead key and the
  * letter only where none does.
@@ -348,12 +337,10 @@ export class Simulator {
 
   /**
    * The ways to type a token, in tiers: the first tier that works is used, and inside it the
-   * cheapest way. A typing combo is not weighed against the other ways: where the symbol has no
-   * order of its own, the ways it makes the symbol are the first tier, and the rest follow it, for
-   * where the combo does not work; a dead key's ways go last the same way, for where nothing types
-   * the accented letter whole (`deadKeysLast`). Otherwise one tier, except for a doubled letter of a layout that
-   * declared how those are typed, which tries each way that is on in turn: the repeat key's, then
-   * tapping the key again.
+   * cheapest way, whether it uses a key or a typing combo. A dead key's ways go last, for where
+   * nothing types the accented letter whole (`deadKeysLast`). Otherwise one tier, except for a
+   * doubled letter of a layout that declared how those are typed, which tries each way that is on
+   * in turn: the repeat key's, then tapping the key again.
    */
   private candidatesFor(token: string): Producer[][] {
     const doubled = this.repeatsLast(token);
@@ -362,7 +349,7 @@ export class Simulator {
     const ways = this.doubledWays;
     const handSet = (this.userPaths.get(symbol)?.length ?? 0) > 0;
     const tiers = this.tiersFor(symbol, ordinary, repeats, doubled, ways);
-    return handSet ? tiers : tiers.flatMap(combosFirst).flatMap(deadKeysLast);
+    return handSet ? tiers : tiers.flatMap(deadKeysLast);
   }
 
   /** Whether the token is the symbol just typed: a doubled letter. */
@@ -457,17 +444,16 @@ export class Simulator {
     // A layer that comes on only as others do together is not reached by one key.
     if (!list) return !this.directOnly && this.activateWhen(target, events, depth);
     const top = m.highestActiveLayer();
-    const ranked = [...list].sort((a, b) => {
-      const aOk = a.from === undefined || a.from === top ? 0 : 1;
-      const bOk = b.from === undefined || b.from === top ? 0 : 1;
-      if (aOk !== bOk) return aOk - bOk;
-      const aTop = a.viaLayer === top ? 0 : m.isLayerActive(a.viaLayer) ? 1 : 2;
-      const bTop = b.viaLayer === top ? 0 : m.isLayerActive(b.viaLayer) ? 1 : 2;
-      if (aTop !== bTop) return aTop - bTop;
-      return a.order - b.order;
-    });
+    const own = list
+      .filter((c) => c.from === undefined || c.from === top)
+      .sort((a, b) => {
+        const aTop = a.viaLayer === top ? 0 : m.isLayerActive(a.viaLayer) ? 1 : 2;
+        const bTop = b.viaLayer === top ? 0 : m.isLayerActive(b.viaLayer) ? 1 : 2;
+        if (aTop !== bTop) return aTop - bTop;
+        return a.order - b.order;
+      });
+    const ranked = own.some((c) => c.combo !== undefined) ? this.chordsYield(own) : own;
     for (const cand of ranked) {
-      if (cand.from !== undefined && cand.from !== top) continue;
       const snap = m.state.snapshot();
       const startLen = events.length;
       const holdsBefore = new Set(this.plannerHolds);
@@ -563,6 +549,37 @@ export class Simulator {
   }
 
   /**
+   * The ways into a layer where a chord is among them, from their own order. A chord presses each
+   * of its keys, so a later way of fewer keys that does the same goes ahead of it: a redundant
+   * combo does not pre-empt a key. So does one over a way that cannot be pressed with what is held.
+   * The same is a way of the same kind, pressed on a layer that is on with no modifier: a hold is
+   * not a one-shot, and a way that switches or leaves on another layer is not one that does not.
+   */
+  private chordsYield(ways: ActivatorCandidate[]): ActivatorCandidate[] {
+    const m = this.machine;
+    const far = (c: ActivatorCandidate) => this.outOfReach(c.pos, this.plannerHolds);
+    // Its own layer, where that is off, is one key more, and so are any modifiers.
+    const reach = (c: ActivatorCandidate) =>
+      this.compiled.positions[c.pos].members.length * (c.taps ?? 1) +
+      (m.isLayerActive(c.viaLayer) ? 0 : 1) +
+      (c.requiredMods?.length ? 1 : 0);
+    const passes = (b: ActivatorCandidate, a: ActivatorCandidate) =>
+      b.kind === a.kind &&
+      m.isLayerActive(b.viaLayer) &&
+      !b.requiredMods?.length &&
+      !far(b) &&
+      (far(a) || (a.combo !== undefined && reach(b) < reach(a)));
+    const out = [...ways];
+    // Each way moved up is nearer than the one it passes, or of fewer keys, so this ends.
+    for (let i = 0; i < out.length; ) {
+      const j = out.findIndex((b, at) => at > i && passes(b, out[i]));
+      if (j < 0) i++;
+      else out.splice(i, 0, ...out.splice(j, 1));
+    }
+    return out;
+  }
+
+  /**
    * A layer no key brings on, only others on together, as Extras comes on while Numbers and Symbols
    * are both held: the condition's layers are brought on one after another, in the order it names
    * them first, so the last is reached from the one before when it can be, as Symbols is from
@@ -646,6 +663,8 @@ export class Simulator {
     const found: KeyEvent[] = [];
     for (const peer of peers) {
       if (peer.from !== undefined && peer.from !== top) continue;
+      // A key held down, or the other thumb of a hand whose thumb holds one, cannot stand in.
+      if (this.outOfReach(peer.pos, this.plannerHolds)) continue;
       m.state.restore(beforeTap);
       m.recomputeMask();
       const r = m.resolve(peer.pos);
@@ -951,7 +970,7 @@ export class Simulator {
    * their hand: a thumb holding a modifier presses nothing else.
    */
   private heldAndPressed(events: readonly KeyEvent[]): number[] {
-    const { keys, positions } = this.compiled;
+    const { positions } = this.compiled;
     const down = new Set<number>();
     const out: number[] = [];
     for (const e of events) {
@@ -960,12 +979,7 @@ export class Simulator {
         for (const k of members) down.delete(k);
         continue;
       }
-      for (const k of members) {
-        const thumb = keys[k].thumb;
-        const hand = keys[k].hand;
-        if (down.has(k) || (thumb && [...down].some((d) => keys[d].thumb && keys[d].hand === hand)))
-          out.push(k);
-      }
+      for (const k of members) if (this.keyOutOfReach(k, down)) out.push(k);
       if (e.kind === 'hold_press' && e.leafKind === 'mod') for (const k of members) down.add(k);
     }
     return out;
@@ -1387,6 +1401,13 @@ export class Simulator {
    * the default effort grid, not the rule set's — so what is typed never depends on the rules it
    * is scored by. A way that asks for Shift, where more than one key gives it, is a way for each of
    * them, in `holdMod`'s order: Shift is part of the word, held or one-shot.
+   *
+   * Where a chord is among the ways, each key of it is a press, so a key of its own beats a combo
+   * that is redundant. Such a way takes the place of what a chord would have typed only if it leaves
+   * the board no worse: no key pressed that cannot be, no layer left on that the chord leaves off
+   * or another one, no key left held that the chord does not hold. Otherwise the chord stays the
+   * way, as it was before the keys counted, since a layer left on or a key held can hide or block
+   * what comes next, and nothing here turns it off.
    */
   private cheapest(cands: Producer[], token: string): KeyEvent[] | null {
     if (cands.length === 0 || (cands.length === 1 && !this.asksShift(cands[0])))
@@ -1414,14 +1435,33 @@ export class Simulator {
         }
       }
     }
-    let best: {
+    type Way = {
       events: KeyEvent[];
+      /** Keys pressed, each key of a chord counted. */
       presses: number;
+      /** Presses, a chord one: how the ways were compared before a chord's keys counted. */
+      eventPresses: number;
+      chord: boolean;
+      /** A typing combo types it whole: the way it came first before the keys counted. */
+      viaCombo: boolean;
+      /** Whether it presses a key out of reach of what is held down. */
+      far: boolean;
+      /** The layer keys it leaves held. */
+      held: number;
       /** Worked out only when another way ties with it in presses and held keys. */
       cost: PressCost | null;
       state: typeof start;
       holds: number[];
-    } | null = null;
+    };
+    const beats = (a: Way, b: Way, keys: boolean): boolean => {
+      const [x, y] = keys ? [a.presses, b.presses] : [a.eventPresses, b.eventPresses];
+      if (x !== y) return x < y;
+      if (a.held !== b.held) return a.held < b.held;
+      a.cost ??= this.wordCostWith(a.events);
+      b.cost ??= this.wordCostWith(b.events);
+      return compareCost(a.cost, b.cost) < 0;
+    };
+    const ways: Way[] = [];
     for (const p of cands) {
       const shifts = this.asksShift(p);
       this.shiftPicks.length = 0;
@@ -1430,41 +1470,80 @@ export class Simulator {
         const events = this.tryProducer(p, token);
         if (events) {
           let presses = 0;
+          let eventPresses = 0;
           let before = this.wordKeys.length > 0 ? this.wordKeys[this.wordKeys.length - 1] : -1;
           for (const e of events) {
             if (e.kind === 'hold_release') continue;
-            presses += weigh && e.pos === before ? 1 + REPEATED_TAP_EXTRA : 1;
+            const again = weigh && e.pos === before ? REPEATED_TAP_EXTRA : 0;
+            presses += this.compiled.positions[e.pos].members.length + again;
+            eventPresses += 1 + again;
             before = e.pos;
           }
-          const held = this.plannerHolds.size;
-          let cost: PressCost | null = null;
-          let better =
-            best === null ||
-            presses < best.presses ||
-            (presses === best.presses && held < best.holds.length);
-          if (!better && best !== null && presses === best.presses && held === best.holds.length) {
-            cost = this.wordCostWith(events);
-            best.cost ??= this.wordCostWith(best.events);
-            better = compareCost(cost, best.cost) < 0;
-          }
-          if (better) {
-            best = {
-              events,
-              presses,
-              cost,
-              state: m.state.snapshot(),
-              holds: [...this.plannerHolds],
-            };
-          }
+          ways.push({
+            events,
+            presses,
+            eventPresses,
+            chord: events.some((e) => e.kind === 'chord'),
+            viaCombo: pressesCombo(p),
+            far: this.pressesOutOfReach(events, holds),
+            held: this.plannerHolds.size,
+            cost: null,
+            state: m.state.snapshot(),
+            holds: [...this.plannerHolds],
+          });
         }
         restore(start, holds);
         if (!shifts || tries === SHIFT_TRIES || !this.nextShiftPicks()) break;
       }
     }
     this.shiftPicks.length = 0;
-    if (best === null) return null;
-    restore(best.state, best.holds);
-    return best.events;
+    if (ways.length === 0) return null;
+    // The way before the keys of a chord counted: a typing combo first, else the fewest presses.
+    const combos = ways.filter((w) => w.viaCombo);
+    const pool = combos.length > 0 ? combos : ways;
+    let taken = pool[0];
+    for (const w of pool) if (beats(w, taken, false)) taken = w;
+    if (ways.some((w) => w.chord)) {
+      const before = taken;
+      const same = (a: typeof start, b: typeof start) =>
+        a.persistentMask === b.persistentMask && a.locks === b.locks;
+      const safe = (w: Way) =>
+        w === before ||
+        (!w.far &&
+          (same(w.state, start) || same(w.state, before.state)) &&
+          w.holds.every((pos) => before.holds.includes(pos)));
+      taken = before;
+      for (const w of ways) {
+        if (w === taken || !safe(w)) continue;
+        if ((taken.far && !w.far) || (taken.far === w.far && beats(w, taken, true))) taken = w;
+      }
+    }
+    restore(taken.state, taken.holds);
+    return taken.events;
+  }
+
+  /** Whether a key cannot be pressed now: it is held, or it and a held key are one hand's thumbs. */
+  private keyOutOfReach(k: number, held: ReadonlySet<number>): boolean {
+    const { keys } = this.compiled;
+    if (held.has(k)) return true;
+    const { thumb, hand } = keys[k];
+    return thumb && [...held].some((h) => keys[h].thumb && keys[h].hand === hand);
+  }
+
+  /** Whether a key, or a chord with one such key, is out of reach of what is held down. */
+  private outOfReach(pos: number, held: ReadonlySet<number>): boolean {
+    return this.compiled.positions[pos].members.some((k) => this.keyOutOfReach(k, held));
+  }
+
+  /** Whether a way presses a key out of reach of what is held down when it comes to it. */
+  private pressesOutOfReach(events: readonly KeyEvent[], held: readonly number[]): boolean {
+    const down = new Set(held);
+    for (const e of events) {
+      if (e.kind === 'hold_release') down.delete(e.pos);
+      else if (this.outOfReach(e.pos, down)) return true;
+      else if (e.kind === 'hold_press') down.add(e.pos);
+    }
+    return false;
   }
 
   /**
@@ -1493,8 +1572,9 @@ export class Simulator {
 
   /**
    * Whether a token that ends on a space, a macro's `, `, is typed in one press rather than its mark
-   * and then the space bar: by the fewest presses, as any way of typing is chosen, the press that
-   * types both winning a tie. Each is tried from where the board is, and the board is left there.
+   * and then the space bar: by the fewest physical keys pressed, as any way of typing is chosen, the
+   * press that types both winning a tie. Each is tried from where the board is, and the board is
+   * left there.
    */
   private together(token: string): boolean {
     const both = this.pressesFor(token);
@@ -1503,7 +1583,10 @@ export class Simulator {
     return apart === null || both <= apart + 1;
   }
 
-  /** How many presses the cheapest way of typing the token takes from here, or null. */
+  /**
+   * How many physical keys the cheapest way of typing the token presses from here, or null: each key
+   * of a chord counts, as in `cheapest`, though the press log records the chord as one event.
+   */
   private pressesFor(token: string): number | null {
     const m = this.machine;
     const start = m.state.snapshot();
@@ -1517,7 +1600,9 @@ export class Simulator {
     this.standIns.clear();
     if (events === null) return null;
     let presses = 0;
-    for (const e of events) if (e.kind !== 'hold_release') presses++;
+    for (const e of events) {
+      if (e.kind !== 'hold_release') presses += this.compiled.positions[e.pos].members.length;
+    }
     return presses;
   }
 

@@ -252,7 +252,7 @@ describe('the cheapest way to type a character', () => {
   });
 });
 
-describe('a combo is a way to type, or it is not: the cost does not decide', () => {
+describe('typing combos compete with other eligible typing paths', () => {
   const kp = (symbol: string) => ({ kind: 'kp' as const, symbol });
   /** `y` on the home row, and on a chord of the bottom pinky and ring, which costs more effort. */
   const withChord = (
@@ -285,13 +285,19 @@ describe('a combo is a way to type, or it is not: the cost does not decide', () 
     ],
   });
 
-  it('is used where it types, though a key does the same for less', () => {
-    expect(trace(withChord(), 'y').keys).toEqual(['combo:c']);
+  it('prefers a single key even when a redundant combo has lower effort', () => {
+    expect(trace(withChord(), 'y').keys).toEqual(['RHI']);
+    const layout = withChord({ keys: ['LHM', 'LHI'] });
+    layout.layers[0].bindings.LBP = kp('y');
+    layout.layers[0].bindings.RHI = { kind: 'none' };
+    expect(trace(layout, 'y').keys).toEqual(['LBP']);
   });
 
-  it('is listed first among the ways to type its symbol', () => {
+  it('lists the direct key before a redundant combo', () => {
     const ways = enumerateProducers(compileLayout(withChord()), 'fold').bySymbol.get('y') ?? [];
-    expect(ways.map((p) => p.id)).toEqual(['combo:c', 'direct:base/RHI']);
+    expect(ways.map((p) => p.id)).toEqual(['direct:base/RHI', 'combo:c']);
+    // The Typing Paths card names the physical keys: one for the key, one for each key of the chord.
+    expect(ways.map((p) => p.cost)).toEqual([1, 2]);
   });
 
   it('is never pressed when it is a command, and is no way to type', () => {
@@ -301,12 +307,88 @@ describe('a combo is a way to type, or it is not: the cost does not decide', () 
     expect(ways.map((p) => p.id)).toEqual(['direct:base/RHI']);
   });
 
-  it('is used through the layer key that reaches it, where it works on another layer', () => {
-    expect(trace(withChord({ layers: ['mid'] }), 'y').keys).toEqual(['R0', 'combo:c']);
+  it('does not activate a layer for a combo when a direct key works', () => {
+    expect(trace(withChord({ layers: ['mid'] }), 'y').keys).toEqual(['RHI']);
+  });
+
+  it('activates a layer for a combo when no direct key works', () => {
+    const layout = withChord({ layers: ['mid'] });
+    layout.layers[0].bindings.RHI = { kind: 'none' };
+    const t = trace(layout, 'y');
+    expect(t.keys).toEqual(['R0', 'combo:c']);
+    expect(t.presses).toBe(2);
+  });
+
+  it('compares a two-key chord with the two physical presses through a layer', () => {
+    const layout = withChord();
+    layout.layers[0].bindings.RHI = { kind: 'none' };
+    layout.layers[1].bindings.RHI = kp('y');
+    expect(trace(layout, 'y').keys).toEqual(['R0', 'RHI']);
+    // The home-row chord ties in physical presses and wins on effort (no extra event).
+    const cheap = withChord({ keys: ['LHM', 'LHI'] });
+    cheap.layers[0].bindings.RHI = { kind: 'none' };
+    cheap.layers[1].bindings.LBP = kp('y');
+    expect(trace(cheap, 'y').keys).toEqual(['combo:c']);
+  });
+
+  it('chooses a two-key chord rather than three physical presses through layers', () => {
+    const layout = withChord();
+    layout.layers[0].bindings.RHI = { kind: 'none' };
+    layout.layers[1].bindings.LHM = { kind: 'sl', layer: 'lost' };
+    layout.layers[2].bindings.RHI = kp('y');
+    const t = trace(layout, 'y');
+    expect(t.keys).toEqual(['combo:c']);
+    expect(t.presses).toBe(1);
   });
 
   it('falls through to the other ways where nothing brings its layer on', () => {
     expect(trace(withChord({ layers: ['lost'] }), 'y').keys).toEqual(['RHI']);
+  });
+
+  it('is the way where the direct key is on a layer nothing brings on', () => {
+    const layout = withChord();
+    layout.layers[0].bindings.RHI = { kind: 'none' };
+    layout.layers[2].bindings.RHI = kp('y');
+    expect(trace(layout, 'y').keys).toEqual(['combo:c']);
+  });
+
+  it('does not pre-empt the Repeat key for a doubled letter', () => {
+    const repeat = withChord();
+    repeat.layers[0].bindings.R1 = { kind: 'key_repeat' };
+    // A key and a redundant chord: the key, then Repeat, not the chord twice.
+    expect(trace(repeat, 'yy').keys).toEqual(['RHI', 'R1']);
+    // Only the chord: the chord, then Repeat, not the chord twice.
+    repeat.layers[0].bindings.RHI = { kind: 'none' };
+    expect(trace(repeat, 'yy').keys).toEqual(['combo:c', 'R1']);
+  });
+
+  it('leaves a declared doubled-letter policy to the direct key, not the redundant chord', () => {
+    const layout = withChord();
+    layout.layers[0].bindings.R1 = { kind: 'key_repeat' };
+    const declared = { ...layout, typingRules: { doubledLetters: [{ way: 'tapTwice' as const }] } };
+    expect(trace(declared, 'yy').keys).toEqual(['RHI', 'RHI']);
+  });
+
+  it('takes the direct key for a capital too, in the model case', () => {
+    const layout = withChord();
+    layout.layers[0].bindings.R1 = { kind: 'sk', mod: 'LSHIFT' };
+    layout.keys.shift = { key: 'R1', kind: 'sk' };
+    const t = trace(layout, 'Y', { caseMode: 'model' });
+    expect(t).toMatchObject({ out: 'Y', keys: ['R1', 'RHI'] });
+  });
+
+  it('is beaten by a macro or an adaptive key too, each one physical key', () => {
+    const macro = withChord();
+    macro.layers[0].bindings.RHI = { kind: 'macro', symbols: 'y' };
+    expect(trace(macro, 'y').keys).toEqual(['RHI']);
+    const adaptive = withChord();
+    adaptive.layers[0].bindings.LHM = kp('a');
+    adaptive.layers[0].bindings.RHI = {
+      kind: 'adaptive',
+      default: kp('q'),
+      triggers: [{ afterAny: ['a'], binding: kp('y') }],
+    };
+    expect(trace(adaptive, 'ay').keys).toEqual(['LHM', 'RHI']);
   });
 
   it('keeps the order set by hand for a symbol, the combo not first', () => {
@@ -315,6 +397,279 @@ describe('a combo is a way to type, or it is not: the cost does not decide', () 
       typingPaths: { y: [{ producer: 'direct:base/RHI' }, { producer: 'combo:c' }] },
     };
     expect(trace(layout, 'y').keys).toEqual(['RHI']);
+  });
+
+  it('honors an explicit direct-first order where the default is the combo', () => {
+    // The home-row chord ties the key on a layer in physical presses and wins on effort.
+    const layout = withChord({ keys: ['LHM', 'LHI'] });
+    layout.layers[0].bindings.RHI = { kind: 'none' };
+    layout.layers[1].bindings.LBP = kp('y');
+    expect(trace(layout, 'y').keys).toEqual(['combo:c']);
+    const ordered = {
+      ...layout,
+      typingPaths: { y: [{ producer: 'direct:mid/LBP' }, { producer: 'combo:c' }] },
+    };
+    expect(trace(ordered, 'y').keys).toEqual(['R0', 'LBP']);
+  });
+
+  it('honors an explicit combo-first order and a disabled direct path', () => {
+    const layout = withChord();
+    const ordered = { ...layout, typingPaths: { y: [{ producer: 'combo:c' }] } };
+    expect(trace(ordered, 'y').keys).toEqual(['combo:c']);
+    const disabled = {
+      ...layout,
+      typingPaths: { y: [{ producer: 'direct:base/RHI', enabled: false }] },
+    };
+    expect(trace(disabled, 'y').keys).toEqual(['combo:c']);
+  });
+
+  describe('a combo that brings a layer on', () => {
+    /** `z` on a layer of its own, which a redundant chord taps as a one-shot; `1` on another. */
+    const layered = (bindings: Record<string, Binding>): Layout => ({
+      format: 'layerbench/layout@1',
+      name: 'A chord to a layer',
+      hostLocale: 'symbols',
+      geometry: { preset: '3x5+2' },
+      keys: { space: 'L0' },
+      layers: [
+        { id: 'base', bindings: { L0: kp(' '), ...bindings } },
+        { id: 'mid', bindings: { '*': { kind: 'trans' }, RHI: kp('z') } },
+        { id: 'num', bindings: { '*': { kind: 'trans' }, RHM: kp('1') } },
+      ],
+      combos: [{ id: 'c', keys: ['LBP', 'LBR'], binding: { kind: 'sl', layer: 'mid' } }],
+    });
+
+    it('keeps its one-shot ahead of a key that holds the layer: a hold is not the same', () => {
+      const layout = layered({ L1: { kind: 'mo', layer: 'mid' } });
+      expect(trace(layout, 'z').keys).toEqual(['combo:c', 'RHI']);
+    });
+
+    it('does not give way to a key on a layer that has to be brought on first', () => {
+      // The one-shot key is on `num`, which only a `tog` key reaches.
+      const layout = layered({ R0: { kind: 'tog', layer: 'num' }, RHI: kp('a') });
+      layout.layers[2].bindings.LHI = { kind: 'sl', layer: 'mid' };
+      layout.combos = [
+        { id: 'c', keys: ['LBP', 'LBR', 'LBM'], binding: { kind: 'sl', layer: 'mid' } },
+      ];
+      expect(trace(layout, 'za')).toMatchObject({ out: 'za', keys: ['combo:c', 'RHI', 'RHI'] });
+    });
+
+    it('keeps the one-shot where holding another layer would hide the letter', () => {
+      const layout = layered({ LHI: { kind: 'mo', layer: 'num' } });
+      layout.layers[2].bindings = { '*': { kind: 'trans' }, LBP: { kind: 'sl', layer: 'mid' } };
+      layout.layers[2].bindings.RHI = kp('2');
+      layout.combos = [{ id: 'c', keys: ['LBM', 'LBI'], binding: { kind: 'sl', layer: 'num' } }];
+      expect(trace(layout, 'z')).toMatchObject({ out: 'z', keys: ['combo:c', 'LBP', 'RHI'] });
+    });
+
+    it('keeps the one-shot where the key that holds the layer is typed with again', () => {
+      const layout = layered({
+        R1: { kind: 'hold_tap', tap: kp('a'), hold: { kind: 'mo', layer: 'mid' } },
+      });
+      layout.layers[1].bindings = { '*': { kind: 'trans' }, LBI: kp('v') };
+      const t = trace(layout, 'va a');
+      expect(t.out).toBe('va a');
+      expect(t.keys).toEqual(['combo:c', 'LBI', 'R1', 'L0', 'R1']);
+    });
+
+    it('is not passed by a one-shot where it switches the other layers off', () => {
+      const layout = layered({
+        LBR: { kind: 'tog', layer: 'num' },
+        LBI: { kind: 'sl', layer: 'mid' },
+      });
+      layout.layers[1].bindings = { '*': { kind: 'trans' }, LHR: kp('v') };
+      layout.layers[2].bindings = { '*': { kind: 'trans' }, LHR: kp('2') };
+      layout.combos = [{ id: 'c', keys: ['LBP', 'R1'], binding: { kind: 'to', layer: 'mid' } }];
+      expect(trace(layout, '2v').out).toBe('2v');
+    });
+
+    it('does not pre-empt a base key seen through a held layer', () => {
+      const layout = layered({
+        L1: { kind: 'mo', layer: 'num' },
+        R0: { kind: 'sl', layer: 'mid' },
+      });
+      expect(trace(layout, '1z').keys).toEqual(['L1', 'RHM', 'R0', 'RHI']);
+    });
+
+    it.each(['tog', 'to'] as const)(
+      'is not pre-empted by a `%s` key, which would leave the layer on',
+      (kind) => {
+        const layout = layered({ RHI: kp('a'), R0: { kind, layer: 'mid' } });
+        const t = trace(layout, 'za');
+        expect(t.keys).toEqual(['combo:c', 'RHI', 'RHI']);
+        expect(t.out).toBe('za');
+      },
+    );
+
+    it('leaves the keys to the layer in their own order where it is not the one to yield', () => {
+      // A tap dance's second tap and a `tog` key bring the layer on; a three-key chord too.
+      const keys: Record<string, Binding> = {
+        RHI: kp('a'),
+        LHI: { kind: 'tap_dance', bindings: [kp('x'), { kind: 'sl', layer: 'mid' }] },
+        LHM: { kind: 'tog', layer: 'mid' },
+      };
+      const without = layered(keys);
+      without.combos = [];
+      const withThree = layered(keys);
+      withThree.combos = [
+        { id: 'c', keys: ['LBP', 'LBR', 'LBM'], binding: { kind: 'sl', layer: 'mid' } },
+      ];
+      expect(trace(without, 'za').keys).toEqual(['LHI', 'LHI', 'RHI', 'RHI']);
+      expect(trace(withThree, 'za').keys).toEqual(trace(without, 'za').keys);
+    });
+
+    it('does not take a declared activator its place', () => {
+      const layout = layered({
+        LHI: { kind: 'tap_dance', bindings: [kp('x'), { kind: 'sl', layer: 'mid' }] },
+        LHM: { kind: 'sl', layer: 'mid' },
+      });
+      layout.activators = { mid: [{ via: 'key:base/LHI' }] };
+      expect(trace(layout, 'z').keys).toEqual(['LHI', 'LHI', 'RHI']);
+    });
+
+    it('is kept where holding the layer on a thumb would take a thumb key of the layer', () => {
+      const layout = layered({ R0: { kind: 'mo', layer: 'mid' } });
+      layout.layers[1].bindings.R1 = kp('v');
+      expect(trace(layout, 'v').keys).toEqual(['combo:c', 'R1']);
+    });
+
+    it('is the way where the key to the layer is out of reach of a held thumb', () => {
+      // The key is the one that holds the other layer, held still.
+      const same = layered({
+        L1: {
+          kind: 'hold_tap',
+          tap: { kind: 'sl', layer: 'mid' },
+          hold: { kind: 'mo', layer: 'num' },
+        },
+      });
+      expect(trace(same, '1z').keys).toEqual(['L1', 'RHM', 'combo:c', 'RHI']);
+      // The key is the other thumb of the hand whose thumb holds.
+      const pair = layered({
+        R0: { kind: 'mo', layer: 'num' },
+        R1: { kind: 'sl', layer: 'mid' },
+      });
+      expect(trace(pair, '1z').keys).toEqual(['R0', 'RHM', 'combo:c', 'RHI']);
+    });
+
+    it.each([
+      ['tog', ['LBP', 'LBR']],
+      ['to', ['LBP', 'LBR']],
+      ['tog', ['LBP', 'LBR', 'LBM']],
+    ] as const)(
+      'types its digit over a `%s` key that would leave the layer on (%j)',
+      (kind, keys) => {
+        const layout = layered({ RHI: kp('a'), R0: { kind, layer: 'num' } });
+        layout.layers[2].bindings = { '*': { kind: 'trans' }, RHI: kp('1') };
+        layout.combos = [{ id: 'one', keys: [...keys], binding: kp('1') }];
+        const t = trace(layout, '1a');
+        expect(t.out).toBe('1a');
+        expect(t.keys).toEqual(['combo:one', 'RHI']);
+      },
+    );
+
+    describe('where single keys would leave the board worse than the chord does', () => {
+      const board = (layers: Record<string, Binding>[], combos: Layout['combos']): Layout => ({
+        format: 'layerbench/layout@1',
+        name: 'A board',
+        hostLocale: 'symbols',
+        geometry: { preset: '3x5+2' },
+        keys: { space: 'L0' },
+        layers: layers.map((bindings, i) => ({
+          id: ['base', 'mid', 'num'][i],
+          bindings:
+            i === 0 ? { L0: kp(' '), ...bindings } : { '*': { kind: 'trans' }, ...bindings },
+        })) as Layout['layers'],
+        combos,
+      });
+
+      it('keeps the combo where a key would switch to another layer than the combo does', () => {
+        // `z` is on `mid`, which a key toggles on, and on a combo of `num`, which a key switches to.
+        const layout = board(
+          [
+            { LBR: { kind: 'tog', layer: 'mid' }, R1: { kind: 'to', layer: 'num' } },
+            { R1: kp('v'), LBM: kp('z') },
+            { RHR: kp('a') },
+          ],
+          [{ id: 'c', keys: ['LHR', 'R0'], binding: kp('z'), layers: ['num'] }],
+        );
+        expect(trace(layout, 'za')).toMatchObject({ out: 'za', keys: ['R1', 'combo:c', 'RHR'] });
+      });
+
+      it('keeps a combo that switches to a layer over a key that switches to another', () => {
+        const layout = board(
+          [
+            { LHI: kp('v'), R0: { kind: 'to', layer: 'mid' }, LBP: { kind: 'to', layer: 'num' } },
+            { LHI: kp('a'), LHR: kp('2') },
+            {},
+          ],
+          [{ id: 'c', keys: ['LBM', 'LBR', 'R0'], binding: kp('2'), layers: ['num'] }],
+        );
+        expect(trace(layout, '2v')).toMatchObject({ out: '2v', keys: ['LBP', 'combo:c', 'LHI'] });
+      });
+
+      it('keeps the way main takes where the key that would do is out of reach of a held thumb', () => {
+        const layout = board(
+          [
+            { LHI: kp('v'), R0: kp('z'), R1: { kind: 'mo', layer: 'num' } },
+            { LHI: kp('z') },
+            { RHI: kp('1') },
+          ],
+          [{ id: 'c', keys: ['LBM', 'LHR'], binding: { kind: 'tog', layer: 'mid' } }],
+        );
+        expect(trace(layout, '1zv').out).toBe('1zv');
+      });
+
+      it('does not let a key beside a held thumb stand in for the key that brings a layer on', () => {
+        const layout = board(
+          [
+            {
+              R0: { kind: 'sl', layer: 'num' },
+              LBM: { kind: 'sl', layer: 'num' },
+              R1: { kind: 'lt', layer: 'mid', tap: kp('z') },
+            },
+            { LHI: kp('1') },
+            { LTM: kp('a') },
+          ],
+          [{ id: 'c', keys: ['LBI', 'L1'], binding: kp('a') }],
+        );
+        const t = trace(layout, '1a');
+        expect(t.out).toBe('1a');
+        expect(t.keys).not.toContain('R0');
+      });
+
+      it('keeps a held layer held for a combo it never presses, as it would be without it', () => {
+        const layout = board(
+          [{ R1: { kind: 'lt', layer: 'num', tap: kp('z') } }, { LBM: kp('v') }],
+          [{ id: 'c', keys: ['R1', 'LTM', 'R0'], binding: kp('v') }],
+        );
+        layout.layers[1].id = 'num';
+        const t = trace(layout, 'vv');
+        expect(t.out).toBe('vv');
+        expect(t.keys).toEqual(['combo:c', 'combo:c']);
+      });
+
+      it('takes a key over a combo only where the layer is already held', () => {
+        const layout = board(
+          [{ R0: { kind: 'mo', layer: 'num' } }, { RHI: kp('1'), RHM: kp('2') }],
+          [{ id: 'c', keys: ['LBI', 'LBM', 'LBR'], binding: kp('1') }],
+        );
+        layout.layers[1].id = 'num';
+        const t = trace(layout, '1212');
+        expect(t.out).toBe('1212');
+        expect(t.keys).toEqual(['combo:c', 'R0', 'RHM', 'RHI', 'RHM']);
+      });
+    });
+
+    it('types its letter where the key for it is out of reach of a held thumb', () => {
+      const layout = layered({ R0: { kind: 'mo', layer: 'num' }, R1: kp('e') });
+      layout.combos = [{ id: 'e', keys: ['LBP', 'LBR'], binding: kp('e') }];
+      expect(trace(layout, 'e').keys).toEqual(['R1']);
+      expect(trace(layout, '1e').keys).toEqual(['R0', 'RHM', 'combo:e']);
+    });
+
+    it('is the way where no key brings the layer on', () => {
+      expect(trace(layered({}), 'z').keys).toEqual(['combo:c', 'RHI']);
+    });
   });
 
   describe('a dead key on a combo', () => {
@@ -356,6 +711,18 @@ describe('a combo is a way to type, or it is not: the cost does not decide', () 
 
     it('types nothing when it is a command', () => {
       expect(trace(withDeadKey('command'), 'ý').out.trim()).toBe('');
+    });
+
+    it('accents the letter of the direct key, not of a redundant chord', () => {
+      const layout = withDeadKey();
+      layout.combos?.push({ id: 'y', keys: ['LHM', 'LHI'], binding: kp('y') });
+      expect(trace(layout, 'ý').keys).toEqual(['combo:dk', 'RHR']);
+    });
+
+    it('comes after a chord for the whole letter, however many keys the chord has', () => {
+      const layout = withDeadKey();
+      layout.combos?.push({ id: 'whole', keys: ['LBM', 'LBI', 'LHM', 'LHI'], binding: kp('ý') });
+      expect(trace(layout, 'ý').keys).toEqual(['combo:whole']);
     });
   });
 
@@ -1299,15 +1666,59 @@ describe('the Shift a capital takes: the cheapest press that gives it, part of t
     expect(e).toMatchObject({ out: 'E', keys: ['RHI', 'R0'] });
   });
 
-  it('weighs a combo that taps a one-shot Shift', () => {
+  it('weighs a combo that taps a one-shot Shift by the physical keys it presses', () => {
     // The only key Shift is R1, which would press the right thumb twice for `R` on R0; the combo
-    // of the left top ring and pinky taps one too.
+    // of the left top ring and pinky taps one too, but with two keys: a one-key Shift is fewer
+    // physical presses than the chord, even where it makes a same-finger pair.
     const combo: Layout = {
       ...twoThumbs({ L0: kp(' '), L1: kp('x'), R0: kp('r'), LTR: kp('w'), LTP: kp('q') }, 'R1'),
       combos: [{ id: 'shift', keys: ['LTR', 'LTP'], binding: SK }],
     };
     combo.keys.space = 'L0';
-    expect(trace(combo, 'R', model)).toMatchObject({ out: 'R', keys: ['combo:shift', 'R0'] });
+    const t = trace(combo, 'R', model);
+    expect(t).toMatchObject({ out: 'R', keys: ['R1', 'R0'] });
+    expect(t.presses).toBe(2);
+  });
+
+  it('types a capital with a combo that taps a one-shot Shift where no key can give it', () => {
+    // Shift is held on R1, a right thumb that cannot be held while R0, the other right thumb, types
+    // `r`: the combo of the left top ring and pinky is the way, one event of two physical keys.
+    const combo: Layout = {
+      ...twoThumbs(
+        {
+          L0: kp(' '),
+          L1: kp('x'),
+          R0: kp('r'),
+          R1: { kind: 'mod', mod: 'LSHIFT' },
+          LTR: kp('w'),
+          LTP: kp('q'),
+        },
+        'R1',
+      ),
+      combos: [{ id: 'shift', keys: ['LTR', 'LTP'], binding: SK }],
+    };
+    combo.keys.space = 'L0';
+    combo.keys.shift = { key: 'R1', kind: 'hold' };
+    const t = trace(combo, 'R', model);
+    expect(t).toMatchObject({ out: 'R', keys: ['combo:shift', 'R0'] });
+    expect(t.presses).toBe(2);
+  });
+
+  it('weighs two chords that tap a one-shot Shift by the same-finger pairs they make', () => {
+    // No Shift key: the first chord listed has the top key of the left middle finger, which `a` is
+    // under, so the chord on the other hand is the one.
+    const chords: Layout = {
+      ...twoThumbs({ L1: kp('x'), R1: kp('y') }),
+      combos: [
+        { id: 'same-finger', keys: ['LTM', 'LTR'], binding: SK },
+        { id: 'other-hand', keys: ['RTM', 'RTR'], binding: SK },
+      ],
+    };
+    delete chords.keys.shift;
+    expect(trace(chords, 'A', model)).toMatchObject({
+      out: 'A',
+      keys: ['combo:other-hand', 'LHM'],
+    });
   });
 
   it('takes a held Shift of the typing hand where it costs less effort than the other hand’s', () => {

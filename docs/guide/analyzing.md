@@ -200,8 +200,10 @@ each character on this keymap (the layer key first, the shift, the combo, the ad
 measures those presses. A letter on a layer costs its layer key too, and a one-shot that is used up
 by the wrong key counts as wasted.
 
-When a character can be typed more than one way, it takes the fewest presses, then the way that
-leaves no layer key held, then the one that makes the fewest same-finger pairs with the keys before
+When a character can be typed more than one way, it takes the fewest physical keys pressed (each
+key of a combo counts, so a key of its own beats a combo that types the same, though the combo is one press in the measures; but
+not where that key can't be pressed because a held thumb is in the way, or where reaching it would leave a layer on or a layer key held
+that the combo does not), then the way that leaves no layer key held, then the one that makes the fewest same-finger pairs with the keys before
 it in the word, then the one with less effort on cyanophage's grid, where a thumb is free, so what
 is typed never depends on what a thumb costs. Where the layout has a Repeat key, a letter typed
 again by tapping the same key again counts as three presses: one finger tapping a key twice is worse
@@ -213,8 +215,8 @@ layer can change from word to word, as **How is this typed?** shows.
 
 A macro or any key that types several characters at once is pressed wherever the text has them all,
 before typing them one at a time is tried. One that types a mark and then a space, such as `, ` or
-`. `, types the word's space with its mark, when that takes no more presses than the mark and then
-the space bar: it is one press, the word's last, counted as the mark's key would be, with **Space**
+`. `, types the word's space with its mark, when that presses no more physical keys than the mark
+and then the space bar, each key of a combo counted: it is one press, the word's last, counted as the mark's key would be, with **Space**
 on or off, and named with the space as the board draws it: `,␣`. Its space ends the word, so the
 next letter starts one, and the words are counted as with the space bar; with **Space** on it pairs
 with the next word's first letter too, as the space bar does. Where no space follows the mark, the

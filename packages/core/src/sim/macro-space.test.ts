@@ -194,6 +194,27 @@ describe('a macro that types a mark and a space', () => {
     expect(r.labels('no_space', 'unigram')).toContain(',␣');
   });
 
+  it('counts every key of a combo: two keys tie with the comma key and the space bar, three lose', () => {
+    // The comma key and the space bar are two physical presses.
+    const two = board({ R0: kp(',') });
+    two.combos = [{ id: 'cs', keys: ['RHI', 'RHM'], binding: commaSpace }];
+    const tie = run(two, 'ab, cd');
+    expect(tie.out).toBe('ab, cd');
+    expect(tie.stats.chords).toBe(1);
+    expect(tie.keys).toEqual(['LHR', 'LHM', 'combo:cs', 'LHI', 'RHI']);
+    // Three keys pressed together are three presses, though the log records one event.
+    const three = board({ R0: kp(',') });
+    three.combos = [{ id: 'cs', keys: ['RHI', 'RHM', 'RHR'], binding: commaSpace }];
+    const apart = run(three, 'ab, cd');
+    expect(apart.out).toBe('ab, cd');
+    expect(apart.stats.chords).toBe(0);
+    expect(apart.keys).toEqual(['LHR', 'LHM', 'R0', 'L0', 'LHI', 'RHI']);
+    // With no comma key the combo is the only way, whatever it costs.
+    const only = board();
+    only.combos = three.combos;
+    expect(run(only, 'ab, cd').stats.chords).toBe(1);
+  });
+
   it('is typed apart when that takes fewer presses: a macro two layers away loses', () => {
     // Base taps `a1`, which taps `a2`, which has the macro: three presses, against two for the
     // comma key and the space bar.
