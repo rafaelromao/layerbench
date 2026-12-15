@@ -155,9 +155,9 @@ function weightOf(spec: WeightSpec | null | undefined, ngram: Ngram): number {
 }
 
 /** Bigrams measure the pair; trigrams measure first to last. */
-function pairDistance(ngram: Ngram, model: Globals['distance_model']): number | null {
-  if (ngram.length === 2) return attrDistance(ngram[0], ngram[1], model);
-  if (ngram.length === 3) return attrDistance(ngram[0], ngram[2], model);
+function pairDistance(ngram: Ngram, ctx: Ctx): number | null {
+  if (ngram.length === 2 || ngram.length === 3)
+    return attrDistance(ngram[0], ngram[ngram.length - 1], ctx.globals.distance_model, ctx.physicalKeys);
   return null;
 }
 
@@ -373,7 +373,6 @@ function evalNgram(rule: Rule, ctx: Ctx): RuleResult {
   const match = compilePredicate(rule.where, ctx);
   const paired = sameFingerPairs(rule.where, n);
   const aggregate: Aggregate = rule.aggregate ?? 'percent_of_ngrams';
-  const model = ctx.globals.distance_model;
   const breakdownBy = rule.breakdown_by;
 
   let matched = 0;
@@ -406,7 +405,7 @@ function evalNgram(rule: Rule, ctx: Ctx): RuleResult {
       if (!match(ngram)) continue;
 
       const c = g.counts[i] * weightOf(rule.weight, ngram) * source.weight;
-      const d = pairDistance(ngram, model);
+      const d = pairDistance(ngram, ctx);
       matched += c;
       weightedDistance += c * (d ?? 0);
       items.push({ ngram: [...ngram], c, d });
@@ -788,7 +787,10 @@ function contextOf(sim: SimulationTables, compiled: CompiledLayout, ruleSet: Rul
   const log = sim.presses;
   const attrs = buildAttrs(compiled, log.presses);
   const universe = globals.universe === 'with_space' ? 'with_space' : 'no_space';
-  return { sim, compiled, attrs, log, universe, globals, params: {}, ofCounts: new Map() };
+  return {
+    sim, compiled, attrs, log, universe, globals, params: {},
+    physicalKeys: compiled.keys, ofCounts: new Map(),
+  };
 }
 
 /** One rule's n-grams through a key: how many it matched there, and the busiest of them. */
@@ -846,7 +848,7 @@ export function evaluateFocus(
         if (!match(ngram)) continue;
         const c = g.counts[o] * weightOf(rule.weight, ngram) * source.weight;
         count += c;
-        found.push({ ngram: [...ngram], c, d: pairDistance(ngram, scoped.globals.distance_model) });
+        found.push({ ngram: [...ngram], c, d: pairDistance(ngram, scoped) });
       }
     }
     if (found.length === 0) continue;
