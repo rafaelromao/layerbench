@@ -17,6 +17,7 @@ import {
 const m: PressMeasure = {
   fingers: [0b0001, 0b0010, 0b0100, 0b1000, 0b0001, 0b0011, 0b0110],
   chord: [false, false, false, false, false, true, true],
+  members: [[0], [1], [2], [3], [4], [0, 1], [1, 2]],
   effort: [0, 1, 2, 3, 4, 5, 6],
 };
 
@@ -30,8 +31,11 @@ describe('what a run of presses costs', () => {
     expect(runCost(m, [0, 0])).toEqual({ sfb: 0, sfs: 0, effort: 0 });
   });
 
-  it('counts a chord and a key that share a finger, but not two chords', () => {
-    expect(sameFingerPair(m, 5, 1)).toBe(true);
+  it('counts movement to another key on a chord finger, but not repeated members or two chords', () => {
+    expect(sameFingerPair(m, 5, 1)).toBe(false);
+    expect(sameFingerPair(m, 1, 5)).toBe(false);
+    expect(sameFingerPair(m, 5, 4)).toBe(true);
+    expect(sameFingerPair(m, 4, 5)).toBe(true);
     expect(sameFingerPair(m, 5, 6)).toBe(false);
     expect(sameFingerPair(m, 5, 3)).toBe(false);
   });

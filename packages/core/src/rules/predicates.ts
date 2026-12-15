@@ -1,19 +1,22 @@
-import type { Finger, FingerName } from '../geometry/types.js';
+import type { Finger, FingerName, GeometryKey } from '../geometry/types.js';
 import { fingerName } from '../geometry/types.js';
 import {
   type Attrs,
   adjacentFingerPair,
   attrDistance,
   pairDirection,
+  physicalPair,
   rankDelta,
   sameFinger,
   sameHand,
+  sameKey,
 } from './attrs.js';
 import type { Globals, NumCond, Predicate, PredicateLeaf, Rule } from './types.js';
 
 export interface PredicateContext {
   globals: Globals;
   params: Rule['params'];
+  physicalKeys?: readonly GeometryKey[];
 }
 
 /** An n-gram: the attributes of its keys, in typing order. */
@@ -183,13 +186,16 @@ function leaf(
     case 'same_finger':
       return allPairs(keys, (a, b) => sameFinger(a, b) === value);
     case 'same_key':
-      return allPairs(keys, (a, b) => (a.pos === b.pos) === value);
+      return allPairs(keys, (a, b) => sameKey(a, b) === value);
     case 'adjacent_fingers':
       return allPairs(keys, (a, b) => adjacentFingerPair(a, b) === value);
     case 'rank_delta':
       return allPairs(keys, (a, b) => num(rankDelta(a, b), value as NumCond));
     case 'row_delta':
-      return allPairs(keys, (a, b) => num(a.row - b.row, value as NumCond));
+      return allPairs(keys, (a, b) => {
+        const [from, to] = physicalPair(a, b, ctx.physicalKeys);
+        return num(from.row - to.row, value as NumCond);
+      });
     case 'col_delta':
       return allPairs(keys, (a, b) => num(a.col - b.col, value as NumCond));
     case 'x_distance':
@@ -198,7 +204,7 @@ function leaf(
       return allPairs(keys, (a, b) => sameHand(a, b) && num(Math.abs(a.y - b.y), value as NumCond));
     case 'distance':
       return allPairs(keys, (a, b) => {
-        const d = attrDistance(a, b, ctx.globals.distance_model);
+        const d = attrDistance(a, b, ctx.globals.distance_model, ctx.physicalKeys);
         return d !== null && num(d, value as NumCond);
       });
     case 'direction':
@@ -266,7 +272,7 @@ export function compilePredicate(
 
 /**
  * The pairs of n-gram positions a condition cannot match without one finger pressing both: what
- * `same_finger: true` asks for, through every `all` and by every branch of an `any`.
+ * `same_finger: true` or `same_key: true` asks for, through every `all` and every branch of an `any`.
  */
 export function sameFingerPairs(pred: Predicate | null | undefined, n: number): [number, number][] {
   if (!pred) return [];
@@ -277,8 +283,8 @@ export function sameFingerPairs(pred: Predicate | null | undefined, n: number): 
     return first.filter(([a, b]) => rest.every((r) => r.some(([c, d]) => a === c && b === d)));
   }
   if ('none' in pred) return [];
-  const { at, same_finger } = pred as PredicateLeaf;
-  if (same_finger !== true) return [];
+  const { at, same_finger, same_key } = pred as PredicateLeaf;
+  if (same_finger !== true && same_key !== true) return [];
   const keys = at ?? Array.from({ length: n }, (_, i) => i);
   return keys.slice(1).map((b, i) => [keys[i], b]);
 }

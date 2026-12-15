@@ -13,7 +13,7 @@ const kp = (symbol: string): Binding => ({ kind: 'kp', symbol });
 /**
  * C is a combo of T's key and the space bar's, E is another key of that thumb, and A keeps the text
  * from being those three letters alone. Every other character goes untyped, so the only same-finger
- * pairs are C, T, E and the space, few enough that a card lists every one of them (#311).
+ * pairs are C, E and the space; C/T and C/space repeat a physical member (#319).
  */
 const layout: Layout = {
   format: 'layerbench/layout@1',
@@ -25,7 +25,8 @@ const layout: Layout = {
   combos: [{ id: 'c', keys: ['LHI', 'L0'], binding: kp('c'), layers: ['base'], role: 'typing' }],
 };
 
-const LETTERS = ['ce', 'ct', 'ec', 'tc'];
+const LETTERS = ['ce', 'ec'];
+const REPEATS = ['ct', 'tc'];
 
 /** The engine the page asks, keeping every report it answers with. */
 function reporting() {
@@ -87,11 +88,11 @@ describe('Same-finger bigrams through a typing combo', () => {
       const count = (labels: string[]) =>
         sfb.items.reduce((n, i) => n + (labels.includes(i.label) ? (i.count ?? 0) : 0), 0);
       const all = count(pairs);
-      // C then T is the index finger's; every other pair here is the thumb's.
-      const index = count(['ct', 'tc']);
-      expect(index).toBeGreaterThan(0);
-      expect(barOf('LI')).toBe(`${((index / all) * 100).toFixed(2)}%`);
-      expect(barOf('LT')).toBe(`${(((all - index) / all) * 100).toFixed(2)}%`);
+      expect(all).toBeGreaterThan(0);
+      expect(barOf('LT')).toBe('100.00%');
+      expect(barOf('LI')).toBe('0.00%');
+      const repeats = (reports.at(-1) as ReportDTO).results.find((r) => r.id === 'repeats');
+      for (const pair of REPEATS) expect(repeats?.items.some((i) => i.label === pair)).toBe(true);
       return sfb.value as number;
     };
 
@@ -120,10 +121,10 @@ describe('Same-finger bigrams through a typing combo', () => {
     const settings = await openSettings();
     const space = within(settings).getByRole('checkbox', { name: 'Space' });
     await user.click(space);
-    const on = await shows([...LETTERS, 'c␣', '␣c', 'e␣', '␣e']);
+    const on = await shows([...LETTERS, 'e␣', '␣e']);
     expect(on).toBeGreaterThan(off);
-    // A space beside the combo is a pair through T's key too; one beside E is not.
-    await throughT([...LETTERS, 'c␣', '␣c']);
+    // The space beside the combo repeats a member, rather than adding SFBs through T.
+    await throughT(LETTERS);
 
     // Nothing of the analysis with space stays behind.
     await user.click(space);

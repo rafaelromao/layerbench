@@ -111,8 +111,8 @@ describe.each([
 ])('$name combo SFB regression', ({ preset }) => {
   describe.each(universes)('%s', (universe) => {
     it.each([
-      ['ct', true, false],
-      ['tc', true, false],
+      ['ct', false, true],
+      ['tc', false, true],
       ['cd', true, false],
       ['dc', true, false],
       ['ce', true, false],
@@ -157,7 +157,8 @@ describe.each([
       (text) => {
         const report = run(text, preset(), universe, 'model');
         expect([...physicalPairs(report, universe)]).toEqual([[text, 1]]);
-        expect(items(report, 'sfb')).toEqual([[text, 1]]);
+        expect(items(report, 'sfb')).toEqual(text.includes('t') ? [] : [[text, 1]]);
+        expect(items(report, 'repeats')).toEqual(text.includes('t') ? [[text, 1]] : []);
       },
     );
 
@@ -169,7 +170,8 @@ describe.each([
       const pairs = physicalPairs(report, universe);
       expect(pairs.has('ct')).toBe(false);
       expect(pairs.has('tc')).toBe(false);
-      expect(items(report, 'sfb')).toEqual(universe === 'with_space' ? [[spacePair, 1]] : []);
+      expect(items(report, 'sfb')).toEqual([]);
+      expect(items(report, 'repeats')).toEqual(universe === 'with_space' ? [[spacePair, 1]] : []);
       expect(pairs.has(spacePair)).toBe(universe === 'with_space');
       expect(report.stats.chords).toBe(1);
     });
@@ -177,16 +179,17 @@ describe.each([
 });
 
 describe('capitals typed through the combo', () => {
-  it('keeps the capital next to T a same-finger pair', () => {
+  it('counts the capital next to T as a repeated physical key', () => {
     const report = run('Ct', layoutsDoc(), 'no_space', 'model');
     expect(report.coverage.unproducible.size).toBe(0);
-    expect(items(report, 'sfb')).toEqual([['Ct', 1]]);
+    expect(items(report, 'sfb')).toEqual([]);
+    expect(items(report, 'repeats')).toContainEqual(['Ct', 1]);
   });
 
   it('counts the Shift press between T and a capital as its own press', () => {
     const report = run('tC', layoutsDoc(), 'no_space', 'model');
     expect(items(report, 'sfb')).toEqual([]);
-    expect(items(report, 'sfs')).toEqual([['t_C', 1]]);
+    expect(items(report, 'sfs')).toEqual([]);
   });
 });
 
@@ -201,8 +204,6 @@ const attribution = (
 describe('same-finger attribution', () => {
   // A chord's other fingers take no part in a same-finger pair, whichever press the chord is.
   it.each([
-    ['ct', 'LI'],
-    ['tc', 'LI'],
     ['ce', 'LT'],
     ['ec', 'LT'],
     ['cd', 'LI'],
@@ -216,18 +217,20 @@ describe('same-finger attribution', () => {
 
   // Only one pair of each text shares a finger: C and the space bar, on the left thumb.
   it.each(['c t', 't c'])('credits the thumb alone for a space beside the combo: %s', (text) => {
-    expect(attribution(text, 'sfb', layoutsDoc(), 'with_space').per_finger).toEqual({ LT: 100 });
+    expect(attribution(text, 'repeats', layoutsDoc(), 'with_space').per_finger).toEqual({
+      LT: 100,
+    });
   });
 
   // Z is T and the right index: its own hands are both, but the shared finger is on the left.
   it.each(['tz', 'zt'])('gives a chord across hands to the shared finger’s hand: %s', (text) => {
-    expect(attribution(text, 'sfb').per_finger).toEqual({ LI: 100 });
-    expect(attribution(text, 'sfb').per_hand).toEqual({ L: 100 });
+    expect(attribution(text, 'repeats').per_finger).toEqual({ LI: 100 });
+    expect(attribution(text, 'repeats').per_hand).toEqual({ L: 100 });
   });
 
   it.each([
-    ['tac', 'LI'],
-    ['cat', 'LI'],
+    ['dac', 'LI'],
+    ['cad', 'LI'],
     ['eac', 'LT'],
     ['cae', 'LT'],
   ])('does the same across a skipped key: %s', (text, finger) => {
@@ -259,8 +262,8 @@ describe('same-finger attribution', () => {
         },
       ],
     };
-    expect(attribution('tc', 'mine', custom).per_finger).toEqual({ LI: 100 });
-    expect(attribution('tc', 'either', custom).per_finger).toEqual({ LI: 100 });
+    expect(attribution('dc', 'mine', custom).per_finger).toEqual({ LI: 100 });
+    expect(attribution('dc', 'either', custom).per_finger).toEqual({ LI: 100 });
     // A pair that need not share a finger keeps the last press's fingers.
     expect(attribution('tc', 'maybe', custom).per_finger).toEqual({ LI: 50, LT: 50 });
   });
@@ -281,7 +284,7 @@ describe('same-finger attribution', () => {
   it('keeps a chord’s share of each key split between its members', () => {
     const report = run('tc', layoutsDoc(), 'no_space');
     const key = (id: string) => report.compiled.keyIndex.get(id)!;
-    expect(result(report, 'sfb').per_key).toEqual({ [key('LHI')]: 0.75, [key('L0')]: 0.25 });
+    expect(result(report, 'repeats').per_key).toEqual({ [key('LHI')]: 0.75, [key('L0')]: 0.25 });
   });
 });
 
@@ -311,8 +314,8 @@ describe.each(universes)('C on a thumb key that a combo shares, %s', (universe) 
     return items(report, 'sfb');
   };
 
-  it.each(['c;', ';c'])('counts %s, the thumb pressing its key and the combo on it', (text) => {
-    expect(sfb(text)).toEqual([[text, 1]]);
+  it.each(['c;', ';c'])('excludes %s, the thumb repeating its physical key, from SFB', (text) => {
+    expect(sfb(text)).toEqual([]);
   });
 
   it.each(['ct', 'tc'])('does not count %s, a thumb and an index finger', (text) => {
@@ -328,7 +331,7 @@ describe.each(universes)('C on a thumb key that a combo shares, %s', (universe) 
   });
 });
 
-it('counts CT and TC in the default Portuguese news sample', async () => {
+it('counts CT and TC as repeated keys in the default Portuguese news sample', async () => {
   const settings = { ...DEFAULT_SETTINGS, corpus: 'pt-br-general', rules: layoutsDoc() };
   const loader = nodeCorpusLoader(corporaRoot());
   const { stream, options } = analysisRun(
@@ -367,11 +370,11 @@ it('counts CT and TC in the default Portuguese news sample', async () => {
   for (const [label, count] of expected) {
     expect(count, label).toBeGreaterThan(0);
     expect(pairs.get(label), label).toBe(count);
-    expect(sfbs.find((item) => item.label === label)?.count, label).toBe(count);
     expect(
-      repeats.some((item) => item.label === label),
+      sfbs.some((item) => item.label === label),
       label,
     ).toBe(false);
+    expect(repeats.find((item) => item.label === label)?.count, label).toBe(count);
   }
 }, 60_000);
 
@@ -433,4 +436,100 @@ describe('redundant typing combo (#317)', () => {
     },
     60_000,
   );
+});
+
+/** Reporter screenshot (#319): T + H types C, with H and F on the right index. */
+const reporter: Layout = {
+  format: 'layerbench/layout@1',
+  name: 'Cross-hand C regression',
+  hostLocale: 'symbols',
+  geometry: { preset: '3x6+3' },
+  keys: { space: 'L0' },
+  layers: [
+    {
+      id: 'base',
+      bindings: {
+        L0: kp(' '),
+        LHI: kp('t'),
+        RHI: kp('h'),
+        RHM: kp('a'),
+        RHR: kp('i'),
+        RHP: kp('o'),
+        RBI: kp('f'),
+        RTI: kp('y'),
+      },
+    },
+  ],
+  combos: [
+    { id: 'c', keys: ['LHI', 'RHI'], binding: kp('c'), layers: ['base'], role: 'typing' },
+    { id: 'z', keys: ['LHI', 'RTI'], binding: kp('z'), layers: ['base'], role: 'typing' },
+  ],
+};
+
+describe.each([layoutsDoc, cyanophage])('reported T+H combo', (preset) => {
+  describe.each(universes)('%s', (universe) => {
+    const analyzeText = (text: string) => {
+      const rules = preset();
+      const report = analyze(reporter, text, {
+        caseMode: 'fold',
+        ruleSet: { ...rules, globals: { ...rules.globals, universe } },
+      });
+      expect(report.coverage.unproducible.size).toBe(0);
+      return report;
+    };
+
+    it.each(['ch', 'hc', 'ct', 'tc', 'cc'])('counts %s once as a repeat', (text) => {
+      const report = analyzeText(text);
+      expect(items(report, 'sfb')).toEqual([]);
+      expect(items(report, 'repeats')).toEqual([[text, 1]]);
+      expect(result(report, 'repeats').items[0].distance).toBe(text === 'cc' ? null : 0);
+      if (text.includes('h')) {
+        expect(result(report, 'repeats').per_finger).toEqual({ RI: 100 });
+        const key = report.compiled.keyIndex.get('RHI')!;
+        const focus = evaluateFocus(report.simulation, report.compiled, report.ruleSet, {
+          key,
+          layer: 0,
+        });
+        expect(focus.rules.find((rule) => rule.id === 'sfb')).toBeUndefined();
+        expect(focus.rules.find((rule) => rule.id === 'repeats')?.count).toBe(1);
+      }
+    });
+
+    it.each(['cf', 'fc'])('counts movement %s using the H and F positions', (text) => {
+      const report = analyzeText(text);
+      expect(items(report, 'sfb')).toEqual([[text, 1]]);
+      expect(items(report, 'repeats')).toEqual([]);
+      const key = (id: string) => report.compiled.keys[report.compiled.keyIndex.get(id)!];
+      const h = key('RHI');
+      const f = key('RBI');
+      expect(result(report, 'sfb').items[0].distance).toBeCloseTo(Math.hypot(h.x - f.x, h.y - f.y));
+      expect(result(report, 'sfb').per_finger).toEqual({ RI: 100 });
+      expect(items(report, 'sfb_2u')).toEqual([]);
+    });
+
+    it.each(['zf', 'fz'])('measures two-row movement %s from the top-row member', (text) => {
+      const report = analyzeText(text);
+      expect(items(report, 'sfb')).toEqual([[text, 1]]);
+      expect(items(report, 'sfb_2u')).toEqual([[text, 1]]);
+    });
+
+    it.each(['ca', 'ac', 'CAIO', 'cz', 'zc'])('does not invent an SFB or repeat in %s', (text) => {
+      const report = analyzeText(text.toLowerCase());
+      expect(items(report, 'sfb')).toEqual([]);
+      expect(items(report, 'repeats')).toEqual([]);
+    });
+
+    it.each(['cah', 'hac'])('excludes a repeated member from SFS in %s', (text) => {
+      const report = analyzeText(text);
+      for (const id of ['sfs', 'sfs_weighted', 'finger_speed']) {
+        expect(items(report, id)).toEqual([]);
+      }
+    });
+
+    it.each(['caf', 'fac'])('keeps real skip movement in %s', (text) => {
+      const report = analyzeText(text);
+      expect(items(report, 'sfs')).toHaveLength(1);
+      expect(result(report, 'finger_speed').items[0].distance).toBeGreaterThan(0);
+    });
+  });
 });

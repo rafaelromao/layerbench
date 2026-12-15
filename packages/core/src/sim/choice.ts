@@ -1,4 +1,4 @@
-import { FINGERS } from '../geometry/types.js';
+import { FINGERS, samePhysicalKey } from '../geometry/types.js';
 import type { CompiledLayout } from '../layout/compile.js';
 
 /**
@@ -11,6 +11,8 @@ export interface PressMeasure {
   readonly fingers: readonly number[];
   /** Per position: a chord, keys pressed together. */
   readonly chord: readonly boolean[];
+  /** Physical member indices for every position. */
+  readonly members: readonly (readonly number[])[];
   /** Per position: the effort of a press, a chord's keys summed. */
   readonly effort: readonly number[];
 }
@@ -24,6 +26,7 @@ export function pressMeasure(
       p.fingers.reduce((bits, f) => bits | (1 << FINGERS.indexOf(f)), 0),
     ),
     chord: compiled.positions.map((p) => p.members.length > 1),
+    members: compiled.positions.map((p) => p.members),
     effort: pressEffort,
   };
 }
@@ -31,10 +34,15 @@ export function pressMeasure(
 /**
  * Two presses one finger makes on different keys: a same-finger bigram when one follows the other,
  * a skipgram with one press between. Counted as `sfbWhere()` counts them: a chord shares every
- * finger it uses, and only a pair of chords is left out.
+ * finger it uses, but a repeated member and a pair of chords are left out.
  */
 export function sameFingerPair(m: PressMeasure, a: number, b: number): boolean {
-  return a !== b && (m.fingers[a] & m.fingers[b]) !== 0 && !(m.chord[a] && m.chord[b]);
+  return (
+    a !== b &&
+    (m.fingers[a] & m.fingers[b]) !== 0 &&
+    !(m.chord[a] && m.chord[b]) &&
+    !samePhysicalKey(m.members[a], m.members[b])
+  );
 }
 
 export interface PressCost {

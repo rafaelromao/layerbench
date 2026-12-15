@@ -46,7 +46,9 @@ The [glossary](../METRICS.md#effort) says more, and
 different keys, as a share of the letters typed (the cyanophage-like rules divide by keystrokes
 instead). It is the first measure of the
 [Keyboard Layouts Doc](https://docs.google.com/document/d/1W0jhfqJI2ueJ2FNseR4YAFpNfsUM-_FlREHbpNGmC2o),
-§4.1. Pressing the same key twice is a repeat, not an SFB.
+§4.1. Pressing the same physical key twice is a repeat, not an SFB, including a single key next to a
+combo containing it. A different key on the same finger still counts as SFB; the distance is measured
+from the shared finger's physical combo member.
 
 ### Sorting and comparing
 

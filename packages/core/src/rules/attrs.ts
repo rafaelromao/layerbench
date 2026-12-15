@@ -1,6 +1,6 @@
 import type { DistanceModel } from '../geometry/distance.js';
-import type { Finger, Hand } from '../geometry/types.js';
-import { adjacentFingers, FINGER_RANK } from '../geometry/types.js';
+import type { Finger, GeometryKey, Hand } from '../geometry/types.js';
+import { adjacentFingers, FINGER_RANK, samePhysicalKey } from '../geometry/types.js';
 import type { CompiledLayout } from '../layout/compile.js';
 import type { Press } from '../presses/press-log.js';
 import type { KeyKind } from '../sim/machine.js';
@@ -72,6 +72,44 @@ export function sameFinger(a: Attrs, b: Attrs): boolean {
   return a.fingers.some((f) => b.fingers.includes(f));
 }
 
+/** Identical positions, or a chord and its own physical member. */
+export function sameKey(a: Attrs, b: Attrs): boolean {
+  return a.pos === b.pos || samePhysicalKey(a.members, b.members);
+}
+
+/**
+ * For a single key beside a chord, project the chord onto the member pressed by that key's finger.
+ * Prefer an identical member, otherwise the nearest same-finger member (stable member order on ties).
+ * Other pairs keep their existing geometry.
+ */
+export function physicalPair(
+  a: Attrs,
+  b: Attrs,
+  keys: readonly GeometryKey[] = [],
+): [
+  Pick<Attrs, 'x' | 'y' | 'row' | 'col' | 'hand'>,
+  Pick<Attrs, 'x' | 'y' | 'row' | 'col' | 'hand'>,
+] {
+  const member = (chord: Attrs, single: Attrs): GeometryKey | undefined => {
+    if (chord.members.length < 2 || single.members.length !== 1) return undefined;
+    const exact = chord.members.includes(single.members[0]) ? keys[single.members[0]] : undefined;
+    if (exact) return exact;
+    let best: GeometryKey | undefined;
+    let distance = Infinity;
+    for (const id of chord.members) {
+      const key = keys[id];
+      if (!key || key.finger !== single.finger) continue;
+      const d = (key.x - single.x) ** 2 + (key.y - single.y) ** 2;
+      if (d < distance) {
+        best = key;
+        distance = d;
+      }
+    }
+    return best;
+  };
+  return [member(a, b) ?? a, member(b, a) ?? b];
+}
+
 /** The fingers that press both: a chord's other fingers are not among them. */
 export function sharedFingers(a: Attrs, b: Attrs): Finger[] {
   return a.fingers.filter((f) => b.fingers.includes(f));
@@ -99,10 +137,16 @@ export function pairDirection(a: Attrs, b: Attrs): 'inward' | 'outward' | 'same'
 }
 
 /** Distance between two keys in key units. Undefined across hands. */
-export function attrDistance(a: Attrs, b: Attrs, model: DistanceModel = 'euclid'): number | null {
-  if (!sameHand(a, b)) return null;
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
+export function attrDistance(
+  a: Attrs,
+  b: Attrs,
+  model: DistanceModel = 'euclid',
+  keys?: readonly GeometryKey[],
+): number | null {
+  const [from, to] = physicalPair(a, b, keys);
+  if (from.hand === 'both' || from.hand !== to.hand) return null;
+  const dx = from.x - to.x;
+  const dy = from.y - to.y;
   if (model === 'squared') return dx * dx + dy * dy;
   if (model === 'manhattan') return Math.abs(dx) + Math.abs(dy);
   return Math.sqrt(dx * dx + dy * dy);

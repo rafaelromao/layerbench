@@ -83,6 +83,7 @@ export interface PredicateLeaf {
   is_chord?: boolean;
   same_hand?: boolean;
   same_finger?: boolean;
+  /** Identical positions, or a single key repeated as a member of a chord. */
   same_key?: boolean;
   adjacent_fingers?: boolean;
   rank_delta?: NumCond;
