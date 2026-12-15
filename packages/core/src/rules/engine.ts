@@ -157,7 +157,12 @@ function weightOf(spec: WeightSpec | null | undefined, ngram: Ngram): number {
 /** Bigrams measure the pair; trigrams measure first to last. */
 function pairDistance(ngram: Ngram, ctx: Ctx): number | null {
   if (ngram.length === 2 || ngram.length === 3)
-    return attrDistance(ngram[0], ngram[ngram.length - 1], ctx.globals.distance_model, ctx.physicalKeys);
+    return attrDistance(
+      ngram[0],
+      ngram[ngram.length - 1],
+      ctx.globals.distance_model,
+      ctx.physicalKeys,
+    );
   return null;
 }
 
@@ -788,8 +793,15 @@ function contextOf(sim: SimulationTables, compiled: CompiledLayout, ruleSet: Rul
   const attrs = buildAttrs(compiled, log.presses);
   const universe = globals.universe === 'with_space' ? 'with_space' : 'no_space';
   return {
-    sim, compiled, attrs, log, universe, globals, params: {},
-    physicalKeys: compiled.keys, ofCounts: new Map(),
+    sim,
+    compiled,
+    attrs,
+    log,
+    universe,
+    globals,
+    params: {},
+    physicalKeys: compiled.keys,
+    ofCounts: new Map(),
   };
 }
 
