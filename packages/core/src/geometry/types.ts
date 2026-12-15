@@ -104,3 +104,12 @@ export type FingeringMode = 'standard' | 'angle-mod';
 export function keyById(geometry: Geometry, id: string): GeometryKey | undefined {
   return geometry.keys.find((k) => k.id === id);
 }
+
+/** A repeated physical position: identical events or a single key shared with a chord.
+ * Different chords are not repeats merely because their members overlap.
+ */
+export function samePhysicalKey(a: readonly number[], b: readonly number[]): boolean {
+  if (a.length === 1) return b.includes(a[0]);
+  if (b.length === 1) return a.includes(b[0]);
+  return false;
+}
