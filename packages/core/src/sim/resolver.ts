@@ -79,9 +79,6 @@ const SHIFT_TRIES = 16;
 /** Layer taps another key can make instead: nothing they do depends on which key it was. */
 const STAND_IN_KINDS: ReadonlySet<BindingKind> = new Set(['sl', 'tog', 'to']);
 
-/** Ways into a layer that let it go again, where a toggle or a switch leaves it on. */
-const LETS_GO: ReadonlySet<string | undefined> = new Set(['sl', 'mo', 'lt']);
-
 const NO_KEYS: ReadonlySet<number> = new Set();
 
 /** A press that gives a modifier: a key tapped as a sticky one or held, or a combo tapped. */
@@ -438,8 +435,7 @@ export class Simulator {
     return ordered;
   }
 
-  /** Brings `target` on, or leaves the board as it was; `then` is the position pressed next. */
-  private activate(target: number, events: KeyEvent[], depth: number, then?: number): boolean {
+  private activate(target: number, events: KeyEvent[], depth: number): boolean {
     if (depth > 2) return false;
     const m = this.machine;
     if (m.isLayerActive(target)) return true;
@@ -455,7 +451,7 @@ export class Simulator {
         if (aTop !== bTop) return aTop - bTop;
         return a.order - b.order;
       });
-    const ranked = own.some((c) => c.combo !== undefined) ? this.chordsYield(own, then) : own;
+    const ranked = own.some((c) => c.combo !== undefined) ? this.chordsYield(own) : own;
     for (const cand of ranked) {
       const snap = m.state.snapshot();
       const startLen = events.length;
@@ -475,7 +471,7 @@ export class Simulator {
       // The key that brings the layer on is on a layer that is on: a layer reached by way of another
       // is not reached directly.
       if (ok && !m.isLayerActive(cand.viaLayer))
-        ok = !this.directOnly && this.activate(cand.viaLayer, events, depth + 1, cand.pos);
+        ok = !this.directOnly && this.activate(cand.viaLayer, events, depth + 1);
       if (ok && cand.combo !== undefined) {
         // A combo's keys pressed together, on a layer it fires on, typing nothing.
         if (!m.comboAvailable(cand.combo)) ok = false;
@@ -553,26 +549,23 @@ export class Simulator {
 
   /**
    * The ways into a layer where a chord is among them, from their own order. A chord presses each
-   * of its keys, so a later way of fewer keys goes ahead of it: a redundant combo does not pre-empt
-   * a key. A later way also goes ahead of one that cannot be pressed with what is held, or that
-   * would hold `then` out of reach. It does so only where it leaves the layer on no longer than the
-   * way it passes: nothing turns a latched layer off. The rest keep their order.
+   * of its keys, so a later way of fewer keys that does the same goes ahead of it: a redundant
+   * combo does not pre-empt a key. So does one over a way that cannot be pressed with what is held.
+   * The same is a way of the same kind, pressed on a layer that is on with no modifier: a hold is
+   * not a one-shot, and a way that switches or leaves on another layer is not one that does not.
    */
-  private chordsYield(ways: ActivatorCandidate[], then: number | undefined): ActivatorCandidate[] {
+  private chordsYield(ways: ActivatorCandidate[]): ActivatorCandidate[] {
     const m = this.machine;
-    const members = (pos: number) => this.compiled.positions[pos].members;
-    const far = (c: ActivatorCandidate) =>
-      this.outOfReach(c.pos, this.plannerHolds) ||
-      (then !== undefined &&
-        (c.kind === 'mo' || c.kind === 'lt') &&
-        this.outOfReach(then, new Set(members(c.pos))));
+    const far = (c: ActivatorCandidate) => this.outOfReach(c.pos, this.plannerHolds);
     // Its own layer, where that is off, is one key more, and so are any modifiers.
     const reach = (c: ActivatorCandidate) =>
-      members(c.pos).length * (c.taps ?? 1) +
+      this.compiled.positions[c.pos].members.length * (c.taps ?? 1) +
       (m.isLayerActive(c.viaLayer) ? 0 : 1) +
       (c.requiredMods?.length ? 1 : 0);
     const passes = (b: ActivatorCandidate, a: ActivatorCandidate) =>
-      (b.kind === a.kind || LETS_GO.has(b.kind)) &&
+      b.kind === a.kind &&
+      m.isLayerActive(b.viaLayer) &&
+      !b.requiredMods?.length &&
       !far(b) &&
       (far(a) || (a.combo !== undefined && reach(b) < reach(a)));
     const out = [...ways];
@@ -923,7 +916,7 @@ export class Simulator {
     const top = m.highestActiveLayer();
     for (let li = top + 1; li < this.compiled.layers.length; li++) {
       if ((mask & (1 << li)) === 0) continue;
-      if (this.activate(li, events, 0, combo.pos) && m.comboAvailable(comboIdx)) return true;
+      if (this.activate(li, events, 0) && m.comboAvailable(comboIdx)) return true;
     }
     return false;
   }
@@ -1034,7 +1027,7 @@ export class Simulator {
       }
       let r = m.resolve(step.pos);
       if (!(r.layer === step.layer && r.binding === step.binding)) {
-        if (step.layer === null || !this.activate(step.layer, events, 0, step.pos)) {
+        if (step.layer === null || !this.activate(step.layer, events, 0)) {
           ok = false;
           break;
         }
@@ -1397,7 +1390,8 @@ export class Simulator {
 
   /**
    * Every way to type the token, each tried from the same state: the fewest physical keys pressed
-   * win (each member of a chord counts here, even though the press log records one event), tapping the
+   * win (each member of a chord counts here, even though the press log records one event, but not
+   * between ways that each leave a layer switched on), tapping the
    * key that just typed the same character again counting as three (`REPEATED_TAP_EXTRA`); then the
    * way that leaves fewer layer keys held, since a held key still has to come up, and holding it
    * through what follows can change that (releasing it ends the one-shot shift a sentence armed);
@@ -1406,7 +1400,9 @@ export class Simulator {
    * the default effort grid, not the rule set's — so what is typed never depends on the rules it
    * is scored by. A way that asks for Shift, where more than one key gives it, is a way for each of
    * them, in `holdMod`'s order: Shift is part of the word, held or one-shot. Where a chord is among
-   * the ways, one that presses a key out of reach of what is held comes after the others.
+   * the ways, one that presses a key out of reach of what is held comes after the others, and then
+   * one that leaves a layer switched on: a chord is redundant only where the keys leave the board
+   * as usable as it does.
    */
   private cheapest(cands: Producer[], token: string): KeyEvent[] | null {
     if (cands.length === 0 || (cands.length === 1 && !this.asksShift(cands[0])))
@@ -1437,6 +1433,10 @@ export class Simulator {
     type Way = {
       events: KeyEvent[];
       presses: number;
+      /** Whether it presses a key out of reach of what is held down. */
+      far: boolean;
+      /** Whether it leaves a layer switched on that was off. */
+      latches: boolean;
       /** The layer keys it leaves held. */
       held: number;
       /** Worked out only when another way ties with it in presses and held keys. */
@@ -1444,19 +1444,20 @@ export class Simulator {
       state: typeof start;
       holds: number[];
     };
-    const beats = (a: Way, b: Way | null): boolean => {
+    const beats = (a: Way, b: Way | null, guarded: boolean): boolean => {
       if (b === null) return true;
+      if (guarded && a.far !== b.far) return b.far;
+      if (guarded && a.latches !== b.latches) return b.latches;
       if (a.presses !== b.presses) return a.presses < b.presses;
       if (a.held !== b.held) return a.held < b.held;
       a.cost ??= this.wordCostWith(a.events);
       b.cost ??= this.wordCostWith(b.events);
       return compareCost(a.cost, b.cost) < 0;
     };
-    // The best way of all, and the best of those that press no key out of reach of what is held.
-    // Where a chord is among the ways the second is taken: a key that cannot be pressed makes no
-    // chord redundant.
+    // The best way by presses alone, and the best where a chord is among the ways: a key that
+    // cannot be pressed, or that leaves a layer on behind it, makes no chord redundant.
     let best: Way | null = null;
-    let near: Way | null = null;
+    let guard: Way | null = null;
     let chorded = false;
     for (const p of cands) {
       const shifts = this.asksShift(p);
@@ -1465,30 +1466,36 @@ export class Simulator {
       for (let tries = 1; ; tries++) {
         const events = this.tryProducer(p, token);
         if (events) {
+          // Two ways that each leave a layer on make neither redundant: a chord is one press there.
+          const latches =
+            (m.state.persistentMask & ~start.persistentMask) !== 0 ||
+            (m.state.locks & ~start.locks) !== 0;
           let presses = 0;
           let before = this.wordKeys.length > 0 ? this.wordKeys[this.wordKeys.length - 1] : -1;
           for (const e of events) {
             if (e.kind === 'hold_release') continue;
-            presses += this.compiled.positions[e.pos].members.length;
+            presses += latches ? 1 : this.compiled.positions[e.pos].members.length;
             if (weigh && e.pos === before) presses += REPEATED_TAP_EXTRA;
             before = e.pos;
           }
           const way: Way = {
             events,
             presses,
+            far: this.pressesOutOfReach(events, holds),
+            latches,
             held: this.plannerHolds.size,
             cost: null,
             state: start,
             holds,
           };
           chorded ||= events.some((e) => e.kind === 'chord');
-          const overall = beats(way, best);
-          const reachable = !this.pressesOutOfReach(events, holds) && beats(way, near);
-          if (overall || reachable) {
+          const fewest = beats(way, best, false);
+          const guarded = beats(way, guard, true);
+          if (fewest || guarded) {
             way.state = m.state.snapshot();
             way.holds = [...this.plannerHolds];
-            if (overall) best = way;
-            if (reachable) near = way;
+            if (fewest) best = way;
+            if (guarded) guard = way;
           }
         }
         restore(start, holds);
@@ -1496,9 +1503,18 @@ export class Simulator {
       }
     }
     this.shiftPicks.length = 0;
-    const taken = chorded ? (near ?? best) : best;
+    const taken = chorded ? guard : best;
     if (taken === null) return null;
     restore(taken.state, taken.holds);
+    // A chord leaves nothing held, so a way of single keys taken over one lets go of what it held:
+    // a layer key left down would be in the way of what comes next.
+    if (chorded && !taken.events.some((e) => e.kind === 'chord')) {
+      for (const pos of taken.holds) {
+        if (holds.includes(pos)) continue;
+        taken.events.push(...m.perform({ type: 'hold_release', pos }));
+        this.plannerHolds.delete(pos);
+      }
+    }
     return taken.events;
   }
 

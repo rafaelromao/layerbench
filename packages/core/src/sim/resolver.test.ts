@@ -439,9 +439,48 @@ describe('typing combos compete with other eligible typing paths', () => {
       combos: [{ id: 'c', keys: ['LBP', 'LBR'], binding: { kind: 'sl', layer: 'mid' } }],
     });
 
-    it('does not pre-empt a key that holds the layer', () => {
+    it('keeps its one-shot ahead of a key that holds the layer: a hold is not the same', () => {
       const layout = layered({ L1: { kind: 'mo', layer: 'mid' } });
-      expect(trace(layout, 'z').keys).toEqual(['L1', 'RHI']);
+      expect(trace(layout, 'z').keys).toEqual(['combo:c', 'RHI']);
+    });
+
+    it('does not give way to a key on a layer that has to be brought on first', () => {
+      // The one-shot key is on `num`, which only a `tog` key reaches.
+      const layout = layered({ R0: { kind: 'tog', layer: 'num' }, RHI: kp('a') });
+      layout.layers[2].bindings.LHI = { kind: 'sl', layer: 'mid' };
+      layout.combos = [
+        { id: 'c', keys: ['LBP', 'LBR', 'LBM'], binding: { kind: 'sl', layer: 'mid' } },
+      ];
+      expect(trace(layout, 'za')).toMatchObject({ out: 'za', keys: ['combo:c', 'RHI', 'RHI'] });
+    });
+
+    it('keeps the one-shot where holding another layer would hide the letter', () => {
+      const layout = layered({ LHI: { kind: 'mo', layer: 'num' } });
+      layout.layers[2].bindings = { '*': { kind: 'trans' }, LBP: { kind: 'sl', layer: 'mid' } };
+      layout.layers[2].bindings.RHI = kp('2');
+      layout.combos = [{ id: 'c', keys: ['LBM', 'LBI'], binding: { kind: 'sl', layer: 'num' } }];
+      expect(trace(layout, 'z')).toMatchObject({ out: 'z', keys: ['combo:c', 'LBP', 'RHI'] });
+    });
+
+    it('keeps the one-shot where the key that holds the layer is typed with again', () => {
+      const layout = layered({
+        R1: { kind: 'hold_tap', tap: kp('a'), hold: { kind: 'mo', layer: 'mid' } },
+      });
+      layout.layers[1].bindings = { '*': { kind: 'trans' }, LBI: kp('v') };
+      const t = trace(layout, 'va a');
+      expect(t.out).toBe('va a');
+      expect(t.keys).toEqual(['combo:c', 'LBI', 'R1', 'L0', 'R1']);
+    });
+
+    it('is not passed by a one-shot where it switches the other layers off', () => {
+      const layout = layered({
+        LBR: { kind: 'tog', layer: 'num' },
+        LBI: { kind: 'sl', layer: 'mid' },
+      });
+      layout.layers[1].bindings = { '*': { kind: 'trans' }, LHR: kp('v') };
+      layout.layers[2].bindings = { '*': { kind: 'trans' }, LHR: kp('2') };
+      layout.combos = [{ id: 'c', keys: ['LBP', 'R1'], binding: { kind: 'to', layer: 'mid' } }];
+      expect(trace(layout, '2v').out).toBe('2v');
     });
 
     it('does not pre-empt a base key seen through a held layer', () => {
@@ -510,6 +549,49 @@ describe('typing combos compete with other eligible typing paths', () => {
         R1: { kind: 'sl', layer: 'mid' },
       });
       expect(trace(pair, '1z').keys).toEqual(['R0', 'RHM', 'combo:c', 'RHI']);
+    });
+
+    it.each([
+      ['tog', ['LBP', 'LBR']],
+      ['to', ['LBP', 'LBR']],
+      ['tog', ['LBP', 'LBR', 'LBM']],
+    ] as const)(
+      'types its digit over a `%s` key that would leave the layer on (%j)',
+      (kind, keys) => {
+        const layout = layered({ RHI: kp('a'), R0: { kind, layer: 'num' } });
+        layout.layers[2].bindings = { '*': { kind: 'trans' }, RHI: kp('1') };
+        layout.combos = [{ id: 'one', keys: [...keys], binding: kp('1') }];
+        const t = trace(layout, '1a');
+        expect(t.out).toBe('1a');
+        expect(t.keys).toEqual(['combo:one', 'RHI']);
+      },
+    );
+
+    it('counts the chord as one press where either way leaves a layer on', () => {
+      // `a` is on `mid`, which a chord of home keys toggles, and on `num`, which a key of the top
+      // pinky switches to and leaves. Counting the chord's keys, the key would win and hide `z`.
+      const layout = layered({ LTP: { kind: 'to', layer: 'num' } });
+      layout.layers[1].bindings = { '*': { kind: 'trans' }, RHI: kp('a'), RHM: kp('z') };
+      layout.layers[2].bindings = { '*': { kind: 'trans' }, RTP: kp('a') };
+      layout.combos = [{ id: 'c', keys: ['LHM', 'LHI'], binding: { kind: 'tog', layer: 'mid' } }];
+      expect(trace(layout, 'az')).toMatchObject({ out: 'az', keys: ['combo:c', 'RHI', 'RHM'] });
+    });
+
+    it('lets go of a layer held by a way taken over a chord', () => {
+      // `v` is on a combo's layer, or on the layer that `a`'s own key holds.
+      const layout = layered({
+        LHM: { kind: 'hold_tap', tap: kp('a'), hold: { kind: 'mo', layer: 'num' } },
+      });
+      layout.layers[1].bindings = { '*': { kind: 'trans' }, L1: kp('v') };
+      layout.layers[2].bindings = { '*': { kind: 'trans' }, R1: kp('v') };
+      layout.combos = [{ id: 'c', keys: ['LBM', 'LBI'], binding: { kind: 'to', layer: 'mid' } }];
+      const r = explain(compileLayout(layout), 'va', opts);
+      expect(r.steps.map((s) => `${s.kind} ${s.key}`)).toEqual([
+        'hold_press LHM',
+        'tap R1',
+        'hold_release LHM',
+        'tap LHM',
+      ]);
     });
 
     it('types its letter where the key for it is out of reach of a held thumb', () => {
