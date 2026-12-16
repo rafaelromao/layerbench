@@ -226,7 +226,7 @@ footer{padding:20px 0;max-width:75ch}
     </div>
   </section>
   <div id="reports"></div>
-  <footer>Estimates count accepted events, not visitors. Optional events come from people who opted in. Missing days are unknown, not zero.</footer>
+  <footer>Event estimates count accepted events, not visitors. Optional events come from people who opted in. Page views and countries are Cloudflare Web Analytics estimates. Missing days are unknown, not zero.</footer>
 </main>
 <script type="application/json" id="snapshot">"SNAPSHOT"</script>
 <script nonce="NONCE">(() => {
@@ -262,6 +262,7 @@ footer{padding:20px 0;max-width:75ch}
   const paths = {
     overview: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
     features: 'M4 3l6 17 2-7 7-2zM13 13l7 7',
+    web: 'M3 5h18v14H3zM3 9h18M7 7h.1M10 7h.1M7 14h6M7 17h10',
     layouts:
       'M2 5h20v14H2zM6 9h.1M10 9h.1M14 9h.1M18 9h.1M6 12h.1M10 12h.1M14 12h.1M18 12h.1M8 15h8',
     languages: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3q-8 9 0 18 8-9 0-18',
@@ -287,6 +288,7 @@ footer{padding:20px 0;max-width:75ch}
   for (const el of document.querySelectorAll('[data-icon]')) icon(el, el.dataset.icon);
   const pages = {
     overview: 'Overview',
+    web: 'Web traffic',
     features: 'Features',
     layouts: 'Layouts',
     languages: 'Languages',
@@ -311,6 +313,30 @@ footer{padding:20px 0;max-width:75ch}
       tier: r.tier || meta.tiers?.[r.event] || 'optional',
     };
   });
+  const web = snapshot.web || {
+    available: false,
+    days: [],
+    daily: [],
+    breakdowns: [],
+    truncated: false,
+  };
+  const webReady = new Set(web.days.map((r) => r.day + '|' + r.site));
+  const regions = (() => {
+    try {
+      return new Intl.DisplayNames(['en'], { type: 'region' });
+    } catch {
+      return null;
+    }
+  })();
+  function countryName(code) {
+    if (code === 'XX') return 'Unknown';
+    if (code === 'T1') return 'Tor network';
+    try {
+      return regions?.of(code) || code;
+    } catch {
+      return code;
+    }
+  }
   let from = meta.from,
     to = meta.to,
     site = meta.site,
@@ -454,45 +480,63 @@ footer{padding:20px 0;max-width:75ch}
     if (offline) selectRange(meta.from, meta.to, meta.site);
     else location.assign('/');
   };
-  function exportLinks(rows) {
+  function exportLinks(rows, webRows, webGaps) {
+    const isWeb = section === 'web';
     for (const format of ['csv', 'json']) {
       const link = $(format);
       if (!offline) {
-        link.href = '/export?' + new URLSearchParams({ format, from, to, site });
+        link.href =
+          '/export?' +
+          new URLSearchParams({ format, from, to, site, ...(isWeb ? { dataset: 'web' } : {}) });
         continue;
       }
       link.onclick = () => {
-        const subset = rows.map(({ day, site, event, detail, estimated_events, tier }) => ({
-          period: day,
-          site,
-          event,
-          detail,
-          estimated_events,
-          tier,
-        }));
+        const subset = isWeb
+          ? webRows
+          : rows.map(({ day, site, event, detail, estimated_events, tier }) => ({
+              period: day,
+              site,
+              event,
+              detail,
+              estimated_events,
+              tier,
+            }));
         const quote = (v) =>
           '"' + (/^\s*[=+@-]/.test(v) ? "'" : '') + String(v).replaceAll('"', '""') + '"';
-        const missing = meta.missing.filter((d) => d >= from && d <= to);
-        const throttled = meta.throttled.filter((t) => inRange(t));
+        const missing = isWeb ? webGaps : meta.missing.filter((d) => d >= from && d <= to);
+        const throttled = isWeb ? [] : meta.throttled.filter((t) => inRange(t));
         const partial = !!(missing.length || throttled.length || to === meta.today);
+        const columns = isWeb
+          ? 'period,site,kind,key,page_views,visits,partial,missing_days'
+          : 'period,site,event,detail,estimated_events,tier,partial,missing_days,throttled_days';
         const body =
           format === 'json'
             ? JSON.stringify(
                 {
-                  metadata: { ...meta, from, to, site, missing, throttled, partial },
+                  metadata: isWeb
+                    ? {
+                        from,
+                        to,
+                        site,
+                        missing,
+                        partial,
+                        available: web.available,
+                        note: meta.note,
+                      }
+                    : { ...meta, from, to, site, missing, throttled, partial },
                   data: subset,
                 },
                 null,
                 2,
               )
             : [
-                'period,site,event,detail,estimated_events,tier,partial,missing_days,throttled_days',
+                columns,
                 ...subset.map((r) =>
                   [
                     ...Object.values(r),
                     partial,
                     missing.join(';'),
-                    throttled.map((t) => t.site + ':' + t.day).join(';'),
+                    ...(isWeb ? [] : [throttled.map((t) => t.site + ':' + t.day).join(';')]),
                   ]
                     .map(quote)
                     .join(','),
@@ -504,8 +548,8 @@ footer{padding:20px 0;max-width:75ch}
         const url = link.href;
         setTimeout(() => URL.revokeObjectURL(url), 30000);
       };
-      link.href = '#';
-      link.download = 'layerbench-' + from + '-' + to + '.' + format;
+      link.href = '#main';
+      link.download = 'layerbench-' + (isWeb ? 'web-' : '') + from + '-' + to + '.' + format;
     }
   }
   const inRange = (r) => r.day >= from && r.day <= to && (site === 'both' || r.site === site);
@@ -595,7 +639,7 @@ footer{padding:20px 0;max-width:75ch}
     el.prepend(node('i', 'dot c' + index));
     return el;
   }
-  function donut(host, items, total) {
+  function donut(host, items, total, unit = 'Events') {
     if (!total) {
       host.append(node('p', 'empty', 'No activity recorded for this selection.'));
       return;
@@ -629,12 +673,12 @@ footer{padding:20px 0;max-width:75ch}
       );
       offset += share;
       const row = node('div', 'row');
-      row.title = fmt(n) + ' estimated events';
+      row.title = fmt(n) + ' ' + unit.toLowerCase();
       row.append(key(label, i), node('b', '', pct(n, total)));
       legend.append(row);
     });
     const center = node('div');
-    center.append(node('b', '', fmt(total)), node('small', '', 'Events'));
+    center.append(node('b', '', fmt(total)), node('small', '', unit));
     ring.append(center);
     mix.append(ring, legend);
     host.append(mix);
@@ -650,12 +694,35 @@ footer{padding:20px 0;max-width:75ch}
     share_opened: 'Shares opened',
     operation_failed: 'Failures',
     landing_cta_clicked: 'Link clicks',
+    page_views: 'Page views',
+    visits: 'Visits',
   };
   const titleOf = (e) => labels[e] || human(e);
   const byEvent = (rows, event) => rows.filter((r) => r.event === event);
   let eventFilter = '',
     search = '';
-  function reports(rows, totals, days, explore) {
+  function reports(rows, totals, days, explore, webView) {
+    const { parts: webParts, totals: webTotals, first: webFirst, gaps: webGaps } = webView;
+    const webNote = !web.available
+      ? 'Page-view tables are not set up yet. Apply the page-view migration to the analytics database.'
+      : 'No page views reconciled for this selection yet. Each UTC day arrives about three hours after it ends.';
+    function webRank(kind, labelOf, suffix) {
+      const records = webParts.filter((r) => r.kind === kind);
+      const list = group(records, (r) => labelOf(r.key));
+      const inspect =
+        explore &&
+        ((label) =>
+          explore(
+            label + suffix,
+            records.filter((r) => labelOf(r.key) === label),
+          ));
+      return (host, limit) => {
+        if (!list.length) host.append(node('p', 'empty', webNote));
+        else ranks(host, list.slice(0, limit), inspect);
+      };
+    }
+    const referrerName = (k) =>
+      k === 'direct' ? 'Direct' : k === '(other)' ? 'Other referrers' : k;
     for (const [id, panel] of Object.entries(panels)) {
       panel.replaceChildren();
       panel.hidden = id !== section;
@@ -754,6 +821,11 @@ footer{padding:20px 0;max-width:75ch}
       layouts(block('overview', 'popular', 'Top layouts', 'layouts'), 5);
       routes(block('overview', 'routes', 'Entry routes', 'features'), 5);
     }
+    webRank(
+      'country',
+      countryName,
+      ' page views',
+    )(block('overview', 'web-overview', 'Top countries', 'web'), 5);
     const tiers = group(totals, (r) => r.tier || meta.tiers?.[r.event] || 'optional');
     const tier = block('overview', 'tier-mix', 'Collection tiers');
     tier.parentElement.classList.add('wide');
@@ -844,6 +916,43 @@ footer{padding:20px 0;max-width:75ch}
         ['github_signin_completed', 'community_layout_submitted', 'rules_customized'].includes(e),
       ),
     );
+    webRank('country', countryName, ' page views')(block('web', 'web-countries', 'Countries'), 15);
+    webRank('path', (k) => k, ' page views')(block('web', 'web-pages', 'Pages'), 15);
+    webRank(
+      'referrer',
+      referrerName,
+      ' page views',
+    )(block('web', 'web-referrers', 'Referrers'), 15);
+    const devices = group(
+      webParts.filter((r) => r.kind === 'device'),
+      (r) => human(r.key),
+    );
+    const deviceHost = block('web', 'web-devices', 'Devices');
+    if (devices.length)
+      donut(
+        deviceHost,
+        devices,
+        devices.reduce((n, r) => n + r[1], 0),
+        'Page views',
+      );
+    else deviceHost.append(node('p', 'empty', webNote));
+    const about = block('web', 'web-about', 'About these numbers');
+    about.parentElement.classList.add('wide');
+    about.append(
+      node(
+        'p',
+        'muted',
+        'Counted by Cloudflare Web Analytics in browsers that run its script, with no cookies or visitor identifiers. People who opt out, send Global Privacy Control or block scripts are not counted, so page views will not match app opens. A visit is a page view that arrives from another site, not a unique person. Countries come from Cloudflare, never from LayerBench events. Counts are estimates.',
+      ),
+    );
+    block('reliability', 'web-days', 'Web traffic days').textContent = !web.available
+      ? 'Page-view tables are not set up yet.'
+      : !webFirst
+        ? 'No page-view day has been reconciled yet.'
+        : 'Reconciled from ' +
+          webFirst +
+          '. ' +
+          (webGaps.length ? 'Missing since: ' + webGaps.join(', ') : 'No gaps in this range.');
     const missing = days.filter((d) => d.missing);
     block('reliability', 'missing-days', 'Missing days').textContent = missing.length
       ? missing.map((d) => d.day).join(', ')
@@ -1193,6 +1302,36 @@ footer{padding:20px 0;max-width:75ch}
     const series = site === 'both' ? allSites : [site];
     const rows = details.filter((r) => inRange(r) && !meta.missing.includes(r.day));
     const totals = offline ? rows : snapshot.events;
+    const isWeb = section === 'web';
+    const webTotals = [];
+    const webParts = [];
+    for (const r of web.daily) {
+      if (!inRange(r)) continue;
+      webTotals.push(
+        { day: r.day, site: r.site, event: 'page_views', estimated_events: r.page_views },
+        { day: r.day, site: r.site, event: 'visits', estimated_events: r.visits },
+      );
+    }
+    for (const r of web.breakdowns) {
+      if (inRange(r) && webReady.has(r.day + '|' + r.site))
+        webParts.push({
+          day: r.day,
+          site: r.site,
+          kind: r.kind,
+          key: r.key,
+          estimated_events: r.page_views,
+        });
+    }
+    const webOf = (day) => series.every((s) => webReady.has(day + '|' + s));
+    const webFirst = web.days
+      .filter((r) => series.includes(r.site))
+      .map((r) => r.day)
+      .sort()[0];
+    const webMissing = [];
+    for (let ms = Date.parse(from); ms <= Date.parse(to); ms += dayMs)
+      if (!webOf(iso(ms))) webMissing.push(iso(ms));
+    const chartRows = isWeb ? webTotals : rows;
+    const chartTotals = isWeb ? webTotals : totals;
     const byDay = new Map();
     for (let ms = Date.parse(from); ms <= Date.parse(to); ms += dayMs) {
       const day = iso(ms);
@@ -1201,8 +1340,8 @@ footer{padding:20px 0;max-width:75ch}
         counts: new Map(),
         app: 0,
         landing: 0,
-        missing: meta.missing.includes(day),
-        throttled: meta.throttled.some((t) => inRange(t) && t.day === day),
+        missing: isWeb ? !webOf(day) : meta.missing.includes(day),
+        throttled: !isWeb && meta.throttled.some((t) => inRange(t) && t.day === day),
       });
     }
     const days = [...byDay.values()];
@@ -1210,25 +1349,33 @@ footer{padding:20px 0;max-width:75ch}
     const throttled = days.filter((d) => d.throttled).length;
     const known = days.length - missing;
     const warnings = [];
-    if (missing) warnings.push(missing + ' missing');
+    const gaps = isWeb ? webMissing.filter((d) => webFirst && d > webFirst).length : missing;
+    if (gaps) warnings.push(gaps + ' missing');
     if (throttled) warnings.push(throttled + ' throttled');
     if (to === meta.today) warnings.push('Includes today (partial)');
-    if (meta.detailsTruncated)
+    if (isWeb && !web.available) warnings.push('Page-view tables not set up');
+    else if (isWeb && web.truncated)
+      warnings.push('Breakdowns limited to the first days. Shorten the range.');
+    if (!isWeb && meta.detailsTruncated)
       warnings.push(
         'Breakdowns and exports limited to ' + fmt(meta.detailLimit) + ' rows. Shorten the range.',
       );
     $('status').className = warnings.length ? 'warn' : '';
     $('status').textContent = [
-      known + ' of ' + days.length + ' days reconciled',
+      isWeb
+        ? webFirst
+          ? known + ' days of page views since ' + date(webFirst, true)
+          : 'No page-view days reconciled yet'
+        : known + ' of ' + days.length + ' days reconciled',
       ...warnings,
       'UTC',
     ].join(' · ');
     icon($('status'), warnings.length ? 'warn' : 'check');
-    for (const r of rows) {
+    for (const r of chartRows) {
       const counts = byDay.get(r.day)?.counts;
       if (counts) counts.set(r.event, (counts.get(r.event) || 0) + r.estimated_events);
     }
-    for (const r of offline ? rows : snapshot.daily) {
+    for (const r of isWeb ? chartRows : offline ? rows : snapshot.daily) {
       const d = byDay.get(r.day);
       if (d) d.counts.set('', (d.counts.get('') || 0) + r.estimated_events);
     }
@@ -1240,22 +1387,24 @@ footer{padding:20px 0;max-width:75ch}
       reliability: ['operation_failed', 'github_signin_completed', 'share_opened'],
       performance: ['page_loaded', 'analysis_completed', 'operation_failed'],
     };
-    const choices = [
-      '',
-      ...(site === 'landing'
-        ? ['landing_opened', 'page_loaded', 'landing_cta_clicked']
-        : focus[section] || ['app_opened', 'feature_opened', 'layout_opened']),
-    ];
-    if (!metric && focus[section]) metric = choices[1];
-    if (!choices.includes(metric) || meta.detailsTruncated) metric = '';
+    const choices = isWeb
+      ? ['page_views', 'visits']
+      : [
+          '',
+          ...(site === 'landing'
+            ? ['landing_opened', 'page_loaded', 'landing_cta_clicked']
+            : focus[section] || ['app_opened', 'feature_opened', 'layout_opened']),
+        ];
+    if (!metric && (isWeb || focus[section])) metric = isWeb ? choices[0] : choices[1];
+    if (!choices.includes(metric) || (!isWeb && meta.detailsTruncated)) metric = '';
     let selection;
     $('metrics').replaceChildren();
     for (const k of choices) {
-      const n = sum(k ? byEvent(totals, k) : totals);
+      const n = sum(k ? byEvent(chartTotals, k) : chartTotals);
       const btn = node('button', 'stat', k ? titleOf(k) : 'Estimated events');
       btn.type = 'button';
       btn.setAttribute('aria-pressed', String(metric === k));
-      btn.disabled = !!(meta.detailsTruncated && k);
+      btn.disabled = !!(!isWeb && meta.detailsTruncated && k);
       btn.append(node('b', '', known ? fmt(n) : 'N/A'));
       const change = btn.disabled ? null : delta(days, k);
       const sub = node('small');
@@ -1277,13 +1426,42 @@ footer{padding:20px 0;max-width:75ch}
       };
       $('metrics').append(btn);
     }
+    if (isWeb) {
+      const views = sum(byEvent(webTotals, 'page_views'));
+      const visits = sum(byEvent(webTotals, 'visits'));
+      const countries = group(
+        webParts.filter((r) => r.kind === 'country'),
+        (r) => r.key,
+      );
+      for (const [title, value, note] of [
+        [
+          'Countries',
+          known ? fmt(countries.length) : 'N/A',
+          countries.length
+            ? 'Top: ' + countryName(countries[0][0]) + ' ' + pct(countries[0][1], views)
+            : 'No countries yet',
+        ],
+        [
+          'Pages per visit',
+          known && visits ? (views / visits).toFixed(2) : 'N/A',
+          'Page views ÷ visits',
+        ],
+      ]) {
+        const btn = node('button', 'stat', title);
+        btn.type = 'button';
+        btn.disabled = true;
+        btn.append(node('b', '', value), node('small', '', note));
+        $('metrics').append(btn);
+      }
+    }
     function draw() {
       for (const d of days) {
         d.app = 0;
         d.landing = 0;
       }
       const source =
-        selection?.records ?? (metric ? byEvent(rows, metric) : offline ? rows : snapshot.daily);
+        selection?.records ??
+        (metric ? byEvent(chartRows, metric) : offline ? rows : snapshot.daily);
       for (const r of source) {
         const d = byDay.get(r.day);
         if (d && !d.missing) d[r.site] += r.estimated_events;
@@ -1340,7 +1518,7 @@ footer{padding:20px 0;max-width:75ch}
       rows,
       totals,
       days,
-      meta.detailsTruncated
+      (isWeb ? web.truncated : meta.detailsTruncated)
         ? undefined
         : (label, records) => {
             selection = { label, records };
@@ -1349,8 +1527,39 @@ footer{padding:20px 0;max-width:75ch}
             draw();
             $('chart-title').scrollIntoView?.({ block: 'center' });
           },
+      {
+        parts: webParts,
+        totals: webTotals,
+        first: webFirst,
+        gaps: webMissing.filter((d) => webFirst && d > webFirst),
+      },
     );
-    exportLinks(rows);
+    exportLinks(
+      rows,
+      [
+        ...web.daily
+          .filter((r) => inRange(r))
+          .map((r) => ({
+            period: r.day,
+            site: r.site,
+            kind: 'total',
+            key: '',
+            page_views: r.page_views,
+            visits: r.visits,
+          })),
+        ...web.breakdowns
+          .filter((r) => inRange(r))
+          .map((r) => ({
+            period: r.day,
+            site: r.site,
+            kind: r.kind,
+            key: r.key,
+            page_views: r.page_views,
+            visits: r.visits,
+          })),
+      ],
+      webMissing,
+    );
   }
   $('show-days').onclick = () => {
     $('daily-table').hidden = !$('daily-table').hidden;

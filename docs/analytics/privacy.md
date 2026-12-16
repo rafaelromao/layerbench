@@ -86,6 +86,9 @@ Checked 2026-12-16. None of this is a legal review.
 - [x] Pass relevant unit/E2E tests and operator approval before production enablement.
   *Approved 2026-12-14; Web Analytics accepted 2026-12-16.*
 
+Page views also reach the private daily aggregates: per site and day, the total, countries,
+first path segments, referring hosts and device types Cloudflare counted, with no visitor
+identifier, full path, query string or fragment. They are retained like the other daily totals.
 Provider retention: Cloudflare Web Analytics about six months (184 days configured), Analytics
 Engine three months; plus private daily aggregates in dedicated D1 storage within Free limits. No
 raw event archive. Disable ingestion/collection and page counting independently if quotas, privacy

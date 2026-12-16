@@ -165,6 +165,52 @@ To disable the dashboard, render `off`, deploy `dashboard.json`, and verify 404.
 token should trigger that stop first, then rotation. Dashboard requests consume the shared
 Workers Free quota and D1 reads; prefer short ranges and check the account usage after use.
 
+## Page views in the dashboards
+
+The daily aggregation job also copies Cloudflare Web Analytics page views into the same D1
+database, so one place shows both product events and traffic: `web_traffic` (daily totals,
+countries, first path segments, referring hosts and device types; counts only, no visitor
+identifiers) and `web_traffic_days` (the site-days reconciled; a day without a row is unknown,
+not zero). The job reuses the Account Analytics Read token it already holds (`CF_ANALYTICS_TOKEN`)
+to call the account's GraphQL API, so no new secret exists. It asks for one complete UTC day of
+one site per query, fails closed on errors, truncation or odd values, and never replaces a day
+with a partial answer. Paths keep only their first segment, so share, snapshot and layout
+identifiers never leave Cloudflare.
+
+Each site has a Web Analytics `siteTag`. It differs from the public token in the page's beacon
+snippet, and a wrong tag returns no rows without an error. List them from the API with the read
+token typed at a hidden prompt, and match each to its host (`layerbench.github.io` is the app,
+`rafaelromao.github.io` the landing page):
+
+```sh
+read -rsp 'Analytics read token: ' CF_ANALYTICS_TOKEN; echo
+curl -s https://api.cloudflare.com/client/v4/graphql -H "Authorization: Bearer $CF_ANALYTICS_TOKEN" \
+  -H 'Content-Type: application/json' --data "$(jq -n --arg a "$CF_ACCOUNT_ID" --arg s "$(date -u -d '-6 days' +%F)" \
+  '{query:"query($a:String!,$s:Date!){viewer{accounts(filter:{accountTag:$a}){rumPageloadEventsAdaptiveGroups(limit:20,filter:{date_geq:$s}){count dimensions{siteTag requestHost}}}}}",variables:{a:$a,s:$s}}')"
+unset CF_ANALYTICS_TOKEN
+```
+
+Apply the new migration before deploying, then render the aggregation config with the tags and
+the first complete UTC day that has page views (the day after the beacon went live). The tags
+stay out of the repository, like the database id. The cron grows from eight to sixteen minutes:
+the first eight reconcile events, one day each, and the next eight page views, one day each, so
+each run stays inside the Free 10 ms CPU limit.
+
+```sh
+wr d1 migrations apply AGGREGATES --remote -c "$cfg/aggregate.json"   # 0003_web_traffic.sql
+export WEB_ANALYTICS_FIRST_DAY=2026-12-17 WEB_ANALYTICS_APP_TAG=<app siteTag> WEB_ANALYTICS_LANDING_TAG=<landing siteTag>
+cfg=$(node worker/analytics/config.mjs "$stage" "$id" daily "$first")
+wr deploy -c "$cfg/aggregate.json"
+```
+
+Verify on staging first: the nightly runs write `web_traffic` rows for each configured site and
+day on or after the first day; a day with no visits stores a zero total; a wrong tag or token
+fails the run with only a fixed stage name; the dashboards' **Web traffic** tab shows the days,
+and an unreconciled day is hatched, not zero. Unset the three variables and render again to stop
+the import: the cron returns to eight minutes and existing rows stay. Page views come from
+browsers that run Cloudflare's script, honor the essential switch, opt-out and Global Privacy
+Control, and are estimates: they will not match product event counts.
+
 ## Monitoring, retention and rollback
 
 Run `node worker/analytics/monitor.mjs` with `CF_ACCOUNT_ID` and a local Account Analytics

@@ -88,6 +88,34 @@ test('the daily job fires on eight consecutive minutes, one for each day it can 
   assert.deepEqual(crons('production'), ['17-24 3 * * *']);
   assert.deepEqual(crons('staging'), ['41-48 3 * * *']);
 });
+test('page views add eight minutes to the cron and need valid site tags', () => {
+  const web = { firstDay: '2026-01-02', appTag: 'a'.repeat(32), landingTag: 'b'.repeat(32) };
+  const pair = configs('production', id, 'daily', '2026-01-01', undefined, web);
+  assert.deepEqual(pair.aggregate.triggers.crons, ['17-32 3 * * *']);
+  assert.deepEqual(
+    [
+      pair.aggregate.vars.WEB_ANALYTICS_FIRST_DAY,
+      pair.aggregate.vars.WEB_ANALYTICS_APP_TAG,
+      pair.aggregate.vars.WEB_ANALYTICS_LANDING_TAG,
+    ],
+    ['2026-01-02', web.appTag, web.landingTag],
+  );
+  assert.deepEqual(
+    configs('staging', id, 'daily', '2026-01-01', undefined, web).aggregate.triggers.crons,
+    ['41-56 3 * * *'],
+  );
+  assert.equal(
+    configs('production', id, 'daily', '2026-01-01').aggregate.vars.WEB_ANALYTICS_FIRST_DAY,
+    undefined,
+  );
+  for (const bad of [
+    { ...web, appTag: 'tag' },
+    { ...web, firstDay: '2025-12-31' },
+    { ...web, appTag: undefined, landingTag: undefined },
+  ])
+    assert.throws(() => configs('production', id, 'daily', '2026-01-01', undefined, bad));
+  assert.throws(() => configs('production', id, 'collect', undefined, undefined, web));
+});
 test('can stop ingestion independently and reject malformed recovery commands', () => {
   const pair = configs('staging', id, 'drain', '2026-01-01');
   assert.equal(pair.ingest.vars.ANALYTICS_ENABLED, 'false');

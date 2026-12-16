@@ -35,6 +35,15 @@ Web Analytics is excluded by the [payload audit](../../docs/analytics/decision.m
   payload caps protect queries from unexpectedly large responses. The job attempts every day independently and reports failed UTC dates and fixed failure stages at the end;
   No raw provider errors, response bodies or credentials are included. Rerun failed dates within the native retention window. A removed bundled layout may need
   a reviewed historical allowlist before older days can be reconciled.
+- Web traffic (`web-traffic.ts`, migration `0003_web_traffic.sql`) copies Cloudflare Web Analytics
+  page views into `web_traffic` and `web_traffic_days` with the same `CF_ANALYTICS_TOKEN`,
+  through the account's GraphQL API, one complete UTC day and site per query. It runs only when
+  `WEB_ANALYTICS_FIRST_DAY` and a site tag (`WEB_ANALYTICS_APP_TAG`, `WEB_ANALYTICS_LANDING_TAG`) are
+  set, on the eight cron minutes after the event runs (sixteen in all). Keys are bounded and
+  normalized: ISO country, first path segment, referring host, device type; a long tail folds into
+  one `(other)` row and the total stays whole. Sampling weights apply. A GraphQL error, an extra
+  account, a group at its fetch limit or an odd count rejects the whole site-day and keeps the
+  previous one. A zero-view day is stored as a zero total.
 - Monitor total D1 size and account read/write/query quotas; no automatic deletion is
   configured. Retention remains indefinite within the free-plan limits. On a quota
   incident disable aggregation and ingestion before affecting sharing/auth.

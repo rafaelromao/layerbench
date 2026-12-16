@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export function configs(stage, id, mode = 'off', first, backfill) {
+export function configs(stage, id, mode = 'off', first, backfill, web) {
   if (
     !['staging', 'production'].includes(stage) ||
     !['off', 'collect', 'daily', 'drain'].includes(mode)
@@ -26,6 +26,16 @@ export function configs(stage, id, mode = 'off', first, backfill) {
       Date.now() - Date.parse(backfill) >= 81 * 86400000)
   )
     throw Error('Invalid backfill');
+  const tag = /^[a-f0-9]{32}$/i;
+  if (
+    web &&
+    (!daily ||
+      !valid(web.firstDay) ||
+      web.firstDay < first ||
+      !(web.appTag || web.landingTag) ||
+      [web.appTag, web.landingTag].some((value) => value && !tag.test(value)))
+  )
+    throw Error('Invalid web traffic');
   const staging = stage === 'staging';
   const suffix = staging ? '-staging' : '';
   const dataset = staging ? 'layerbench_events_staging_v1' : 'layerbench_events_v1';
@@ -56,8 +66,16 @@ export function configs(stage, id, mode = 'off', first, backfill) {
   if (daily) {
     aggregate.vars.FIRST_COMPLETE_DAY = first;
     if (backfill) aggregate.vars.BACKFILL_DAY = backfill;
-    // Eight consecutive minutes: one run for each day (RUNS_PER_NIGHT in aggregate.ts).
-    aggregate.triggers.crons = [staging ? '41-48 3 * * *' : '17-24 3 * * *'];
+    // Eight consecutive minutes: one run for each day (RUNS_PER_NIGHT in aggregate.ts). With web
+    // traffic, eight more follow, one for each day of page views.
+    const runs = web ? 16 : 8;
+    const start = staging ? 41 : 17;
+    aggregate.triggers.crons = [`${start}-${start + runs - 1} 3 * * *`];
+    if (web) {
+      aggregate.vars.WEB_ANALYTICS_FIRST_DAY = web.firstDay;
+      if (web.appTag) aggregate.vars.WEB_ANALYTICS_APP_TAG = web.appTag;
+      if (web.landingTag) aggregate.vars.WEB_ANALYTICS_LANDING_TAG = web.landingTag;
+    }
   }
   const dashboard = load('wrangler.dashboard.jsonc', 'AGGREGATES');
   dashboard.vars.DASHBOARD_ENABLED = String(daily);
@@ -65,7 +83,19 @@ export function configs(stage, id, mode = 'off', first, backfill) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const pair = configs(...process.argv.slice(2));
+  const [stage, id, mode, first, backfill] = process.argv.slice(2);
+  // Site tags identify the two Web Analytics sites to the account's GraphQL API. They are read
+  // from the environment, so they stay out of the repository like the database id.
+  const { WEB_ANALYTICS_FIRST_DAY: firstDay, WEB_ANALYTICS_APP_TAG: appTag } = process.env;
+  const landingTag = process.env.WEB_ANALYTICS_LANDING_TAG;
+  const pair = configs(
+    stage,
+    id,
+    mode,
+    first,
+    backfill,
+    firstDay ? { firstDay, appTag, landingTag } : undefined,
+  );
   const folder = mkdtempSync(resolve(tmpdir(), 'layerbench-analytics-'));
   for (const [name, c] of Object.entries(pair))
     writeFileSync(resolve(folder, `${name}.json`), JSON.stringify(c, null, 2), { mode: 0o600 });
