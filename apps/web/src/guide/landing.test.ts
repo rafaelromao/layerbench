@@ -342,6 +342,7 @@ describe('landing analytics preferences', () => {
     active = true,
     failRead = false,
     failWrite = false,
+    beacon = false,
   }: {
     path?: string;
     deliver?: boolean;
@@ -351,12 +352,14 @@ describe('landing analytics preferences', () => {
     active?: boolean;
     failRead?: boolean;
     failWrite?: boolean;
+    beacon?: boolean;
   } = {}) {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     if (active) doc.documentElement.dataset.analyticsEnabled = 'true';
     if (deliver)
       doc.documentElement.dataset.analyticsOrigin =
         'https://layerbench-analytics-staging.rafaelromao.workers.dev';
+    if (beacon) doc.documentElement.dataset.webAnalyticsToken = 'a'.repeat(32);
     const fetch = vi.fn(async () => undefined);
     const browser = new EventTarget();
     const getItem = vi.fn((name: string) => {
@@ -417,7 +420,7 @@ describe('landing analytics preferences', () => {
     const state = start({
       deliver: true,
       value: 'all',
-      revision: '1',
+      revision: '2',
       path: '/layerbench/?private#private',
     });
     state.essential.click();
@@ -432,6 +435,30 @@ describe('landing analytics preferences', () => {
         body: JSON.stringify({ version: 1, events: [{ name: 'landing_opened', dimensions: {} }] }),
       }),
     );
+  });
+
+  it("runs Cloudflare's beacon under the essential switch, and blocks it when switched off", () => {
+    const loaded = (state: ReturnType<typeof start>) =>
+      [...state.doc.head.querySelectorAll('script[data-cf-beacon]')].map((s) =>
+        s.getAttribute('src'),
+      );
+    for (const options of [
+      { active: false },
+      { gpc: true },
+      { value: 'none' },
+      { path: '/another/' },
+    ])
+      expect(loaded(start({ deliver: true, beacon: true, ...options }))).toEqual([]);
+    expect(loaded(start({ deliver: true }))).toEqual([]);
+    const state = start({ deliver: true, beacon: true });
+    expect(loaded(state)).toEqual(['https://static.cloudflareinsights.com/beacon.min.js']);
+    state.essential.click();
+    const policies = state.doc.head.querySelectorAll('meta[http-equiv]');
+    expect(policies[policies.length - 1].getAttribute('content')).toBe(
+      'connect-src https://layerbench-analytics-staging.rafaelromao.workers.dev/api/analytics',
+    );
+    state.essential.click();
+    expect(loaded(state)).toHaveLength(1);
   });
 
   it('has equal buttons and keeps the bar hidden in the shipped page', () => {
@@ -462,7 +489,7 @@ describe('landing analytics preferences', () => {
   });
 
   it.each(['all', 'essential', 'none'])('restores a stored %s choice', (value) => {
-    const state = start({ value, revision: value === 'all' ? '1' : null });
+    const state = start({ value, revision: value === 'all' ? '2' : null });
     expect(state.bar.hidden).toBe(true);
     expect(state.essential.checked).toBe(value !== 'none');
     expect(state.optional.checked).toBe(value === 'all');
@@ -477,7 +504,7 @@ describe('landing analytics preferences', () => {
     expect(active.bar.hidden).toBe(false);
     expect(active.optional.checked).toBe(false);
     active.allow.click();
-    expect(active.setItem).toHaveBeenCalledWith(notice, '1');
+    expect(active.setItem).toHaveBeenCalledWith(notice, '2');
     expect(active.optional.checked).toBe(true);
     expect(start({ value: 'off' }).essential.checked).toBe(false);
     expect(start({ value: 'on' }).bar.hidden).toBe(false);
@@ -485,7 +512,7 @@ describe('landing analytics preferences', () => {
 
   it('fails closed with GPC, malformed storage, read failure or failed write', () => {
     for (const state of [
-      start({ gpc: true, value: 'all', revision: '1' }),
+      start({ gpc: true, value: 'all', revision: '2' }),
       start({ value: 'bad' }),
       start({ failRead: true }),
     ]) {
@@ -493,7 +520,7 @@ describe('landing analytics preferences', () => {
       expect(state.essential.checked).toBe(false);
       expect(state.optional.checked).toBe(false);
     }
-    const state = start({ value: 'all', revision: '1', failWrite: true });
+    const state = start({ value: 'all', revision: '2', failWrite: true });
     state.essential.click();
     expect(state.essential.checked).toBe(false);
     expect(state.optional.checked).toBe(false);
@@ -518,7 +545,7 @@ describe('landing analytics preferences', () => {
     other.getItem.mockImplementation((name) => (name === key ? 'all' : null));
     other.browser.dispatchEvent(new StorageEvent('storage', { key }));
     expect(other.optional.checked).toBe(false);
-    other.getItem.mockImplementation((name) => (name === key ? 'all' : '1'));
+    other.getItem.mockImplementation((name) => (name === key ? 'all' : '2'));
     other.browser.dispatchEvent(new StorageEvent('storage', { key: notice }));
     expect(other.bar.hidden).toBe(true);
     expect(other.optional.checked).toBe(true);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { contentSecurityPolicy } from '../../vite.config.js';
+import { BEACON_REPORT, BEACON_SCRIPT } from '../analytics/beacon.js';
 import { keymapUrl, RAW_ORIGIN } from './keymap-url.js';
 
 const AUTH = 'https://auth.example.com';
@@ -25,6 +26,15 @@ describe("the built page's content security policy", () => {
       '*',
     ])
       expect(() => contentSecurityPolicy(AUTH, other)).toThrow();
+  });
+  it("adds Cloudflare's beacon as one script and one report address, only when configured", () => {
+    const collector = 'https://layerbench-analytics.rafaelromao.workers.dev';
+    const policy = contentSecurityPolicy(AUTH, collector, true);
+    expect(policy).toContain(`script-src 'self' ${BEACON_SCRIPT};`);
+    expect(policy).toContain(` ${BEACON_REPORT};`);
+    expect(policy.replace(` ${BEACON_SCRIPT}`, '').replace(` ${BEACON_REPORT}`, '')).toBe(
+      contentSecurityPolicy(AUTH, collector),
+    );
   });
   it('lets the page ask the host an address is fetched from, so Import works there', () => {
     // The dev server sends no policy, so nothing else shows the browser blocking a fetch.

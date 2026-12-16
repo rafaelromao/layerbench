@@ -47,7 +47,8 @@ export function AnalyticsPreference() {
           : analyticsConfigured()
             ? 'You can turn either tier off at any time.'
             : 'Analytics are not active in this build.'}{' '}
-        Your layouts, corpora, rules and GitHub account data are never included in analytics. The
+        Cloudflare Web Analytics counts page views and visitor countries for this site. Your
+        layouts, corpora, rules and GitHub account data are never included in analytics. The
         separate landing page has its own preference.
       </p>
       <a className="link text-xs" href="https://rafaelromao.github.io/layerbench/#privacy">

@@ -13,8 +13,9 @@ disable both tiers. Preferences are not identifiers. Separate app and landing ke
 the choices independent, including in local preview. The landing origin rafaelromao.github.io
 is shared with other project pages; namespacing avoids collisions, not same-origin access.
 
-The proposed essential tier contains app_opened, feature_opened and landing_opened with
-bounded route/feature values only. All remaining events are optional. In particular,
+The essential tier contains app_opened, feature_opened and landing_opened with
+bounded route/feature values only, and Cloudflare Web Analytics page views and visitor countries
+on both sites under the same essential switch. All remaining events are optional. In particular,
 operation_failed can reveal an attempt to sign in, share or submit and is not audience measurement.
 The proposed basis is limited audience measurement with objection, where an exemption or
 legitimate interest is actually applicable. Neither eligibility nor anonymity is established by
@@ -41,6 +42,12 @@ explicitly stored IP addresses. Provider traffic measurement may process request
 the exact provider fields and purposes before enabling it. Do not promise full anonymity merely
 because an analytics provider is cookieless.
 
+Cloudflare Web Analytics, under the essential switch, receives page paths (no query strings or
+fragments; share codes and sign-in codes are not reported) and visitor country, plus performance
+and DOM signals its beacon collects. Its script runs in the app's origin and can read what the page
+can; the operator accepted that risk on 2026-12-16. CSP allows only that script URL and its report
+address. Withdrawal adds a policy blocking the report address; GPC prevents loading.
+
 Do not add tracking cookies or session recordings. Use memory-only bounded batches, omit
 credentials and referrer, and discard pending events of withdrawn tiers. Drop failures; no offline queue.
 
@@ -57,22 +64,29 @@ Checked 2026-12-16. None of this is a legal review.
   terms do not mention LGPD.*
 - [x] Verify actual Web Analytics payloads and headers on both origins, including synthetic private
   URL state, generated share entry documents, route changes, performance entries and DOM selectors.
-  *The beacon failed this audit and is not loaded ([decision](decision.md)). First-party payloads
-  were checked on both live sites with requests intercepted; share entry documents were not.*
+  *Audited 2026-12-13 and again 2026-12-16 on the live app with requests intercepted: reports named
+  page paths only; long and short share links, sign-in returns, queries and fragments carried no
+  canary. The DOM selector signal and same-origin script access remain; accepted 2026-12-16
+  ([decision](decision.md)). First-party payloads were checked on both live sites.*
 - [x] Review the SPA's script trust boundary: it holds GitHub credentials and currently permits
   only same-origin scripts. A third-party script is not isolated from the app by CSP; do not add
   it without an explicit security review and a safe isolation design. Prefer sanitized first-party
   route events if safe beacon operation cannot be proven. Document measurement gaps.
-  *No third-party script was added.*
+  *The operator accepted the beacon on 2026-12-16; CSP allows only its script URL and report
+  address. No other third-party script is added.*
 - [x] Verify post-opt-out and GPC behavior, including already-loaded scripts and cross-tab changes;
   if a beacon cannot be stopped, do not load it in that document.
-  *Opt-out and GPC on both live sites; cross-tab changes by test.*
+  *On withdrawal a second CSP blocks the beacon report address; switching off before load adds no
+  script; GPC and malformed storage fail closed. Tests, plus the built app and published landing
+  page in Brave with requests intercepted.*
 - [x] Publish accurate provider/retention disclosures, configure site tokens, validate GraphQL/SQL
   access and Free-tier budgets. Keep analytics independent from authentication and sharing.
-  *No site tokens: there is no Web Analytics site. Budgets are checked by hand with `monitor.mjs`.*
+  *Site tokens are repository variables; notice revision 2. Cloudflare Web Analytics keeps page
+  measurements about six months (184 days configured). Budgets are checked with `monitor.mjs`.*
 - [x] Pass relevant unit/E2E tests and operator approval before production enablement.
-  *Approved 2026-12-14.*
+  *Approved 2026-12-14; Web Analytics accepted 2026-12-16.*
 
-Planned retention: provider-native raw retention only, plus private daily aggregates in dedicated
-D1 storage within Free limits. No raw event archive. Disable ingestion/collection independently if
-quotas, privacy or reliability checks fail.
+Provider retention: Cloudflare Web Analytics about six months (184 days configured), Analytics
+Engine three months; plus private daily aggregates in dedicated D1 storage within Free limits. No
+raw event archive. Disable ingestion/collection and page counting independently if quotas, privacy
+or reliability checks fail.
