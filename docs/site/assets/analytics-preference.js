@@ -1,8 +1,8 @@
-// Only the deployment workflow can configure delivery. No provider scripts.
+// Only the deployment workflow can configure delivery, and Cloudflare's Web Analytics beacon.
 (() => {
   const key = 'layerbench:analytics:landing';
   const notice = `${key}:notice`;
-  const revision = '1';
+  const revision = '2';
   const essential = document.querySelector('#analytics-essential');
   const optional = document.querySelector('#analytics-optional');
   const status = document.querySelector('#analytics-status');
@@ -16,6 +16,34 @@
     window.top === window.self &&
     window.location.origin === 'https://rafaelromao.github.io' &&
     /^\/layerbench\/?$/.test(window.location.pathname);
+
+  const origin = document.documentElement.dataset.analyticsOrigin;
+  const collector = /^https:\/\/layerbench-analytics(?:-staging)?\.rafaelromao\.workers\.dev$/.test(
+    origin ?? '',
+  );
+  const token = document.documentElement.dataset.webAnalyticsToken;
+  let beacon = 'idle';
+
+  // Page views and countries, under the essential switch. A loaded script cannot be unloaded, so
+  // switching off adds a policy that leaves only our collector: whatever it sends is refused.
+  function updateBeacon(choice) {
+    if (!configured || !collector || !/^[0-9a-f]{32}$/.test(token ?? '')) return;
+    const allowed = choice !== 'none' && choice !== 'unavailable';
+    if (beacon === 'idle' && allowed) {
+      const script = document.createElement('script');
+      script.type = 'module';
+      script.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+      script.dataset.cfBeacon = JSON.stringify({ token });
+      document.head.append(script);
+      beacon = 'loaded';
+    } else if (beacon === 'loaded' && !allowed) {
+      const block = document.createElement('meta');
+      block.httpEquiv = 'Content-Security-Policy';
+      block.content = `connect-src ${origin}/api/analytics`;
+      document.head.append(block);
+      beacon = 'stopped';
+    }
+  }
 
   function preference() {
     if (storageFailed || navigator.globalPrivacyControl === true) return 'unavailable';
@@ -44,6 +72,7 @@
         ? 'You can turn either tier off at any time.'
         : 'Analytics are not active on this page.';
     bar.hidden = !configured || dismissed || choice !== 'unset';
+    updateBeacon(choice);
   }
 
   function choose(choice) {
@@ -86,13 +115,7 @@
   });
   refresh();
 
-  const origin = document.documentElement.dataset.analyticsOrigin;
-  if (
-    !configured ||
-    !origin ||
-    !/^https:\/\/layerbench-analytics(?:-staging)?\.rafaelromao\.workers\.dev$/.test(origin)
-  )
-    return;
+  if (!configured || !collector) return;
   function send(name, dimensions) {
     const choice = preference();
     if (

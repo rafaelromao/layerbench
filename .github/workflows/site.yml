@@ -125,6 +125,7 @@ jobs:
           VITE_SNAPSHOT_SHARING_ENABLED: ${{ vars.VITE_SNAPSHOT_SHARING_ENABLED }}
           VITE_ANALYTICS_ENABLED: ${{ vars.VITE_ANALYTICS_ENABLED }}
           VITE_ANALYTICS_ORIGIN: ${{ vars.VITE_ANALYTICS_ORIGIN }}
+          VITE_WEB_ANALYTICS_TOKEN: ${{ vars.VITE_WEB_ANALYTICS_TOKEN }}
           VITE_BUILD_COMMIT: ${{ steps.revisions.outputs.app }}
       # The complete site, in a directory of its own: the app, the catalog, the manifest. It fails,
       # and nothing is published, when a community document cannot be read, the catalog is over its

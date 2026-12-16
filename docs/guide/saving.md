@@ -606,13 +606,16 @@ joins everyone's Library once the pull request is merged.
 ## Analytics preferences
 
 Check **Storage** for the app's analytics status. The landing page has its own controls in
-**Privacy and analytics**. LayerBench counts document and feature openings to improve the sites.
-Turn off **Essential usage counts** to stop both tiers. Optional analytics require consent and
-include product actions, public layout IDs, error categories, referral categories and timing
-ranges. Global Privacy Control overrides both settings. Changes stop future delivery; they cannot
-identify your earlier events for removal.
+**Privacy and analytics**. LayerBench counts document and feature openings to improve the sites,
+and Cloudflare's Web Analytics counts page views and visitor countries on each site. Turn off
+**Essential usage counts** to stop both tiers and Cloudflare's page counter. Optional analytics
+require consent and include product actions, public layout IDs, error categories, referral
+categories and timing ranges. Global Privacy Control overrides both settings. Changes stop future
+delivery; they cannot identify your earlier events for removal.
 
 No tracking cookies, visitor IDs, layout documents, custom text, rules or GitHub identity go
-into analytics. Cloudflare processes network information for delivery and rate limits.
-Analytics Engine keeps events for three months. Private daily totals may be retained indefinitely.
-See [Privacy details](https://rafaelromao.github.io/layerbench/#privacy).
+into analytics. Share links and GitHub sign-in codes are not sent to Cloudflare's page counter,
+which receives page addresses without query strings or fragments. Cloudflare processes network
+information for delivery and rate limits. Cloudflare Web Analytics keeps page views for about six
+months; Analytics Engine keeps events for three months. Private daily totals may be retained
+indefinitely. See [Privacy details](https://rafaelromao.github.io/layerbench/#privacy).
