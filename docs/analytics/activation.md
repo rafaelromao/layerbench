@@ -4,10 +4,11 @@
 [event definitions](events.md). This procedure uses GitHub Pages and Cloudflare Free only.
 Cloudflare Web Analytics runs on both sites under the essential switch, with its public site tokens
 in repository variables (`VITE_WEB_ANALYTICS_TOKEN`, `LANDING_WEB_ANALYTICS_TOKEN`). No DNS change,
-hosted dashboard or raw export. No deploy secrets in GitHub Actions. The operator runs Wrangler
-locally from reviewed main.
-Reports come from a read-only CLI kept in the operator's private repository
-(`layerbench-analytics-cli`); its README has terminal setup, D1 Read permission and export syntax.
+raw export or other third-party script. No deploy secrets in GitHub Actions. The operator runs
+Wrangler locally from reviewed main. Reports come from a read-only CLI kept in the operator's
+private repository (`layerbench-analytics-cli`); its README has terminal setup, D1 Read permission
+and export syntax. A private dashboard Worker (`layerbench-analytics-dashboard`) serves the same
+daily aggregates behind a strong token; it is not a public report endpoint and writes nothing.
 
 ## Evidence (2026-12-16 UTC)
 
@@ -19,6 +20,7 @@ Reports come from a read-only CLI kept in the operator's private repository
 | Rate limit | Approximate: of four requests past the limit, two were refused |
 | Daily totals | Production reconciliation; staging failure, recovery and backfill drills |
 | Reports | All five example commands on production; `overview` with a D1 Read token |
+| Dashboard | Unit/jsdom tests, dry-run config, and a local Brave harness; deployed dashboard pending |
 | Quotas | `monitor.mjs`: within limits, apart from the job's known failures on 2026-12-14 (#313) |
 | CPU | Under 10 ms on the collector; the daily job does one day a run |
 
@@ -32,7 +34,7 @@ From the repo root with dependencies installed, Node 22.13+ and Brave:
 
 ```sh
 node --test worker/analytics/config.test.mjs
-pnpm --filter @layerbench/web test src/analytics src/server/aggregate.worker src/server/ingestion.worker src/guide/landing.test.ts src/import/policy.test.ts
+pnpm --filter @layerbench/web test src/analytics src/server/aggregate.worker src/server/ingestion.worker src/server/dashboard.worker src/server/dashboard-page src/guide/landing.test.ts src/import/policy.test.ts
 VITE_ANALYTICS_ENABLED=true VITE_ANALYTICS_ORIGIN=https://layerbench-analytics-staging.rafaelromao.workers.dev VITE_AUTH_ORIGIN=https://layerbench-auth.rafaelromao.workers.dev pnpm --filter @layerbench/web build
 # Omit VITE_WEB_ANALYTICS_TOKEN to exercise a build without the beacon, as forks do.
 BRAVE=/usr/bin/brave node apps/web/scripts/analytics-smoke.mjs
@@ -41,6 +43,7 @@ wr() { WRANGLER_SEND_METRICS=false pnpm dlx wrangler@4.173.1 "$@"; }
 cfg=$(node worker/analytics/config.mjs staging 00000000-0000-0000-0000-000000000000 off)
 wr deploy --dry-run -c "$cfg/ingest.json"
 wr deploy --dry-run -c "$cfg/aggregate.json"
+wr deploy --dry-run -c "$cfg/dashboard.json"
 wr d1 migrations apply AGGREGATES --local --persist-to "$cfg/state" -c "$cfg/aggregate.json"
 ```
 
@@ -56,7 +59,7 @@ live in a private temporary directory, use absolute paths and contain no tokens.
    or any billing prompt. Never point a binding at shares or auth.
 2. For staging only, if absent, run `wr d1 create layerbench-analytics-staging`. Match name
    and UUID in the dashboard before proceeding. Use the function `wr` above. Set `stage=staging`
-   and `id` to its actual UUID. Generate **off** configs; check both `database_id` values.
+   and `id` to its actual UUID. Generate **off** configs; check all three `database_id` values.
 
 ```sh
 cfg=$(node worker/analytics/config.mjs "$stage" "$id" off)
@@ -64,6 +67,7 @@ wr d1 migrations list AGGREGATES --remote -c "$cfg/aggregate.json"
 wr d1 migrations apply AGGREGATES --remote -c "$cfg/aggregate.json"
 wr deploy -c "$cfg/aggregate.json"
 wr deploy -c "$cfg/ingest.json"
+wr deploy -c "$cfg/dashboard.json"
 wr secret put CF_ACCOUNT_ID -c "$cfg/aggregate.json"
 wr secret put CF_ANALYTICS_TOKEN -c "$cfg/aggregate.json"
 ```
@@ -119,6 +123,48 @@ sign-in, shares and offline behavior in Brave. Stop immediately on a privacy or 
 Use the first full UTC day after both sites pass for the schedule. Record site outages and
 partial activation dates privately; one successful SQL response cannot establish site uptime.
 
+## Private dashboard Worker
+
+The read-only dashboard is a separate Worker (`wrangler.dashboard.jsonc`) bound to the same
+`AGGREGATES` D1 database. It renders daily aggregates, breakdowns, missing days, throttle markers
+and budget usage, and exports CSV/JSON. It never collects events, writes D1 or serves a public
+report endpoint. Its switch is `DASHBOARD_ENABLED`; its credential is the Worker secret
+`DASHBOARD_TOKEN` (at least 32 characters). Never put the token in config, repository files,
+shell history, logs, issue comments or a URL query.
+
+In staging (synthetic data only), then production after the same explicit approval as the rest
+of analytics:
+
+```sh
+cfg=$(node worker/analytics/config.mjs "$stage" "$id" off)
+wr deploy -c "$cfg/dashboard.json"
+wr secret put DASHBOARD_TOKEN -c "$cfg/dashboard.json"
+cfg=$(node worker/analytics/config.mjs "$stage" "$id" daily "$first")
+wr deploy -c "$cfg/dashboard.json"
+```
+
+Generate the token in a password manager or with `openssl rand -base64 32` and type it at the
+hidden prompt. The disabled config returns 404. In the enabled config, an unauthenticated request
+returns 401 with a Basic challenge; open the Worker URL in a browser and enter any username (for
+example `operator`) with the token as the password, or use an `Authorization: Bearer` header from
+a private client. Verify: wrong or missing credentials fail; the CSP allows only the response's
+nonce scripts/styles and no network connections; pages load no external resources; range, site
+and tabs work; CSV/JSON exports download; missing, throttled and truncated data are flagged; and
+nothing writes to D1. Rotate by replacing the secret, verifying the new token works and the old
+one fails, then revoking the old value. Optional Cloudflare Zero Trust Access in front of the
+Worker adds another layer if the account already uses it; the Worker token remains required.
+
+Select a metric, feature, layout, route or source to change the daily chart. **Biggest changes**
+ranks gains and losses by absolute difference. A percentage compares the last
+seven days with the preceding seven (equal shorter windows for ranges under 14 days). Missing,
+throttled or partial days suppress comparisons for affected windows. If detail rows are truncated,
+use the overall trend or shorten the range. **All events** searches dimensions locally. Exports
+use the selected date range and site, independent of that search.
+
+To disable the dashboard, render `off`, deploy `dashboard.json`, and verify 404. A compromised
+token should trigger that stop first, then rotation. Dashboard requests consume the shared
+Workers Free quota and D1 reads; prefer short ranges and check the account usage after use.
+
 ## Monitoring, retention and rollback
 
 Run `node worker/analytics/monitor.mjs` with `CF_ACCOUNT_ID` and a local Account Analytics
@@ -151,7 +197,7 @@ dates. Configure available Free notifications, otherwise assign manual checks be
   that date. Never infer zero for missing or expired source days. Never sum users or average
   percentiles. Preserve historical catalog validation when removing bundled IDs.
 - **Stop:** render `off` for the correct stage and UUID, deploy ingestion first, then scheduler
-  to clear cron. `drain` retains scheduling with ingestion off. Disable both site flags and
-  republish. Verify no POST accepted from old tabs and no new browser traffic. Revert via a
+  to clear cron, and deploy `dashboard.json` to return 404. `drain` retains scheduling with
+  ingestion off. Disable both site flags and republish. Verify no POST accepted from old tabs and no new browser traffic. Revert via a
   reviewed PR or deploy last known good disabled code; preserve aggregates and migrations.
   Record gap dates. Re-enable only after renewed approval. Auth and shares take priority.

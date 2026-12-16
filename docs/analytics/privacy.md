@@ -89,4 +89,6 @@ Checked 2026-12-16. None of this is a legal review.
 Provider retention: Cloudflare Web Analytics about six months (184 days configured), Analytics
 Engine three months; plus private daily aggregates in dedicated D1 storage within Free limits. No
 raw event archive. Disable ingestion/collection and page counting independently if quotas, privacy
-or reliability checks fail.
+or reliability checks fail. Operator reporting reads the aggregates only: the read-only CLI with a
+D1 Read token and the private dashboard Worker behind a strong `DASHBOARD_TOKEN` secret. Neither
+collects new data, writes D1 or exposes aggregates publicly.
