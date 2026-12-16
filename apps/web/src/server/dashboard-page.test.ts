@@ -101,6 +101,66 @@ describe('dashboard page', () => {
     expect(page.querySelector<HTMLElement>('#panel-overview')?.hidden).toBe(true);
   });
 
+  it('drills into a feature and keeps missing days distinct from zero', () => {
+    const page = mount(data);
+    page.querySelector<HTMLButtonElement>('#top button')!.click();
+    expect(page.querySelector('#chart-title')?.textContent).toBe('Analyze opens by day');
+    expect(page.querySelector('#site-mix')?.textContent).toContain('App 2');
+    expect(page.querySelector('#metrics')?.textContent).not.toContain('vs prior');
+    const chart = page.querySelector('#chart')!;
+    chart.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+    expect(chart.getAttribute('aria-valuetext')).toContain('Missing day');
+    page.querySelector<HTMLButtonElement>('#lines')!.click();
+    expect(chart.querySelectorAll('circle')).toHaveLength(4);
+  });
+
+  it('compares equal windows only with complete coverage', () => {
+    const complete = {
+      ...data,
+      meta: { ...data.meta, missing: [], throttled: [], partial: false },
+      daily: [
+        { day: '2026-12-14', site: 'app' as const, estimated_events: 4 },
+        { day: '2026-12-15', site: 'app' as const, estimated_events: 6 },
+      ],
+    };
+    expect(mount(complete).querySelector('.stat')?.textContent).toContain('↑ 50%');
+    expect(
+      mount({
+        ...complete,
+        meta: { ...complete.meta, throttled: data.meta.throttled },
+      }).querySelector('.stat')?.textContent,
+    ).not.toContain('vs prior');
+  });
+
+  it('ranks gains and losses by magnitude and drills into the selected layout', () => {
+    const layout = (day: string, publicId: string, estimated_events: number) => ({
+      day,
+      site: 'app' as const,
+      event: 'layout_opened',
+      dimensions: JSON.stringify({ publicId, layoutType: 'bundled' }),
+      estimated_events,
+    });
+    const page = mount({
+      ...data,
+      meta: { ...data.meta, missing: [], throttled: [], partial: false },
+      details: [
+        layout('2026-12-13', 'sturdy', 100),
+        layout('2026-12-14', 'romak', 10),
+        layout('2026-12-15', 'romak', 3),
+        layout('2026-12-15', 'qwerty', 4),
+      ],
+    });
+    page.querySelector<HTMLButtonElement>('#popular .switch button:last-child')!.click();
+    const rows = page.querySelectorAll('#popular .change');
+    expect(rows).toHaveLength(2);
+    expect(rows[0].textContent).toContain('-7');
+    expect(rows[1].textContent).toContain('+4');
+    rows[0].querySelector('button')!.click();
+    expect(page.querySelector('#chart-title')?.textContent).toContain('romak');
+    expect(page.querySelector('#site-mix')?.textContent).toContain('App 13');
+    expect(mount(data).querySelector('#popular .switch')).toBeNull();
+  });
+
   it('shows teaching empty states when there are no events', () => {
     document.body.innerHTML = '';
     window.history.replaceState(null, '', '/');

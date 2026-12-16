@@ -151,6 +151,13 @@ nothing writes to D1. Rotate by replacing the secret, verifying the new token wo
 one fails, then revoking the old value. Optional Cloudflare Zero Trust Access in front of the
 Worker adds another layer if the account already uses it; the Worker token remains required.
 
+Select a metric, feature, layout, route or source to change the daily chart. **Biggest changes**
+ranks gains and losses by absolute difference. A percentage compares the last
+seven days with the preceding seven (equal shorter windows for ranges under 14 days). Missing,
+throttled or partial days suppress comparisons for affected windows. If detail rows are truncated,
+use the overall trend or shorten the range. **All events** searches dimensions locally. Exports
+use the selected date range and site, independent of that search.
+
 To disable the dashboard, render `off`, deploy `dashboard.json`, and verify 404. A compromised
 token should trigger that stop first, then rotation. Dashboard requests consume the shared
 Workers Free quota and D1 reads; prefer short ranges and check the account usage after use.
