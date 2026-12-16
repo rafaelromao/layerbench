@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { configs } from './config.mjs';
+import { publishLanding } from './landing.mjs';
 import { usage } from './monitor.mjs';
 
 test('usage distinguishes missing groups from zero and flags pressure', async () => {
@@ -24,6 +25,26 @@ test('usage distinguishes missing groups from zero and flags pressure', async ()
 });
 
 const id = '00000000-0000-0000-0000-000000000000';
+test("the landing page gets Cloudflare's beacon only with a valid site token", () => {
+  const html =
+    "<html data-analytics-enabled=\"false\">default-src 'none'; script-src 'self'; </html>";
+  const env = {
+    LANDING_ANALYTICS_ENABLED: 'true',
+    VITE_ANALYTICS_ORIGIN: 'https://layerbench-analytics.rafaelromao.workers.dev',
+  };
+  assert.doesNotMatch(publishLanding(html, env), /cloudflareinsights|web-analytics/);
+  const page = publishLanding(html, { ...env, LANDING_WEB_ANALYTICS_TOKEN: 'b'.repeat(32) });
+  assert.match(page, /data-web-analytics-token="b{32}"/);
+  assert.match(
+    page,
+    /script-src 'self' https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js;/,
+  );
+  assert.match(
+    page,
+    /connect-src \S+\/api\/analytics https:\/\/cloudflareinsights\.com\/cdn-cgi\/rum;/,
+  );
+  assert.throws(() => publishLanding(html, { ...env, LANDING_WEB_ANALYTICS_TOKEN: '"><x' }));
+});
 test('no shared deployment names, datasets or throttles; both defaults fail closed', () => {
   const prod = configs('production', id);
   const stage = configs('staging', id);

@@ -4,6 +4,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AnalyticsConsentBar } from './analytics/AnalyticsConsentBar.js';
 import { startAnalytics } from './analytics/client.js';
+import { startWebAnalytics } from './analytics/web-analytics.js';
 import { initGitHubSession, returnFromGitHub } from './auth/github-session.js';
 import { AnalysisClientProvider, CustomCorporaProvider } from './engine/client-context.js';
 import './index.css';
@@ -26,6 +27,8 @@ if (!framed) {
 
   // Before the router reads the address: back to the page the user signed in from.
   const back = returnFromGitHub();
+  // After it: the address no longer carries the sign-in code.
+  startWebAnalytics(import.meta.env.VITE_WEB_ANALYTICS_TOKEN);
   void initGitHubSession(back);
 
   const router = createAppRouter();

@@ -2,7 +2,7 @@
 export const ANALYTICS_PREFERENCE = 'layerbench:analytics:app';
 // Shared disclosure revision, never a visitor identifier.
 const NOTICE = `${ANALYTICS_PREFERENCE}:notice`;
-const REVISION = '1';
+const REVISION = '2';
 const CHANGED = 'layerbench:analytics-changed';
 let storageFailed = false;
 

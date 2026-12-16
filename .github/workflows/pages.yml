@@ -44,6 +44,7 @@ jobs:
         env:
           LANDING_ANALYTICS_ENABLED: ${{ vars.LANDING_ANALYTICS_ENABLED }}
           VITE_ANALYTICS_ORIGIN: ${{ vars.VITE_ANALYTICS_ORIGIN }}
+          LANDING_WEB_ANALYTICS_TOKEN: ${{ vars.LANDING_WEB_ANALYTICS_TOKEN }}
         run: node worker/analytics/landing.mjs _site/index.html
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:

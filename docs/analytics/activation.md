@@ -2,18 +2,20 @@
 
 **Enabled in production since 2026-12-14.** Read [decision](decision.md), [privacy](privacy.md) and
 [event definitions](events.md). This procedure uses GitHub Pages and Cloudflare Free only.
-No Web Analytics site, token, DNS change, raw export or third-party script. No deploy secrets in
-GitHub Actions. The operator runs Wrangler locally from reviewed main. Reports come from a
-read-only CLI kept in the operator's private repository (`layerbench-analytics-cli`); its README
-has terminal setup, D1 Read permission and export syntax. A private dashboard Worker
-(`layerbench-analytics-dashboard`) serves the same daily aggregates behind a strong token; it is
-not a public report endpoint and writes nothing.
+Cloudflare Web Analytics runs on both sites under the essential switch, with its public site tokens
+in repository variables (`VITE_WEB_ANALYTICS_TOKEN`, `LANDING_WEB_ANALYTICS_TOKEN`). No DNS change,
+raw export or other third-party script. No deploy secrets in GitHub Actions. The operator runs
+Wrangler locally from reviewed main. Reports come from a read-only CLI kept in the operator's
+private repository (`layerbench-analytics-cli`); its README has terminal setup, D1 Read permission
+and export syntax. A private dashboard Worker (`layerbench-analytics-dashboard`) serves the same
+daily aggregates behind a strong token; it is not a public report endpoint and writes nothing.
 
 ## Evidence (2026-12-16 UTC)
 
 | Area | Verified |
 |---|---|
 | Preferences | Tests; opt-out and GPC on both live sites |
+| Web Analytics | Built app and published landing page in Brave (intercepted): beacon under the essential switch; withdrawal and GPC block reports |
 | Collector | Staging request battery and kill switch; production traffic accepted |
 | Rate limit | Approximate: of four requests past the limit, two were refused |
 | Daily totals | Production reconciliation; staging failure, recovery and backfill drills |
@@ -34,6 +36,7 @@ From the repo root with dependencies installed, Node 22.13+ and Brave:
 node --test worker/analytics/config.test.mjs
 pnpm --filter @layerbench/web test src/analytics src/server/aggregate.worker src/server/ingestion.worker src/server/dashboard.worker src/server/dashboard-page src/guide/landing.test.ts src/import/policy.test.ts
 VITE_ANALYTICS_ENABLED=true VITE_ANALYTICS_ORIGIN=https://layerbench-analytics-staging.rafaelromao.workers.dev VITE_AUTH_ORIGIN=https://layerbench-auth.rafaelromao.workers.dev pnpm --filter @layerbench/web build
+# Omit VITE_WEB_ANALYTICS_TOKEN to exercise a build without the beacon, as forks do.
 BRAVE=/usr/bin/brave node apps/web/scripts/analytics-smoke.mjs
 pnpm --filter @layerbench/web build
 wr() { WRANGLER_SEND_METRICS=false pnpm dlx wrangler@4.173.1 "$@"; }

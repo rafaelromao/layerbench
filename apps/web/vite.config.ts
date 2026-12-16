@@ -3,6 +3,7 @@ import { extname, resolve, sep } from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { type Connect, defineConfig, loadEnv, type Plugin } from 'vite';
+import { BEACON_REPORT, BEACON_SCRIPT } from './src/analytics/beacon.js';
 import { assertSafeBuildOutput, CHUNK_WARNING_LIMIT_KB } from './src/build/output.js';
 import { RAW_ORIGIN } from './src/import/keymap-url.js';
 import { type AuthEnv, handleAuth } from './src/server/github-auth.js';
@@ -44,7 +45,11 @@ function authOriginFrom(value: string | undefined): string {
  * Import fetches by its address. It is the whole host, not the folder of the community layouts, because
  * an address is the reader's to give; the code refuses every other host before asking.
  */
-export function contentSecurityPolicy(authOrigin: string, analyticsOrigin = ''): string {
+export function contentSecurityPolicy(
+  authOrigin: string,
+  analyticsOrigin = '',
+  webAnalytics = false,
+): string {
   if (
     analyticsOrigin &&
     !/^https:\/\/layerbench-analytics(?:-staging)?\.rafaelromao\.workers\.dev$/.test(
@@ -56,12 +61,12 @@ export function contentSecurityPolicy(authOrigin: string, analyticsOrigin = ''):
     "default-src 'self'",
     "base-uri 'self'",
     "object-src 'none'",
-    "script-src 'self'",
+    `script-src 'self'${webAnalytics ? ` ${BEACON_SCRIPT}` : ''}`,
     "worker-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",
-    `connect-src 'self' https://api.github.com ${RAW_ORIGIN}${authOrigin ? ` ${authOrigin}` : ''}${analyticsOrigin ? ` ${analyticsOrigin}/api/analytics` : ''}`,
+    `connect-src 'self' https://api.github.com ${RAW_ORIGIN}${authOrigin ? ` ${authOrigin}` : ''}${analyticsOrigin ? ` ${analyticsOrigin}/api/analytics` : ''}${webAnalytics ? ` ${BEACON_REPORT}` : ''}`,
     "form-action 'none'",
   ].join('; ');
 }
@@ -213,6 +218,8 @@ export default defineConfig(({ mode }) => {
     mode === 'production' && env.VITE_ANALYTICS_ENABLED === 'true' ? env.VITE_ANALYTICS_ORIGIN : '';
   if (mode === 'production' && env.VITE_ANALYTICS_ENABLED === 'true' && !collector)
     throw Error('Missing analytics collector');
+  const beacon = collector ? (env.VITE_WEB_ANALYTICS_TOKEN ?? '') : '';
+  if (beacon && !/^[0-9a-f]{32}$/.test(beacon)) throw Error('Invalid Web Analytics token');
   return {
     // The app is served from the root of a domain of its own (layerbench.github.io), so the
     // default is what production uses; VITE_BASE exists for a copy served from a subdirectory,
@@ -221,7 +228,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
-      staticHosting(contentSecurityPolicy(authOrigin, collector)),
+      staticHosting(contentSecurityPolicy(authOrigin, collector, Boolean(beacon))),
       landingPage(),
       githubAuth(),
     ],
