@@ -56,7 +56,8 @@ export function configs(stage, id, mode = 'off', first, backfill) {
   if (daily) {
     aggregate.vars.FIRST_COMPLETE_DAY = first;
     if (backfill) aggregate.vars.BACKFILL_DAY = backfill;
-    aggregate.triggers.crons = [staging ? '41 3 * * *' : '17 3 * * *'];
+    // Eight consecutive minutes: one run for each day (RUNS_PER_NIGHT in aggregate.ts).
+    aggregate.triggers.crons = [staging ? '41-48 3 * * *' : '17-24 3 * * *'];
   }
   return { ingest, aggregate };
 }

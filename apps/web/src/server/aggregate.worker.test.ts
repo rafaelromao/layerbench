@@ -7,6 +7,7 @@ import {
   reconciliationDays,
   validatedRows,
 } from '../../../../worker/analytics/aggregate.js';
+import worker from '../../../../worker/analytics/aggregation-worker.js';
 
 const valid = {
   rows: 1,
@@ -58,6 +59,43 @@ describe('daily product aggregates', () => {
     expect(() => queryDay('2026-12-07', 'private')).toThrow();
     expect(() => validatedRows({ ...valid, rows: 2 })).toThrow();
     expect(() => validatedRows({ data: [{ ...valid.data[0], estimated_count: '' }] })).toThrow();
+  });
+  it('reconciles one day a run, and each day once over a night of runs', async () => {
+    const queried: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        queried.push(String(init.body).split("toDateTime('")[1].slice(0, 10));
+        return Response.json(valid);
+      }),
+    );
+    const env = {
+      AGGREGATION_ENABLED: 'true',
+      FIRST_COMPLETE_DAY: '2026-11-01',
+      BACKFILL_DAY: '2026-11-20',
+      AGGREGATES: database(),
+      CF_ACCOUNT_ID: 'a'.repeat(32),
+      CF_ANALYTICS_TOKEN: 'test-token',
+    };
+    try {
+      for (let minute = 17; minute <= 24; minute++) {
+        const before = queried.length;
+        await worker.scheduled({ scheduledTime: Date.parse(`2026-12-09T03:${minute}:00Z`) }, env);
+        expect(queried.length - before).toBe(1);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(queried.sort()).toEqual([
+      '2026-11-20',
+      '2026-12-02',
+      '2026-12-03',
+      '2026-12-04',
+      '2026-12-05',
+      '2026-12-06',
+      '2026-12-07',
+      '2026-12-08',
+    ]);
   });
   it('uses complete UTC days and weighted event counts', () => {
     expect(priorDays(Date.parse('2026-12-09T12:30:00Z'), 2)).toEqual(['2026-12-08', '2026-12-07']);

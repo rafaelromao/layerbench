@@ -1,4 +1,4 @@
-# Daily product-event aggregates (staging only)
+# Daily product-event aggregates
 
 First-party document, acquisition and timing buckets share the weighted event schema. Native
 Web Analytics is excluded by the [payload audit](../../docs/analytics/decision.md).
@@ -17,7 +17,7 @@ Web Analytics is excluded by the [payload audit](../../docs/analytics/decision.m
   response contract, including numeric encoding, on staging.
 - `FIRST_COMPLETE_DAY` is the first fully monitored UTC day; never reconcile before it.
   `BACKFILL_DAY` adds one specific complete day within the last 80 days; clear it after recovery.
-  Each run replaces up to seven recent complete UTC days atomically per day, including known zero-event days.
+  Each night replaces up to seven recent complete UTC days atomically per day, including known zero-event days.
   Unknown/invalid/truncated data fails closed, preserving previous results. No raw rows,
   timestamps per event, IPs or visitor/session identifiers are archived.
 - Counts are sampling-weighted estimates of accepted events, not unique users or total usage.
@@ -33,8 +33,10 @@ Web Analytics is excluded by the [payload audit](../../docs/analytics/decision.m
 - `reports.sql` contains starter queries for the private D1 console. Never publish raw
   data or a public report endpoint. Check `aggregated_days` for missing dates.
 
-At most 2,500 dimensions per day and eight days per invocation: at most 40,008 replacement
-row writes at steady state plus ingestion. Reconcile through a single scheduled job; never run
+The cron fires on eight consecutive minutes and each run reconciles one day: the seven recent ones
+and the backfill day. All of them in one run took 14–22 ms of CPU on staging, over the 10 ms a Free
+cron run is allowed. A failed run leaves the other days' runs unaffected. At most 2,500 dimensions
+per day and eight days a night: at most 40,008 replacement row writes at steady state plus ingestion. Reconcile through a single scheduled job; never run
 overlapping backfills. A failure leaves a prior good reconciliation available. Monitor
 `refreshed_at` as well as missing days: an old result may be stale. No event archive.
 Production requires provider staging evidence and operator approval.
