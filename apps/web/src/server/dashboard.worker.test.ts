@@ -3,6 +3,7 @@ import {
   type DashboardDatabase,
   DashboardInputError,
   exportPayload,
+  exportWeb,
   handleDashboard,
   loadData,
   parseOptions,
@@ -26,6 +27,18 @@ interface Fixture {
     estimated_events: number;
   }[];
   budget?: { day: string; site: string; batches: number }[];
+  webDays?: { day: string; site: string }[];
+  webDaily?: { day: string; site: string; page_views: number; visits: number }[];
+  webRows?: {
+    day: string;
+    site: string;
+    kind: string;
+    key: string;
+    page_views: number;
+    visits: number;
+  }[];
+  /** The page-view tables are not there until the migration is applied. */
+  noWeb?: boolean;
 }
 
 function fixtureDatabase(fixture: Fixture = {}) {
@@ -42,6 +55,12 @@ function fixtureDatabase(fixture: Fixture = {}) {
         async all() {
           calls.push({ sql, params });
           if (fail) throw new Error('private database detail');
+          if (sql.includes('web_traffic')) {
+            if (fixture.noWeb) throw new Error('no such table: web_traffic');
+            if (sql.includes('FROM web_traffic_days')) return { results: fixture.webDays ?? [] };
+            if (sql.includes("kind = 'total'")) return { results: fixture.webDaily ?? [] };
+            if (sql.includes("kind <> 'total'")) return { results: fixture.webRows ?? [] };
+          }
           if (sql.includes('FROM aggregated_days')) return { results: fixture.days ?? [] };
           if (sql.includes('event = ?')) return { results: fixture.throttled ?? [] };
           if (sql.includes('GROUP BY day, site'))
@@ -366,5 +385,132 @@ describe('dashboard worker', () => {
     );
     expect(response.status).toBe(200);
     expect(await response.text()).toBe('');
+  });
+
+  describe('web traffic', () => {
+    const web: Fixture = {
+      ...healthy,
+      webDays: [
+        { day: '2026-12-15', site: 'app' },
+        { day: '2026-12-15', site: 'landing' },
+      ],
+      webDaily: [
+        { day: '2026-12-15', site: 'app', page_views: 12, visits: 7 },
+        { day: '2026-12-15', site: 'landing', page_views: 5, visits: 5 },
+      ],
+      webRows: [
+        { day: '2026-12-15', site: 'app', kind: 'country', key: 'BR', page_views: 9, visits: 5 },
+        { day: '2026-12-15', site: 'app', kind: 'path', key: '+cmd', page_views: 3, visits: 2 },
+      ],
+    };
+
+    it('reads reconciled days, totals and breakdowns with the same bound parameters', async () => {
+      const options = parseOptions(
+        new URL(`${origin}/?from=2026-12-14&to=2026-12-15&site=app`),
+        now,
+      );
+      const q = queries(options);
+      for (const query of [q.webDays, q.webDaily, q.webBreakdowns]) {
+        expect(query.sql).toContain('site = ?');
+        expect(query.params).toEqual(['2026-12-14', '2026-12-15', 'app']);
+        expect(query.sql).not.toContain('app');
+      }
+      expect(q.webBreakdowns.sql).toContain('LIMIT 6001');
+      const { db } = fixtureDatabase(web);
+      const data = await loadData(db, options);
+      expect(data.web).toMatchObject({ available: true, truncated: false });
+      expect(data.web.days).toHaveLength(2);
+      expect(data.web.daily[0]).toEqual({
+        day: '2026-12-15',
+        site: 'app',
+        page_views: 12,
+        visits: 7,
+      });
+      expect(data.web.breakdowns.map((row) => row.kind)).toEqual(['country', 'path']);
+    });
+
+    it('keeps everything else working until the page-view migration is applied', async () => {
+      const options = parseOptions(new URL(`${origin}/?from=2026-12-15&to=2026-12-15`), now);
+      const { db } = fixtureDatabase({ ...healthy, noWeb: true });
+      const data = await loadData(db, options);
+      expect(data.web).toEqual({
+        available: false,
+        days: [],
+        daily: [],
+        breakdowns: [],
+        truncated: false,
+      });
+      expect(data.events).toHaveLength(2);
+    });
+
+    it('flags truncated breakdowns and refuses malformed rows', async () => {
+      const options = parseOptions(new URL(`${origin}/?from=2026-12-15&to=2026-12-15`), now);
+      const many = Array.from({ length: 6001 }, (_, i) => ({
+        day: '2026-12-15',
+        site: 'app',
+        kind: 'path',
+        key: `/p${i}`,
+        page_views: 1,
+        visits: 1,
+      }));
+      const data = await loadData(fixtureDatabase({ ...web, webRows: many }).db, options);
+      expect(data.web.truncated).toBe(true);
+      expect(data.web.breakdowns).toHaveLength(6000);
+      await expect(
+        loadData(
+          fixtureDatabase({
+            ...web,
+            webRows: [{ ...many[0], kind: 'bogus' }],
+          }).db,
+          options,
+        ),
+      ).rejects.toThrow('Invalid D1 web kind');
+    });
+
+    it('exports page views behind the same authentication, with spreadsheet formulas defused', async () => {
+      const { env: live } = env(web);
+      const url = `${origin}/export?dataset=web&format=csv&from=2026-12-15&to=2026-12-15`;
+      expect((await handleDashboard(new Request(url), live)).status).toBe(401);
+      const csv = await handleDashboard(new Request(url, { headers: auth() }), live, now);
+      expect(csv.status).toBe(200);
+      expect(csv.headers.get('Content-Disposition')).toContain('layerbench-web-traffic-2026-12-15');
+      const text = await csv.text();
+      expect(text.split('\n')[0]).toBe('period,site,kind,key,page_views,visits,from,to,truncated');
+      expect(text).toContain('"2026-12-15","app","total","","12","7"');
+      expect(text).toContain('"\'+cmd"');
+      const json = JSON.parse(
+        await (
+          await handleDashboard(
+            new Request(url.replace('format=csv', 'format=json'), { headers: auth() }),
+            live,
+            now,
+          )
+        ).text(),
+      );
+      expect(json.metadata).toMatchObject({ available: true, reconciled_days: 1 });
+      expect(json.data).toHaveLength(4);
+      expect(
+        (await handleDashboard(new Request(`${url}x`, { headers: auth() }), live, now)).status,
+      ).toBe(400);
+      expect(
+        (
+          await handleDashboard(
+            new Request(`${origin}/export?dataset=other`, { headers: auth() }),
+            live,
+            now,
+          )
+        ).status,
+      ).toBe(400);
+    });
+
+    it('exports an empty but explicit answer when nothing is reconciled', async () => {
+      const options = parseOptions(new URL(`${origin}/?from=2026-12-15&to=2026-12-15`), now);
+      const data = await loadData(fixtureDatabase({ ...healthy, noWeb: true }).db, options);
+      expect(JSON.parse(exportWeb(data, 'json'))).toMatchObject({
+        metadata: { available: false, reconciled_days: 0 },
+        data: [],
+      });
+      expect(exportWeb(data, 'csv').split('\n')).toHaveLength(1);
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { DashboardData } from '../../../../worker/analytics/dashboard.js';
 import { renderDashboardPage } from '../../../../worker/analytics/dashboard-page.js';
 
@@ -61,6 +61,7 @@ const data: DashboardData = {
     },
   ],
   budget: [{ day: '2026-12-15', site: 'app', batches: 4 }],
+  web: { available: false, days: [], daily: [], breakdowns: [], truncated: false },
 };
 
 function mount(page: DashboardData): Document {
@@ -161,6 +162,133 @@ describe('dashboard page', () => {
     expect(mount(data).querySelector('#popular .switch')).toBeNull();
   });
 
+  describe('web traffic', () => {
+    const day = (value: string, site: 'app' | 'landing') => ({ day: value, site });
+    const web = {
+      available: true,
+      days: [
+        day('2026-12-14', 'app'),
+        day('2026-12-14', 'landing'),
+        day('2026-12-15', 'app'),
+        day('2026-12-15', 'landing'),
+      ],
+      daily: [
+        { day: '2026-12-14', site: 'app' as const, page_views: 10, visits: 4 },
+        { day: '2026-12-14', site: 'landing' as const, page_views: 2, visits: 2 },
+        { day: '2026-12-15', site: 'app' as const, page_views: 20, visits: 8 },
+        { day: '2026-12-15', site: 'landing' as const, page_views: 5, visits: 5 },
+      ],
+      breakdowns: [
+        {
+          day: '2026-12-15',
+          site: 'app' as const,
+          kind: 'country' as const,
+          key: 'BR',
+          page_views: 12,
+          visits: 5,
+        },
+        {
+          day: '2026-12-15',
+          site: 'app' as const,
+          kind: 'country' as const,
+          key: 'T1',
+          page_views: 3,
+          visits: 1,
+        },
+        {
+          day: '2026-12-15',
+          site: 'app' as const,
+          kind: 'path' as const,
+          key: '/analyze',
+          page_views: 9,
+          visits: 4,
+        },
+        {
+          day: '2026-12-15',
+          site: 'landing' as const,
+          kind: 'referrer' as const,
+          key: 'direct',
+          page_views: 5,
+          visits: 5,
+        },
+        {
+          day: '2026-12-15',
+          site: 'app' as const,
+          kind: 'device' as const,
+          key: 'desktop',
+          page_views: 15,
+          visits: 6,
+        },
+      ],
+      truncated: false,
+    };
+    const withWeb = { ...data, web };
+    beforeEach(() => window.history.replaceState(null, '', '/'));
+
+    it('shows page views, countries and coverage on their own tab', () => {
+      const page = mount(withWeb);
+      page.querySelector<HTMLButtonElement>('#tab-web')!.click();
+      expect(page.querySelector<HTMLElement>('#panel-web')?.hidden).toBe(false);
+      expect(page.querySelector('h1')?.textContent).toBe('Web traffic');
+      const stats = page.querySelector('#metrics')?.textContent ?? '';
+      expect(stats).toContain('Page views37');
+      expect(stats).toContain('Visits19');
+      expect(stats).toContain('Countries2');
+      expect(page.querySelector('#web-countries')?.textContent).toContain('Brazil');
+      expect(page.querySelector('#web-countries')?.textContent).toContain('Tor network');
+      expect(page.querySelector('#web-pages')?.textContent).toContain('/analyze');
+      expect(page.querySelector('#web-referrers')?.textContent).toContain('Direct');
+      expect(page.querySelector('#web-devices')?.textContent).toContain('Desktop');
+      expect(page.querySelector('#status')?.textContent).toContain(
+        '2 days of page views since Dec 14',
+      );
+      expect(page.querySelector('#chart-title')?.textContent).toBe('Page views by day');
+      expect(page.querySelector('#web-about')?.textContent).toContain('not a unique person');
+    });
+
+    it('treats days the nightly job has not reached as unknown, not zero', () => {
+      const page = mount(withWeb);
+      page.querySelector<HTMLButtonElement>('#tab-web')!.click();
+      // Dec 13 has no page-view day, Dec 14 and 15 do: only unreconciled days get the hatch.
+      expect(page.querySelectorAll('#chart svg rect.missing-mark')).toHaveLength(1);
+      expect(page.querySelector('#daily-table')?.textContent).toContain('Missing');
+    });
+
+    it('drills into a country and links the top countries from the overview', () => {
+      const page = mount(withWeb);
+      expect(page.querySelector('#web-overview')?.textContent).toContain('Brazil');
+      page.querySelector<HTMLButtonElement>('#tab-web')!.click();
+      page.querySelector<HTMLButtonElement>('#web-countries button')!.click();
+      expect(page.querySelector('#chart-title')?.textContent).toBe('Brazil page views by day');
+    });
+
+    it('explains when the page-view tables are not set up or hold nothing yet', () => {
+      const off = mount(data);
+      off.querySelector<HTMLButtonElement>('#tab-web')!.click();
+      expect(off.querySelector('#web-countries')?.textContent).toContain('not set up');
+      expect(off.querySelector('#status')?.textContent).toContain('Page-view tables not set up');
+      expect(off.querySelector('#metrics')?.textContent).toContain('N/A');
+      const empty = mount({
+        ...data,
+        web: { available: true, days: [], daily: [], breakdowns: [], truncated: false },
+      });
+      empty.querySelector<HTMLButtonElement>('#tab-web')!.click();
+      expect(empty.querySelector('#web-countries')?.textContent).toContain('three hours');
+      expect(empty.querySelector('#status')?.textContent).toContain('No page-view days');
+    });
+
+    it('points the exports at the page-view data on that tab', () => {
+      const page = mount(withWeb);
+      expect(page.querySelector<HTMLAnchorElement>('#csv')?.getAttribute('href')).not.toContain(
+        'dataset',
+      );
+      page.querySelector<HTMLButtonElement>('#tab-web')!.click();
+      expect(page.querySelector<HTMLAnchorElement>('#csv')?.getAttribute('href')).toContain(
+        'dataset=web',
+      );
+    });
+  });
+
   it('shows teaching empty states when there are no events', () => {
     document.body.innerHTML = '';
     window.history.replaceState(null, '', '/');
@@ -172,6 +300,7 @@ describe('dashboard page', () => {
       events: [],
       details: [],
       budget: [],
+      web: { available: false, days: [], daily: [], breakdowns: [], truncated: false },
     };
     const page = mount(empty);
     expect(page.querySelector('#events-table')?.textContent).toContain(

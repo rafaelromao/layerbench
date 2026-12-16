@@ -3,6 +3,7 @@ import { renderDashboardPage } from './dashboard-page.js';
 
 const DAY_MS = 86_400_000;
 const DETAIL_LIMIT = 2500;
+const WEB_LIMIT = 6000;
 const MIN_TOKEN_LENGTH = 32;
 
 export type Site = 'app' | 'landing';
@@ -74,6 +75,34 @@ export interface BudgetRow {
   batches: number;
 }
 
+export type WebKind = 'country' | 'path' | 'referrer' | 'device';
+
+export interface WebDayRow {
+  day: string;
+  site: Site;
+  page_views: number;
+  visits: number;
+}
+
+export interface WebBreakdownRow {
+  day: string;
+  site: Site;
+  kind: WebKind;
+  key: string;
+  page_views: number;
+  visits: number;
+}
+
+/** Cloudflare Web Analytics page views, copied nightly. Absent when the tables are not there yet. */
+export interface WebData {
+  available: boolean;
+  /** Site-days that were reconciled, so a day without a row is unknown and never zero. */
+  days: { day: string; site: Site }[];
+  daily: WebDayRow[];
+  breakdowns: WebBreakdownRow[];
+  truncated: boolean;
+}
+
 export interface DashboardData {
   meta: {
     from: string;
@@ -94,6 +123,7 @@ export interface DashboardData {
   events: EventRow[];
   details: DetailRow[];
   budget: BudgetRow[];
+  web: WebData;
 }
 
 export class DashboardInputError extends Error {}
@@ -111,12 +141,16 @@ function parseDay(value: string): number {
 export function parseOptions(url: URL, now = Date.now()): DashboardOptions {
   const params = url.searchParams;
   for (const key of params.keys()) {
-    if (!['site', 'last', 'from', 'to', 'format'].includes(key))
+    if (!['site', 'last', 'from', 'to', 'format', 'dataset'].includes(key))
       throw new DashboardInputError('Unknown query parameter');
   }
   if (params.has('format')) {
     if (url.pathname !== '/export' || !['csv', 'json'].includes(params.get('format') ?? ''))
       throw new DashboardInputError('Invalid export format');
+  }
+  if (params.has('dataset')) {
+    if (url.pathname !== '/export' || !['events', 'web'].includes(params.get('dataset') ?? ''))
+      throw new DashboardInputError('Invalid export dataset');
   }
   if ([...params.keys()].some((key, index, keys) => keys.indexOf(key) !== index))
     throw new DashboardInputError('Repeated query parameter');
@@ -176,6 +210,9 @@ export function queries(options: DashboardOptions): {
   events: Query;
   details: Query;
   budget: Query;
+  webDays: Query;
+  webDaily: Query;
+  webBreakdowns: Query;
 } {
   const siteClause = options.site === 'both' ? '' : ' AND site = ?';
   const siteParams = options.site === 'both' ? [] : [options.site];
@@ -205,6 +242,18 @@ export function queries(options: DashboardOptions): {
     budget: {
       sql: `SELECT day, site, batches FROM ingestion_budget WHERE day BETWEEN ? AND ?${siteClause} ORDER BY day DESC, site`,
       params: [budgetFrom, options.to, ...siteParams],
+    },
+    webDays: {
+      sql: `SELECT day, site FROM web_traffic_days WHERE day BETWEEN ? AND ?${siteClause} ORDER BY day, site`,
+      params: [...range, ...siteParams],
+    },
+    webDaily: {
+      sql: `SELECT day, site, page_views, visits FROM web_traffic WHERE day BETWEEN ? AND ? AND kind = 'total'${siteClause} ORDER BY day, site`,
+      params: [...range, ...siteParams],
+    },
+    webBreakdowns: {
+      sql: `SELECT day, site, kind, key, page_views, visits FROM web_traffic WHERE day BETWEEN ? AND ? AND kind <> 'total'${siteClause} ORDER BY day, site, kind, page_views DESC, key LIMIT ${WEB_LIMIT + 1}`,
+      params: [...range, ...siteParams],
     },
   };
 }
@@ -241,22 +290,71 @@ function integer(value: unknown): number {
 }
 
 const NOTE =
-  'Sampling-weighted accepted events, not visitors. Optional events are opt-in. Missing days are unknown, not zero. No geography or unique counts.';
+  'Sampling-weighted accepted events, not visitors. Optional events are opt-in. Missing days are unknown, not zero. Web traffic is Cloudflare Web Analytics page views and countries, an estimate from browsers that run its script, not unique visitors.';
 
-export async function loadData(
-  db: DashboardDatabase,
-  options: DashboardOptions,
-): Promise<DashboardData> {
-  const q = queries(options);
-  const [dayResult, throttleResult, dailyResult, eventResult, detailResult, budgetResult] =
-    await Promise.all(
-      [q.days, q.throttled, q.daily, q.events, q.details, q.budget].map((query) =>
+const WEB_KINDS = new Set<string>(['country', 'path', 'referrer', 'device']);
+
+function webKind(value: unknown): WebKind {
+  if (typeof value !== 'string' || !WEB_KINDS.has(value)) throw new Error('Invalid D1 web kind');
+  return value as WebKind;
+}
+
+async function loadWeb(db: DashboardDatabase, q: ReturnType<typeof queries>): Promise<WebData> {
+  let results: DashboardResult[];
+  try {
+    results = await Promise.all(
+      [q.webDays, q.webDaily, q.webBreakdowns].map((query) =>
         db
           .prepare(query.sql)
           .bind(...query.params)
           .all(),
       ),
     );
+  } catch {
+    // The page-view tables arrive with a migration. Until then everything else still works.
+    return { available: false, days: [], daily: [], breakdowns: [], truncated: false };
+  }
+  const [dayResult, dailyResult, breakdownResult] = results;
+  const all = rows(breakdownResult).map((row) => ({
+    day: text(row.day),
+    site: site(row.site),
+    kind: webKind(row.kind),
+    key: text(row.key),
+    page_views: count(row.page_views),
+    visits: count(row.visits),
+  }));
+  const truncated = all.length > WEB_LIMIT;
+  return {
+    available: true,
+    days: rows(dayResult).map((row) => ({ day: text(row.day), site: site(row.site) })),
+    daily: rows(dailyResult).map((row) => ({
+      day: text(row.day),
+      site: site(row.site),
+      page_views: count(row.page_views),
+      visits: count(row.visits),
+    })),
+    breakdowns: truncated ? all.slice(0, WEB_LIMIT) : all,
+    truncated,
+  };
+}
+
+export async function loadData(
+  db: DashboardDatabase,
+  options: DashboardOptions,
+): Promise<DashboardData> {
+  const q = queries(options);
+  const [[dayResult, throttleResult, dailyResult, eventResult, detailResult, budgetResult], web] =
+    await Promise.all([
+      Promise.all(
+        [q.days, q.throttled, q.daily, q.events, q.details, q.budget].map((query) =>
+          db
+            .prepare(query.sql)
+            .bind(...query.params)
+            .all(),
+        ),
+      ),
+      loadWeb(db, q),
+    ]);
   const dayRows = rows(dayResult).map((row) => ({
     day: text(row.day),
     refreshed_at: text(row.refreshed_at),
@@ -318,6 +416,7 @@ export async function loadData(
     events,
     details,
     budget,
+    web,
   };
 }
 
@@ -448,6 +547,50 @@ export function exportPayload(data: DashboardData, format: 'csv' | 'json'): stri
   return [columns.join(','), ...lines].join('\n');
 }
 
+/** Page views: each reconciled day's totals, countries, pages, referrers and devices. */
+export function exportWeb(data: DashboardData, format: 'csv' | 'json'): string {
+  const { web } = data;
+  const reconciledDays = new Set(web.days.map((d) => d.day)).size;
+  const rows = [
+    ...web.daily.map((r) => ({
+      period: r.day,
+      site: r.site,
+      kind: 'total',
+      key: '',
+      page_views: r.page_views,
+      visits: r.visits,
+    })),
+    ...web.breakdowns.map((r) => ({
+      period: r.day,
+      site: r.site,
+      kind: r.kind,
+      key: r.key,
+      page_views: r.page_views,
+      visits: r.visits,
+    })),
+  ];
+  const metadata = {
+    from: data.meta.from,
+    to: data.meta.to,
+    site: data.meta.site,
+    available: web.available,
+    reconciled_site_days: web.days.length,
+    reconciled_days: reconciledDays,
+    truncated: web.truncated,
+    note: data.meta.note,
+  };
+  if (format === 'json') return JSON.stringify({ metadata, data: rows }, null, 2);
+  const columns = ['period', 'site', 'kind', 'key', 'page_views', 'visits'];
+  return [
+    [...columns, 'from', 'to', 'truncated'].join(','),
+    ...rows.map((row) =>
+      [...columns.map((c) => row[c as keyof typeof row]), metadata.from, metadata.to, web.truncated]
+        .map(escapeCsv)
+        .join(','),
+    ),
+  ].join('\n');
+}
+
 function nonce(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
@@ -490,6 +633,9 @@ export async function handleDashboard(
   if (url.pathname === '/export') {
     const format = url.searchParams.get('format') ?? 'csv';
     if (format !== 'csv' && format !== 'json') return textResponse(400, 'Invalid export format');
+    const dataset = url.searchParams.get('dataset') ?? 'events';
+    if (dataset !== 'events' && dataset !== 'web')
+      return textResponse(400, 'Invalid export dataset');
     const headers = baseHeaders();
     headers.set(
       'Content-Type',
@@ -497,13 +643,13 @@ export async function handleDashboard(
     );
     headers.set(
       'Content-Disposition',
-      `attachment; filename="layerbench-analytics-${options.from}-to-${options.to}-${options.site}.${format}"`,
+      `attachment; filename="layerbench-${dataset === 'web' ? 'web-traffic' : 'analytics'}-${options.from}-to-${options.to}-${options.site}.${format}"`,
     );
     headers.set(
       'Content-Security-Policy',
       "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
     );
-    const body = exportPayload(data, format);
+    const body = dataset === 'web' ? exportWeb(data, format) : exportPayload(data, format);
     return new Response(request.method === 'HEAD' ? null : body, { status: 200, headers });
   }
   const pageNonce = nonce();
