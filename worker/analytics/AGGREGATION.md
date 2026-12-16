@@ -8,6 +8,14 @@ Web Analytics is excluded by the [payload audit](../../docs/analytics/decision.m
 - Use the separate scheduled-only Worker, `wrangler.aggregate.jsonc`; its public URL and preview
   URLs are disabled. Add the provisioned D1 binding and a daily UTC cron to that config after
   staging validation. Never configure the read token on the public ingestion Worker.
+- The private dashboard Worker (`wrangler.dashboard.jsonc`, `dashboard-worker.ts`) reads the same
+  `AGGREGATES` database behind a strong `DASHBOARD_TOKEN` Worker secret and is disabled unless
+  `DASHBOARD_ENABLED=true`. It never writes. Its `workers.dev` URL returns 404 when disabled, 401
+  without valid Basic or Bearer credentials, and 400/500 with generic messages on bad input or
+  query failure. HTML responses use a per-response nonce CSP, `no-store`, no external resources
+  and inline script data escaped for HTML. Detail rows and exports are capped at 2,500 rows and
+  flagged when truncated; totals remain exact. Cloudflare Zero Trust Access is optional extra
+  protection, not required by the Worker.
 - Set `CF_ACCOUNT_ID` and the least-privilege Analytics Engine SQL read token
   `CF_ANALYTICS_TOKEN` as Worker secrets/configuration. Never expose the token in the
   browser, repository or build logs.
