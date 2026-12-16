@@ -23,6 +23,11 @@ export interface AggregateEnv {
 export const MAX_ROWS = 2500;
 const MAX_BYTES = 1024 * 1024;
 const DAY_MS = 86_400_000;
+/**
+ * The seven retried days and one backfill, a run each: all of them in one run took more CPU than
+ * a Free cron run is allowed (10 ms).
+ */
+export const RUNS_PER_NIGHT = 8;
 const PUBLIC_IDS = new Set(BUNDLED_IDS);
 
 export function priorDays(timestamp: number, days = 7): string[] {
@@ -150,14 +155,19 @@ export function reconciliationDays(env: AggregateEnv, timestamp: number) {
   return days.filter((day) => !env.FIRST_COMPLETE_DAY || day >= env.FIRST_COMPLETE_DAY);
 }
 
-export async function aggregateRecentDays(env: AggregateEnv, timestamp: number): Promise<void> {
+export async function aggregateRecentDays(
+  env: AggregateEnv,
+  timestamp: number,
+  run?: number,
+): Promise<void> {
   if (env.AGGREGATION_ENABLED !== 'true') return;
   if (!env.AGGREGATES || !env.CF_ACCOUNT_ID || !env.CF_ANALYTICS_TOKEN)
     throw new Error('Analytics aggregation is not configured');
   if (!/^[0-9a-f]{32}$/i.test(env.CF_ACCOUNT_ID)) throw new Error('Invalid account configuration');
   const endpoint = `https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/analytics_engine/sql`;
   const failed: string[] = [];
-  for (const day of reconciliationDays(env, timestamp)) {
+  const days = reconciliationDays(env, timestamp);
+  for (const day of run === undefined ? days : days.slice(run, run + 1)) {
     let stage = 'SQL request';
     try {
       const response = await fetch(endpoint, {

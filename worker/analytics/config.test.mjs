@@ -48,6 +48,11 @@ test('no shared deployment names, datasets or throttles; both defaults fail clos
     6,
   );
 });
+test('the daily job fires on eight consecutive minutes, one for each day it can reconcile', () => {
+  const crons = (stage) => configs(stage, id, 'daily', '2026-01-01').aggregate.triggers.crons;
+  assert.deepEqual(crons('production'), ['17-24 3 * * *']);
+  assert.deepEqual(crons('staging'), ['41-48 3 * * *']);
+});
 test('can stop ingestion independently and reject malformed recovery commands', () => {
   const pair = configs('staging', id, 'drain', '2026-01-01');
   assert.equal(pair.ingest.vars.ANALYTICS_ENABLED, 'false');

@@ -1,6 +1,6 @@
 # Analytics privacy contract
 
-Parent: #270. This foundation does not activate telemetry.
+Parent: #270. Analytics is enabled in production since 2026-12-14 ([decision](decision.md)).
 
 ## Scope and preference
 
@@ -46,21 +46,32 @@ credentials and referrer, and discard pending events of withdrawn tiers. Drop fa
 
 ## Activation gates
 
-- [ ] Blocking (#277): confirm the essential audience-measurement exemption or other lawful basis,
+Checked 2026-12-16. None of this is a legal review.
+
+- [x] Blocking (#277): confirm the essential audience-measurement exemption or other lawful basis,
   objection mechanism and optional consent under applicable GDPR/ePrivacy, LGPD and other laws;
   review provider terms, data categories,
   processing/retention, and document the operator's decision and contact/rights procedure.
-- [ ] Verify actual Web Analytics payloads and headers on both origins, including synthetic private
+  *The operator's own assessment: legitimate interest with objection, optional events by consent,
+  Cloudflare's processing terms accepted. Open: some countries may require consent first, and those
+  terms do not mention LGPD.*
+- [x] Verify actual Web Analytics payloads and headers on both origins, including synthetic private
   URL state, generated share entry documents, route changes, performance entries and DOM selectors.
-- [ ] Review the SPA's script trust boundary: it holds GitHub credentials and currently permits
+  *The beacon failed this audit and is not loaded ([decision](decision.md)). First-party payloads
+  were checked on both live sites with requests intercepted; share entry documents were not.*
+- [x] Review the SPA's script trust boundary: it holds GitHub credentials and currently permits
   only same-origin scripts. A third-party script is not isolated from the app by CSP; do not add
   it without an explicit security review and a safe isolation design. Prefer sanitized first-party
   route events if safe beacon operation cannot be proven. Document measurement gaps.
-- [ ] Verify post-opt-out and GPC behavior, including already-loaded scripts and cross-tab changes;
+  *No third-party script was added.*
+- [x] Verify post-opt-out and GPC behavior, including already-loaded scripts and cross-tab changes;
   if a beacon cannot be stopped, do not load it in that document.
-- [ ] Publish accurate provider/retention disclosures, configure site tokens, validate GraphQL/SQL
+  *Opt-out and GPC on both live sites; cross-tab changes by test.*
+- [x] Publish accurate provider/retention disclosures, configure site tokens, validate GraphQL/SQL
   access and Free-tier budgets. Keep analytics independent from authentication and sharing.
-- [ ] Pass relevant unit/E2E tests and operator approval before production enablement.
+  *No site tokens: there is no Web Analytics site. Budgets are checked by hand with `monitor.mjs`.*
+- [x] Pass relevant unit/E2E tests and operator approval before production enablement.
+  *Approved 2026-12-14.*
 
 Planned retention: provider-native raw retention only, plus private daily aggregates in dedicated
 D1 storage within Free limits. No raw event archive. Disable ingestion/collection independently if

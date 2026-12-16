@@ -7,22 +7,21 @@ No deploy secrets in GitHub Actions. The operator runs Wrangler locally from rev
 Reports come from a read-only CLI kept in the operator's private repository
 (`layerbench-analytics-cli`); its README has terminal setup, D1 Read permission and export syntax.
 
-## Evidence and gates (2026-12-13 UTC)
+## Evidence (2026-12-16 UTC)
 
-| Issues | Verified | Still required |
-|---|---|---|
-| #270, #271, #282 | Separate local preferences, GPC, prior objections, stale opt-in revision and withdrawal; failure events optional | Legal scope, rights contact, provider review and activation decision |
-| #283, #284 | Desktop/mobile Brave on both deployed sites, persistence, storage failures, no unexpected telemetry | Recheck approved copy and active controls before release |
-| #272 | Captured path, share and selector canaries in locally intercepted native beacon; rejected | Accept reduced coverage: document/route counts and optional broad referral and DOM readiness buckets only |
-| #273, #275 | Typed allowlists, filtered queues, isolated enabled-build Brave checks on both origins, publication deduplication | Full live staging delivery, authenticated share and sign-in smoke |
-| #274 | Local Worker tests, D1 reservation cap, separate Wrangler bundles | Remote bindings, rate limits, quota alerts and rollback smoke |
-| #276 | Local Wrangler migrations and no-op rerun, weighted SQL fixtures, rollback, partial-response rejection, bounded recovery | Analytics Engine SQL shape, retention, CPU, D1 batch limits and daily reconciliation on staging |
-| #277, #304 | Account usage query; private CLI fixtures and a contract check against this schema and `EVENT_TIERS` | Read-only provider report comparison and production smoke after approval |
+| Area | Verified |
+|---|---|
+| Preferences | Tests; opt-out and GPC on both live sites |
+| Collector | Staging request battery and kill switch; production traffic accepted |
+| Rate limit | Approximate: of four requests past the limit, two were refused |
+| Daily totals | Production reconciliation; staging failure, recovery and backfill drills |
+| Reports | All five example commands on production; `overview` with a D1 Read token |
+| Quotas | `monitor.mjs`: within limits, apart from the job's known failures on 2026-12-14 (#313) |
+| CPU | Under 10 ms on the collector; the daily job does one day a run |
 
-Wrangler OAuth returned 403 for RUM site listing and Analytics Engine SQL. Empty GraphQL
-RUM/Engine groups do not establish absence. Before provisioning, confirm resources and plan
-in the dashboard. No dedicated database or analytics Workers appeared in inventory. No
-analytics repository variables or secrets were present. No history is claimed before activation.
+Not verified: a rollback in production, CPU for a day with thousands of distinct rows, and storage
+growth (estimated only). No history exists before 2026-12-15. The private reporting tool is
+`layerbench-analytics-cli`.
 
 ## Rehearsal without account access
 
@@ -92,8 +91,8 @@ curl -i -H 'Origin: https://layerbench.github.io' -H 'Content-Type: text/plain' 
    unexpected dimensions. A mismatch blocks scheduling. Confirm rate-limit behavior and
    total request cost including OPTIONS. Verify no event, IP or URL logging.
 6. Use a fully monitored UTC date for `first` (`YYYY-MM-DD`). Send fixtures on that date.
-   Render `daily` and deploy `aggregate.json` only. The staging cron is 03:41 UTC, production
-   03:17 UTC. Verify the next day in D1, rerun reconciliation via the next schedule, compare
+   Render `daily` and deploy `aggregate.json` only. The staging cron runs 03:41–03:48 UTC, production
+   03:17–03:24 UTC, one day a run. Verify the next day in D1, rerun reconciliation via the next schedule, compare
    counts and check missing dates in `worker/analytics/reports.sql`. Test controlled SQL
    unavailability on staging, restoration, unchanged prior totals, backfill and rollback.
    Verify CPU including validation and D1 work within 10 ms. Stop staging before production.
@@ -132,7 +131,7 @@ dates. Configure available Free notifications, otherwise assign manual checks be
   attack. Location limits and forgeable Origin cannot protect the shared quota by themselves.
 - [Analytics Engine](https://developers.cloudflare.com/analytics/analytics-engine/limits/):
   100k points/day, 10k queries/day, 250 points/invocation. Per environment ≤39,962 points
-  per UTC reservation day, 20 per invocation, ≤8 SQL queries/run. Treat UTC rollover and
+  per UTC reservation day, 20 per invocation, ≤8 SQL queries a night. Treat UTC rollover and
   delayed writes conservatively. No simultaneous staging load. Three months source retention.
 - [D1](https://developers.cloudflare.com/d1/platform/limits/): 5M reads and 100k writes/day,
   500 MB/database, 5 GB/account, ten databases. ≤2,000 reservations and about 40,008 daily
@@ -142,7 +141,7 @@ dates. Configure available Free notifications, otherwise assign manual checks be
   At 200 rows/day × 256 bytes estimate ~19 MB/year; 2,500/day ~234 MB/year. Measure actual
   growth monthly. At 350 MB or under six months runway, verify private exports and obtain
   operator approval for compaction or archival. No automatic deletion or paid upgrade.
-- The scheduled job retries the last seven complete days. Check `refreshed_at` and throttle
+- The scheduled job retries the last seven complete days, one a run over eight minutes. Check `refreshed_at` and throttle
   markers. For an older gap pass one additional date after `"$first"` to the daily config
   command (previous 80 days only). Deploy scheduler, confirm recovery, then redeploy without
   that date. Never infer zero for missing or expired source days. Never sum users or average
