@@ -38,15 +38,29 @@ test('no shared deployment names, datasets or throttles; both defaults fail clos
       pair.ingest.d1_databases[0].database_name,
       pair.aggregate.d1_databases[0].database_name,
     );
+    assert.equal(
+      pair.dashboard.d1_databases[0].database_name,
+      pair.aggregate.d1_databases[0].database_name,
+    );
+    assert.equal(pair.dashboard.vars.DASHBOARD_ENABLED, 'false');
+    assert.equal(pair.dashboard.workers_dev, true);
+    assert.equal(pair.dashboard.preview_urls, false);
   }
   assert.notEqual(prod.aggregate.vars.DATASET, stage.aggregate.vars.DATASET);
   assert.notEqual(prod.ingest.name, stage.ingest.name);
   assert.notEqual(prod.aggregate.name, stage.aggregate.name);
+  assert.notEqual(prod.dashboard.name, stage.dashboard.name);
   assert.equal(
     new Set([...prod.ingest.ratelimits, ...stage.ingest.ratelimits].map((r) => r.namespace_id))
       .size,
     6,
   );
+});
+test('the dashboard follows the daily aggregation state and holds no token in rendered configs', () => {
+  const daily = configs('production', id, 'daily', '2026-01-01');
+  assert.equal(daily.dashboard.vars.DASHBOARD_ENABLED, 'true');
+  assert.equal(configs('production', id, 'collect').dashboard.vars.DASHBOARD_ENABLED, 'false');
+  assert.equal(JSON.stringify(daily.dashboard).includes('DASHBOARD_TOKEN'), false);
 });
 test('the daily job fires on eight consecutive minutes, one for each day it can reconcile', () => {
   const crons = (stage) => configs(stage, id, 'daily', '2026-01-01').aggregate.triggers.crons;

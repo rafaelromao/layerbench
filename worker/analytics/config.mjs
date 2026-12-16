@@ -1,4 +1,4 @@
-// Render a pair of private Wrangler configs. No network or credentials needed.
+// Render private Wrangler configs. No network or credentials needed.
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
@@ -59,7 +59,9 @@ export function configs(stage, id, mode = 'off', first, backfill) {
     // Eight consecutive minutes: one run for each day (RUNS_PER_NIGHT in aggregate.ts).
     aggregate.triggers.crons = [staging ? '41-48 3 * * *' : '17-24 3 * * *'];
   }
-  return { ingest, aggregate };
+  const dashboard = load('wrangler.dashboard.jsonc', 'AGGREGATES');
+  dashboard.vars.DASHBOARD_ENABLED = String(daily);
+  return { ingest, aggregate, dashboard };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
