@@ -942,7 +942,7 @@ footer{padding:20px 0;max-width:75ch}
       node(
         'p',
         'muted',
-        'Counted by Cloudflare Web Analytics in browsers that run its script, with no cookies or visitor identifiers. People who opt out, send Global Privacy Control or block scripts are not counted, so page views will not match app opens. A visit is a page view that arrives from another site, not a unique person. Countries come from Cloudflare, never from LayerBench events. Counts are estimates.',
+        'Counted by Cloudflare Web Analytics in browsers that run its script, with no cookies or visitor identifiers. Visitors who opt out of optional analytics or send Global Privacy Control are still included; only browsers that block or do not run the script are not counted, so page views will not match app opens. A visit is a page view that arrives from another site, not a unique person. Countries come from Cloudflare, never from LayerBench events. Counts are estimates.',
       ),
     );
     block('reliability', 'web-days', 'Web traffic days').textContent = !web.available

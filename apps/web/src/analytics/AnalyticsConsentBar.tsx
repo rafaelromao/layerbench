@@ -17,7 +17,10 @@ export function consentBarAvailable(): boolean {
   );
 }
 
-/** Dismissing does not grant optional consent. This component stays mounted across routes. */
+/**
+ * Asks only about the optional tier. Dismissing does not grant consent. This component stays
+ * mounted across routes, and Global Privacy Control, which keeps the optional tier off, hides it.
+ */
 export function AnalyticsConsentBar() {
   useSyncExternalStore(subscribeAnalyticsPreference, analyticsPreference);
   const [dismissed, setDismissed] = useState(false);
@@ -48,9 +51,9 @@ export function AnalyticsConsentBar() {
     >
       <div className="mx-auto max-w-[1600px] p-3 flex flex-col sm:flex-row sm:items-center gap-2">
         <p className="text-xs flex-1">
-          Essential counts and Cloudflare page views are on by default; turn them off in Storage
-          settings. Optional analytics need consent. No layouts, corpora, rules or GitHub account
-          data.{' '}
+          Essential counts and Cloudflare page views are part of using LayerBench and have no
+          switch. Optional analytics are off unless you allow them. No layouts, corpora, rules or
+          GitHub account data.{' '}
           <a className="underline" href="https://rafaelromao.github.io/layerbench/#privacy">
             Privacy details
           </a>
@@ -64,7 +67,7 @@ export function AnalyticsConsentBar() {
             className={CHOICE_BUTTON}
             onClick={() => setAnalyticsChoice('essential')}
           >
-            Essential only
+            No optional analytics
           </button>
         </div>
         <button

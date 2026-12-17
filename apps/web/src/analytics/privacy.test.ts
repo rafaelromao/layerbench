@@ -15,7 +15,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, 'globalPrivacyControl');
-  setAnalyticsChoice('none');
+  // A successful write also clears a failed-storage state left by an earlier test.
+  setAnalyticsChoice('essential');
   localStorage.removeItem(ANALYTICS_PREFERENCE);
 });
 
@@ -48,13 +49,17 @@ describe('analytics privacy preference', () => {
     expect(optionalAllowed()).toBe(false);
   });
 
-  it.each(['off', 'none', 'essential'])('preserves a prior %s refusal on activation', (value) => {
-    localStorage.setItem(ANALYTICS_PREFERENCE, value);
-    activate();
-    expect(choiceMade()).toBe(true);
-    expect(optionalAllowed()).toBe(false);
-    expect(essentialAllowed()).toBe(value === 'essential');
-  });
+  it.each(['off', 'none', 'essential'])(
+    'reads a prior %s as optional off and never as a refusal of the essential counts',
+    (value) => {
+      localStorage.setItem(ANALYTICS_PREFERENCE, value);
+      activate();
+      expect(choiceMade()).toBe(true);
+      expect(optionalAllowed()).toBe(false);
+      expect(essentialAllowed()).toBe(true);
+      expect(analyticsEnabled()).toBe(true);
+    },
+  );
 
   it('fails closed if the notice write fails after saving the preference', () => {
     activate();
@@ -64,7 +69,7 @@ describe('analytics privacy preference', () => {
       throw new Error('full');
     });
     setAnalyticsChoice('all');
-    expect(essentialAllowed()).toBe(false);
+    expect(essentialAllowed()).toBe(true);
     expect(optionalAllowed()).toBe(false);
     expect(localStorage.getItem(`${ANALYTICS_PREFERENCE}:notice`)).toBeNull();
   });
@@ -77,45 +82,44 @@ describe('analytics privacy preference', () => {
   });
 
   it.each([
-    ['all', true, true],
-    ['essential', true, false],
-    ['none', false, false],
-  ] as const)('persists %s and applies both tiers', (choice, essential, optional) => {
+    ['all', true],
+    ['essential', false],
+  ] as const)('persists %s and applies the optional tier', (choice, optional) => {
     setAnalyticsChoice(choice);
     expect(localStorage.getItem(ANALYTICS_PREFERENCE)).toBe(choice);
     expect(choiceMade()).toBe(true);
-    expect(essentialAllowed()).toBe(essential);
+    expect(essentialAllowed()).toBe(true);
     expect(optionalAllowed()).toBe(optional);
   });
 
-  it('gives GPC precedence over stored consent', () => {
+  it('gives GPC precedence over stored optional consent, but not over the essential counts', () => {
     setAnalyticsChoice('all');
     Object.defineProperty(navigator, 'globalPrivacyControl', {
       value: true,
       configurable: true,
     });
-    expect(essentialAllowed()).toBe(false);
+    expect(essentialAllowed()).toBe(true);
     expect(optionalAllowed()).toBe(false);
   });
 
-  it('fails closed for malformed or inaccessible storage', () => {
+  it('keeps the optional tier off for malformed or inaccessible storage', () => {
     localStorage.setItem(ANALYTICS_PREFERENCE, 'invalid');
-    expect(essentialAllowed()).toBe(false);
+    expect(essentialAllowed()).toBe(true);
     expect(optionalAllowed()).toBe(false);
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('unavailable');
     });
-    expect(essentialAllowed()).toBe(false);
+    expect(essentialAllowed()).toBe(true);
     expect(optionalAllowed()).toBe(false);
   });
 
-  it('fails closed when a choice cannot be written', () => {
+  it('keeps the optional tier off when a choice cannot be written', () => {
     setAnalyticsChoice('all');
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('unavailable');
     });
-    expect(() => setAnalyticsChoice('none')).not.toThrow();
-    expect(essentialAllowed()).toBe(false);
+    expect(() => setAnalyticsChoice('essential')).not.toThrow();
+    expect(essentialAllowed()).toBe(true);
     expect(optionalAllowed()).toBe(false);
   });
 
@@ -131,7 +135,7 @@ describe('analytics privacy preference', () => {
     window.dispatchEvent(new StorageEvent('storage', { key: null }));
     expect(listener).toHaveBeenCalledTimes(3);
     unsubscribe();
-    setAnalyticsChoice('none');
+    setAnalyticsChoice('essential');
     expect(listener).toHaveBeenCalledTimes(3);
   });
 });

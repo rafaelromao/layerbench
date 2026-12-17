@@ -8,14 +8,14 @@ import { ANALYTICS_PREFERENCE, setAnalyticsChoice } from './privacy.js';
 afterEach(() => {
   vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, 'globalPrivacyControl');
-  setAnalyticsChoice('none');
+  setAnalyticsChoice('essential');
   localStorage.removeItem(ANALYTICS_PREFERENCE);
 });
 
 describe('analytics consent bar', () => {
   it.each([
     ['Allow optional analytics', 'all', true],
-    ['Essential only', 'essential', false],
+    ['No optional analytics', 'essential', false],
   ] as const)('stores %s and updates settings', async (label, choice, optional) => {
     const user = userEvent.setup();
     render(
@@ -25,14 +25,15 @@ describe('analytics consent bar', () => {
       </>,
     );
     const allow = screen.getByRole('button', { name: 'Allow optional analytics' });
-    const essential = screen.getByRole('button', { name: 'Essential only' });
-    expect(allow.className).toBe(essential.className);
+    const decline = screen.getByRole('button', { name: 'No optional analytics' });
+    expect(allow.className).toBe(decline.className);
     expect(allow).not.toHaveFocus();
-    expect(essential).not.toHaveFocus();
+    expect(decline).not.toHaveFocus();
     await user.click(screen.getByRole('button', { name: label }));
     expect(localStorage.getItem(ANALYTICS_PREFERENCE)).toBe(choice);
     expect(screen.queryByRole('region', { name: 'Analytics preferences' })).not.toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Essential usage counts' })).toBeChecked();
+    // The essential counts are not a choice: no switch for them anywhere.
+    expect(screen.queryByRole('checkbox', { name: /Essential/ })).not.toBeInTheDocument();
     expect(
       (screen.getByRole('checkbox', { name: 'Optional product analytics' }) as HTMLInputElement)
         .checked,
@@ -40,7 +41,7 @@ describe('analytics consent bar', () => {
   });
 
   it('does not show after a choice or under GPC', () => {
-    setAnalyticsChoice('none');
+    setAnalyticsChoice('essential');
     const { unmount } = render(<AnalyticsConsentBar />);
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
     unmount();
@@ -68,7 +69,7 @@ describe('analytics consent bar', () => {
     const { unmount } = render(<AnalyticsConsentBar />);
     await user.keyboard('{Escape}');
     expect(screen.getByRole('region')).toBeInTheDocument();
-    screen.getByRole('button', { name: 'Essential only' }).focus();
+    screen.getByRole('button', { name: 'No optional analytics' }).focus();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
     expect(localStorage.getItem(ANALYTICS_PREFERENCE)).toBeNull();
@@ -78,6 +79,13 @@ describe('analytics consent bar', () => {
     await user.click(screen.getByRole('button', { name: 'Dismiss analytics preferences' }));
     expect(screen.queryByRole('region')).not.toBeInTheDocument();
     expect(localStorage.getItem(ANALYTICS_PREFERENCE)).toBeNull();
+  });
+
+  it('locks only the optional switch under GPC', () => {
+    Object.defineProperty(navigator, 'globalPrivacyControl', { value: true, configurable: true });
+    render(<AnalyticsPreference />);
+    expect(screen.getByRole('checkbox', { name: 'Optional product analytics' })).toBeDisabled();
+    expect(screen.getByText(/Global Privacy Control keeps optional analytics off/)).toBeVisible();
   });
 
   it('hides when a different tab stores a choice', () => {

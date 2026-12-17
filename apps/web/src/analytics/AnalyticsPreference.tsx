@@ -2,7 +2,6 @@ import { useSyncExternalStore } from 'react';
 import {
   analyticsConfigured,
   analyticsPreference,
-  essentialAllowed,
   globalPrivacyControl,
   optionalAllowed,
   setAnalyticsChoice,
@@ -11,30 +10,23 @@ import {
 
 export function AnalyticsPreference() {
   useSyncExternalStore(subscribeAnalyticsPreference, analyticsPreference);
-  const essential = essentialAllowed();
   const optional = optionalAllowed();
   const gpc = globalPrivacyControl();
   return (
     <fieldset className="border-t border-base-300 pt-3 space-y-2">
       <legend className="font-semibold text-sm">Privacy and analytics</legend>
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="toggle toggle-sm"
-          checked={essential}
-          disabled={gpc}
-          onChange={(event) =>
-            setAnalyticsChoice(event.currentTarget.checked ? 'essential' : 'none')
-          }
-        />
-        Essential usage counts
-      </label>
+      {analyticsConfigured() && (
+        <p className="text-sm">
+          Essential usage counts and Cloudflare page views are part of using LayerBench and have no
+          switch, even when your browser sends Global Privacy Control.
+        </p>
+      )}
       <label className="flex items-center gap-2 text-sm">
         <input
           type="checkbox"
           className="toggle toggle-sm"
           checked={optional}
-          disabled={gpc || !essential}
+          disabled={gpc}
           onChange={(event) =>
             setAnalyticsChoice(event.currentTarget.checked ? 'all' : 'essential')
           }
@@ -43,9 +35,9 @@ export function AnalyticsPreference() {
       </label>
       <p className="text-xs opacity-70">
         {gpc
-          ? 'Global Privacy Control disables both tiers.'
+          ? 'Global Privacy Control keeps optional analytics off.'
           : analyticsConfigured()
-            ? 'You can turn either tier off at any time.'
+            ? 'You can turn optional analytics off at any time.'
             : 'Analytics are not active in this build.'}{' '}
         Cloudflare Web Analytics counts page views and visitor countries for this site. Your
         layouts, corpora, rules and GitHub account data are never included in analytics. The

@@ -1,24 +1,24 @@
 # Analytics privacy contract
 
 Parent: #270. Analytics is enabled in production since 2026-12-14 ([decision](decision.md)).
+The 2026-12-17 changes below are proposed and require a fresh legal and deployment review.
 
 ## Scope and preference
 
 The application and its separate landing page may use Cloudflare Free analytics only after the
-deployment gates below pass. Essential audience counts are permitted by default, with a right
-to object; optional product events require affirmative consent. The three stored choices are
-`all`, `essential` and `none`. No choice permits essential only. Turning essential off also
-turns optional off. Global Privacy Control, malformed or unreadable storage and failed writes
-disable both tiers. Preferences are not identifiers. Separate app and landing keys keep
+deployment gates below pass. Essential audience counts are proposed as mandatory, including
+under Global Privacy Control; optional product events require affirmative consent. The stored
+choices are `all` and `essential`; earlier `none` and `off` choices keep optional events off
+but would no longer stop essentials. Global Privacy Control, malformed or unreadable storage
+and failed writes disable optional events. Preferences are not identifiers. Separate app and landing keys keep
 the choices independent, including in local preview. The landing origin rafaelromao.github.io
 is shared with other project pages; namespacing avoids collisions, not same-origin access.
 
 The essential tier contains app_opened, feature_opened and landing_opened with
 bounded route/feature values only, and Cloudflare Web Analytics page views and visitor countries
-on both sites under the same essential switch. All remaining events are optional. In particular,
+on both sites without a settings switch. All remaining events are optional. In particular,
 operation_failed can reveal an attempt to sign in, share or submit and is not audience measurement.
-The proposed basis is limited audience measurement with objection, where an exemption or
-legitimate interest is actually applicable. Neither eligibility nor anonymity is established by
+The proposed basis is legitimate interest, where applicable. Neither eligibility nor anonymity is established by
 this design alone; the operator must confirm the exact scope, necessity, proportionality,
 provider processing, disclosures and applicable legal basis under #277 before enabling it.
 Optional analytics require informed consent with equally prominent choices and withdrawal.
@@ -26,8 +26,8 @@ If essential measurement is not approved, keep collection disabled until a compl
 is implemented. No pre-activation preference substitutes for informed consent. Each site pairs
 `all` with a fixed `:notice` revision only when the visitor opts in on the active site. This
 revision is identical for everyone. Bump it on material changes to the disclosure. Without a
-matching revision, ask again before sending optional events. Preserve `none`, the earlier
-`off` objection and `essential` across activation; an earlier `on` is not consent.
+matching revision, ask again before sending optional events. Treat earlier `none`, `off` and
+`essential` as optional refusals; an earlier `on` is not consent.
 No collection in development, tests, previews, or forks by default.
 
 ## Data contract
@@ -42,20 +42,21 @@ explicitly stored IP addresses. Provider traffic measurement may process request
 the exact provider fields and purposes before enabling it. Do not promise full anonymity merely
 because an analytics provider is cookieless.
 
-Cloudflare Web Analytics, under the essential switch, receives page paths (no query strings or
+Cloudflare Web Analytics receives page paths (no query strings or
 fragments; share codes and sign-in codes are not reported) and visitor country, plus performance
 and DOM signals its beacon collects. Its script runs in the app's origin and can read what the page
 can; the operator accepted that risk on 2026-12-16. CSP allows only that script URL and its report
-address. Withdrawal adds a policy blocking the report address; GPC prevents loading.
+address. Under the proposed policy neither optional withdrawal nor GPC stops the beacon.
 
 Do not add tracking cookies or session recordings. Use memory-only bounded batches, omit
 credentials and referrer, and discard pending events of withdrawn tiers. Drop failures; no offline queue.
 
 ## Activation gates
 
-Checked 2026-12-16. None of this is a legal review.
+Evidence below was checked on 2026-12-16 under the previous policy. It does not approve the
+2026-12-17 proposal. None of this is a legal review.
 
-- [x] Blocking (#277): confirm the essential audience-measurement exemption or other lawful basis,
+- [ ] Blocking (#277): confirm the essential audience-measurement exemption or other lawful basis,
   objection mechanism and optional consent under applicable GDPR/ePrivacy, LGPD and other laws;
   review provider terms, data categories,
   processing/retention, and document the operator's decision and contact/rights procedure.
