@@ -212,8 +212,8 @@ day on or after the first day; a day with no visits stores a zero total; a wrong
 fails the run with only a fixed stage name; the dashboards' **Web traffic** tab shows the days,
 and an unreconciled day is hatched, not zero. Unset the three variables and render again to stop
 the import: the cron returns to eight minutes and existing rows stay. Page views come from
-browsers that run Cloudflare's script, honor the essential switch, opt-out and Global Privacy
-Control, and are estimates: they will not match product event counts.
+browsers that run Cloudflare's script and do not block it; optional withdrawal and Global Privacy
+Control do not stop page views. They are estimates and will not match product event counts.
 
 ## Monitoring, retention and rollback
 

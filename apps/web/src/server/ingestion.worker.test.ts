@@ -51,11 +51,22 @@ describe('analytics ingestion', () => {
       version: 1,
       events: [{ name: 'app_opened', dimensions: { route: 'library' } }],
     };
+    const mixed = {
+      version: 1,
+      events: [
+        { name: 'app_opened', dimensions: { route: 'library' } },
+        { name: 'rules_customized', dimensions: {} },
+      ],
+    };
     expect(
       (await handleAnalytics(request(essential, allowed, { 'Sec-GPC': '1' }), env)).status,
     ).toBe(204);
     expect(writeDataPoint).toHaveBeenCalledTimes(1);
     expect((await handleAnalytics(request(valid, allowed, { 'Sec-GPC': '1' }), env)).status).toBe(
+      403,
+    );
+    expect(writeDataPoint).toHaveBeenCalledTimes(1);
+    expect((await handleAnalytics(request(mixed, allowed, { 'Sec-GPC': '1' }), env)).status).toBe(
       403,
     );
     expect(writeDataPoint).toHaveBeenCalledTimes(1);

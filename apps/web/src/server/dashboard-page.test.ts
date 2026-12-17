@@ -244,6 +244,12 @@ describe('dashboard page', () => {
       );
       expect(page.querySelector('#chart-title')?.textContent).toBe('Page views by day');
       expect(page.querySelector('#web-about')?.textContent).toContain('not a unique person');
+      expect(page.querySelector('#web-about')?.textContent).toContain(
+        'Visitors who opt out of optional analytics or send Global Privacy Control are still included',
+      );
+      expect(page.querySelector('#web-about')?.textContent).toContain(
+        'only browsers that block or do not run the script are not counted',
+      );
     });
 
     it('treats days the nightly job has not reached as unknown, not zero', () => {
