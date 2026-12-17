@@ -19,11 +19,19 @@ and what has not been checked.
 The CI run prints the same numbers in its job summary; compare them with these before raising a
 budget.
 
+## Checked
+
+Discord, 2026-12-17, against the published site:
+
+- A layout page (`/layout/night/`) showed its card: the title "Night — LayerBench", the
+  description, and the 1200 × 630 image with the layout's name, author, base layer and thumbs.
+- A homepage share link (`/?share=…`) showed the generic card: the app's title, description and
+  `/preview/default.png`, as every `/?share=` link should.
+
 ## Not checked
 
-No platform has been shown a link to a published page yet, because none is published. Before rich
-links are switched on (the Share decision in #221), open a layout page and a comparison page in each of
-Discord, WhatsApp, Slack and LinkedIn, and note here what showed. Until then they are unverified.
+A comparison page on Discord, and any page on WhatsApp, Slack and LinkedIn. Open a layout page and
+a comparison page in each, and note here what showed. Until then they are unverified.
 Known limits: platforms cache a card by its URL for hours to weeks; Discord and Slack refetch after a
 delay, LinkedIn's Post Inspector and Facebook's Sharing Debugger refetch on request, WhatsApp keeps
 the first card seen for a link. A card therefore changes reliably only with its URL.

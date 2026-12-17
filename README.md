@@ -531,8 +531,9 @@ authors and the base layer, no metrics, and no individual link. The homepage, in
   the index workflow and a build, a few minutes in all. Pages sets `Cache-Control: max-age=600`.
   Social platforms keep a card for far longer, from hours to weeks, and refetch it only when their
   debugger is asked or the card's URL changes: a card changed in place may show the old one on
-  a link already shared. Discord, WhatsApp, Slack and LinkedIn have not been checked against a
-  published site (it is not deployed yet); `docs/research/social-previews.md` keeps the record.
+  a link already shared. Discord shows a layout page's card and the homepage's generic card,
+  checked against the published site on 2026-12-17; WhatsApp, Slack and LinkedIn have not been
+  checked yet. `docs/research/social-previews.md` keeps the record.
 
 ## Implementation and attribution
 
