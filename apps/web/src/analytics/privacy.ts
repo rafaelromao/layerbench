@@ -2,11 +2,13 @@
 export const ANALYTICS_PREFERENCE = 'layerbench:analytics:app';
 // Shared disclosure revision, never a visitor identifier.
 const NOTICE = `${ANALYTICS_PREFERENCE}:notice`;
-const REVISION = '2';
+// Revision 3: the essential counts have no switch and Global Privacy Control does not apply to them.
+const REVISION = '3';
 const CHANGED = 'layerbench:analytics-changed';
 let storageFailed = false;
 
-export type AnalyticsChoice = 'all' | 'essential' | 'none';
+/** Only the optional tier is a choice. The essential counts are part of using the app. */
+export type AnalyticsChoice = 'all' | 'essential';
 type Preference = AnalyticsChoice | 'unset' | 'unavailable';
 
 export function globalPrivacyControl(): boolean {
@@ -15,25 +17,33 @@ export function globalPrivacyControl(): boolean {
   );
 }
 
-/** Stable snapshot for React subscribers. Unknown values and storage failures fail closed. */
+/**
+ * The optional-tier preference. Unknown values, storage failures and Global Privacy Control keep
+ * the optional tier off. Earlier refusals of the essential counts ('off', 'none') now read as
+ * "optional off": the essential counts have no switch.
+ */
 export function analyticsPreference(): Preference {
   if (storageFailed || globalPrivacyControl()) return 'unavailable';
   try {
     const value = localStorage.getItem(ANALYTICS_PREFERENCE);
     if (value === null || value === 'on') return 'unset';
-    if (value === 'off') return 'none';
+    if (value === 'off' || value === 'none') return 'essential';
     if (value === 'all' && analyticsConfigured() && localStorage.getItem(NOTICE) !== REVISION) {
       return 'unset';
     }
-    return value === 'all' || value === 'essential' || value === 'none' ? value : 'unavailable';
+    return value === 'all' || value === 'essential' ? value : 'unavailable';
   } catch {
     return 'unavailable';
   }
 }
 
+/**
+ * The essential counts and Cloudflare's page counter are part of using the app: no preference,
+ * no storage failure and no Global Privacy Control turns them off. `analyticsConfigured` still
+ * gates every delivery.
+ */
 export function essentialAllowed(): boolean {
-  const choice = analyticsPreference();
-  return choice === 'unset' || choice === 'essential' || choice === 'all';
+  return true;
 }
 
 export function optionalAllowed(): boolean {

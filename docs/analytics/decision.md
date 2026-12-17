@@ -1,5 +1,12 @@
 # Operator decision: analytics
 
+**Proposed 2026-12-17:** remove the essential-count settings switch and collect essential counts
+and Cloudflare page views even under Global Privacy Control. Optional events remain opt-in and
+off under GPC. Existing `none` and `off` preferences would no longer stop essential collection.
+This materially changes the earlier decision below. The operator proposes legitimate interest,
+but its applicability, the right to object and any prior-consent requirements need legal review
+before deployment. This proposal does not remove any applicable legal rights.
+
 **Decided 2026-12-14:** essential counts are on by default, on a legitimate interest with a right
 to object. Optional events need opt-in. Privacy requests go to
 [GitHub issues](https://github.com/rafaelromao/layerbench/issues).

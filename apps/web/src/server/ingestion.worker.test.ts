@@ -45,6 +45,21 @@ describe('analytics ingestion', () => {
       [{ indexes: ['app:ingestion_throttled'], blobs: ['app', 'ingestion_throttled', '{}'] }],
     ]);
   });
+  it('does not apply Global Privacy Control to the essential counts', async () => {
+    const { env, writeDataPoint } = environment();
+    const essential = {
+      version: 1,
+      events: [{ name: 'app_opened', dimensions: { route: 'library' } }],
+    };
+    expect(
+      (await handleAnalytics(request(essential, allowed, { 'Sec-GPC': '1' }), env)).status,
+    ).toBe(204);
+    expect(writeDataPoint).toHaveBeenCalledTimes(1);
+    expect((await handleAnalytics(request(valid, allowed, { 'Sec-GPC': '1' }), env)).status).toBe(
+      403,
+    );
+    expect(writeDataPoint).toHaveBeenCalledTimes(1);
+  });
   it('writes canonical events only and does not persist request metadata', async () => {
     const { env, writeDataPoint } = environment();
     expect((await handleAnalytics(request(valid), env)).status).toBe(204);
@@ -54,15 +69,12 @@ describe('analytics ingestion', () => {
     });
   });
 
-  it('rejects untrusted origins, disabled ingestion, GPC and throttled requests', async () => {
+  it('rejects untrusted origins, disabled ingestion and throttled requests', async () => {
     const { env, writeDataPoint, limit } = environment();
     expect((await handleAnalytics(request(valid, 'https://example.org'), env)).status).toBe(404);
     expect(
       (await handleAnalytics(request(valid), { ...env, ANALYTICS_ENABLED: 'false' })).status,
     ).toBe(503);
-    expect((await handleAnalytics(request(valid, allowed, { 'Sec-GPC': '1' }), env)).status).toBe(
-      403,
-    );
     limit.mockResolvedValue({ success: false });
     expect((await handleAnalytics(request(valid), env)).status).toBe(429);
     expect(writeDataPoint).not.toHaveBeenCalled();

@@ -1,4 +1,5 @@
 import {
+  EVENT_TIERS,
   MAX_BATCH_BYTES,
   parseBatch,
   siteAllows,
@@ -74,7 +75,6 @@ export async function handleAnalytics(request: Request, env: AnalyticsEnv): Prom
   ) {
     return response(503);
   }
-  if (request.headers.get('Sec-GPC') === '1') return response(403);
   if (request.method === 'OPTIONS') return response(204);
   if (request.method !== 'POST') return response(405);
   if (request.headers.get('Content-Type')?.split(';')[0].trim() !== 'text/plain') {
@@ -107,6 +107,12 @@ export async function handleAnalytics(request: Request, env: AnalyticsEnv): Prom
     }
     const batch = parseBatch(value, PUBLIC_IDS);
     if (!batch) return response(400);
+    // Reject a whole mixed batch rather than accept optional events under GPC.
+    if (
+      request.headers.get('Sec-GPC') === '1' &&
+      batch.events.some((event) => EVENT_TIERS[event.name] === 'optional')
+    )
+      return response(403);
     // Prevent landing-page requests from claiming application activity or vice versa.
     if (batch.events.some((event) => !siteAllows(site, event.name))) {
       return response(400);

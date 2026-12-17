@@ -1,9 +1,10 @@
 // Only the deployment workflow can configure delivery, and Cloudflare's Web Analytics beacon.
+// Essential counts and page views are part of using the page: no switch, and Global Privacy
+// Control does not apply to them. Only the optional tier is a choice.
 (() => {
   const key = 'layerbench:analytics:landing';
   const notice = `${key}:notice`;
-  const revision = '2';
-  const essential = document.querySelector('#analytics-essential');
+  const revision = '3';
   const optional = document.querySelector('#analytics-optional');
   const status = document.querySelector('#analytics-status');
   const bar = document.querySelector('#analytics-consent');
@@ -24,36 +25,29 @@
   const token = document.documentElement.dataset.webAnalyticsToken;
   let beacon = 'idle';
 
-  // Page views and countries, under the essential switch. A loaded script cannot be unloaded, so
-  // switching off adds a policy that leaves only our collector: whatever it sends is refused.
-  function updateBeacon(choice) {
-    if (!configured || !collector || !/^[0-9a-f]{32}$/.test(token ?? '')) return;
-    const allowed = choice !== 'none' && choice !== 'unavailable';
-    if (beacon === 'idle' && allowed) {
-      const script = document.createElement('script');
-      script.type = 'module';
-      script.src = 'https://static.cloudflareinsights.com/beacon.min.js';
-      script.dataset.cfBeacon = JSON.stringify({ token });
-      document.head.append(script);
-      beacon = 'loaded';
-    } else if (beacon === 'loaded' && !allowed) {
-      const block = document.createElement('meta');
-      block.httpEquiv = 'Content-Security-Policy';
-      block.content = `connect-src ${origin}/api/analytics`;
-      document.head.append(block);
-      beacon = 'stopped';
-    }
+  // Page views and countries, part of using the page: loaded once when delivery is configured.
+  function startBeacon() {
+    if (beacon !== 'idle' || !configured || !collector || !/^[0-9a-f]{32}$/.test(token ?? ''))
+      return;
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+    script.dataset.cfBeacon = JSON.stringify({ token });
+    document.head.append(script);
+    beacon = 'loaded';
   }
 
+  // The optional tier's preference. Earlier refusals of the essential counts ('off', 'none') now
+  // read as "optional off".
   function preference() {
     if (storageFailed || navigator.globalPrivacyControl === true) return 'unavailable';
     try {
       const value = localStorage.getItem(key);
       if (value === null || value === 'on') return 'unset';
-      if (value === 'off') return 'none';
+      if (value === 'off' || value === 'none') return 'essential';
       if (value === 'all' && configured && localStorage.getItem(notice) !== revision)
         return 'unset';
-      return value === 'all' || value === 'essential' || value === 'none' ? value : 'unavailable';
+      return value === 'all' || value === 'essential' ? value : 'unavailable';
     } catch {
       return 'unavailable';
     }
@@ -62,17 +56,15 @@
   function refresh() {
     const choice = preference();
     const gpc = navigator.globalPrivacyControl === true;
-    essential.checked = choice === 'unset' || choice === 'essential' || choice === 'all';
     optional.checked = choice === 'all';
-    essential.disabled = gpc;
-    optional.disabled = gpc || !essential.checked;
+    optional.disabled = gpc;
     status.textContent = gpc
-      ? 'Global Privacy Control disables both tiers.'
+      ? 'Global Privacy Control keeps optional analytics off.'
       : configured
-        ? 'You can turn either tier off at any time.'
+        ? 'You can turn optional analytics off at any time.'
         : 'Analytics are not active on this page.';
     bar.hidden = !configured || dismissed || choice !== 'unset';
-    updateBeacon(choice);
+    startBeacon();
   }
 
   function choose(choice) {
@@ -89,11 +81,10 @@
     refresh();
   }
 
-  essential.addEventListener('change', () => choose(essential.checked ? 'essential' : 'none'));
   optional.addEventListener('change', () => choose(optional.checked ? 'all' : 'essential'));
   document.querySelector('#analytics-allow').addEventListener('click', () => choose('all'));
   document
-    .querySelector('#analytics-essential-only')
+    .querySelector('#analytics-optional-off')
     .addEventListener('click', () => choose('essential'));
   function dismiss() {
     dismissed = true;
@@ -117,12 +108,8 @@
 
   if (!configured || !collector) return;
   function send(name, dimensions) {
-    const choice = preference();
-    if (
-      choice !== 'all' &&
-      !(choice !== 'none' && choice !== 'unavailable' && name === 'landing_opened')
-    )
-      return;
+    // The essential count is sent whatever the preference or Global Privacy Control says.
+    if (preference() !== 'all' && name !== 'landing_opened') return;
     try {
       void fetch(`${origin}/api/analytics`, {
         method: 'POST',

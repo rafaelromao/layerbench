@@ -26,7 +26,7 @@ you sign in with GitHub to keep it in your own account.
 Analytics builds default to off. See the [privacy contract](docs/analytics/privacy.md) and
 [operator instructions](docs/analytics/activation.md). Check Storage in the app and Privacy on the
 landing page separately. When enabled, Cloudflare receives first-party usage counts unless you
-object. Product events require opt-in. Global Privacy Control disables both tiers.
+object. Product events require opt-in. Global Privacy Control keeps optional analytics off.
 
 ## Structure
 

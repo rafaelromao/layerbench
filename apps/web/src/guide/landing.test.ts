@@ -400,30 +400,27 @@ describe('landing analytics preferences', () => {
       browser,
       getItem,
       setItem,
-      essential: doc.querySelector<HTMLInputElement>('#analytics-essential')!,
       optional: doc.querySelector<HTMLInputElement>('#analytics-optional')!,
       bar: doc.querySelector<HTMLElement>('#analytics-consent')!,
       allow: doc.querySelector<HTMLButtonElement>('#analytics-allow')!,
-      only: doc.querySelector<HTMLButtonElement>('#analytics-essential-only')!,
+      only: doc.querySelector<HTMLButtonElement>('#analytics-optional-off')!,
       dismiss: doc.querySelector<HTMLButtonElement>('#analytics-dismiss')!,
     };
   }
 
   it('scopes delivery to this project, suppresses optional timing on withdrawal and sends no URL', () => {
     for (const state of [
-      start({ deliver: true, gpc: true }),
       start({ deliver: true, path: '/another/' }),
       start({ deliver: true, active: false }),
-      start({ deliver: true, value: 'none' }),
     ])
       expect(state.fetch).not.toHaveBeenCalled();
     const state = start({
       deliver: true,
       value: 'all',
-      revision: '2',
+      revision: '3',
       path: '/layerbench/?private#private',
     });
-    state.essential.click();
+    state.optional.click();
     state.browser.dispatchEvent(new Event('load'));
     expect(state.fetch).toHaveBeenCalledTimes(1);
     expect(state.fetch).toHaveBeenCalledWith(
@@ -437,34 +434,54 @@ describe('landing analytics preferences', () => {
     );
   });
 
-  it("runs Cloudflare's beacon under the essential switch, and blocks it when switched off", () => {
+  it('counts the essential visit whatever the preference, even with GPC, and nothing optional', () => {
+    for (const options of [
+      { gpc: true },
+      { gpc: true, value: 'all', revision: '3' },
+      { value: 'none' },
+      { value: 'essential' },
+      { failRead: true },
+    ]) {
+      const state = start({ deliver: true, ...options });
+      state.browser.dispatchEvent(new Event('load'));
+      expect(state.fetch).toHaveBeenCalledTimes(1);
+      expect(state.fetch.mock.calls[0]).toEqual([
+        expect.any(String),
+        expect.objectContaining({
+          body: JSON.stringify({
+            version: 1,
+            events: [{ name: 'landing_opened', dimensions: {} }],
+          }),
+        }),
+      ]);
+    }
+  });
+
+  it("runs Cloudflare's beacon as part of using the page, with no switch to stop it", () => {
     const loaded = (state: ReturnType<typeof start>) =>
       [...state.doc.head.querySelectorAll('script[data-cf-beacon]')].map((s) =>
         s.getAttribute('src'),
       );
-    for (const options of [
-      { active: false },
-      { gpc: true },
-      { value: 'none' },
-      { path: '/another/' },
-    ])
+    for (const options of [{ active: false }, { path: '/another/' }])
       expect(loaded(start({ deliver: true, beacon: true, ...options }))).toEqual([]);
     expect(loaded(start({ deliver: true }))).toEqual([]);
-    const state = start({ deliver: true, beacon: true });
-    expect(loaded(state)).toEqual(['https://static.cloudflareinsights.com/beacon.min.js']);
-    state.essential.click();
-    const policies = state.doc.head.querySelectorAll('meta[http-equiv]');
-    expect(policies[policies.length - 1].getAttribute('content')).toBe(
-      'connect-src https://layerbench-analytics-staging.rafaelromao.workers.dev/api/analytics',
-    );
-    state.essential.click();
+    for (const options of [{}, { gpc: true }, { value: 'none' }, { failRead: true }])
+      expect(loaded(start({ deliver: true, beacon: true, ...options }))).toEqual([
+        'https://static.cloudflareinsights.com/beacon.min.js',
+      ]);
+    const state = start({ deliver: true, beacon: true, value: 'all', revision: '3' });
+    const policies = state.doc.head.querySelectorAll('meta[http-equiv]').length;
+    state.optional.click();
+    state.optional.click();
     expect(loaded(state)).toHaveLength(1);
+    // Nothing is added to the page's policy to stop the script.
+    expect(state.doc.head.querySelectorAll('meta[http-equiv]')).toHaveLength(policies);
   });
 
   it('has equal buttons and keeps the bar hidden in the shipped page', () => {
     const state = start({ active: false });
     expect(state.bar.hidden).toBe(true);
-    expect(state.essential.checked).toBe(true);
+    expect(state.doc.querySelector('#analytics-essential')).toBeNull();
     expect(state.optional.checked).toBe(false);
     expect(state.allow.className).toBe(state.only.className);
     expect(state.allow.hasAttribute('autofocus')).toBe(false);
@@ -478,24 +495,26 @@ describe('landing analytics preferences', () => {
     expect(state.setItem).toHaveBeenCalledWith(key, 'all');
     expect(state.optional.checked).toBe(true);
     expect(state.bar.hidden).toBe(true);
-    state.essential.click();
-    expect(state.setItem).toHaveBeenLastCalledWith(key, 'none');
+    state.optional.click();
+    expect(state.setItem).toHaveBeenLastCalledWith(key, 'essential');
     expect(state.optional.checked).toBe(false);
-    expect(state.optional.disabled).toBe(true);
+    expect(state.optional.disabled).toBe(false);
     const other = start();
     other.only.click();
     expect(other.setItem).toHaveBeenCalledWith(key, 'essential');
     expect(other.bar.hidden).toBe(true);
   });
 
-  it.each(['all', 'essential', 'none'])('restores a stored %s choice', (value) => {
-    const state = start({ value, revision: value === 'all' ? '2' : null });
-    expect(state.bar.hidden).toBe(true);
-    expect(state.essential.checked).toBe(value !== 'none');
-    expect(state.optional.checked).toBe(value === 'all');
-  });
+  it.each(['all', 'essential', 'none'])(
+    'restores a stored %s choice, an earlier "none" meaning optional off',
+    (value) => {
+      const state = start({ value, revision: value === 'all' ? '3' : null });
+      expect(state.bar.hidden).toBe(true);
+      expect(state.optional.checked).toBe(value === 'all');
+    },
+  );
 
-  it('requires fresh optional consent after activation and honors earlier objections', () => {
+  it('requires fresh optional consent after activation or a changed notice', () => {
     const inactive = start({ active: false });
     inactive.optional.click();
     expect(inactive.setItem).toHaveBeenCalledWith(key, 'all');
@@ -504,25 +523,32 @@ describe('landing analytics preferences', () => {
     expect(active.bar.hidden).toBe(false);
     expect(active.optional.checked).toBe(false);
     active.allow.click();
-    expect(active.setItem).toHaveBeenCalledWith(notice, '2');
+    expect(active.setItem).toHaveBeenCalledWith(notice, '3');
     expect(active.optional.checked).toBe(true);
-    expect(start({ value: 'off' }).essential.checked).toBe(false);
+    // Consent given under the previous notice, which still offered a switch for the essential
+    // counts, is asked for again.
+    const earlier = start({ value: 'all', revision: '2' });
+    expect(earlier.bar.hidden).toBe(false);
+    expect(earlier.optional.checked).toBe(false);
+    const earlierRefusal = start({ value: 'off' });
+    expect(earlierRefusal.bar.hidden).toBe(true);
+    expect(earlierRefusal.optional.checked).toBe(false);
     expect(start({ value: 'on' }).bar.hidden).toBe(false);
   });
 
-  it('fails closed with GPC, malformed storage, read failure or failed write', () => {
+  it('keeps the optional tier off with GPC, malformed storage, read failure or failed write', () => {
     for (const state of [
-      start({ gpc: true, value: 'all', revision: '2' }),
+      start({ gpc: true, value: 'all', revision: '3' }),
       start({ value: 'bad' }),
       start({ failRead: true }),
     ]) {
       expect(state.bar.hidden).toBe(true);
-      expect(state.essential.checked).toBe(false);
       expect(state.optional.checked).toBe(false);
     }
-    const state = start({ value: 'all', revision: '2', failWrite: true });
-    state.essential.click();
-    expect(state.essential.checked).toBe(false);
+    expect(start({ gpc: true }).optional.disabled).toBe(true);
+    expect(start({ value: 'bad' }).optional.disabled).toBe(false);
+    const state = start({ value: 'all', revision: '3', failWrite: true });
+    state.optional.click();
     expect(state.optional.checked).toBe(false);
   });
 
@@ -545,7 +571,7 @@ describe('landing analytics preferences', () => {
     other.getItem.mockImplementation((name) => (name === key ? 'all' : null));
     other.browser.dispatchEvent(new StorageEvent('storage', { key }));
     expect(other.optional.checked).toBe(false);
-    other.getItem.mockImplementation((name) => (name === key ? 'all' : '2'));
+    other.getItem.mockImplementation((name) => (name === key ? 'all' : '3'));
     other.browser.dispatchEvent(new StorageEvent('storage', { key: notice }));
     expect(other.bar.hidden).toBe(true);
     expect(other.optional.checked).toBe(true);

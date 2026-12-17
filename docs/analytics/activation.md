@@ -2,7 +2,7 @@
 
 **Enabled in production since 2026-12-14.** Read [decision](decision.md), [privacy](privacy.md) and
 [event definitions](events.md). This procedure uses GitHub Pages and Cloudflare Free only.
-Cloudflare Web Analytics runs on both sites under the essential switch, with its public site tokens
+Cloudflare Web Analytics runs on both sites with its public site tokens
 in repository variables (`VITE_WEB_ANALYTICS_TOKEN`, `LANDING_WEB_ANALYTICS_TOKEN`). No DNS change,
 raw export or other third-party script. No deploy secrets in GitHub Actions. The operator runs
 Wrangler locally from reviewed main. Reports come from a read-only CLI kept in the operator's
@@ -11,6 +11,9 @@ and export syntax. A private dashboard Worker (`layerbench-analytics-dashboard`)
 daily aggregates behind a strong token; it is not a public report endpoint and writes nothing.
 
 ## Evidence (2026-12-16 UTC)
+
+This records the previous opt-out policy, not validation or approval of the proposed mandatory
+essential counts. Revalidate both sites and obtain legal review before enabling that change.
 
 | Area | Verified |
 |---|---|
@@ -92,7 +95,8 @@ curl -i -H 'Origin: https://layerbench.github.io' -H 'Content-Type: text/plain' 
 ```
 
 5. Expect 204. Repeat with the landing Origin `https://rafaelromao.github.io` and
-   `landing_opened` with `{}`. Verify other origins 404, GPC 403, invalid fields 400,
+   `landing_opened` with `{}`. Verify other origins 404, optional events under GPC 403,
+   essential events under GPC 204, invalid fields 400,
    oversized 413, exhausted test source 429. Inspect the account's private Analytics Engine
    SQL results: group by blob1/2/3, weight by `SUM(_sample_interval)`, compare with accepted
    fixtures. Require HTTP 200, numeric `rows` matching `data.length`, no truncation or
