@@ -605,14 +605,15 @@ joins everyone's Library once the pull request is merged.
 
 ## Analytics preferences
 
-Check **Storage** for the app's analytics status. The landing page has its own controls in
-**Privacy and analytics**. LayerBench counts document and feature openings, page views and visitor
-countries to understand how the sites are used. These essential counts are part of using the sites,
-including when Global Privacy Control is enabled,
-and have no settings switch. Optional analytics require consent and include product actions,
-public layout IDs, error categories, referral categories and timing ranges. Global Privacy Control
-keeps optional analytics off. Withdrawing optional consent stops future optional delivery; earlier
-events cannot be identified for removal.
+Optional analytics are off unless you allow them. You can change your choice in **Storage** in
+the app or in **Privacy and analytics** on the landing page. Each site has its own setting.
+Global Privacy Control keeps optional analytics off.
+
+LayerBench uses basic counts of visits, feature openings, page views and visitor countries to
+understand what people use. These counts are separate from your optional setting. If you allow
+optional analytics, LayerBench also collects categories of actions, errors, referral sources and
+timings, as well as IDs of public layouts. Turning optional analytics off stops future optional
+events. Past events cannot be linked back to you for removal.
 
 No tracking cookies, visitor IDs, layout documents, custom text, rules or GitHub identity go
 into analytics. Share links and GitHub sign-in codes are not sent to the page counter, which
