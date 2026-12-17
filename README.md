@@ -25,9 +25,9 @@ you sign in with GitHub to keep it in your own account.
 
 Analytics builds default to off. See the [privacy contract](docs/analytics/privacy.md) and
 [operator instructions](docs/analytics/activation.md). Check Storage in the app and Privacy on the
-landing page separately. When enabled, essential counts, including Cloudflare's page views, are
-part of using the sites, have no switch and apply even when Global Privacy Control is set.
-Optional analytics require consent, and Global Privacy Control keeps them off.
+landing page separately. When enabled, basic visit and feature counts help us understand how the
+sites are used. Optional analytics are a separate choice: they’re off unless you allow them, and
+Global Privacy Control keeps them off.
 
 ## Structure
 

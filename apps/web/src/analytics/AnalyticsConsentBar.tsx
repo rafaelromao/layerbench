@@ -51,9 +51,9 @@ export function AnalyticsConsentBar() {
     >
       <div className="mx-auto max-w-[1600px] p-3 flex flex-col sm:flex-row sm:items-center gap-2">
         <p className="text-xs flex-1">
-          Essential counts and Cloudflare page views are part of using LayerBench and have no
-          switch. Optional analytics are off unless you allow them. No layouts, corpora, rules or
-          GitHub account data.{' '}
+          Optional analytics help us see how features are used. They’re off unless you allow them.
+          Basic usage and page-view counts run separately. No layouts, corpora, rules or GitHub
+          account data are included in analytics.{' '}
           <a className="underline" href="https://rafaelromao.github.io/layerbench/#privacy">
             Privacy details
           </a>

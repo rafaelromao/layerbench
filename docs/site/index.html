@@ -704,13 +704,12 @@
           <div class="notice">
             <h3>What is counted</h3>
             <p>
-              Each site shows its analytics status in its own settings. When enabled, a separate
-              LayerBench Worker on Cloudflare counts visits and feature openings to improve the sites,
-              and Cloudflare's Web Analytics counts page views and the country visitors come from.
-              These essential counts are part of using the sites and have no switch.
+              Each site shows its analytics status in its own settings. When enabled, basic
+              analytics count visits, feature openings, page views and visitor countries to help
+              us understand how the sites are used.
             </p>
             <p>
-              Cloudflare's page counter receives page addresses without query strings or fragments.
+              The page counter receives page addresses without query strings or fragments.
               Share links and GitHub sign-in codes are not sent.
             </p>
             <p>
@@ -720,12 +719,9 @@
 
             <h3>Your choices</h3>
             <p>
-              The essential counts, and Cloudflare's page counter, are part of using the sites: they
-              have no switch and apply even when your browser sends Global Privacy Control. If you
-              do not accept them, please do not use the sites. Optional analytics are off until you
-              allow them, below or in the app’s Storage settings, and you can withdraw at any time
-              to stop future delivery. The two sites keep separate preferences: this switch is for
-              this page. Global Privacy Control keeps optional analytics off.
+              Optional analytics are off unless you allow them. You can change your choice at
+              any time, below for this page or in Storage settings for the app. Basic counts are
+              collected separately. Global Privacy Control keeps optional analytics off.
             </p>
             <fieldset class="analytics-settings">
               <legend>Analytics on this page</legend>
@@ -739,17 +735,17 @@
             <h3>What is never included</h3>
             <p>
               No tracking cookies, visitor IDs, private layouts, corpora, rules or GitHub identity.
-              Share links and GitHub sign-in codes are not sent to Cloudflare's page counter. Stored
+              Share links and GitHub sign-in codes are not sent to the page counter. Stored
               counts cannot be linked to you, so a past visit cannot be looked up or deleted on its
               own.
             </p>
 
             <h3>Who handles it, and for how long</h3>
             <p>
-              The LayerBench maintainer is responsible for this data. Cloudflare processes network
-              information including IP addresses for delivery and rate limits. Cloudflare Web Analytics
-              keeps its page measurements for about six months; Analytics Engine retains events for
-              three months; private daily totals may be kept indefinitely.
+              The LayerBench maintainer is responsible for this data. The analytics provider
+              processes network information including IP addresses for delivery and rate limits.
+              Page measurements are kept for about six months and events for three months. Private
+              daily totals may be kept indefinitely.
             </p>
 
             <h3>On what basis</h3>
@@ -1209,9 +1205,9 @@
     <section id="analytics-consent" class="analytics-consent" aria-label="Analytics preferences" hidden>
       <div class="wrap analytics-consent-inner">
         <p>
-          Essential usage counts and Cloudflare page views are part of using this page and have no
-          switch. Optional analytics are off unless you allow them. Layouts, corpora, rules and
-          GitHub account data are never included. <a href="#privacy">Privacy details</a>
+          Optional analytics help us understand how people use this page. They’re off unless you
+          allow them. Basic visit and page-view counts run separately. Layouts, corpora, rules and
+          GitHub account data are never included in analytics. <a href="#privacy">Privacy details</a>
         </p>
         <div class="analytics-choices">
           <button id="analytics-allow" class="button" type="button">Allow optional analytics</button>

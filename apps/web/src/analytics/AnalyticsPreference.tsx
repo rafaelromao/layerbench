@@ -17,8 +17,8 @@ export function AnalyticsPreference() {
       <legend className="font-semibold text-sm">Privacy and analytics</legend>
       {analyticsConfigured() && (
         <p className="text-sm">
-          Essential usage counts and Cloudflare page views are part of using LayerBench and have no
-          switch, even when your browser sends Global Privacy Control.
+          LayerBench counts page views, visitor countries, and which features people open to
+          understand how the app is used. The setting below controls only optional analytics.
         </p>
       )}
       <label className="flex items-center gap-2 text-sm">
@@ -39,9 +39,8 @@ export function AnalyticsPreference() {
           : analyticsConfigured()
             ? 'You can turn optional analytics off at any time.'
             : 'Analytics are not active in this build.'}{' '}
-        Cloudflare Web Analytics counts page views and visitor countries for this site. Your
-        layouts, corpora, rules and GitHub account data are never included in analytics. The
-        separate landing page has its own preference.
+        Your layouts, corpora, rules and GitHub account data are never included in analytics. The
+        landing page has its own preference.
       </p>
       <a className="link text-xs" href="https://rafaelromao.github.io/layerbench/#privacy">
         Analytics privacy policy
