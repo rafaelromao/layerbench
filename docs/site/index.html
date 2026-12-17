@@ -707,7 +707,6 @@
               Each site shows its analytics status in its own settings. When enabled, a separate
               LayerBench Worker on Cloudflare counts visits and feature openings to improve the sites,
               and Cloudflare's Web Analytics counts page views and the country visitors come from.
-              These essential counts are part of using the sites and have no switch.
             </p>
             <p>
               Cloudflare's page counter receives page addresses without query strings or fragments.
@@ -720,12 +719,10 @@
 
             <h3>Your choices</h3>
             <p>
-              The essential counts, and Cloudflare's page counter, are part of using the sites: they
-              have no switch and apply even when your browser sends Global Privacy Control. If you
-              do not accept them, please do not use the sites. Optional analytics are off until you
-              allow them, below or in the app’s Storage settings, and you can withdraw at any time
-              to stop future delivery. The two sites keep separate preferences: this switch is for
-              this page. Global Privacy Control keeps optional analytics off.
+              Optional analytics are off unless you allow them. You can change your choice at
+              any time, below for this page or in Storage settings for the app. Global Privacy
+              Control keeps optional analytics off. Basic visit, feature-opening and page-view
+              counts continue regardless of your optional setting or Global Privacy Control.
             </p>
             <fieldset class="analytics-settings">
               <legend>Analytics on this page</legend>
@@ -1209,9 +1206,9 @@
     <section id="analytics-consent" class="analytics-consent" aria-label="Analytics preferences" hidden>
       <div class="wrap analytics-consent-inner">
         <p>
-          Essential usage counts and Cloudflare page views are part of using this page and have no
-          switch. Optional analytics are off unless you allow them. Layouts, corpora, rules and
-          GitHub account data are never included. <a href="#privacy">Privacy details</a>
+          Optional analytics help us understand how people use this page. They’re off unless you
+          allow them. Basic visit and page-view counts run separately. Layouts, corpora, rules and
+          GitHub account data are never included in analytics. <a href="#privacy">Privacy details</a>
         </p>
         <div class="analytics-choices">
           <button id="analytics-allow" class="button" type="button">Allow optional analytics</button>
