@@ -93,6 +93,25 @@ describe('catalog', () => {
     expect(html).not.toMatch(/http-equiv="refresh"/);
   });
 
+  it('uses full panels for singles and paired panels for both comparison orders', async () => {
+    const drawings: string[] = [];
+    const render = async (svg: string) => {
+      drawings.push(svg);
+      return fakeRender(svg);
+    };
+    await buildCatalog(base({ render }));
+    const singles = drawings.filter((svg) => svg.includes('width="1136"'));
+    const pairs = drawings.filter((svg) => svg.includes('>vs</text>'));
+    expect(singles).toHaveLength(3);
+    expect(pairs).toHaveLength(6);
+    for (const svg of pairs) expect(svg.match(/width="560"/g)).toHaveLength(2);
+    for (const svg of drawings) {
+      expect(svg).toContain('Keyboard layout analyzer for complex keymaps');
+      expect(svg).toContain('fill="#363c44"');
+    }
+    expect(singles.join('')).toContain('Night &lt;Owl&gt; &amp; &quot;co&quot;');
+  });
+
   it('renders real 1200x630 PNGs with an illustration and the brand', async () => {
     const real = async (svg: string) =>
       new Uint8Array(await sharp(Buffer.from(svg)).png().toBuffer());

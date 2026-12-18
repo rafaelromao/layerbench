@@ -37,8 +37,13 @@ function size(dir: string): number {
 
 function fontFingerprint(): string {
   try {
-    const file = execFileSync('fc-match', ['-f', '%{file}', 'DejaVu Sans']).toString();
-    return createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 16);
+    const hash = createHash('sha256');
+    const fonts = ['DejaVu Sans', 'DejaVu Sans:bold', 'DejaVu Sans Mono', 'DejaVu Sans Mono:bold'];
+    for (const font of fonts) {
+      const file = execFileSync('fc-match', ['-f', '%{file}', font]).toString();
+      hash.update(readFileSync(file));
+    }
+    return hash.digest('hex').slice(0, 16);
   } catch {
     throw new Error('DejaVu Sans is needed to draw the cards: install fonts-dejavu-core');
   }
