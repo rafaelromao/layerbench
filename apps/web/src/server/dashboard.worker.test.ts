@@ -243,7 +243,7 @@ describe('dashboard worker', () => {
     const missing = await handleDashboard(new Request(`${origin}/`), live);
     expect(missing.status).toBe(401);
     expect(missing.headers.get('WWW-Authenticate')).toBe(
-      'Basic realm="LayerBench analytics", charset="UTF-8"',
+      'Basic realm="LayerBench Analytics", charset="UTF-8"',
     );
     const wrong = await handleDashboard(
       new Request(`${origin}/`, { headers: auth('wrong') }),

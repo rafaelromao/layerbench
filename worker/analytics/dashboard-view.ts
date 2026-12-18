@@ -6,7 +6,7 @@ export const template = String.raw`<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<title>LayerBench analytics</title>
+<title>LayerBench Analytics</title>
 <style nonce="NONCE">
 :root {
   color-scheme: light dark;
@@ -172,7 +172,7 @@ footer{padding:20px 0;max-width:75ch}
 </style>
 </head>
 <body>
-<div id="mobile" class="row"><button id="open" class="plain" type="button" aria-label="Open navigation" data-icon="menu"></button><strong>LayerBench analytics</strong></div>
+<div id="mobile" class="row"><button id="open" class="plain" type="button" aria-label="Open navigation" data-icon="menu"></button><strong>LayerBench Analytics</strong></div>
 <aside id="side">
   <div class="brand">
     <svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="var(--blue)"/>
