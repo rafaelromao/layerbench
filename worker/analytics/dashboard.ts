@@ -476,7 +476,7 @@ async function authorize(request: Request, secret: string | undefined): Promise<
   const presented = presentedToken(request);
   if (!presented || !(await tokenMatches(presented, secret))) {
     const headers = baseHeaders();
-    headers.set('WWW-Authenticate', 'Basic realm="LayerBench analytics", charset="UTF-8"');
+    headers.set('WWW-Authenticate', 'Basic realm="LayerBench Analytics", charset="UTF-8"');
     headers.set('Content-Type', 'text/plain; charset=utf-8');
     return new Response('Authentication required', { status: 401, headers });
   }
