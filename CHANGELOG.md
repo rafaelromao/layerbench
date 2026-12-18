@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.5.0 (2026-12-18)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### Features
+* feat(web): establish analytics privacy preference and activation contract by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/278
+* feat(worker): add typed analytics client and ingestion boundary by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/279
+* feat(web): instrument analytics at user action boundaries by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/280
+* feat(worker): reconcile daily product analytics aggregates by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/281
+* feat(web): introduce two-tier analytics preferences by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/285
+* feat(web): add non-blocking analytics consent bar by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/286
+* feat(web): add landing analytics preferences and consent bar by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/287
+* feat(web): count bounded product actions and first-party page measurements by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/306
+* feat(worker): bound daily analytics ingestion and recover missed UTC days by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/307
+* feat(worker): report private daily analytics from the terminal by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/305
+* feat(worker): rehearse analytics deployments and monitor shared quotas by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/308
+* feat(worker): add a token-protected analytics dashboard Worker by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/323
+* feat(web): add Cloudflare Web Analytics page views and countries by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/322
+* feat(worker): show Cloudflare Web Analytics page views and countries in the private dashboards by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/324
+* feat(web): make essential analytics mandatory by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/327
+### Bug Fixes
+* fix(web): stabilize Library proposal E2E with stateful GitHub fixtures by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/290
+* fix(worker): let the analytics aggregation reach the SQL API by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/313
+* fix(rules): credit a combo's same-finger pairs to the shared finger by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/312
+* fix(web): give the privacy notice its own section and make its link land by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/316
+* fix(analysis): prefer direct keys over redundant typing combos by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/318
+* fix(rules): classify combo member repeats by physical key by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/320
+* fix(worker): keep the daily analytics aggregation within the free CPU limit by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/321
+* fix(web): clarify analytics privacy copy by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/328
+* fix(web): refresh the default preview for custom layout shares by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/329
+* fix(web): refresh layout and comparison share cards by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/331
+
+
+**Full Changelog**: https://github.com/rafaelromao/layerbench/compare/v0.4.0...v0.5.0
+
 ## 0.4.0 (2026-12-13)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
