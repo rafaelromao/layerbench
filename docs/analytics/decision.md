@@ -1,18 +1,19 @@
 # Operator decision: analytics
 
-**Proposed 2026-12-17:** remove the essential-count settings switch and collect essential counts
-and Cloudflare page views even under Global Privacy Control. Optional events remain opt-in and
-off under GPC. Existing `none` and `off` preferences would no longer stop essential collection.
-This materially changes the earlier decision below. The operator proposes legitimate interest,
-but its applicability, the right to object and any prior-consent requirements need legal review
-before deployment. This proposal does not remove any applicable legal rights.
+**Current policy (deployed 2026-12-17).** The app and landing page collect essential counts and
+Cloudflare Web Analytics page views without a visitor settings switch, including under Global
+Privacy Control (GPC). Optional product events require opt-in under notice revision 3 and remain
+off under GPC. Earlier `none` and `off` preferences do not authorize optional events or stop
+essential measurement. See the [operator decision and production verification](https://github.com/rafaelromao/layerbench/issues/277#issuecomment-7820216590).
 
-**Decided 2026-12-14:** essential counts are on by default, on a legitimate interest with a right
-to object. Optional events need opt-in. Privacy requests go to
-[GitHub issues](https://github.com/rafaelromao/layerbench/issues).
+The operator accepted the recorded risks. Legitimate interest is the operator's assessment,
+not a finding that it applies in every jurisdiction or that prior consent is never required.
+This decision does not waive any right to object or other applicable rights. Privacy requests go
+to [GitHub issues](https://github.com/rafaelromao/layerbench/issues).
 
-**Collection is on since 2026-12-14**, on both sites. On 2026-12-16 the operator added Cloudflare
-Web Analytics on both sites under the essential switch ([below](#web-analytics-on-both-sites-2026-12-16)).
+**Previous policy (superseded).** First-party collection began on both sites on 2026-12-14 with
+essential counts on by default and an opt-out. Web Analytics was added on 2026-12-16 under the
+same switch. The 2026-12-17 deployment removed that switch; it did not start collection.
 
 First-party events, plus Cloudflare's page-view counter as accepted below. No tracking cookie,
 visitor key or session identifier. The collector receives network metadata including source IP
@@ -33,7 +34,10 @@ browser/device, raw referrers or Core Web Vitals from our own events. See
 [Cloudflare RUM](https://developers.cloudflare.com/speed/observatory/rum-beacon/). The operator
 later accepted the beacon on both sites for page views and countries; see below.
 
-## Conditions
+## Review and disclosure requirements
+
+These are review and risk-management requirements, not a claim that independent legal review
+was completed. The initial and subsequent deployment decisions are recorded above.
 
 1. Record the basis for the essential counts (document and canonical route only) under GDPR/ePrivacy
    and LGPD where applicable: necessity, balancing, right to object, provider terms/DPA,
@@ -52,8 +56,7 @@ later accepted the beacon on both sites for page views and countries; see below.
 
 ## Web Analytics on both sites (2026-12-16)
 
-The operator accepted Cloudflare Web Analytics on both sites (the two sites in the earlier
-proposal's options 2 and 3), knowing what it does to visitors before the change: the script runs
+The operator accepted Cloudflare Web Analytics on both sites, with these limitations: the script runs
 inside the app, where a signed-in visitor's GitHub session is in use, and Cloudflare receives the
 addresses of pages opened, including public layout and compare addresses. What has been sent cannot
 be taken back. Site tokens are public page settings, stored as repository variables
@@ -64,8 +67,9 @@ The 2026-12-13 audit found that the beacon reports paths and a DOM selector cana
 that a script in the page can read the app's GitHub session state. A 2026-12-16 re-audit served the
 beacon to the live app with every request intercepted: long share links, short share codes,
 sign-in returns (`code` and `state`) and route changes sent no canary; reports named page paths
-only, without query strings or fragments. CSP allows only the beacon script URL and its report
-address; the script is not isolated from the page. Switching Essential usage counts off stops both
-our events and the beacon: a page that has not loaded it never does, and one that has adds a CSP
-that leaves only the LayerBench collector. Global Privacy Control fails closed. The privacy notice
-is at revision 2. This is an accepted risk, not a claim of isolation.
+only, without query strings or fragments. CSP allows the specific third-party beacon script URL and its report
+address; the script is not isolated from the page. Under the **superseded 2026-12-16 policy**
+(notice revision 2), disabling essential counts stopped our events and blocked the beacon;
+GPC also blocked both tiers. Neither that visitor control nor that GPC behavior applies to
+essential measurement under the current policy. The script's trust-boundary risk remains accepted,
+not resolved by isolation.

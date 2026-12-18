@@ -10,10 +10,18 @@ private repository (`layerbench-analytics-cli`); its README has terminal setup, 
 and export syntax. A private dashboard Worker (`layerbench-analytics-dashboard`) serves the same
 daily aggregates behind a strong token; it is not a public report endpoint and writes nothing.
 
-## Evidence (2026-12-16 UTC)
+## Current production evidence (2026-12-17 UTC)
 
-This records the previous opt-out policy, not validation or approval of the proposed mandatory
-essential counts. Revalidate both sites and obtain legal review before enabling that change.
+The [operator decision and production check](https://github.com/rafaelromao/layerbench/issues/277#issuecomment-7820216590) record deployment of essential counts
+and Cloudflare page views without an essential switch, including under GPC on both sites.
+Optional events remain opt-in (notice revision 3) and stay off under GPC. The live collector
+returned 204 for an essential batch and 403 for optional and mixed batches under GPC. This
+documents technical validation and operator acceptance, not independent legal review.
+
+## Historical evidence (2026-12-16 UTC)
+
+The preference and beacon entries below describe the superseded opt-out policy. They are retained
+as historical evidence, not current behavior.
 
 | Area | Verified |
 |---|---|
