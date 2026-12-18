@@ -1,4 +1,4 @@
-# Analytics operations: deployment and recovery
+# Analytics Operations: Deployment and Recovery
 
 **Enabled in production since 2026-12-14.** Read [decision](decision.md), [privacy](privacy.md) and
 [event definitions](events.md). This procedure uses GitHub Pages and Cloudflare Free only.
