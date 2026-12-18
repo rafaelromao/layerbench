@@ -31,7 +31,7 @@ as historical evidence, not current behavior.
 | Rate limit | Approximate: of four requests past the limit, two were refused |
 | Daily totals | Production reconciliation; staging failure, recovery and backfill drills |
 | Reports | All five example commands on production; `overview` with a D1 Read token |
-| Dashboard | Unit/jsdom tests, dry-run config, and a local Brave harness; deployed dashboard pending |
+| Dashboard | Unit/jsdom tests, dry-run config, and a local Brave harness; the hosted Worker was deployed later that day |
 | Quotas | `monitor.mjs`: within limits, apart from the job's known failures on 2026-12-14 (#313) |
 | CPU | Under 10 ms on the collector; the daily job does one day a run |
 
@@ -229,9 +229,25 @@ Run `node worker/analytics/monitor.mjs` with `CF_ACCOUNT_ID` and a local Account
 Read `CF_ANALYTICS_TOKEN` from a secret manager. Seven UTC days including today; exit 1 on
 API failure, 2 on unknown groups, any Worker errors or ≥50% consumption. Adaptive GraphQL
 groups are indicative. Dec 7–13 snapshot: 33–399 requests/day, no reported errors; two D1
-groups, maximum 1,763 reads and 426 writes. Five missing groups remain unknown. Check daily
-against account billing/usage, Worker CPU and cron status, dataset usage, D1 size and missing
-dates. Configure available Free notifications, otherwise assign manual checks before launch.
+groups, maximum 1,763 reads and 426 writes. Five missing groups remain unknown. Also check
+account billing/usage, Worker CPU and cron status, dataset usage and D1 size.
+
+### Weekly check
+
+The routine is a weekly check, every Monday: the monitor's seven days cover exactly the days since
+the last one. The operator runs it, or an automation does it read-only, and nothing is changed
+without approval.
+
+1. Run `monitor.mjs` as above. Exit 0 is fine; 1 means the usage API failed; 2 means a day needs
+   review or has no data. Two days of the first week are flagged and leave the window on
+   2026-12-21: 2026-12-12 has no data, and 2026-12-14 has 31 errors, fixed in #313.
+2. Daily totals: `SELECT day, refreshed_at FROM aggregated_days ORDER BY day DESC LIMIT 7`. Every
+   day up to yesterday (UTC) is listed, with none missing since 2026-12-15, and the last three
+   were refreshed in the small hours (UTC) today. A missing or stale day means the job failed for it: restore it with a
+   backfill (`BACKFILL_DAY`, see [AGGREGATION.md](../../worker/analytics/AGGREGATION.md)).
+3. Page views: `SELECT day, site FROM web_traffic_days ORDER BY day DESC LIMIT 14` lists the app
+   and the landing page for every day from 2026-12-17 to yesterday (UTC). A missing site-day is
+   unknown in the dashboards, never zero.
 
 - [Workers Free](https://developers.cloudflare.com/workers/platform/limits/): 100k requests/day
   account-wide. Include failed requests and preflights. Rejects still consume requests.

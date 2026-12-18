@@ -14,7 +14,8 @@
 - app_opened: the first canonical route in a document. feature_opened: the initial route and
   subsequent route changes, ignoring search, fragment, layout and layer changes within a route.
 - landing_opened: one landing document load, restricted to `/layerbench/` and its slashless form.
-  These three counts alone are proposed for the essential tier. Everything below is optional.
+  These three counts alone are the essential tier, which has no switch. Everything below is
+  optional.
 - page_loaded: once per document with existing optional consent, checked again at delivery.
   DOMContentLoaded end time, not Core Web Vitals. Buckets in ms: [0,100), [100,500),
   [500,2000), [2000,∞), or unknown. Source is unknown when no referrer, otherwise GitHub,
