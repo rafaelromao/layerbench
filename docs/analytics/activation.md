@@ -242,9 +242,10 @@ without approval.
    review or has no data. Two days of the first week are flagged and leave the window on
    2026-12-21: 2026-12-12 has no data, and 2026-12-14 has 31 errors, fixed in #313.
 2. Daily totals: `SELECT day, refreshed_at FROM aggregated_days ORDER BY day DESC LIMIT 7`. Every
-   day up to yesterday (UTC) is listed, with none missing since 2026-12-15, and the last three
-   were refreshed in the small hours (UTC) today. A missing or stale day means the job failed for it: restore it with a
-   backfill (`BACKFILL_DAY`, see [AGGREGATION.md](../../worker/analytics/AGGREGATION.md)).
+   day up to yesterday (UTC) is listed, with none missing since 2026-12-15, and every row was
+   refreshed in the small hours (UTC) today, because the job redoes the last seven complete days
+   each night. A missing or stale day means the job failed for it: restore it with a backfill
+   (`BACKFILL_DAY`, see [AGGREGATION.md](../../worker/analytics/AGGREGATION.md)).
 3. Page views: `SELECT day, site FROM web_traffic_days ORDER BY day DESC LIMIT 14` lists the app
    and the landing page for every day from 2026-12-17 to yesterday (UTC). A missing site-day is
    unknown in the dashboards, never zero.
