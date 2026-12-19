@@ -20,7 +20,7 @@
   "keys": {
     "space": "L0",
     "shift": {
-      "key": "L0",
+      "key": "LHO",
       "kind": "hold"
     }
   },
@@ -30,8 +30,7 @@
       "name": "Base",
       "bindings": {
         "L2": {
-          "kind": "mo",
-          "layer": "accent-pt-es"
+          "kind": "none"
         },
         "RHM": {
           "kind": "kp",
@@ -62,8 +61,15 @@
           "symbol": "r"
         },
         "LHI": {
-          "kind": "kp",
-          "symbol": "t"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "t"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LSHIFT"
+          }
         },
         "LTP": {
           "kind": "kp",
@@ -75,12 +81,28 @@
           "symbol": "l"
         },
         "LTI": {
-          "kind": "kp",
-          "symbol": "m"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "m"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LALT"
+          }
         },
         "RTP": {
-          "kind": "kp",
-          "symbol": "q"
+          "kind": "tap_dance",
+          "bindings": [
+            {
+              "kind": "kp",
+              "symbol": "qu"
+            },
+            {
+              "kind": "kp",
+              "symbol": "q"
+            }
+          ]
         },
         "RTR": {
           "kind": "kp",
@@ -92,7 +114,7 @@
         },
         "LBR": {
           "kind": "kp",
-          "symbol": "c"
+          "symbol": "b"
         },
         "LBM": {
           "kind": "kp",
@@ -100,7 +122,7 @@
         },
         "LBP": {
           "kind": "kp",
-          "symbol": "b"
+          "symbol": "z"
         },
         "LHC": {
           "kind": "hold_tap",
@@ -119,12 +141,29 @@
           "shifted": "G"
         },
         "RTI": {
-          "kind": "kp",
-          "symbol": "y"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "y"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LSHIFT",
+            "also": [
+              "LALT"
+            ]
+          }
         },
         "LTC": {
-          "kind": "kp",
-          "symbol": "j"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "j"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LGUI"
+          }
         },
         "RHC": {
           "kind": "hold_tap",
@@ -138,21 +177,34 @@
           }
         },
         "RHI": {
-          "kind": "kp",
-          "symbol": "h"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "h"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LSHIFT"
+          }
         },
         "RTC": {
-          "kind": "kp",
-          "symbol": "x"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "x"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LGUI"
+          }
         },
         "RBI": {
           "kind": "kp",
           "symbol": "f"
         },
         "RBM": {
-          "kind": "tog",
-          "layer": "math-operators",
-          "mode": "flip"
+          "kind": "kp",
+          "symbol": "/"
         },
         "RBR": {
           "kind": "kp",
@@ -160,17 +212,14 @@
         },
         "RBP": {
           "kind": "kp",
-          "symbol": "z"
+          "symbol": "."
         },
         "L0": {
-          "kind": "hold_tap",
+          "kind": "lt",
+          "layer": "accent-pt-es",
           "tap": {
             "kind": "kp",
             "symbol": " "
-          },
-          "hold": {
-            "kind": "mod",
-            "mod": "LSHIFT"
           }
         },
         "RBC": {
@@ -187,26 +236,26 @@
           "symbol": "'"
         },
         "L1": {
-          "kind": "kp",
-          "symbol": "."
+          "kind": "none"
         },
         "LHO": {
           "kind": "mod",
           "mod": "LSHIFT"
         },
         "RBO": {
-          "kind": "kp",
-          "symbol": "/"
+          "kind": "tog",
+          "layer": "math-operators",
+          "mode": "flip"
         },
         "R1": {
-          "kind": "none"
+          "kind": "mo",
+          "layer": "accent-fr-de"
         },
         "LBO": {
           "kind": "none"
         },
         "R2": {
-          "kind": "mo",
-          "layer": "accent-fr-de"
+          "kind": "none"
         }
       }
     },
@@ -221,7 +270,8 @@
           "kind": "none"
         },
         "LBI": {
-          "kind": "none"
+          "kind": "kp",
+          "symbol": "ção"
         },
         "RBR": {
           "kind": "none"
@@ -249,15 +299,15 @@
         },
         "RHM": {
           "kind": "kp",
-          "symbol": "ã"
+          "symbol": "á"
         },
         "RHP": {
           "kind": "kp",
-          "symbol": "õ"
+          "symbol": "ó"
         },
         "LHI": {
           "kind": "kp",
-          "symbol": ";"
+          "symbol": "ções"
         },
         "RBC": {
           "kind": "kp",
@@ -273,7 +323,7 @@
         },
         "RTM": {
           "kind": "kp",
-          "symbol": "á"
+          "symbol": "ã"
         },
         "RTC": {
           "kind": "none"
@@ -299,7 +349,7 @@
         },
         "RTP": {
           "kind": "kp",
-          "symbol": "ó"
+          "symbol": "õ"
         },
         "LTP": {
           "kind": "kp",
@@ -330,6 +380,9 @@
           "symbol": "à"
         },
         "LBP": {
+          "kind": "none"
+        },
+        "RBO": {
           "kind": "none"
         }
       }
@@ -376,8 +429,15 @@
           "symbol": "œ"
         },
         "RHI": {
-          "kind": "kp",
-          "symbol": "ë"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "ë"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LSHIFT"
+          }
         },
         "R1": {
           "kind": "mod",
@@ -414,6 +474,9 @@
         "LBP": {
           "kind": "kp",
           "symbol": "ò"
+        },
+        "RBM": {
+          "kind": "none"
         }
       }
     },
@@ -549,7 +612,24 @@
         "L1"
       ],
       "binding": {
-        "kind": "none"
+        "kind": "kp",
+        "symbol": ";"
+      },
+      "layers": [
+        "base"
+      ],
+      "timeoutMs": 50,
+      "slowRelease": false
+    },
+    {
+      "id": "lhr-lhi",
+      "keys": [
+        "LHR",
+        "LHI"
+      ],
+      "binding": {
+        "kind": "kp",
+        "symbol": "c"
       },
       "layers": [
         "base"
