@@ -8,6 +8,7 @@ const WORKFLOWS = `${ROOT}.github/workflows`;
 const COMMUNITY_WORKFLOW = `${ROOT}data-branch/.github/workflows/community-index.yml`;
 const EXPECTED_WORKFLOWS = [
   'ci.yml',
+  'claude.yml',
   'corpora.yml',
   'layouts.yml',
   'library-edit.yml',
