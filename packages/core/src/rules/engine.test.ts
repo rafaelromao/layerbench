@@ -639,15 +639,18 @@ describe('rules engine', () => {
 
   it('counts the finger keys alone in hand balance, not a thumb’s presses', () => {
     const piano = compileLayout(bundledLayout('ben-vallack-piano')!);
-    const rule = catalogRules().find((r) => r.id === 'hand_balance')!;
-    const asTyped: Rule = { ...rule, id: 'with_thumbs', where: null };
-    const ruleSet: RuleSet = { ...layoutsDoc(), rules: [rule, asTyped] };
     const tables = simulate(piano, normalizeText('ev', OPTS), OPTS).tables;
-    const [fingers, all] = evaluate(tables, piano, ruleSet).results;
-    // e on the right hand, v on the left, and the right thumb's tap between them.
-    expect(fingers.per_hand).toEqual({ L: 50, R: 50 });
-    expect(fingers.value).toBe(0);
-    expect(all.value).toBeCloseTo(100 / 3, 9);
+    for (const preset of [layoutsDoc(), cyanophage()]) {
+      const { results } = evaluate(tables, piano, preset);
+      const fingers = results.find((r) => r.id === 'hand_balance')!;
+      const all = results.find((r) => r.id === 'total_hand_usage')!;
+      // e on the right hand, v on the left, and the right thumb's tap between them.
+      expect(fingers.per_hand).toEqual({ L: 50, R: 50 });
+      expect(fingers.value).toBe(0);
+      expect(all.per_hand.L).toBeCloseTo(100 / 3, 9);
+      expect(all.per_hand.R).toBeCloseTo(200 / 3, 9);
+      expect(all.value).toBeCloseTo(100 / 3, 9);
+    }
   });
 
   it('reads the rules on the fingers’ presses the same whether space is counted or not', () => {

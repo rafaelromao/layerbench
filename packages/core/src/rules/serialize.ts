@@ -131,6 +131,7 @@ const RuleSchema = z.object({
     .optional(),
   aggregate_opts: z
     .object({
+      split_two_hand_combos: z.boolean().optional(),
       numerator: z.string().optional(),
       denominator: z.string().optional(),
       per: z.enum(['symbols', 'keystrokes', 'words']).optional(),

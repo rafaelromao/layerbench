@@ -510,6 +510,13 @@ export function usageRules(): Rule[] {
       aggregate_opts: OF_FINGERS,
       bands: BANDS.hand,
     }),
+    rule('total_hand_usage', 'Total Hand Usage', 'usage', {
+      description:
+        'Share of all simulated presses per hand, including thumbs and enabled spaces. Two-handed combos split equally. The value is the gap in percentage points.',
+      ngram: { n: 1 },
+      aggregate: 'per_hand',
+      aggregate_opts: { split_two_hand_combos: true },
+    }),
     rule('row_usage', 'Row usage', 'usage', {
       ngram: { n: 1 },
       aggregate: 'per_row',

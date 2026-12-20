@@ -119,6 +119,7 @@ Three consecutive presses; hand patterns are written with letters (`aba` = hand 
 |---|---|---|
 | `finger_usage` | Finger usage | Share of keystrokes per finger. The headline value is the spread (max − min); per-finger values are in the breakdown. Doc §4.8. |
 | `hand_balance` | Hand balance | Share of the finger keys' keystrokes per hand, no thumb press or space (see *Thumbs*); the value is \|left − right\| in percentage points. |
+| `total_hand_usage` | Total Hand Usage | Each hand’s share of all simulated presses, including thumb letters, layer keys, Repeat and spaces when Space is enabled. Each combo counts once. A two-handed combo contributes half to each hand (`aggregate_opts.split_two_hand_combos`). The value is the absolute gap in percentage points, without a rating. |
 | `row_usage` | Row usage | Share of keystrokes per row (top, home, bottom, thumb); the card draws a bar per row. |
 | `column_usage` | Column usage | Share of keystrokes per column, outer pinky to inner, and the thumbs' presses apart as *Thumb*; the card draws a bar for each. Its number is the spread of the columns, the thumbs left out (see *Thumbs*). |
 | `pinky_off` | Pinky off home | Keystrokes on top- or bottom-row pinky keys, a share of the finger keys' keystrokes (see *Thumbs*). Doc §13.2. |

@@ -185,6 +185,7 @@ export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>>
     kld('§16.4.5 Hand balance and space'),
     FINGER_KEYS,
   ],
+  total_hand_usage: [glossary('usage', `Total Hand Usage — ${ADDITION}`)],
   row_usage: [kld('§6.10.1 Reducing bottom row use — background'), glossary('usage', 'Row usage')],
   column_usage: [
     kld('§7.6.1 Reducing center column use — background'),

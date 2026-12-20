@@ -29,6 +29,7 @@ const NGRAM_RULES = [
   'finger_usage',
   'column_usage',
   'hand_balance',
+  'total_hand_usage',
   'pinky_off',
   'home_row',
   'effort',

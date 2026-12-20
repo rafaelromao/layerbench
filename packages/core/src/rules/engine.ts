@@ -443,7 +443,12 @@ function evalNgram(rule: Rule, ctx: Ctx): RuleResult {
       for (const f of fingers) bump(perFinger, f, c / fingers.length);
       if (paired.length > 0) {
         for (const f of fingers) bump(perHand, fingerHand(f), c / fingers.length);
-      } else if (last.hand !== 'both') bump(perHand, last.hand as Hand, c);
+      } else if (last.hand !== 'both') {
+        bump(perHand, last.hand as Hand, c);
+      } else if (rule.aggregate === 'per_hand' && rule.aggregate_opts?.split_two_hand_combos) {
+        bump(perHand, 'L', c / 2);
+        bump(perHand, 'R', c / 2);
+      }
       if (breakdownBy) {
         const bk =
           breakdownBy === 'layer'
