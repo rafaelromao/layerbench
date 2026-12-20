@@ -515,7 +515,13 @@ function evalNgram(rule: Rule, ctx: Ctx): RuleResult {
       keyScale = null;
       break;
     case 'per_hand':
-      value = Math.abs((handPct.get('L') ?? 0) - (handPct.get('R') ?? 0));
+      if (rule.aggregate_opts?.split_two_hand_combos) {
+        // Compute the gap before dividing. Subtracting percentages can put 55/45 above 10.
+        const gap = Math.abs((perHand.get('L') ?? 0) - (perHand.get('R') ?? 0));
+        value = matched > 0 ? (100 * gap) / matched : null;
+      } else {
+        value = Math.abs((handPct.get('L') ?? 0) - (handPct.get('R') ?? 0));
+      }
       keyScale = null;
       break;
     case 'per_layer':

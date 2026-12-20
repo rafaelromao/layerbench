@@ -643,7 +643,7 @@ describe('rules engine', () => {
     for (const preset of [layoutsDoc(), cyanophage()]) {
       const { results } = evaluate(tables, piano, preset);
       const fingers = results.find((r) => r.id === 'hand_balance')!;
-      const all = results.find((r) => r.id === 'total_hand_usage')!;
+      const all = results.find((r) => r.id === 'total_hand_balance')!;
       // e on the right hand, v on the left, and the right thumb's tap between them.
       expect(fingers.per_hand).toEqual({ L: 50, R: 50 });
       expect(fingers.value).toBe(0);

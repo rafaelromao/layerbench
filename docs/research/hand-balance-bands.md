@@ -4,7 +4,7 @@
 even · leans · heavy. The Keyboard Layouts Doc (3rd edition) sets the splits it is read from, and has
 three categories.
 
-[Total Hand Usage](../METRICS.md#usage) includes thumbs and has no rating bands.
+[Total Hand Balance](#total-hand-balance) includes thumbs and uses a separate scale.
 
 ## What the Doc says
 
@@ -132,3 +132,43 @@ measurements are LayerBench's own, on its own text and rules.
   by position once the categories outnumber the names: a third Hand balance bound makes four
   categories for three names, and they are then named *min*, *very low*, *low*, *mid low*, which say
   nothing of hand balance.
+
+## Total Hand Balance
+
+Total Hand Balance counts all simulated presses, including thumb letters, layer keys and Repeat.
+Space contributes when enabled. Each combo counts once. A two-handed combo contributes half a
+press per hand. A layout with no presses has no rating.
+
+Both presets rate the absolute difference between the two hands as *even* through 10 percentage
+points, *leans* above 10 through 20, and *heavy* above 20. A 55/45 split is even and a 60/40 split
+leans. The calculation uses the press counts before rounding.
+
+These are descriptive LayerBench thresholds. They measure how concentrated the work is on one hand.
+They do not predict comfort or injury. The same split has the same interpretation in every language
+and Space setting.
+
+### Benchmark
+
+Each row covers the 35 bundled layouts on the first 100,000 normalized non-space symbols of the
+Library news sample, with case folded and all layout features enabled. Each simulation supplies
+both Space settings. The median is the middle of the 35 absolute gaps in percentage points.
+
+| Sample | Space | Median gap | Even | Leans | Heavy |
+| --- | --- | ---: | ---: | ---: | ---: |
+| English | Off | 5.91 | 24 | 11 | 0 |
+| English | On | 12.21 | 12 | 20 | 3 |
+| Brazilian Portuguese | Off | 10.78 | 17 | 13 | 5 |
+| Brazilian Portuguese | On | 11.07 | 16 | 12 | 7 |
+
+The finger-only ruler would rate 21 of the 35 English layouts as heavy with Space on. A space
+thumb can carry enough presses to cross that ruler’s 11-point boundary by itself. The 20-point
+boundary reserves heavy for splits beyond 60/40. The medians also show why a fixed allowance
+for Space would be misleading. The English median rises by 6.30 points and the Portuguese median
+by only 0.29. Individual layouts can move in either direction. A layout that skips accented
+letters also has fewer presses to measure, so check coverage when comparing languages.
+
+To reproduce the table from the repository root, run
+
+```sh
+HAND_BANDS=1 pnpm --filter @layerbench/core exec vitest run src/rules/total-hand-balance.test.ts --silent=false
+```

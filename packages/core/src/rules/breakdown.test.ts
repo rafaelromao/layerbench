@@ -67,7 +67,7 @@ describe('what a result’s breakdown is keyed by', () => {
       'sfb',
       'finger_usage',
       'hand_balance',
-      'total_hand_usage',
+      'total_hand_balance',
       'layer_taps_per_100',
       'same_hand_runs',
     ])

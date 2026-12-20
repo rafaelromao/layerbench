@@ -116,11 +116,16 @@ is none of them, and is not in what they are a share of either, so a tap between
 not pass for a good trigram nor thin out the bad ones, and a letter on a thumb does not count as a
 bad one. Hand balance, pinky off, home row and inner column count the finger keys alone.
 
-**Total Hand Usage** shows each hand’s share of all simulated presses. It includes thumb letters,
+**Total Hand Balance** shows each hand’s share of all simulated presses. It includes thumb letters,
 layer keys and Repeat, plus spaces when **Space** is on. Each combo counts once, split equally
 between the hands if both take part. The summary shows the gap in percentage points as **Total Δ**. On Piano, typing
 `ev` takes one letter on each hand and a right thumb tap between them. Hand balance reads 50/50,
-while Total Hand Usage reads 33.3% left and 66.7% right.
+while Total Hand Balance reads 33.3% left and 66.7% right (*heavy*).
+
+The busier hand’s share determines the Total Hand Balance rating. Up to 55% is *even*, above
+55% through 60% is *leans*, and above 60% is *heavy*. Both presets use the same cutoffs across
+languages and Space settings. The [measurements](../research/hand-balance-bands.md#total-hand-balance)
+show how the ratings vary across layouts.
 
 A layout that has no key for letters the text's language needs skips them, and skipping is free, so
 its numbers flatter it. Each card says what share of the text it skips, and which letters, but the

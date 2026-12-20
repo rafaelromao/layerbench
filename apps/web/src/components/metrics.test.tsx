@@ -221,7 +221,9 @@ describe('the summary strip', () => {
     render(<SummaryStrip results={results} />);
     const balance = screen.getByText('Hand Δ').closest('li')!;
     expect(balance.nextElementSibling).toHaveTextContent('Total Δ');
-    const total = results.find((r) => r.id === 'total_hand_usage')!;
+    expect(balance.nextElementSibling).toHaveTextContent('even');
+    const total = results.find((r) => r.id === 'total_hand_balance')!;
+    expect(total.label).toBe('Total Hand Balance');
     render(<MetricCard result={total} />);
     expect(screen.getByText('L: 50.0%')).toBeInTheDocument();
     expect(screen.getByText('R: 50.0%')).toBeInTheDocument();
