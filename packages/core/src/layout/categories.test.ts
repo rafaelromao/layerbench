@@ -54,12 +54,20 @@ const EXPECTED: Record<LayoutCategory, string[]> = {
     'finch',
     'uno',
     'ben-vallack-piano',
-    'bird',
-    'caksoylar',
     // Its Alpha 2 and Ç extension type `qu`, `ç`, `ão` and `ões` as macros.
     'romak',
   ],
-  thumb_alpha: ['hands-down-neu', 'night', 'dusk', 'snth', 'engram', 'sunlight', 'aptmak', 'rsthd'],
+  thumb_alpha: [
+    'bird',
+    'hands-down-neu',
+    'night',
+    'dusk',
+    'snth',
+    'engram',
+    'sunlight',
+    'aptmak',
+    'rsthd',
+  ],
   standard: [
     'qwerty',
     'dvorak',
@@ -74,6 +82,7 @@ const EXPECTED: Record<LayoutCategory, string[]> = {
     'recurva',
     'focal',
     'bird-30',
+    'caksoylar',
   ],
 };
 
@@ -410,6 +419,23 @@ describe('a custom copy of Qwerty', () => {
 });
 
 describe('the key count', () => {
+  it.each(['ansi', 'iso', '3x5+2', '23332+2'])('keeps plain letters Standard on %s', (preset) => {
+    const geometry = { preset };
+    const layout = { ...qwerty(), geometry };
+    expect(layoutCategory(layout)).toBe('standard');
+    expect(layoutCategory(withKey('LHP', { kind: 'macro', symbols: 'ab' }, layout))).toBe(
+      'special',
+    );
+  });
+
+  it('keeps thumb letters below special features on a compact board', () => {
+    const layout = { ...qwerty(), geometry: { preset: '23332+2' } };
+    const thumb = withKey('R0', kp('e'), layout);
+    expect(layoutCategory(thumb)).toBe('thumb_alpha');
+    expect(layoutCategory(withKey('LHM', { kind: 'macro', symbols: 'ab' }, thumb))).toBe('special');
+  });
+
+  // Physical key counts describe the geometry and have no effect on the category.
   it('is the physical keys of the board, thumbs included', () => {
     const count = (preset: string) => physicalKeyCount({ ...qwerty(), geometry: { preset } });
     expect(count('3x5+2')).toBe(34);
@@ -421,8 +447,6 @@ describe('the key count', () => {
   });
 
   it('counts a row-stagger space bar once', () => {
-    // The row-stagger presets model the letter block and the bar: ANSI's 33 keys make any layout on
-    // it Special by size, as the rule says.
     const count = (preset: string) => physicalKeyCount({ ...qwerty(), geometry: { preset } });
     expect(count('ansi')).toBe(33);
     expect(count('iso')).toBe(34);

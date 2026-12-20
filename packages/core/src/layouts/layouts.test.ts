@@ -431,13 +431,13 @@ describe('layouts as their authors designed them', () => {
         'uno',
       ]),
     );
-    // Special by what is theirs, a twenty-six-key board and adaptive keys, and by no layer.
+    // Only their adaptive keys make these layouts Special.
     expect(
       alone
         .filter((l) => layoutCategory(l) === 'special')
         .map((l) => l.id)
         .sort(),
-    ).toEqual(inCode(['bird', 'nordrassil', 'uno']));
+    ).toEqual(inCode(['nordrassil', 'uno']));
   });
 
   it.each(alone.map((l) => [l.id ?? l.name, l] as const))(

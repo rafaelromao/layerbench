@@ -171,14 +171,15 @@ or is yours. The name on each card in the Library leads here. Three rules decide
 this order, and the first that fits is the category:
 
 1. **Special**: a layout with an adaptive key, a macro, an alt repeat or a mod morph, on a key or on
-   a combo; or with more than one alpha layer; or on a board of fewer than 34 keys, thumbs included
-   (a row-stagger board's one space bar counts once). A sentence space, which changes with the key
+   a combo, or with more than one alpha layer. A sentence space, which changes with the key
    before it as an adaptive key does, makes a layout Special too. So does a shift key that starts
    caps word, which is a mod morph.
 2. **Thumb Alpha**: a layout that is not Special, but where a thumb key types a letter on an alpha
    layer.
 3. **Standard**: a layout that is neither: no special feature, no letter on a thumb, at most one
-   alpha layer, and a board of 34 keys or more.
+   alpha layer.
+
+Key count plays no part in the category. QWERTY is Standard on both ANSI and ISO.
 
 An *alpha layer* is a layer where a key types a letter from a to z by itself: as a plain key, as the
 tap or the hold of a tap-hold, as a layer-tap's tap, on either side of a morph, in a tap dance, or

@@ -34,9 +34,6 @@ export const CATEGORY_NAMES: Record<LayoutCategory, string> = {
   special: 'Special',
 };
 
-/** Fewer physical keys than this and a board is Special by its size. */
-export const STANDARD_MIN_KEYS = 34;
-
 /** A thumb key typing a letter on an alpha layer. */
 export interface ThumbAlpha {
   layer: string;
@@ -259,15 +256,10 @@ export function specialFeatures(layout: Layout): SpecialFeature[] {
 }
 
 /**
- * Special with a special feature, more than one alpha layer, or a board of fewer than 34 keys;
- * otherwise Thumb Alpha when a thumb types a letter on an alpha layer; otherwise Standard.
+ * Special features and multiple alpha layers take precedence over thumb letters.
+ * Physical size has no bearing on the category.
  */
 export function layoutCategory(layout: Layout): LayoutCategory {
-  if (
-    specialFeatures(layout).length > 0 ||
-    alphaLayers(layout).length > 1 ||
-    physicalKeyCount(layout) < STANDARD_MIN_KEYS
-  )
-    return 'special';
+  if (specialFeatures(layout).length > 0 || alphaLayers(layout).length > 1) return 'special';
   return thumbAlphas(layout).length > 0 ? 'thumb_alpha' : 'standard';
 }
