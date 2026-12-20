@@ -148,14 +148,7 @@ p {
   top: 0.75rem;
 }
 
-/* Header: the wordmark and the way into the app, with the page's sections under it on a phone. */
-
 .site-header {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  background: color-mix(in oklch, var(--bg) 88%, transparent);
-  backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
 }
 
@@ -180,46 +173,19 @@ p {
 }
 
 .site-header nav {
-  order: 3;
-  flex-basis: 100%;
-  min-width: 0;
-}
-
-.site-header nav ul {
+  margin-left: auto;
   display: flex;
-  gap: 0.25rem 1.1rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  overflow-x: auto;
+  gap: 1.25rem;
 }
 
 .site-header nav a {
-  display: inline-block;
-  padding-block: 0.35rem;
-  color: var(--muted);
-  font-size: 0.95rem;
+  color: var(--text);
   text-decoration: none;
-  white-space: nowrap;
 }
 
 .site-header nav a:hover {
-  color: var(--text);
-}
-
-.site-header .button {
-  margin-left: auto;
-}
-
-@media (min-width: 56rem) {
-  .site-header nav {
-    order: 0;
-    flex-basis: auto;
-    margin-left: auto;
-  }
-  .site-header .button {
-    margin-left: 0.5rem;
-  }
+  color: var(--link);
+  text-decoration: underline;
 }
 
 /* Buttons. */
@@ -252,38 +218,22 @@ p {
   background: color-mix(in oklch, var(--fill) 88%, var(--text));
 }
 
-.button.small {
-  min-height: 2.25rem;
-  padding: 0.35rem 0.85rem;
-  font-size: 0.95rem;
-}
-
 .actions {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: 0.75rem;
+  gap: 1.25rem;
+  margin: 1.75rem 0 0;
 }
 
 /* Sections. */
 
 main > section {
-  padding-block: 3.5rem;
-  scroll-margin-top: 4.5rem;
+  padding-block: clamp(2rem, 5vw, 4.25rem);
 }
 
 main > section + section {
   border-top: 1px solid var(--line);
-}
-
-@media (min-width: 48rem) {
-  main > section {
-    padding-block: 5rem;
-  }
-}
-
-.section-lede,
-.prose {
-  max-width: 46rem;
 }
 
 .section-lede {
@@ -298,40 +248,24 @@ main > section + section {
   margin-top: 1.5rem;
 }
 
-/* Hero. */
-
-.hero {
-  padding-top: 3rem;
-}
-
-.kicker {
-  font-family: var(--mono);
-  font-size: 0.9rem;
-  color: var(--link);
-  letter-spacing: 0.02em;
-  margin-bottom: 0.75rem;
+.split {
+  display: grid;
+  align-items: center;
+  gap: 2rem;
 }
 
 .hero h1 {
-  font-size: clamp(2.2rem, 1.4rem + 3.6vw, 3.75rem);
-  letter-spacing: -0.02em;
-  margin: 0 0 1rem;
-  max-width: 18ch;
+  font-size: clamp(2rem, 3.6vw, 3rem);
+  letter-spacing: -0.035em;
+  margin: 0 0 1.25rem;
 }
 
-.lede {
-  font-size: clamp(1.1rem, 1rem + 0.5vw, 1.3rem);
-  max-width: 44rem;
-  margin-bottom: 1.5rem;
+@media (min-width: 56rem) {
+  .split {
+    grid-template-columns: 5fr 7fr;
+    gap: 3rem;
+  }
 }
-
-.proof {
-  color: var(--muted);
-  font-size: 0.95rem;
-  margin: 1rem 0 2.5rem;
-}
-
-/* Screenshots: drawn by the app itself, framed as a card. */
 
 .shot {
   margin: 0;
@@ -344,9 +278,7 @@ main > section + section {
 
 .shot img {
   width: 100%;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+  height: auto;
 }
 
 .shot figcaption {
@@ -355,44 +287,17 @@ main > section + section {
   margin-top: 0.6rem;
 }
 
-.hero-shot img {
-  box-shadow: 0 1.5rem 3rem -1.5rem color-mix(in oklch, var(--text) 35%, transparent);
-}
-
-/* The board and its numbers: side by side at a desk, in proportion to their widths. */
-.hero-shot .hero-pair {
-  display: grid;
-  gap: 1rem;
-  align-items: start;
-}
-
-@media (min-width: 56rem) {
-  .hero-shot .hero-pair {
-    grid-template-columns: 640fr 532fr;
-  }
-}
-
-/* The filmstrip: one press per frame, two to a row at a desk, swiped through on a phone. */
-
-.film-title {
-  margin-top: 2.5rem;
-}
-
 .film {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 85%;
-  gap: 1rem;
-  margin: 1rem 0 0;
-  padding: 0 0 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem 1rem;
+  margin: 1.75rem 0;
+  padding: 0;
   list-style: none;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
   counter-reset: press;
 }
 
 .film > li {
-  scroll-snap-align: start;
   counter-increment: press;
 }
 
@@ -402,18 +307,43 @@ main > section + section {
   color: var(--text);
 }
 
-@media (min-width: 48rem) {
+@media (min-width: 60rem) {
   .film {
-    grid-auto-flow: row;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    overflow-x: visible;
-    padding-bottom: 0;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
 .after-film {
-  max-width: 46rem;
-  margin-top: 1.25rem;
+  margin: 0;
+}
+
+.reference {
+  margin-bottom: 2rem;
+}
+
+details {
+  border-top: 1px solid var(--line);
+}
+
+summary {
+  padding-block: 1rem;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.layouts-title {
+  display: inline;
+  font: inherit;
+}
+
+summary::marker,
+summary:hover {
+  color: var(--link);
+}
+
+details[open] {
+  padding-bottom: 1.5rem;
 }
 
 /* Keycaps: how the page writes a key or a ZMK behavior. */
@@ -437,13 +367,6 @@ main > section + section {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.behaviors > li {
-  padding: 1rem 1.1rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
 }
 
 .behaviors .keys {
@@ -498,39 +421,9 @@ main > section + section {
   }
 }
 
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
-  gap: 1rem;
-  margin: 3.5rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.cards > li,
-.trust > li,
-.steps > li {
-  padding: 1.1rem 1.2rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.cards p,
-.trust p,
-.steps p {
+.trust p {
   color: var(--muted);
   margin-bottom: 0.5rem;
-}
-
-.cards p:last-child,
-.trust p:last-child,
-.steps p:last-child {
-  margin-bottom: 0;
-}
-
-.layouts-title {
-  margin-top: 3rem;
 }
 
 .layouts {
@@ -591,10 +484,7 @@ main > section + section {
 
 .assumptions {
   margin-top: 2rem;
-  padding: 1.25rem 1.4rem;
-  border: 1px dashed var(--muted);
-  border-radius: var(--radius);
-  background: var(--sunken);
+  max-width: 48rem;
 }
 
 .assumptions ul {
@@ -610,9 +500,7 @@ main > section + section {
 
 .table-scroll {
   overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+  height: auto;
 }
 
 .compare {
@@ -758,37 +646,6 @@ sup a {
 
 .plain li + li {
   margin-top: 0.6rem;
-}
-
-/* Start. */
-
-.steps {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
-  gap: 1rem;
-  margin: 0 0 2rem;
-  padding: 0;
-  list-style: none;
-  counter-reset: step;
-}
-
-.steps > li {
-  counter-increment: step;
-}
-
-.steps h3::before {
-  content: counter(step);
-  display: inline-grid;
-  place-items: center;
-  width: 1.8rem;
-  height: 1.8rem;
-  margin-right: 0.6rem;
-  border: 1px solid var(--line);
-  border-bottom-width: 3px;
-  border-radius: 0.4rem;
-  background: var(--bg);
-  font-family: var(--mono);
-  font-size: 0.95rem;
 }
 
 /* Footer. */

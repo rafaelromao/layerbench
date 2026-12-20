@@ -90,7 +90,7 @@ describe('the landing page', () => {
       return attr(tags[0], 'content');
     };
     const description = content('meta[name="description"]');
-    expect(page.querySelector('.hero .kicker')?.textContent?.trim()).toBe(
+    expect(page.querySelector('.hero h1')?.textContent?.trim()).toBe(
       'Keyboard layout analyzer for complex keymaps',
     );
     expect(page.title).toBe('LayerBench — Keyboard layout analyzer for complex keymaps');
@@ -183,15 +183,17 @@ describe('the landing page', () => {
     }
   });
 
-  it('dates the comparison by one day of the check, in the cards and over the table', () => {
-    const day =
-      /\d{1,2} (January|February|March|April|May|June|July|August|September|October|November|December) \d{4}/;
-    const dates = ['#only .section-lede', '#compare .section-lede'].map((selector) => {
-      const lede = page.querySelector(selector)?.textContent?.replace(/\s+/g, ' ') ?? '';
-      return lede.match(day)?.[0];
-    });
-    expect(dates[0], 'the cards name the day of the check').toBeDefined();
-    expect(dates[1], 'the table names the day of the check').toBe(dates[0]);
+  it('dates the comparison alongside its sources', () => {
+    expect(page.querySelector('#compare .section-lede')?.textContent).toMatch(
+      /\d{1,2} (January|February|March|April|May|June|July|August|September|October|November|December) \d{4}/,
+    );
+  });
+
+  it('keeps the worked examples and privacy controls outside collapsed details', () => {
+    expect(all('.film img')).toHaveLength(4);
+    for (const selector of ['.film', '#features', '#privacy', '#analytics-optional']) {
+      expect(page.querySelector(selector)?.closest('details')).toBeNull();
+    }
   });
 
   it('names every bundled layout, each opening its analysis', () => {
@@ -287,9 +289,10 @@ describe('the repository', () => {
   };
 
   it('describes itself in one line, in the landing page’s words', () => {
-    const kicker = page.querySelector('.hero .kicker')?.textContent?.trim();
-    const headline = page.querySelector('.hero h1')?.textContent?.trim();
-    expect(settings.description).toBe(`${kicker}. ${headline}`);
+    const headline = page.querySelector('.hero h1')!.textContent!.trim();
+    const description = page.querySelector('meta[name="description"]')!.getAttribute('content')!;
+    expect(settings.description.startsWith(`${headline}. `)).toBe(true);
+    expect(description.startsWith(settings.description)).toBe(true);
     expect(settings.description).not.toMatch(/\n/);
     // GitHub's limit.
     expect(settings.description.length).toBeLessThanOrEqual(350);
