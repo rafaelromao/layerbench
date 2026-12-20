@@ -163,8 +163,8 @@ both Space settings. The median is the middle of the 35 absolute gaps in percent
 The finger-only ruler would rate 21 of the 35 English layouts as heavy with Space on. A space
 thumb can carry enough presses to cross that ruler’s 11-point boundary by itself. The 20-point
 boundary reserves heavy for splits beyond 60/40. The medians also show why a fixed allowance
-for Space would be misleading. The English median rises by 6.30 points and the Portuguese median
-by only 0.29. Individual layouts can move in either direction. A layout that skips accented
+for Space would be misleading. The English median rises by about 6.3 points and the Portuguese median
+by about 0.3. Individual layouts can move in either direction. A layout that skips accented
 letters also has fewer presses to measure, so check coverage when comparing languages.
 
 To reproduce the table from the repository root, run
