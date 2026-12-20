@@ -71,12 +71,9 @@ space (`FINGER_PRESSES` in `catalog.ts`; `docs/METRICS.md`, *Thumbs*), so it is 
 cyanophage-like rules and with Space on or off. Of the 35 bundled layouts, 22 are *even*, 9 *leans*
 and 4 *heavy*; Sunlight is the most even (0.25) and Uno the most unbalanced (17.76).
 
-Until 2026-11-19 the rule counted every press, a thumb's included, and with Space on the space bar
-too: 14 were *even*, 13 *leans* and 8 *heavy* with Space off, and 21 *heavy* with it on, the space
-bar putting about one press in six on one thumb. A letter or a one-shot key on a thumb then decided
-the band: Ben Vallack Piano read 18.33 and RSTHD 12.80, both *heavy*, where their fingers split 4.84
-and 1.25. The other way, Night read 0.97 with the `r` on its left thumb evening out fingers that
-lean right, 46-54, and now reads 7.67, *leans*.
+The [Total Hand Balance benchmark](#total-hand-balance) measures how thumb presses and the
+space bar affect each hand’s share. Its final column applies the Hand Balance threshold
+to the total gaps so the effect of the threshold can be read separately from the press counts.
 
 | Layout | Left–right | \|L − R\| | Band |
 |---|---|---|---|
@@ -153,17 +150,19 @@ Each row covers the 35 bundled layouts on the first 100,000 normalized non-space
 Library news sample, with case folded and all layout features enabled. Each simulation supplies
 both Space settings. The median is the middle of the 35 absolute gaps in percentage points.
 
-| Sample | Space | Median gap | Even | Leans | Heavy |
-| --- | --- | ---: | ---: | ---: | ---: |
-| English | Off | 5.91 | 24 | 11 | 0 |
-| English | On | 12.21 | 12 | 20 | 3 |
-| Brazilian Portuguese | Off | 10.78 | 17 | 13 | 5 |
-| Brazilian Portuguese | On | 11.07 | 16 | 12 | 7 |
+| Sample | Space | Median gap | Even | Leans | Heavy | Total gaps above 11 points |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| English | Off | 5.91 | 24 | 11 | 0 | 8 |
+| English | On | 12.21 | 12 | 20 | 3 | 21 |
+| Brazilian Portuguese | Off | 10.78 | 17 | 13 | 5 | 17 |
+| Brazilian Portuguese | On | 11.07 | 16 | 12 | 7 | 19 |
 
-The finger-only ruler would rate 21 of the 35 English layouts as heavy with Space on. A space
-thumb can carry enough presses to cross that ruler’s 11-point boundary by itself. The 20-point
-boundary reserves heavy for splits beyond 60/40. The medians also show why a fixed allowance
-for Space would be misleading. The English median rises by about 6.3 points and the Portuguese median
+With Space on, 21 of the 35 English layouts have a total gap above Hand Balance’s 11-point
+boundary for *heavy*. The benchmark prints this comparison as `heavyAtHandBalanceThreshold`.
+It uses the same total gaps for both thresholds. Only three exceed the 20-point boundary for
+Total Hand Balance, which reserves *heavy* for splits beyond 60/40.
+
+The medians also show why a fixed allowance for Space would be misleading. The English median rises by about 6.3 points and the Portuguese median
 by about 0.3. Individual layouts can move in either direction. A layout that skips accented
 letters also has fewer presses to measure, so check coverage when comparing languages.
 

@@ -4,6 +4,7 @@ import { analysisRun, typedLayout } from '../analysis/settings.js';
 import { librarySettings, loadSample } from '../generate/tables.js';
 import { compileLayout } from '../layout/compile.js';
 import { BUNDLED_LAYOUTS } from '../layouts/index.js';
+import { HAND_LEANS_BOUND } from './catalog.js';
 import { evaluate } from './engine.js';
 
 it.runIf(process.env.HAND_BANDS === '1')(
@@ -38,7 +39,17 @@ it.runIf(process.env.HAND_BANDS === '1')(
         const median = (gaps[mid] + gaps[gaps.length - 1 - mid]) / 2;
         const even = gaps.filter((gap) => gap <= 10).length;
         const heavy = gaps.filter((gap) => gap > 20).length;
-        console.log({ corpus, universe, median, even, leans: gaps.length - even - heavy, heavy });
+        // Apply the Hand Balance threshold to the same total gaps to isolate the effect of the scale.
+        const heavyAtHandBalanceThreshold = gaps.filter((gap) => gap > HAND_LEANS_BOUND).length;
+        console.log({
+          corpus,
+          universe,
+          median,
+          even,
+          leans: gaps.length - even - heavy,
+          heavy,
+          heavyAtHandBalanceThreshold,
+        });
       }
     }
   },
