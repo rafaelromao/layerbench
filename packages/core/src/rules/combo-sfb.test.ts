@@ -7,6 +7,7 @@ import type { Binding, Layout } from '../layout/types.js';
 import type { Universe } from '../presses/press-log.js';
 import { evaluateFocus } from './engine.js';
 import { cyanophage, layoutsDoc } from './presets.js';
+import { ruleSetFromJson, ruleSetToJson } from './serialize.js';
 import type { RuleSet } from './types.js';
 
 const kp = (symbol: string): Binding => ({ kind: 'kp', symbol });
@@ -200,6 +201,49 @@ const attribution = (
   rules: RuleSet = layoutsDoc(),
   universe: Universe = 'no_space',
 ) => result(run(text, rules, universe), id);
+
+describe('Total Hand Balance', () => {
+  it.each([
+    [50, 'even', 'good'],
+    [55, 'even', 'good'],
+    [56, 'leans', 'ok'],
+    [60, 'leans', 'ok'],
+    [61, 'heavy', 'bad'],
+    [100, 'heavy', 'bad'],
+  ] as const)('rates a busier hand at %i percent as %s', (share, label, quality) => {
+    for (const preset of [layoutsDoc(), cyanophage()]) {
+      for (const left of [share, 100 - share]) {
+        const text = 't'.repeat(left) + 'a'.repeat(100 - left);
+        const total = attribution(text, 'total_hand_balance', preset);
+        expect(total.value).toBe(2 * share - 100);
+        expect(total.band).toMatchObject({ label, quality });
+      }
+    }
+  });
+
+  it('leaves an empty press stream unrated', () => {
+    const total = attribution('', 'total_hand_balance');
+    expect(total.value).toBeNull();
+    expect(total.band.quality).toBe('neutral');
+  });
+
+  it('counts thumb letters and includes the space thumb only with Space enabled', () => {
+    for (const preset of [layoutsDoc(), cyanophage()]) {
+      const read = (universe: Universe) =>
+        attribution('e a', 'total_hand_balance', preset, universe);
+      expect(read('no_space').per_hand).toEqual({ L: 50, R: 50 });
+      expect(read('with_space').per_hand.L).toBeCloseTo(200 / 3, 9);
+      expect(read('with_space').per_hand.R).toBeCloseTo(100 / 3, 9);
+    }
+  });
+
+  it('counts each combo once and splits a two-handed combo evenly after export and import', () => {
+    const parsed = ruleSetFromJson(ruleSetToJson(layoutsDoc()));
+    if (!parsed.ok) throw new Error(parsed.error);
+    const preset = parsed.ruleSet;
+    expect(attribution('cz', 'total_hand_balance', preset).per_hand).toEqual({ L: 75, R: 25 });
+  });
+});
 
 describe('same-finger attribution', () => {
   // A chord's other fingers take no part in a same-finger pair, whichever press the chord is.

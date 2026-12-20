@@ -4,6 +4,8 @@
 even · leans · heavy. The Keyboard Layouts Doc (3rd edition) sets the splits it is read from, and has
 three categories.
 
+[Total Hand Balance](#total-hand-balance) includes thumbs and uses a separate scale.
+
 ## What the Doc says
 
 Ch. 13.4 ends its threshold tables with one sentence on hand balance: it is counted as "even until a
@@ -69,12 +71,9 @@ space (`FINGER_PRESSES` in `catalog.ts`; `docs/METRICS.md`, *Thumbs*), so it is 
 cyanophage-like rules and with Space on or off. Of the 35 bundled layouts, 22 are *even*, 9 *leans*
 and 4 *heavy*; Sunlight is the most even (0.25) and Uno the most unbalanced (17.76).
 
-Until 2026-11-19 the rule counted every press, a thumb's included, and with Space on the space bar
-too: 14 were *even*, 13 *leans* and 8 *heavy* with Space off, and 21 *heavy* with it on, the space
-bar putting about one press in six on one thumb. A letter or a one-shot key on a thumb then decided
-the band: Ben Vallack Piano read 18.33 and RSTHD 12.80, both *heavy*, where their fingers split 4.84
-and 1.25. The other way, Night read 0.97 with the `r` on its left thumb evening out fingers that
-lean right, 46-54, and now reads 7.67, *leans*.
+The [Total Hand Balance benchmark](#benchmark) measures how thumb presses and the space bar
+affect each hand’s share. The last column of its table applies the Hand Balance threshold to the
+total gaps, so the effect of the threshold can be read separately from the press counts.
 
 | Layout | Left–right | \|L − R\| | Band |
 |---|---|---|---|
@@ -130,3 +129,46 @@ measurements are LayerBench's own, on its own text and rules.
   by position once the categories outnumber the names: a third Hand balance bound makes four
   categories for three names, and they are then named *min*, *very low*, *low*, *mid low*, which say
   nothing of hand balance.
+
+## Total Hand Balance
+
+Total Hand Balance counts all simulated presses, including thumb letters, layer keys and Repeat.
+Space contributes when enabled. Each combo counts once. A two-handed combo contributes half a
+press per hand. A layout with no presses has no rating.
+
+Both presets rate the absolute difference between the two hands as *even* through 10 percentage
+points, *leans* above 10 through 20, and *heavy* above 20. A 55/45 split is even and a 60/40 split
+leans. The calculation uses the press counts before rounding.
+
+These are descriptive LayerBench thresholds. They measure how concentrated the work is on one hand.
+They do not predict comfort or injury. The same split has the same interpretation in every language
+and Space setting.
+
+### Benchmark
+
+Each row covers the 35 bundled layouts on the first 100,000 normalized non-space symbols of the
+Library news sample, with case folded and all layout features enabled. Each simulation supplies
+both Space settings. The median is the middle of the 35 absolute gaps in percentage points.
+
+| Sample | Space | Median gap | Even | Leans | Heavy | Total gaps above 11 points |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| English | Off | 5.91 | 24 | 11 | 0 | 8 |
+| English | On | 12.21 | 12 | 20 | 3 | 21 |
+| Brazilian Portuguese | Off | 10.78 | 17 | 13 | 5 | 17 |
+| Brazilian Portuguese | On | 11.07 | 16 | 12 | 7 | 19 |
+
+With Space on, 21 of the 35 English layouts have a total gap above Hand Balance’s 11-point
+boundary for *heavy*. The benchmark prints this comparison as `heavyAtHandBalanceThreshold`.
+It uses the same total gaps for both thresholds. Only three exceed the 20-point boundary for
+Total Hand Balance, which reserves *heavy* for splits beyond 60/40.
+
+The medians also show why a fixed allowance for Space would be misleading. The English median
+rises by about 6.3 points and the Portuguese median by about 0.3. Individual layouts can move in
+either direction. A layout that skips accented letters also has fewer presses to measure, so check
+coverage when comparing languages.
+
+To reproduce the table from the repository root, run
+
+```sh
+HAND_BANDS=1 pnpm --filter @layerbench/core exec vitest run src/rules/total-hand-balance.test.ts --silent=false
+```

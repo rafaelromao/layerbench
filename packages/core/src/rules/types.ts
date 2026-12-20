@@ -137,6 +137,8 @@ export interface Rule {
   weight?: WeightSpec | null;
   aggregate?: Aggregate;
   aggregate_opts?: {
+    /** Credit each hand with half a two-handed chord in a per-hand split. */
+    split_two_hand_combos?: boolean;
     numerator?: string;
     denominator?: string;
     per?: 'symbols' | 'keystrokes' | 'words';

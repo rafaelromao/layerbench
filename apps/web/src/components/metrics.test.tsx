@@ -213,6 +213,22 @@ describe('the badge of Effort and SFB', () => {
 });
 
 describe('the summary strip', () => {
+  it.each(['layouts_doc', 'cyanophage'])('shows both hand metrics together in %s', (preset) => {
+    const { results } = analyze(qwertyAsWritten(), 'ak', {
+      caseMode: 'fold',
+      ruleSet: getPreset(preset),
+    });
+    render(<SummaryStrip results={results} />);
+    const balance = screen.getByText('Hand Δ').closest('li')!;
+    expect(balance.nextElementSibling).toHaveTextContent('Total Δ');
+    expect(balance.nextElementSibling).toHaveTextContent('even');
+    const total = results.find((r) => r.id === 'total_hand_balance')!;
+    expect(total.label).toBe('Total Hand Balance');
+    render(<MetricCard result={total} />);
+    expect(screen.getByText('L: 50.0%')).toBeInTheDocument();
+    expect(screen.getByText('R: 50.0%')).toBeInTheDocument();
+  });
+
   it.each(['layouts_doc', 'cyanophage'])('shows both directional roll bands in %s', (preset) => {
     const { results } = analyze(
       qwertyAsWritten(),

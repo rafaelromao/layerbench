@@ -443,7 +443,13 @@ function evalNgram(rule: Rule, ctx: Ctx): RuleResult {
       for (const f of fingers) bump(perFinger, f, c / fingers.length);
       if (paired.length > 0) {
         for (const f of fingers) bump(perHand, fingerHand(f), c / fingers.length);
-      } else if (last.hand !== 'both') bump(perHand, last.hand as Hand, c);
+      } else if (last.hand !== 'both') {
+        bump(perHand, last.hand as Hand, c);
+      } else if (rule.aggregate === 'per_hand' && rule.aggregate_opts?.split_two_hand_combos) {
+        // For per_hand rules, split_two_hand_combos gives each hand half of a two-handed press.
+        bump(perHand, 'L', c / 2);
+        bump(perHand, 'R', c / 2);
+      }
       if (breakdownBy) {
         const bk =
           breakdownBy === 'layer'
@@ -509,7 +515,13 @@ function evalNgram(rule: Rule, ctx: Ctx): RuleResult {
       keyScale = null;
       break;
     case 'per_hand':
-      value = Math.abs((handPct.get('L') ?? 0) - (handPct.get('R') ?? 0));
+      if (rule.aggregate_opts?.split_two_hand_combos) {
+        // Compute the gap before dividing. Subtracting percentages can put 55/45 above 10.
+        const gap = Math.abs((perHand.get('L') ?? 0) - (perHand.get('R') ?? 0));
+        value = matched > 0 ? (100 * gap) / matched : null;
+      } else {
+        value = Math.abs((handPct.get('L') ?? 0) - (handPct.get('R') ?? 0));
+      }
       keyScale = null;
       break;
     case 'per_layer':

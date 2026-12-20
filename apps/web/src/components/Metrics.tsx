@@ -32,6 +32,7 @@ export const SUMMARY_IDS = [
   'redirect',
   'pinky_off',
   'hand_balance',
+  'total_hand_balance',
   'layer_taps_per_100',
   'extra_keystrokes',
 ];

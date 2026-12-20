@@ -121,6 +121,12 @@ export const BANDS: Record<string, Bands> = {
     bounds: [HAND_EVEN_BOUND, HAND_LEANS_BOUND],
     labels: ['even', 'leans', 'heavy'],
   },
+  // A 55/45 split has a 10-point gap, and 60/40 a 20-point gap. See hand-balance-bands.md.
+  total_hand_balance: {
+    direction: 'lower_is_better',
+    bounds: [10, 20],
+    labels: ['even', 'leans', 'heavy'],
+  },
   /**
    * LayerBench's own, on the Doc's nine steps: min up to 400 and max above 900, and between them the
    * progression of the Doc's SFB bounds (0.525 · 0.625 · 0.735 · 0.875 · 1.075 · 1.375 · 1.825 ·
@@ -509,6 +515,14 @@ export function usageRules(): Rule[] {
       // The split divides by what it matched; the keys listed under it are shares of the same.
       aggregate_opts: OF_FINGERS,
       bands: BANDS.hand,
+    }),
+    rule('total_hand_balance', 'Total Hand Balance', 'usage', {
+      description:
+        'Share of all simulated presses per hand, including thumbs and enabled spaces. Two-handed combos split equally. The value is the gap in percentage points.',
+      ngram: { n: 1 },
+      aggregate: 'per_hand',
+      aggregate_opts: { split_two_hand_combos: true },
+      bands: BANDS.total_hand_balance,
     }),
     rule('row_usage', 'Row usage', 'usage', {
       ngram: { n: 1 },
