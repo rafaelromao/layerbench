@@ -220,14 +220,14 @@ Anyone with the link can open it; inactive links are removed monthly after a yea
 _Avoid_: private link
 
 **Special layout**:
-A layout with a special feature, more than one alpha layer, or a board of fewer than 34 keys. A
+A layout with a special feature or more than one alpha layer. A
 bundled one is its author's design, with its author's own layers where its author defines them,
 and may bend any rule the other categories follow.
 _Avoid_: exotic layout, advanced layout
 
 **Standard layout**:
 A layout that is neither Special nor Thumb Alpha: no special feature, no thumb alpha, at most one
-alpha layer, on a board of 34 keys or more. The bundled ones are their authors' letters and marks.
+alpha layer.
 _Avoid_: regular layout, classic layout, normal layout
 
 **Submit**:
