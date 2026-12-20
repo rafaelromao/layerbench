@@ -71,9 +71,9 @@ space (`FINGER_PRESSES` in `catalog.ts`; `docs/METRICS.md`, *Thumbs*), so it is 
 cyanophage-like rules and with Space on or off. Of the 35 bundled layouts, 22 are *even*, 9 *leans*
 and 4 *heavy*; Sunlight is the most even (0.25) and Uno the most unbalanced (17.76).
 
-The [Total Hand Balance benchmark](#total-hand-balance) measures how thumb presses and the
-space bar affect each hand’s share. Its final column applies the Hand Balance threshold
-to the total gaps so the effect of the threshold can be read separately from the press counts.
+The [Total Hand Balance benchmark](#benchmark) measures how thumb presses and the space bar
+affect each hand’s share. The last column of its table applies the Hand Balance threshold to the
+total gaps, so the effect of the threshold can be read separately from the press counts.
 
 | Layout | Left–right | \|L − R\| | Band |
 |---|---|---|---|
@@ -162,9 +162,10 @@ boundary for *heavy*. The benchmark prints this comparison as `heavyAtHandBalanc
 It uses the same total gaps for both thresholds. Only three exceed the 20-point boundary for
 Total Hand Balance, which reserves *heavy* for splits beyond 60/40.
 
-The medians also show why a fixed allowance for Space would be misleading. The English median rises by about 6.3 points and the Portuguese median
-by about 0.3. Individual layouts can move in either direction. A layout that skips accented
-letters also has fewer presses to measure, so check coverage when comparing languages.
+The medians also show why a fixed allowance for Space would be misleading. The English median
+rises by about 6.3 points and the Portuguese median by about 0.3. Individual layouts can move in
+either direction. A layout that skips accented letters also has fewer presses to measure, so check
+coverage when comparing languages.
 
 To reproduce the table from the repository root, run
 
