@@ -4,6 +4,8 @@
 even · leans · heavy. The Keyboard Layouts Doc (3rd edition) sets the splits it is read from, and has
 three categories.
 
+[Total Hand Usage](../METRICS.md#usage) includes thumbs and has no rating bands.
+
 ## What the Doc says
 
 Ch. 13.4 ends its threshold tables with one sentence on hand balance: it is counted as "even until a

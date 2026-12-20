@@ -771,8 +771,8 @@ describe('the Summary table under a board', () => {
     }
   });
 
-  it('puts sixteen metrics in three rows of at most seven, without squeezing the text', () => {
-    expect(full).toHaveLength(16);
+  it('puts seventeen metrics in three rows of at most seven, without squeezing the text', () => {
+    expect(full).toHaveLength(17);
     const none = compose([]);
     const one = compose(full.slice(0, 7));
     const two = compose(full.slice(0, 14));

@@ -446,6 +446,7 @@ function evalNgram(rule: Rule, ctx: Ctx): RuleResult {
       } else if (last.hand !== 'both') {
         bump(perHand, last.hand as Hand, c);
       } else if (rule.aggregate === 'per_hand' && rule.aggregate_opts?.split_two_hand_combos) {
+        // Only opted-in per_hand rules share a two-handed press. Hand balance keeps its attribution.
         bump(perHand, 'L', c / 2);
         bump(perHand, 'R', c / 2);
       }

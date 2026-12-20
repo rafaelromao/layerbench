@@ -118,7 +118,7 @@ bad one. Hand balance, pinky off, home row and inner column count the finger key
 
 **Total Hand Usage** shows each hand’s share of all simulated presses. It includes thumb letters,
 layer keys and Repeat, plus spaces when **Space** is on. Each combo counts once, split equally
-between the hands if both take part. The number is the gap in percentage points. On Piano, typing
+between the hands if both take part. The summary shows the gap in percentage points as **Total Δ**. On Piano, typing
 `ev` takes one letter on each hand and a right thumb tap between them. Hand balance reads 50/50,
 while Total Hand Usage reads 33.3% left and 66.7% right.
 

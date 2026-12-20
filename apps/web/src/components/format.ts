@@ -132,7 +132,7 @@ const SHORT_LABELS: Record<string, string> = {
   redirect: 'Redir',
   pinky_off: 'Pinky off',
   hand_balance: 'Hand Δ',
-  total_hand_usage: 'Total hand Δ',
+  total_hand_usage: 'Total Δ',
   layer_taps_per_100: 'Layer taps',
   extra_keystrokes: 'Extra keys',
   finger_travel: 'Travel',
