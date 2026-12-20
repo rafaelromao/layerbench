@@ -431,7 +431,7 @@ describe('layouts as their authors designed them', () => {
         'uno',
       ]),
     );
-    // Special by what is theirs, adaptive keys, and by no layer.
+    // Only their adaptive keys make these layouts Special.
     expect(
       alone
         .filter((l) => layoutCategory(l) === 'special')

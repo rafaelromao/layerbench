@@ -435,6 +435,7 @@ describe('the key count', () => {
     expect(layoutCategory(withKey('LHM', { kind: 'macro', symbols: 'ab' }, thumb))).toBe('special');
   });
 
+  // Physical key counts describe the geometry and have no effect on the category.
   it('is the physical keys of the board, thumbs included', () => {
     const count = (preset: string) => physicalKeyCount({ ...qwerty(), geometry: { preset } });
     expect(count('3x5+2')).toBe(34);
