@@ -46,6 +46,9 @@ async function around(page: Page, parts: Locator[], pad = 12, bottom = pad) {
  * while it still is. It comes on a moment after work starts and goes a moment after it ends.
  */
 async function settled(page: Page): Promise<void> {
+  // The first-visit bar can cover the board or the summary in a full-page crop.
+  const dismiss = page.getByRole('button', { name: 'Dismiss analytics preferences' });
+  if (await dismiss.isVisible()) await dismiss.click();
   await expect(page.getByRole('progressbar', { name: 'Loading data' })).toBeHidden({
     timeout: 60_000,
   });
@@ -195,12 +198,7 @@ test.describe('on a phone', () => {
   });
 });
 
-/**
- * The image a link to the repository, or to the landing page, is shown with: the landing page's
- * first screen, its words and the app's own screenshots under them, at the 1280×640 GitHub asks for
- * (`socialPreview` in `.github/repository.json`). The lede, the buttons and the line under them make
- * way for the screenshots, which a card that small would otherwise cut off.
- */
+/** The repository preview pairs the headline and the keyboard at GitHub’s 1280×640 size. */
 test('social preview: the landing page, as a card', async ({ browser }) => {
   test.skip(test.info().project.name !== 'desk-dark', 'one image, in the dark theme');
   const context = await browser.newContext({
@@ -215,10 +213,9 @@ test('social preview: the landing page, as a card', async ({ browser }) => {
   await page.goto(`${test.info().project.use.baseURL}/about/`);
   await page.addStyleTag({
     content: `
-      .site-header nav, .site-header .button, .hero .lede, .hero .actions, .hero .proof {
-        display: none !important;
-      }
-      .hero { padding-top: 2rem !important; }
+      .site-header nav, .hero p, .hero figcaption { display: none; }
+      .site-header .wordmark { font-size: 2.5rem; }
+      .hero { padding-block: 5rem 12rem; }
     `,
   });
   await expect(page.locator('.hero-shot img').first()).toBeVisible();
