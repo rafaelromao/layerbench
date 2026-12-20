@@ -332,6 +332,11 @@ summary {
   color: var(--text);
 }
 
+.layouts-title {
+  display: inline;
+  font: inherit;
+}
+
 summary::marker,
 summary:hover {
   color: var(--link);
