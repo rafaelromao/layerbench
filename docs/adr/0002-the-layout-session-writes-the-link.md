@@ -28,10 +28,20 @@ through the router's link; `link-port.test.tsx` holds both links to the port's c
 `current`, `write` and `subscribe` required, so a test can hand it a stub of a few members; it calls
 the others only where the link has them.
 
-Analyze's selected layer is paired with the link in two places still: the session's draft updates,
-and refs and effects in `views/analyze/Workbench.tsx` (`pairedLayer`, `localLayer`,
-`publishedLayerCount`, `publishedLayout`, `urlLayout`, `urlLayer`) that have not moved behind the
-port yet.
+Analyze's selected layer is paired with the link in two halves. The link's half is the draft update
+the session hands it with a draft (`DraftUpdate`), which `nextAnalyzeSearch` asks and tells. The
+editor's half has one owner, `LayerLink` in `layout-session/layer-link.ts`: which selection waits
+for its draft to land, which is kept in this tab only, and which layout the address's layer index
+was last known to match, with its rules as pure functions beside it (`resolveLayer`,
+`addressLayerOn`, `publishedAt`, `draftStep`). `views/analyze/Workbench.tsx` makes it once per
+opening and drives it from two effects, in this order in a commit: the one that follows the
+editor's layout (`draft`, whose answer it hands the session's `edited`), then the one that follows
+the address (`followAddress`). Run the other way round, the address would take a new layer's index
+ahead of its draft. `layer-link.test.ts` holds the rules in tables and the owner at that seam: a
+stale settle told apart by the pair's identity and the history count, the order of the two steps,
+the fallback to a saved layout. The layer itself is still written to the address outside the port,
+by Workbench's `setParams`: the address step decides when and is handed it, and the board's
+gestures (`stopPlaying`, `selectLayer`, a rule item) call it after asking the layer link.
 
 A public path is an opening and sharing form, not a second address for the active view. Opening one
 resolves it once to the router's ordinary Analyze or Compare address. Only an explicit Share action

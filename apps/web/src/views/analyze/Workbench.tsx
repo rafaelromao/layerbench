@@ -62,6 +62,7 @@ import { ExportImageButton } from '../../export/ExportImageButton.js';
 import { type ShareImage, ShareImageDialog } from '../../export/ShareImageDialog.js';
 import { analyzeImage } from '../../export/share-image.js';
 import { HELP, type HelpTopic, rulerShown } from '../../guide/help.js';
+import { LayerLink } from '../../layout-session/layer-link.js';
 import type { LayoutSource } from '../../layout-session/open.js';
 import type { OpenSession } from '../../layout-session/use-layout-session.js';
 import {
@@ -357,80 +358,48 @@ export function Workbench({
   // The link carries the layout as it is: the session is told each change, and writes a draft of
   // unsaved edits a moment after the last one, or the layout's clean reference once nothing is.
   const { edited } = session;
-  const editedLayout = useRef(state.layout);
-  const pairedLayer = useRef<{ layout: Layout; layer: number } | null>(null);
-  const localLayer = useRef<{ layout: Layout; id: string; history: number } | null>(null);
-  const publishedLayerCount = useRef(session.layout.layers.length);
   /**
-   * The layout last known to match what the URL names. A plain layer index only means the same
-   * layer there while the layer at that index has not moved since: the count alone misses a
-   * reorder, which leaves the count the written index is checked against unchanged.
+   * The selected layer, paired with the layer the URL names (`LayerLink`): which selection waits
+   * for its draft, which is kept in this tab only, and which layout the URL's layer index was last
+   * known to match. Made once for this opening; the two effects below drive it, in this order.
    */
-  const publishedLayout = useRef<Layout | null>(session.layout);
-  useEffect(() => {
-    const changed = editedLayout.current !== state.layout;
-    editedLayout.current = state.layout;
-    const published = () => {
-      publishedLayerCount.current = state.compiled.layers.length;
-      publishedLayout.current = state.layout;
-    };
-    const resolveLayer = (previousLayer: number) => {
-      const local = localLayer.current;
-      const id =
-        local?.layout === state.layout && local.history === layerHistoryRevision.current
-          ? local.id
-          : publishedLayout.current?.layers[previousLayer]?.id;
-      const layer = state.layout.layers.findIndex((layer) => layer.id === id);
-      return layer < 0 ? undefined : layer;
-    };
-    if (!state.dirty) {
-      pairedLayer.current = null;
-      localLayer.current = null;
-      published();
-    }
-    if (
-      state.dirty &&
-      changed &&
-      (pairedLayer.current ||
-        !publishedLayout.current ||
-        params.layer !== state.layer ||
-        publishedLayerCount.current !== state.compiled.layers.length)
-    ) {
-      const pair = { layout: state.layout, layer: state.layer };
-      const history = layerHistoryRevision.current;
-      pairedLayer.current = pair;
-      edited(state.layout, true, {
-        published,
-        resolveLayer,
-        selection: {
-          layer: state.layer,
-          count: state.compiled.layers.length,
-          current: () => pairedLayer.current === pair && history === layerHistoryRevision.current,
-          settled(layer) {
-            const current = editorState.current;
-            if (pairedLayer.current !== pair) return;
-            pairedLayer.current = null;
-            if (current.layout !== pair.layout || current.layer !== pair.layer) return;
-            if (layer !== pair.layer) {
-              const visible = Math.min(layer, current.compiled.layers.length - 1);
-              if (visible !== layer) {
-                localLayer.current = {
-                  layout: current.layout,
-                  id: current.layout.layers[visible].id,
-                  history: layerHistoryRevision.current,
-                };
-              }
-              send({ type: 'selectLayer', layer: visible });
-            }
-          },
+  const layerLinkRef = useRef<LayerLink | null>(null);
+  if (layerLinkRef.current === null) {
+    layerLinkRef.current = new LayerLink(
+      {
+        editor: () => {
+          const now = editorState.current;
+          return {
+            layout: now.layout,
+            layer: now.layer,
+            count: now.compiled.layers.length,
+            dirty: now.dirty,
+          };
         },
-      });
-    } else if (
-      !pairedLayer.current &&
-      (changed || !state.dirty || state.layout === session.layout)
-    ) {
-      edited(state.layout, state.dirty, state.dirty ? { published, resolveLayer } : undefined);
-    }
+        history: () => layerHistoryRevision.current,
+      },
+      {
+        edited: state.layout,
+        published: session.layout,
+        address: { layoutRef: params.layoutRef, layer: params.layer },
+        layerHistory,
+      },
+    );
+  }
+  const layerLink = layerLinkRef.current;
+  useEffect(() => {
+    const step = layerLinkRef.current!.draft(
+      {
+        layout: state.layout,
+        layer: state.layer,
+        count: state.compiled.layers.length,
+        dirty: state.dirty,
+      },
+      params.layer,
+      session.layout,
+      (layer) => send({ type: 'selectLayer', layer }),
+    );
+    if (step) edited(state.layout, step.unsaved, step.draft);
   }, [
     edited,
     params.layer,
@@ -483,66 +452,21 @@ export function Workbench({
   // The URL opens on a layer, but browser history can change it without an editor action. Restore
   // that selection into the existing reducer (which keeps layout undo history), and write editor
   // selections back only when the URL itself did not just change.
-  const urlLayout = useRef(params.layoutRef);
-  const urlLayer = useRef(params.layer);
-  const seenLayerHistory = useRef(layerHistory);
+  // `layer=` is still written here, by `setParams`, not through the link port: the layer link
+  // decides when, and is handed the writer.
   useEffect(() => {
-    const fromHistory = seenLayerHistory.current !== layerHistory;
-    seenLayerHistory.current = layerHistory;
-    const previousLayout = urlLayout.current;
-    urlLayout.current = params.layoutRef;
-    if (
-      state.dirty &&
-      previousLayout.startsWith('inline:') &&
-      !params.layoutRef.startsWith('inline:')
-    ) {
-      // A fallback names the saved document again. Its layer selection does not apply to the
-      // draft on the board, and later selections stay local until a draft publishes.
-      publishedLayout.current = null;
-      urlLayer.current = params.layer;
-      return;
-    }
-    if (urlLayer.current !== params.layer || fromHistory) {
-      urlLayer.current = params.layer;
-      pairedLayer.current = null;
-      localLayer.current = null;
-      const id = publishedLayout.current?.layers[params.layer]?.id;
-      const mapped = state.layout.layers.findIndex((layer) => layer.id === id);
-      const layer = mapped < 0 ? Math.min(params.layer, state.compiled.layers.length - 1) : mapped;
-      if (
-        layer !== params.layer &&
-        (id !== undefined || params.layer < publishedLayerCount.current)
-      ) {
-        localLayer.current = {
-          layout: state.layout,
-          id: state.layout.layers[layer].id,
-          history: layerHistoryRevision.current,
-        };
-      }
-      if (layer !== state.layer) send({ type: 'selectLayer', layer });
-      if (layer !== params.layer && !localLayer.current) setParams({ layer });
-      return;
-    }
-    if (
-      params.layer !== state.layer &&
-      publishedLayout.current &&
-      !pairedLayer.current &&
-      !(
-        localLayer.current?.layout === state.layout &&
-        localLayer.current.id === state.layout.layers[state.layer].id
-      )
-    ) {
-      const requested = state.layer;
-      void setParams({ layer: requested }).then((accepted) => {
-        const current = editorState.current;
-        if (!accepted && current.layout === state.layout && current.layer === requested) {
-          send({
-            type: 'selectLayer',
-            layer: Math.min(urlLayer.current, current.compiled.layers.length - 1),
-          });
-        }
-      });
-    }
+    layerLinkRef.current!.followAddress(
+      {
+        layout: state.layout,
+        layer: state.layer,
+        count: state.compiled.layers.length,
+        dirty: state.dirty,
+      },
+      { layoutRef: params.layoutRef, layer: params.layer },
+      layerHistory,
+      (layer) => send({ type: 'selectLayer', layer }),
+      (layer) => setParams({ layer }),
+    );
   }, [
     layerHistory,
     params.layer,
@@ -1068,11 +992,7 @@ export function Workbench({
   const boardLayer = playing ? (frame ?? frames[0]).layer : state.layer;
   const boardGesture = useRef(0);
   const selectLocalLayer = (layer: number) => {
-    localLayer.current = {
-      layout: state.layout,
-      id: state.layout.layers[layer].id,
-      history: layerHistoryRevision.current,
-    };
+    layerLink.selectLocal(state.layout, layer);
     send({ type: 'selectLayer', layer });
   };
   /**
@@ -1081,9 +1001,7 @@ export function Workbench({
    * layout's own layers (a layer added since), and false where the index now names a different
    * layer (a reorder that has not published since).
    */
-  const publishedAt = (layer: number): boolean =>
-    publishedLayout.current !== null &&
-    publishedLayout.current.layers[layer]?.id === state.layout.layers[layer]?.id;
+  const publishedAt = (layer: number): boolean => layerLink.publishedAt(state.layout, layer);
 
   /** A gesture on the board while a word plays acts on the layer the board shows, then stops it. */
   const stopPlaying = (gesture?: () => void) => {
@@ -1093,8 +1011,8 @@ export function Workbench({
       gesture?.();
       return;
     }
-    if (pairedLayer.current) return;
-    if (!publishedAt(boardLayer) || boardLayer === urlLayer.current) {
+    if (layerLink.paired) return;
+    if (!publishedAt(boardLayer) || boardLayer === layerLink.addressLayer) {
       selectLocalLayer(boardLayer);
       gesture?.();
       return;
@@ -1119,9 +1037,9 @@ export function Workbench({
   const selectLayer = async (layer: number, after?: () => void) => {
     const request = ++boardGesture.current;
     setPlay(null);
-    if (layer !== state.layer && pairedLayer.current) return;
+    if (layer !== state.layer && layerLink.paired) return;
     // See `stopPlaying`.
-    if (!publishedAt(layer) || layer === urlLayer.current) {
+    if (!publishedAt(layer) || layer === layerLink.addressLayer) {
       selectLocalLayer(layer);
       after?.();
       return;
@@ -1206,7 +1124,7 @@ export function Workbench({
     send({ type: 'setPanel', panel: 'board' });
     // The board turns to the layer the item happens on, so its keys are the ones drawn.
     const layer = itemLayer(item.layers);
-    if (layer !== null && layer !== state.layer && !pairedLayer.current && publishedAt(layer))
+    if (layer !== null && layer !== state.layer && !layerLink.paired && publishedAt(layer))
       setParams({ layer });
     if (item.then?.length) setPressedFor({ rule: rule.label, item });
   };
