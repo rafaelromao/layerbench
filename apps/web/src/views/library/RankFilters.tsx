@@ -139,7 +139,7 @@ function LanguageFilter({ languages }: { languages: LanguageChoice[] }) {
   );
 }
 
-/** Checkboxes for the boards whose layouts are listed, with one for all of them. */
+/** All board presets stay selectable, including those with no layouts. */
 function BoardFilter({ boards }: { boards: BoardChoice[] }) {
   const hidden = useSession((s) => s.hiddenBoards);
   const showBoards = useSession((s) => s.showBoards);
@@ -205,8 +205,7 @@ export function RankFilters({
       <SourceFilter bundled={bundledCount} custom={customCount} community={communityCount} />
       <CategoryFilter categories={categories} />
       <LanguageFilter languages={languages} />
-      {/* With every source left out no board is listed, and a lone All box would do nothing. */}
-      {boards.length > 0 && <BoardFilter boards={boards} />}
+      <BoardFilter boards={boards} />
     </>
   );
 }
