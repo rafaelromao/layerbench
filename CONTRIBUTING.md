@@ -211,4 +211,6 @@ not read it.
   change has been merged after that tag.
 - The release pull request is opened as the GitHub App, so its checks run. If the workflow fails
   to open it, the App's permissions are the first place to look: it needs to write the repository's
-  contents and pull requests.
+  contents and pull requests. The workflow asks for those two alone when it makes the App's token
+  (`permission-contents`, `permission-pull-requests`), and the token step fails if the App's
+  installation lacks one.
