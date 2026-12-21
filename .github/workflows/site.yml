@@ -65,12 +65,14 @@ jobs:
           ref: layerbench-data
           path: data
           persist-credentials: false
+      # The site is public: it is read with the job token and kept with no credential, as the other
+      # checkouts are, for the steps below install and run code. Only the push is given the key.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: layerbench/layerbench.github.io
           ref: main
-          ssh-key: ${{ secrets.APP_DEPLOY_KEY }}
           path: site
+          persist-credentials: false
       - id: revisions
         run: |
           echo "app=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -150,10 +152,12 @@ jobs:
       # keep a page for ten minutes, and a page asks for the bundles it was built with.
       - if: steps.fresh.outputs.publish == 'true'
         run: node apps/web/scripts/publish-assets.mjs "$RUNNER_TEMP/site-build" site
+      # The deploy key is given here alone, the last step, after every step that runs code.
       - if: steps.fresh.outputs.publish == 'true'
         env:
           APP: ${{ steps.revisions.outputs.app }}
           DATA: ${{ steps.revisions.outputs.data }}
+          DEPLOY_KEY: ${{ secrets.APP_DEPLOY_KEY }}
         run: |
           cd site
           git add -A
@@ -164,9 +168,19 @@ jobs:
           git -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -q -m "Deploy rafaelromao/layerbench@${APP} with community data ${DATA}"
+          # The key as the checkout action writes one (trimmed, one final newline, for this user
+          # alone) and GitHub's Ed25519 host key as GitHub publishes it, in a directory of this
+          # step's own that goes when the step ends.
+          ssh_dir=$(mktemp -d "${RUNNER_TEMP}/deploy.XXXXXX")
+          trap 'rm -rf "$ssh_dir"' EXIT
+          key=${DEPLOY_KEY#"${DEPLOY_KEY%%[![:space:]]*}"}
+          key=${key%"${key##*[![:space:]]}"}
+          (umask 077 && printf '%s\n' "$key" > "$ssh_dir/key")
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$ssh_dir/known_hosts"
           # A push refused because the site moved is a failed run: the site stays as it is, and the
           # next run, which starts from the site as it is, publishes.
-          git push origin HEAD:main
+          GIT_SSH_COMMAND="ssh -i '$ssh_dir/key' -o StrictHostKeyChecking=yes -o CheckHostIP=no -o UserKnownHostsFile='$ssh_dir/known_hosts'" \
+            git push git@github.com:layerbench/layerbench.github.io.git HEAD:main
 
   # A community layout promoted into the Library is moved: once a publication that bundles it is out,
   # its file goes from the layerbench-data branch, so the Library lists it once. It follows the
