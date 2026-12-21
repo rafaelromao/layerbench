@@ -5,12 +5,16 @@ import type { RuleSet } from './types.js';
 
 /**
  * Rule sets are stored as JSON with the same snake_case keys and enum values used in memory, so
- * serialization is validation plus `JSON.parse`, with no key mapping.
+ * serialization is validation plus `JSON.parse`, with no key mapping. The schema is also where the
+ * rule-set types come from (`types.ts`): what parsing a document gives is what the engine is typed to
+ * take, so the two cannot drift apart.
  */
 
+/** A number, or a reference to a rule-set global such as `"$global.lsb_adjacent_u"`. */
 const NumSchema = z.union([z.number(), z.string().regex(/^\$global\./)]);
 
-const NumCondSchema: z.ZodType<unknown> = z.union([
+/** Numeric matcher. A bare number means equality. */
+const NumCondSchema = z.union([
   NumSchema,
   z.object({ abs: NumSchema }),
   z.object({ abs_min: NumSchema, abs_max: NumSchema.optional() }),
@@ -24,6 +28,7 @@ const NumCondSchema: z.ZodType<unknown> = z.union([
   }),
 ]);
 
+/** Set membership: a value, a list, or `{ in: [...] }`. */
 const SetCondSchema = z.union([
   z.string(),
   z.number(),
@@ -34,6 +39,7 @@ const SetCondSchema = z.union([
 
 const LeafSchema = z
   .object({
+    /** Restrict the predicate to these n-gram positions (0-based). */
     at: z.array(z.number().int()).optional(),
     hand: SetCondSchema.optional(),
     finger: SetCondSchema.optional(),
@@ -55,6 +61,7 @@ const LeafSchema = z
     is_chord: z.boolean().optional(),
     same_hand: z.boolean().optional(),
     same_finger: z.boolean().optional(),
+    /** Identical positions, or a single key repeated as a member of a chord. */
     same_key: z.boolean().optional(),
     adjacent_fingers: z.boolean().optional(),
     rank_delta: NumCondSchema.optional(),
@@ -72,14 +79,25 @@ const LeafSchema = z
   })
   .strict();
 
-const PredicateSchema: z.ZodType<unknown> = z.lazy(() =>
-  z.union([
-    z.object({ all: z.array(PredicateSchema) }),
-    z.object({ any: z.array(PredicateSchema) }),
-    z.object({ none: z.array(PredicateSchema) }),
-    LeafSchema,
-  ]),
-);
+/** A condition on an n-gram: all, any or none of some conditions, or a leaf of them. */
+const PredicateSchema = z.union([
+  z.object({
+    get all(): z.ZodArray<typeof PredicateSchema> {
+      return z.array(PredicateSchema);
+    },
+  }),
+  z.object({
+    get any(): z.ZodArray<typeof PredicateSchema> {
+      return z.array(PredicateSchema);
+    },
+  }),
+  z.object({
+    get none(): z.ZodArray<typeof PredicateSchema> {
+      return z.array(PredicateSchema);
+    },
+  }),
+  LeafSchema,
+]);
 
 const BandsSchema = z.object({
   direction: z.enum(['lower_is_better', 'higher_is_better']).optional(),
@@ -131,10 +149,20 @@ const RuleSchema = z.object({
     .optional(),
   aggregate_opts: z
     .object({
+      /** Credit each hand with half a two-handed chord in a per-hand split. */
       split_two_hand_combos: z.boolean().optional(),
       numerator: z.string().optional(),
       denominator: z.string().optional(),
       per: z.enum(['symbols', 'keystrokes', 'words']).optional(),
+      /**
+       * The n-grams the rule counts over, when not all of them. What `percent_of_ngrams` and
+       * `sum_distance` divide by, a key's part of the value (`key_scale`) and an item's percent are
+       * then of the n-grams this matches: of single keys and trigrams, those pressed; of pairs, the
+       * same share of the text's pairs. The other aggregates divide by what they name (keystrokes,
+       * symbols, the matched n-grams themselves), so their value does not read it, though their
+       * items' percents do, but for `percent_of_symbols`, whose items stay shares of the text's
+       * symbols. `where` should select among these n-grams, or a share can pass 100.
+       */
       of: PredicateSchema.optional(),
     })
     .optional(),
@@ -150,6 +178,7 @@ const RuleSchema = z.object({
   bands: BandsSchema.nullable().optional(),
   score: z.object({ weight: z.number() }).optional(),
   unit: z.enum(['percent', 'ratio', 'distance', 'length', 'per100', 'effort', 'count']).optional(),
+  // Any name: one the engine does not compute (`StatKey`) reads as no value.
   stat: z.string().optional(),
   travel_mode: z.enum(['continuous', 'reset_at_word']).optional(),
   run: z
@@ -171,6 +200,11 @@ const GlobalsSchema = z.object({
   lsb_semi_adjacent_u: z.number().optional(),
   top_items: z.number().int().optional(),
   space_per_word_in_keystrokes: z.boolean().optional(),
+  /**
+   * Whether the characters the layout cannot type count as keystrokes, in the percentages over
+   * keystrokes and in Effort, as cyanophage counts every character of a word whether his layout has
+   * it or not.
+   */
   untyped_in_keystrokes: z.boolean().optional(),
 });
 
@@ -184,14 +218,14 @@ export const RuleSetSchema = z.object({
 });
 
 export function parseRuleSet(value: unknown): RuleSet {
-  return RuleSetSchema.parse(value) as unknown as RuleSet;
+  return RuleSetSchema.parse(value);
 }
 
 export function safeParseRuleSet(
   value: unknown,
 ): { ok: true; ruleSet: RuleSet } | { ok: false; error: string } {
   const r = RuleSetSchema.safeParse(value);
-  if (r.success) return { ok: true, ruleSet: r.data as unknown as RuleSet };
+  if (r.success) return { ok: true, ruleSet: r.data };
   return { ok: false, error: tellIssues(r.error.issues) };
 }
 
