@@ -6,13 +6,16 @@ import {
   type Layout,
   safeParseLayout,
 } from '@layerbench/core';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { track } from '../../analytics/client.js';
 import { HelpLink } from '../../components/HelpLink.js';
 import { PreviewBoard } from '../../components/PreviewBoard.js';
 import { Tabs } from '../../components/Tabs.js';
 import { HELP } from '../../guide/help.js';
-import { KeymapDrawerImport } from './KeymapDrawerImport.js';
+
+const KeymapDrawerImport = lazy(() =>
+  import('./KeymapDrawerImport.js').then((m) => ({ default: m.KeymapDrawerImport })),
+);
 
 interface Preview {
   layout: Layout;
@@ -225,6 +228,8 @@ export function ImportDialog({
   onImportKeymap: (layout: Layout) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  // Keep the importer mounted after first use so switching tabs preserves the draft.
+  const [keymapOpened, setKeymapOpened] = useState(false);
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('text');
 
   return (
@@ -242,7 +247,16 @@ export function ImportDialog({
             <HelpLink help={HELP.importing} />
           </div>
 
-          <Tabs label="Import from" prefix="import" tabs={TABS} value={tab} onChange={setTab} />
+          <Tabs
+            label="Import from"
+            prefix="import"
+            tabs={TABS}
+            value={tab}
+            onChange={(next) => {
+              if (next === 'keymap') setKeymapOpened(true);
+              setTab(next);
+            }}
+          />
 
           <div
             role="tabpanel"
@@ -272,7 +286,11 @@ export function ImportDialog({
               legends and combos, onto the board it describes. Choose which layers to bring in, and
               what to call them.
             </p>
-            <KeymapDrawerImport onImport={onImportKeymap} />
+            {keymapOpened && (
+              <Suspense fallback={<p role="status">Loading keymap importer…</p>}>
+                <KeymapDrawerImport onImport={onImportKeymap} />
+              </Suspense>
+            )}
           </div>
 
           <div className="modal-action">
