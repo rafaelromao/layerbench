@@ -51,13 +51,16 @@ jobs:
           else
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
-      # The App writes the result to the branch, and the pull request's title. A token lasts an hour.
+      # The App writes the result to the branch, and the pull request's title: its token is asked for
+      # those two and no more. A token lasts an hour.
       - if: steps.request.outputs.found == 'true'
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
         id: app
         with:
           app-id: ${{ vars.LAYERBENCH_APP_ID }}
           private-key: ${{ secrets.LAYERBENCH_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       # No version here: the action reads `packageManager` from package.json.
       - if: steps.request.outputs.found == 'true'
         uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0

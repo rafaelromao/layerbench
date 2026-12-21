@@ -29,7 +29,9 @@ describe('publication workflows', () => {
   it('serializes publications, never cancels a running one, and never lets a run write with the job token', () => {
     expect(site).toMatch(/concurrency:\s+group: site-publish\s+cancel-in-progress: false/);
     expect(site).toMatch(/^permissions:\n {2}contents: read$/m);
-    expect(site).not.toMatch(/contents: write/);
+    // The job token's `permissions`, in either job; the App's token is asked for `contents` by
+    // `permission-contents`, which is not the job token's.
+    expect(site).not.toMatch(/^\s*contents: write/m);
     expect(site).toMatch(/environment:\s+name: app/);
   });
 

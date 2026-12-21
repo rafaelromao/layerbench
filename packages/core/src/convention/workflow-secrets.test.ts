@@ -273,3 +273,37 @@ describe('the deploy key', () => {
     expect(fingerprint).toBe('+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU');
   });
 });
+
+describe("the App's token", () => {
+  // What each job writes as the App, and no more: the push of what it made and, where it has one,
+  // its pull request. The Worker asks for the same two (`installationToken`, github-app.ts).
+  const NEEDS: Record<string, Record<string, string>> = {
+    'library-edit.yml / apply': { contents: 'write', 'pull-requests': 'write' },
+    'release-please.yml / release-please': { contents: 'write', 'pull-requests': 'write' },
+    'site.yml / community-cleanup': { contents: 'write' },
+  };
+  const minted = STEPS.filter((step) => actionOf(step) === 'actions/create-github-app-token');
+
+  it('states the permissions its job needs, wherever it is made', () => {
+    const stated = Object.fromEntries(
+      minted.map((step) => [
+        step.job,
+        Object.fromEntries(
+          Object.entries(entriesOf(step, 'with'))
+            .filter(([name]) => name.startsWith('permission-'))
+            .map(([name, level]) => [name.slice('permission-'.length), level]),
+        ),
+      ]),
+    );
+    expect(minted).toHaveLength(Object.keys(NEEDS).length);
+    expect(stated).toEqual(NEEDS);
+  });
+
+  it('is for this repository alone, which is the action’s own default', () => {
+    for (const step of minted) {
+      const inputs = entriesOf(step, 'with');
+      expect(inputs, step.job).not.toHaveProperty('owner');
+      expect(inputs, step.job).not.toHaveProperty('repositories');
+    }
+  });
+});
