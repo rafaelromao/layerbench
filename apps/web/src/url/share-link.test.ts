@@ -212,3 +212,21 @@ it.each([
   expect(await openStoredShare(path)).toEqual(expected);
   expect((await verifyShareTarget(path)).ok).toBe(false);
 });
+
+it.each([
+  ['qwerty', 'magic-romak', 0, 1],
+  ['magic-romak', 'qwerty', 1, 0],
+] as const)('recovers explicit legacy first layers for %s and %s', async (a, b, layerA, layerB) => {
+  const path = `/compare?b=${b}&corpus=en-general&layerA=${layerA}&layerB=${layerB}&layout=${a}&share=1`;
+  const expected = {
+    ok: true,
+    target: { route: 'compare', a: { ref: a, layer: layerA }, b: { ref: b, layer: layerB } },
+  };
+  expect(await openStoredShare(path)).toEqual(expected);
+  expect(await openShareAddress(path, ORIGIN, '/')).toEqual(expected);
+  expect((await verifyShareTarget(path)).ok).toBe(false);
+  const side = layerA === 0 ? 'layerA' : 'layerB';
+  for (const value of ['00', `0&${side}=1`, `1&${side}=0`]) {
+    expect((await openStoredShare(path.replace(`${side}=0`, `${side}=${value}`))).ok).toBe(false);
+  }
+});

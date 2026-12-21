@@ -37,24 +37,23 @@ function readShareTarget(path: string): ShareTargetResult {
   // An empty field must not disappear along with the last discarded setting.
   if (!match || /[?#&]&|&(?:#|$)/.test(path)) return parseShareTarget(path);
   const [, prefix, query, fragment] = match;
-  const seen = new Set<string>();
-  // Retain the original spelling and order of every layout field for the strict parser.
-  function keep(field: string, inFragment: boolean) {
-    const key = field.split('=', 1)[0]!;
-    if (inFragment ? key !== 'rulesSnapshot' : !legacySettings.has(key)) return true;
-    if (seen.has(key)) return true;
-    seen.add(key);
-    return false;
-  }
-  const search = query!
-    .split('&')
-    .filter((field) => keep(field, false))
+  // Remove fields only after checking for duplicates, including explicit first layers.
+  const fields = query!.split('&');
+  const snapshots = fragment?.split('&') ?? [];
+  const names = (entries: string[]) => new Set(entries.map((field) => field.split('=', 1)[0]!));
+  const keys = names(fields);
+  if (keys.size !== fields.length || names(snapshots).size !== snapshots.length)
+    return parseShareTarget(path);
+
+  // The old Compare writer could spell out layer zero. The current format omits it.
+  const legacyCompare = prefix === '/compare?' && keys.has('corpus');
+  const search = fields
+    .filter((field) => {
+      if (legacyCompare && (field === 'layerA=0' || field === 'layerB=0')) return false;
+      return !legacySettings.has(field.split('=', 1)[0]!);
+    })
     .join('&');
-  const hash = fragment
-    ?.split('&')
-    .filter((field) => keep(field, true))
-    .join('&');
-  if (!seen.size) return parseShareTarget(path);
+  const hash = snapshots.filter((field) => !field.startsWith('rulesSnapshot=')).join('&');
   return parseShareTarget(prefix + search + (hash ? `#${hash}` : ''));
 }
 
