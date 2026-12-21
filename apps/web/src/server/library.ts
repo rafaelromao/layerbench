@@ -43,11 +43,19 @@ export interface Target {
 
 const MAIN = 'main';
 
+/**
+ * The longest id a target may have, for its id goes into paths and branch names. Not the 64 of a
+ * public address: a layout's id is made from its name, which has no length limit, so an id is as
+ * long as the layout that carries it may be. A layout sent beside a target must have its id, and
+ * a community layout came in through Submit with its own.
+ */
+export const MAX_TARGET_ID_LENGTH = MAX_LAYOUT_BYTES;
+
 /** A target as sent, of one of the kinds asked for; or null. */
 export function targetOf(value: unknown, kinds: readonly Target['kind'][]): Target | null {
   if (!value || typeof value !== 'object') return null;
   const { kind, id } = value as Record<string, unknown>;
-  if (typeof id !== 'string' || !isDocumentId(id)) return null;
+  if (typeof id !== 'string' || id.length > MAX_TARGET_ID_LENGTH || !isDocumentId(id)) return null;
   return kinds.includes(kind as Target['kind']) ? { kind: kind as Target['kind'], id } : null;
 }
 
