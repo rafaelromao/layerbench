@@ -32,25 +32,34 @@ function jobsOf(workflow: string): { name: string; text: string }[] {
     .map((text) => ({ name: text.slice(0, text.indexOf(':')), text }));
 }
 
-/** The steps of every job of a workflow, each from its six-space dash. */
+/**
+ * The steps of every job of a workflow, each from its six-space dash to the next, or to a line at
+ * the job's level or above: a key the job has after its steps is the job's, not its last step's.
+ */
 function stepsOf(file: string, workflow: string): Step[] {
   return jobsOf(workflow).flatMap(({ name, text }) => {
     const steps = text.split(/\n {6}- /).slice(1);
     return steps.map((step, i) => ({
       job: `${file} / ${name}`,
       last: i === steps.length - 1,
-      text: step,
+      text: step.split(/\n(?= {0,4}\S)/)[0],
     }));
   });
 }
 
-/** The keys under `with` or `env` of a step, each with its value as written. */
+/**
+ * The keys under `with` or `env` of a step, each with its value as written (the first line of a
+ * block value). Lines deeper than a key, and blank ones, are passed over; the first line at the
+ * step's own level ends them.
+ */
 function entriesOf(step: Step, key: 'with' | 'env'): Record<string, string> {
   const lines = step.text.split('\n');
-  const at = lines.findIndex((line, i) => line === (i === 0 ? `${key}:` : `        ${key}:`));
+  const heading = new RegExp(`^${key}:[ \\t]*(?:#.*)?$`);
+  const at = lines.findIndex((line, i) => heading.test(i === 0 ? line : line.replace(/^ {8}/, '')));
   const entries: Record<string, string> = {};
   if (at < 0) return entries;
   for (const line of lines.slice(at + 1)) {
+    if (line.trim() === '' || /^ {11}/.test(line)) continue;
     const entry = /^ {10}([\w-]+):[ \t]*(.*)$/.exec(line);
     if (!entry) break;
     entries[entry[1]] = entry[2];
@@ -76,7 +85,7 @@ function scriptOf(step: Step): string {
 
 const actionOf = (step: Step) => /^(?: {8})?uses:[ \t]*([^\s@]+)@/m.exec(step.text)?.[1] ?? '';
 /** Where a script calls a command: a word of its own, not `.git` or `git@`. */
-const COMMAND = (command: string) => new RegExp(`(?<=^|[\\s;&|(])${command}(?=\\s)`, 'gm');
+const COMMAND = (command: string) => new RegExp(`(?<=^|[\\s;&|(\`])${command}(?=\\s)`, 'gm');
 const calls = (step: Step, command: string) => COMMAND(command).test(scriptOf(step));
 /** A secret in any form, the job's token, or a token a step made, in an expression. */
 const CREDENTIAL = /\$\{\{[^}]*(?:\bsecrets\b|\bgithub\.token\b|\.outputs\.token\b)[^}]*\}\}/g;
@@ -106,8 +115,11 @@ jobs:
     steps:
       # git push, said in a comment: \${{ secrets.IN_A_COMMENT }}
       - uses: owner/fetch@0123 # v1.0.0
-        with:
+        with: # what it is given
           persist-credentials: false
+          notes: |
+            a block value, passed over
+
           depth: 1
       - run: pnpm install --frozen-lockfile
       - if: always()
@@ -117,7 +129,7 @@ jobs:
         run: |
           cd elsewhere
           # pnpm in a comment of the script
-          echo "at $(git rev-parse HEAD) of x.git, to git@host"
+          echo "at $(git rev-parse HEAD), \`git log -1\`"
   second-job:
     uses: ./.github/workflows/other.yml
     secrets: inherit
@@ -126,7 +138,9 @@ jobs:
       - env:
           KEY: \${{ secrets.SAMPLE_KEY }}
           ALL: \${{ toJSON(secrets['SAMPLE_ALL'] && secrets) }}
-        run: echo github pnpmfile
+        run: echo github pnpmfile x.git git@host
+    env:
+      AFTER_THE_STEPS: \${{ secrets.SAMPLE_AFTER }}
 `;
   const steps = stepsOf('sample.yml', sample);
 
@@ -146,7 +160,11 @@ jobs:
 
   it('reads what a step uses, is given and runs, and nothing from a comment', () => {
     expect(steps.map(actionOf)).toEqual(['owner/fetch', '', '', '']);
-    expect(entriesOf(steps[0], 'with')).toEqual({ 'persist-credentials': 'false', depth: '1' });
+    expect(entriesOf(steps[0], 'with')).toEqual({
+      'persist-credentials': 'false',
+      notes: '|',
+      depth: '1',
+    });
     expect(entriesOf(steps[2], 'env')).toEqual({
       TOKEN: `\${{ steps.made.outputs.token }}`,
       OTHER: `\${{ vars.OTHER }}`,
@@ -157,20 +175,22 @@ jobs:
     });
     expect(entriesOf(steps[1], 'env')).toEqual({});
     expect(scriptOf(steps[1])).toBe('pnpm install --frozen-lockfile');
-    expect(scriptOf(steps[2])).toBe(
-      'cd elsewhere\necho "at $(git rev-parse HEAD) of x.git, to git@host"',
-    );
+    expect(scriptOf(steps[2])).toBe('cd elsewhere\necho "at $(git rev-parse HEAD), `git log -1`"');
+    expect(scriptOf(steps[3])).toBe('echo github pnpmfile x.git git@host');
     expect(steps.map((step) => step.text).join('\n')).not.toMatch(/comment/);
   });
 
   it('tells a command from a word that holds its name, and a credential from a variable', () => {
     expect(steps.map((step) => calls(step, 'pnpm'))).toEqual([false, true, false, false]);
     expect(steps.map((step) => calls(step, 'git'))).toEqual([false, false, true, false]);
+    expect([...scriptOf(steps[2]).matchAll(COMMAND('git'))]).toHaveLength(2);
     expect(steps.map(holdsCredential)).toEqual([false, false, true, true]);
-    // The one at the top is in no step, the comment's is no credential, and a secret is one in
-    // whatever form it is named.
-    expect(credentialsIn(uncommented(sample))).toBe(4);
+    // The ones at the top and after the third job's steps are in no step, the comment's is no
+    // credential, and a secret is one in whatever form it is named.
+    expect(credentialsIn(uncommented(sample))).toBe(5);
+    expect(steps.reduce((n, step) => n + credentialsIn(step.text), 0)).toBe(3);
     expect(credentialsIn(steps[3].text)).toBe(2);
+    expect(steps[3].text).not.toContain('AFTER_THE_STEPS');
   });
 });
 
@@ -202,6 +222,9 @@ describe('the deploy key', () => {
     expect(checkouts.length).toBeGreaterThan(10);
     for (const step of checkouts) {
       expect(entriesOf(step, 'with'), step.job).not.toHaveProperty('ssh-key');
+    }
+    for (const { name, text } of SOURCES) {
+      expect(uncommented(text), name).not.toMatch(/\bssh-key\s*:/);
     }
   });
 
@@ -246,6 +269,9 @@ describe('the deploy key', () => {
     expect(holders.map(({ job, last }) => [job, last])).toEqual([['site.yml / publish', true]]);
     const [push] = holders;
     expect(entriesOf(push, 'env').DEPLOY_KEY).toBe(`\${{ secrets.APP_DEPLOY_KEY }}`);
+    // Nor any other secret, by whatever name or form: the job's other steps are given none.
+    const given = jobSteps(push.job).filter((step) => /\$\{\{[^}]*\bsecrets\b/.test(step.text));
+    expect(given).toEqual([push]);
     expect(calls(push, 'pnpm') || calls(push, 'node')).toBe(false);
     // The install, the build and the catalog, and publish-assets, are in the job before it.
     const before = jobSteps(push.job).slice(0, -1);
@@ -304,6 +330,7 @@ describe("the App's token", () => {
       const inputs = entriesOf(step, 'with');
       expect(inputs, step.job).not.toHaveProperty('owner');
       expect(inputs, step.job).not.toHaveProperty('repositories');
+      expect(step.text, step.job).not.toMatch(/^\s*(?:owner|repositories)\s*:/m);
     }
   });
 });

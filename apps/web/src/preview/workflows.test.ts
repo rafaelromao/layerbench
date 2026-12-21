@@ -31,7 +31,7 @@ describe('publication workflows', () => {
     expect(site).toMatch(/^permissions:\n {2}contents: read$/m);
     // The job token's `permissions`, in either job; the App's token is asked for `contents` by
     // `permission-contents`, which is not the job token's.
-    expect(site).not.toMatch(/^\s*contents: write/m);
+    expect(site).not.toMatch(/(?<!permission-)contents: write/);
     expect(site).toMatch(/environment:\s+name: app/);
   });
 

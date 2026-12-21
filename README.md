@@ -518,8 +518,9 @@ authors and the base layer, no metrics, and no individual link. The homepage, in
   catalog is written, checked against its budget and served as Pages serves it (`verifyServed`)
   before anything is pushed; a failed run leaves the site as it was, and the next one starts from it.
   The `app` environment must allow `main`, which is the ref both triggers run on. The site's
-  repository is checked out with no credential, and the deploy key (`APP_DEPLOY_KEY`) is given to
-  the last step alone, the push, after every step that runs code. A step that pushes with a key or a
+  repository is read with the job token and keeps no credential (`persist-credentials: false`), and
+  the deploy key (`APP_DEPLOY_KEY`) is given to the last step alone, the push, after every step that
+  runs code. A step that pushes with a key or a
   token after its job installed dependencies (the site's push, `community-cleanup`'s, and
   `library-edit.yml`'s) runs git with hooks off (`git -c core.hooksPath=/dev/null`). Each GitHub App
   token a workflow makes states the permissions its job needs. `workflow-secrets.test.ts`
