@@ -160,7 +160,8 @@ async function verifyLayouts(target: ShareTarget): Promise<ShareTargetResult> {
 export async function openStoredShare(path: string): Promise<ShareTargetResult> {
   if (path.length > MAX_STORED_TARGET_CHARS)
     return { ok: false, error: 'The stored share link is too large.' };
-  const parsed = readShareTarget(path);
+  // The snapshot Worker accepted both directory and slashless route names.
+  const parsed = readShareTarget(path.replace(/^(\/(?:analyze|compare))\/\?/, '$1?'));
   return parsed.ok ? verifyLayouts(parsed.target) : parsed;
 }
 

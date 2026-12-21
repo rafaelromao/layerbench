@@ -202,3 +202,13 @@ it('bounds the stored record before discarding a legacy rule snapshot', async ()
   expect((await openStoredShare(target.padEnd(48 * 1024, 'x'))).ok).toBe(true);
   expect((await openStoredShare(target.padEnd(48 * 1024 + 1, 'x'))).ok).toBe(false);
 });
+
+it.each([
+  '/analyze/?corpus=en-general&layout=qwerty&share=1',
+  '/compare/?b=romak&corpus=en-general&layout=qwerty&share=1',
+])('opens the legacy directory form of a stored target, %s', async (path) => {
+  const expected = await openStoredShare(path.replace('/?', '?'));
+  expect(expected.ok).toBe(true);
+  expect(await openStoredShare(path)).toEqual(expected);
+  expect((await verifyShareTarget(path)).ok).toBe(false);
+});
