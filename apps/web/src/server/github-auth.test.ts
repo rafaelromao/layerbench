@@ -252,6 +252,93 @@ describe('who may ask', () => {
   });
 });
 
+describe('the size of a request', () => {
+  /**
+   * A body of `total` bytes, handed over a KiB at a time and only as it is read: how much of it was
+   * taken, and whether the reader gave up on the rest.
+   */
+  function stream(total: number) {
+    const taken = { bytes: 0, cancelled: false };
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          const size = Math.min(1024, total - taken.bytes);
+          taken.bytes += size;
+          controller.enqueue(new Uint8Array(size).fill(0x78));
+          if (taken.bytes >= total) controller.close();
+        },
+        cancel() {
+          taken.cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    return { body, taken };
+  }
+
+  /** A request the way `post` sends one, with a body and headers of the test's own. */
+  function send(route: string, body: BodyInit, headers: Record<string, string> = {}) {
+    const init: RequestInit & { duplex: 'half' } = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: PAGE, ...headers },
+      body,
+      duplex: 'half',
+    };
+    return handleAuth(new Request(`${AUTH}/api/auth/${route}`, init), ENV);
+  }
+
+  it('refuses a body over the limit that states no length, without reading it whole', async () => {
+    const { body, taken } = stream(1024 * 1024);
+    const res = await send('session', body);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'bad request' });
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe(PAGE);
+    expect(taken.cancelled).toBe(true);
+    expect(taken.bytes).toBeLessThan(16 * 1024);
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses it as well when the length it states is less than it is', async () => {
+    // Each route's limit and a KiB more, the first chunk past it: Submit's is the larger, as a
+    // layout rides with the session.
+    const pulled = { session: 9 * 1024, submit: 68 * 1024 };
+    for (const [route, most] of Object.entries(pulled)) {
+      const { body, taken } = stream(1024 * 1024);
+      const res = await send(route, body, { 'Content-Length': '2' });
+      expect(res.status, route).toBe(400);
+      expect(await res.json()).toEqual({ error: 'bad request' });
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBe(PAGE);
+      expect(taken.cancelled, route).toBe(true);
+      expect(taken.bytes, route).toBeLessThanOrEqual(most);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it('reads a body of exactly the limit, stated or not, and refuses one byte more', async () => {
+    const limit = 8 * 1024;
+    // A session too long to be one: answered signed out, once it is read.
+    const of = (bytes: number) => JSON.stringify({ session: 'x'.repeat(bytes - 14) });
+    expect(of(limit)).toHaveLength(limit);
+    for (const stated of [false, true]) {
+      const length = (bytes: number) =>
+        stated ? { 'Content-Length': String(bytes) } : ({} as Record<string, string>);
+      const fits = await send('session', of(limit), length(limit));
+      expect(fits.status).toBe(200);
+      expect(await answerOf(fits)).toMatchObject({ available: true, signedIn: false });
+      expect((await send('session', of(limit + 1), length(limit + 1))).status).toBe(400);
+    }
+  });
+
+  it('fails a request whose body breaks while it is read, as it always has', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.error(new TypeError('the connection closed'));
+      },
+    });
+    await expect(send('session', body)).rejects.toThrow('the connection closed');
+  });
+});
+
 describe('the session', () => {
   it('says who is signed in and hands over the access token', async () => {
     const session = await signIn();

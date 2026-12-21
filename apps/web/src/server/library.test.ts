@@ -2,6 +2,7 @@ import { generateKeyPairSync } from 'node:crypto';
 import {
   BUNDLED_IDS,
   BUNDLED_LAYOUTS,
+  freeId,
   keptInLibrary,
   type Layout,
   toCanonicalJson,
@@ -9,8 +10,9 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pullTitleProblems } from '../../../../packages/core/src/convention/pr-title.js';
 import { type AuthEnv, handleAuth } from './github-auth.js';
-import type { LibraryAnswer } from './library.js';
+import { type LibraryAnswer, targetOf } from './library.js';
 import { client, createPull, OPEN_AT_ONCE } from './pull-request.js';
+import { MAX_LAYOUT_BYTES } from './submit.js';
 
 const PAGE = 'https://app.example';
 const AUTH = 'https://auth.example';
@@ -483,6 +485,48 @@ describe("a maintainer's change to the Library", () => {
     expect(change.status).toBe(400);
     expect(wrote()).toBe(false);
     expect(repo.pulls).toEqual([]);
+  });
+});
+
+describe('the ids of the layouts a change names', () => {
+  it('are as long as a layout may be, and no longer', () => {
+    const longest = 'a'.repeat(MAX_LAYOUT_BYTES);
+    expect(targetOf({ kind: 'community', id: longest }, ['community'])).toEqual({
+      kind: 'community',
+      id: longest,
+    });
+    expect(targetOf({ kind: 'community', id: `${longest}a` }, ['community'])).toBeNull();
+  });
+
+  it('refuses a longer one before GitHub is asked, and asks about the longest as before', async () => {
+    repo.push = true;
+    const longest = 'a'.repeat(MAX_LAYOUT_BYTES);
+    const over = await ask('maintain', {
+      action: 'delete',
+      target: { kind: 'community', id: `${longest}a` },
+    });
+    expect([over.status, over.answer.error]).toEqual([400, 'bad request']);
+    expect(calls).toEqual([]);
+    const asked = await ask('maintain', {
+      action: 'delete',
+      target: { kind: 'community', id: longest },
+    });
+    expect([asked.status, asked.answer.error]).toEqual([404, 'not found']);
+  });
+
+  it('takes the id a long name makes, longer than a public address holds', async () => {
+    repo.push = true;
+    // A name has no length limit, and its id keeps every letter and digit of it.
+    const name = 'A layout named at some length '.repeat(4);
+    const id = freeId(name, new Set());
+    expect(id.length).toBeGreaterThan(64);
+    const promoted = await ask('maintain', {
+      action: 'promote',
+      target: { kind: 'custom', id },
+      layout: doc(id, name),
+    });
+    expect(promoted.status).toBe(201);
+    expect(requestOn(`library/you/promote/${id}`)).toMatchObject({ action: 'promote', id });
   });
 });
 
