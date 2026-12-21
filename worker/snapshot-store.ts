@@ -41,10 +41,11 @@ const gate = `
         WHEN (SELECT count(*) FROM snapshots
               WHERE account_id = attempt.account_id AND created_day = day) >= ${accountDailyLimit}
           THEN 'account-quota'
-        WHEN create_day = day AND creates >= ${globalDailyLimit} THEN 'daily-limit'
+        -- Capacity first: a request that meets both still stops everything.
         WHEN active >= ${activeLimit} OR payload_bytes + target_bytes > ${payloadLimit}
           OR issued >= ${lifetimeLimit}
           THEN 'capacity'
+        WHEN create_day = day AND creates >= ${globalDailyLimit} THEN 'daily-limit'
         ELSE 'candidate'
       END AS status
     FROM snapshot_budget CROSS JOIN attempt

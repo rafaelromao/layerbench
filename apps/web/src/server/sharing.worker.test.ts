@@ -615,6 +615,44 @@ it('refuses creation for the rest of the UTC day at the daily limit, alerts once
   });
 });
 
+it('stops creation and resolution at capacity, on a full day too, until the owner clears it', async () => {
+  const db = await runtime.getD1Database('SHARES');
+  await db
+    .prepare(
+      `INSERT INTO snapshots (id, target, created_day) VALUES ('full82', ?, unixepoch() / 86400 - 1)`,
+    )
+    .bind(target)
+    .run();
+  await keepBudget(async () => {
+    for (const [creates, accounts] of [
+      [0, ['full-82', 'full-83']],
+      [100, ['full-84', 'full-85']],
+    ] as const) {
+      await db
+        .prepare(
+          `UPDATE snapshot_budget SET active = 2500, create_day = unixepoch() / 86400, creates = ?,
+           blocked_at = NULL, block_reason = NULL`,
+        )
+        .bind(creates)
+        .run();
+      await warnings();
+      const refused = await create(await signIn(accounts[0]));
+      expect(refused.status).toBe(503);
+      expect(await refused.json()).toEqual({ error: 'blocked' });
+      expect(
+        await db.prepare('SELECT block_reason FROM snapshot_budget').first('block_reason'),
+      ).toBe('capacity');
+      expect(await warnings()).toEqual([['layerbench.snapshot.blocked']]);
+      const opened = await resolve('full82', '192.0.2.82');
+      expect(opened.status).toBe(503);
+      expect(await opened.json()).toEqual({ error: 'blocked' });
+      expect((await create(await signIn(accounts[1]))).status).toBe(503);
+      expect(await warnings()).toEqual([]);
+    }
+  });
+  expect((await resolve('full82', '192.0.2.82')).status).toBe(200);
+});
+
 it('drains a full eligible population in five indexed, bounded cleanup batches', async () => {
   const db = await runtime.getD1Database('SHARES');
   const destination = compareTarget(39 * 1024);
