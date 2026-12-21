@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { tellIssues } from '../layout/issues.js';
 import { SHAPES } from '../presses/press-log.js';
 import { layoutsDoc } from './presets.js';
-import type { RuleSet } from './types.js';
+import { DEFAULT_GLOBALS, type RuleSet } from './types.js';
 
 /**
  * Rule sets are stored as JSON with the same snake_case keys and enum values used in memory, so
@@ -275,10 +275,51 @@ function leavesOf(
   return out;
 }
 
+/** The conditions that compare a number, which may be a global's: `"$global.<name>"`. */
+const NUMERIC = [
+  'rank_delta',
+  'row_delta',
+  'col_delta',
+  'x_distance',
+  'y_distance',
+  'distance',
+] as const satisfies readonly (keyof Leaf)[];
+
+/** What `"$global.<name>"` reads, as the engine resolves it: the globals, or what any object has. */
+const globalOf = (ref: string): unknown =>
+  (DEFAULT_GLOBALS as unknown as Record<string, unknown>)[ref.slice('$global.'.length)];
+
+/** The globals of each kind, to say which a condition can name. */
+const globalsHolding = (kind: string) =>
+  listed(Object.entries(DEFAULT_GLOBALS).flatMap(([k, v]) => (typeof v === kind ? [k] : [])));
+
 /** What a leaf of a rule over n-grams of `n` keys would throw on, where it is. */
 function leafFaults(leaf: Leaf, path: (string | number)[], n: number): Fault[] {
   const faults: Fault[] = [];
   const { at } = leaf;
+  // A global compared as a whole is looked into for `abs`, `min`…, which throws on anything that is
+  // not a number or an object. It is read over pairs, so only where two keys or more are selected.
+  for (const name of NUMERIC) {
+    const ref = leaf[name];
+    if (typeof ref !== 'string' || (at?.length ?? n) < 2) continue;
+    const value = globalOf(ref);
+    const object = (typeof value === 'object' && value !== null) || typeof value === 'function';
+    if (typeof value !== 'number' && !object)
+      faults.push({
+        path: [...path, name],
+        message: `"${ref}" is not a number: name one of ${globalsHolding('number')}`,
+      });
+  }
+  // A pattern is read letter by letter, whatever is selected: a global's must be text, or a list.
+  const pattern = leaf.hand_pattern;
+  if (pattern?.startsWith('$global.')) {
+    const value = globalOf(pattern);
+    if (typeof value !== 'string' && !Array.isArray(value))
+      faults.push({
+        path: [...path, 'hand_pattern'],
+        message: `"${pattern}" is not a pattern: name one of ${globalsHolding('string')}`,
+      });
+  }
   if (at) {
     // A key past the n-gram is read as nothing, which throws where a condition reads that key.
     const reads = new Set(

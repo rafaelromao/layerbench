@@ -230,6 +230,43 @@ describe('a rule set the engine cannot analyze', () => {
       'keys 0 to 2',
     );
   });
+
+  it('is refused for a global no number is read from, and not where the rule is skipped', () => {
+    const where = { rank_delta: '$global.nope' };
+    const rules: object[] = [
+      { id: 'r', ngram: { n: 2 }, where },
+      { id: 'r', ngram: { n: 3 }, aggregate_opts: { of: where } },
+      // Read over pairs only: single keys have none.
+      { id: 'r', ngram: { n: 1 }, where },
+      { id: 'r', enabled: false, ngram: { n: 2 }, where },
+      { id: 'r', aggregate: 'ratio', ngram: { n: 2 }, where },
+      { id: 'r', source: 'run', ngram: { n: 2 }, where },
+      { id: 'r', ngram: { n: 2, skip: [] }, where },
+      // Compared with, inside a condition, a global that is not there matches nothing.
+      { id: 'r', ngram: { n: 2 }, where: { rank_delta: { max: '$global.nope' } } },
+    ];
+    expect(rules.filter(throwsOn)).toHaveLength(2);
+    expect(misjudged(rules)).toEqual([]);
+  });
+
+  it('names the global, and the ones a condition can read', () => {
+    const numeric = safeParseRuleSet({
+      rules: [{ id: 'r', where: { x_distance: '$global.nope' } }],
+    });
+    expect(numeric.ok).toBe(false);
+    if (!numeric.ok) {
+      expect(numeric.error).toContain('→ at rules[0].where.x_distance');
+      expect(numeric.error).toContain('lsb_adjacent_u, lsb_semi_adjacent_u or top_items');
+    }
+    const pattern = safeParseRuleSet({
+      rules: [{ id: 'r', where: { any: [{ hand_pattern: '$global.top_items' }] } }],
+    });
+    expect(pattern.ok).toBe(false);
+    if (!pattern.ok) {
+      expect(pattern.error).toContain('→ at rules[0].where.any[0].hand_pattern');
+      expect(pattern.error).toContain('universe, cross_word or distance_model');
+    }
+  });
 });
 
 /** A key as the engine sees it, on the left index finger unless told otherwise. */
@@ -383,5 +420,41 @@ describe('a condition the engine cannot read', () => {
     expect(unreached).toEqual([
       'n=1 at=[0,0,1] finger_height_preference: throws false, refused true,true',
     ]);
+  });
+
+  it('is refused for a global the engine cannot read, exactly where it reads it', () => {
+    const names = [...Object.keys(DEFAULT_GLOBALS), 'nope', 'constructor', '__proto__'];
+    const numeric = [
+      'rank_delta',
+      'row_delta',
+      'col_delta',
+      'x_distance',
+      'y_distance',
+      'distance',
+    ];
+    const misjudged: string[] = [];
+    let refused = 0;
+    for (const n of [1, 2, 3]) {
+      for (const at of [undefined, [0], [0, 0]]) {
+        for (const name of [...numeric, 'hand_pattern']) {
+          for (const global of names) {
+            const ref = `$global.${global}`;
+            for (const value of name === 'hand_pattern' ? [ref] : [ref, { max: ref }]) {
+              const leaf = at ? { at, [name]: value } : { [name]: value };
+              const throws = predicateThrows(leaf, n);
+              const inWhere = refuses({ id: 'r', ngram: { n }, where: leaf });
+              const inOf = refuses({ id: 'r', ngram: { n }, aggregate_opts: { of: leaf } });
+              if (inWhere) refused++;
+              if (inWhere !== throws || inOf !== throws)
+                misjudged.push(
+                  `n=${n} ${JSON.stringify(leaf)}: throws ${throws}, refused ${inWhere} ${inOf}`,
+                );
+            }
+          }
+        }
+      }
+    }
+    expect(refused).toBeGreaterThan(100);
+    expect(misjudged).toEqual([]);
   });
 });
