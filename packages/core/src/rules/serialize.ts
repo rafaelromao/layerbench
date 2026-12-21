@@ -207,10 +207,101 @@ const listed = (items: readonly (string | number)[]) =>
     ? `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`
     : `${items[0]}`;
 
+type Leaf = z.output<typeof LeafSchema>;
+
+/**
+ * What each condition of a leaf reads (`leaf()` in predicates.ts): each key `at` selects (every key
+ * without it), each pair of consecutive keys it selects, or the whole n-gram, whatever it selects.
+ */
+const READS: Record<Exclude<keyof Leaf, 'at'>, 'keys' | 'pairs' | 'ngram'> = {
+  hand: 'keys',
+  finger: 'keys',
+  includes_finger: 'keys',
+  finger_name: 'keys',
+  includes_finger_name: 'keys',
+  row: 'keys',
+  col: 'keys',
+  layer: 'keys',
+  any_layer: 'keys',
+  key_kind: 'keys',
+  any_key_kind: 'keys',
+  is_thumb: 'keys',
+  any_thumb: 'keys',
+  is_home: 'keys',
+  is_inner: 'keys',
+  any_inner: 'keys',
+  is_chord: 'keys',
+  distinct_fingers: 'keys',
+  same_hand: 'pairs',
+  same_finger: 'pairs',
+  same_key: 'pairs',
+  adjacent_fingers: 'pairs',
+  rank_delta: 'pairs',
+  row_delta: 'pairs',
+  col_delta: 'pairs',
+  x_distance: 'pairs',
+  y_distance: 'pairs',
+  distance: 'pairs',
+  direction: 'pairs',
+  finger_name_pair: 'pairs',
+  finger_height_preference: 'pairs',
+  hand_pattern: 'ngram',
+  monotone: 'ngram',
+  changes_direction: 'ngram',
+};
+
+/** Every leaf of a condition, with where it is: walked without recursion, however deep it nests. */
+function leavesOf(
+  pred: z.output<typeof PredicateSchema> | null | undefined,
+  path: (string | number)[],
+): { leaf: Leaf; path: (string | number)[] }[] {
+  const out: { leaf: Leaf; path: (string | number)[] }[] = [];
+  const todo = pred ? [{ pred, path }] : [];
+  for (let next = todo.pop(); next; next = todo.pop()) {
+    const p = next.pred;
+    const parts =
+      'all' in p
+        ? ['all', p.all]
+        : 'any' in p
+          ? ['any', p.any]
+          : 'none' in p
+            ? ['none', p.none]
+            : null;
+    if (!parts) out.push({ leaf: p as Leaf, path: next.path });
+    else
+      for (const [i, part] of (parts[1] as (typeof p)[]).entries())
+        todo.push({ pred: part, path: [...next.path, parts[0] as string, i] });
+  }
+  return out;
+}
+
+/** What a leaf of a rule over n-grams of `n` keys would throw on, where it is. */
+function leafFaults(leaf: Leaf, path: (string | number)[], n: number): Fault[] {
+  const faults: Fault[] = [];
+  const { at } = leaf;
+  if (at) {
+    // A key past the n-gram is read as nothing, which throws where a condition reads that key.
+    const reads = new Set(
+      Object.keys(leaf).flatMap((k) => (k === 'at' ? [] : [READS[k as keyof typeof READS]])),
+    );
+    if (reads.has('keys') || (reads.has('pairs') && at.length >= 2)) {
+      const keys = n === 1 ? 'one key, 0' : `keys 0 to ${n - 1}`;
+      for (const [j, i] of at.entries())
+        if (i < 0 || i >= n)
+          faults.push({
+            path: [...path, 'at', j],
+            message: `the rule's n-grams have ${keys}; there is no key ${i}`,
+          });
+    }
+  }
+  return faults;
+}
+
 /**
  * What the engine would throw on when it analyzed the rule, where it is in the rule. The engine reads
- * a rule's `ngram` only when it counts the rule over n-grams: enabled, not a ratio, of the source
- * `ngram` (`evaluate`, `evaluateFocus`). Only what throws is a fault here: a rule that analyzes and
+ * a rule's `ngram`, `where` and `aggregate_opts.of` only when it counts the rule over n-grams:
+ * enabled, not a ratio, of the source `ngram` (`evaluate`, `evaluateFocus`); and its conditions only
+ * when there are n-grams to match. Only what throws is a fault here: a rule that analyzes and
  * misreports is read as it is.
  */
 function faultsOf(rule: z.output<typeof RuleFields>): Fault[] {
@@ -228,6 +319,13 @@ function faultsOf(rule: z.output<typeof RuleFields>): Fault[] {
     if (Array.isArray(skip)) for (const [i, k] of skip.entries()) gap(k, ['ngram', 'skip', i]);
     else if (skip > 0) gap(skip, ['ngram', 'skip']);
   }
+  // A list of no gaps counts no pairs, so no condition is ever matched.
+  if (n === 2 && Array.isArray(skip) && skip.length === 0) return faults;
+  for (const { leaf, path } of [
+    ...leavesOf(rule.where, ['where']),
+    ...leavesOf(rule.aggregate_opts?.of, ['aggregate_opts', 'of']),
+  ])
+    faults.push(...leafFaults(leaf, path, n));
   return faults;
 }
 

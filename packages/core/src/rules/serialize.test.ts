@@ -3,13 +3,16 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import { normalizeText } from '../corpus/normalize.js';
 import { FIXTURE_EN } from '../fixtures/index.js';
 import type { DistanceModel } from '../geometry/distance.js';
+import { FINGER_RANK, type Finger } from '../geometry/types.js';
 import { compileLayout } from '../layout/compile.js';
 import { CLASSIC_LAYOUTS } from '../layouts/index.js';
 import { simulate } from '../sim/resolver.js';
+import type { Attrs } from './attrs.js';
 import { evaluate } from './engine.js';
+import { compilePredicate } from './predicates.js';
 import { getPreset, PRESET_IDS } from './presets.js';
 import { parseRuleSet, ruleSetFromJson, ruleSetJsonSchema, safeParseRuleSet } from './serialize.js';
-import type { Globals, Rule } from './types.js';
+import { DEFAULT_GLOBALS, type Globals, type PredicateLeaf, type Rule } from './types.js';
 
 describe('what parsing a rule set gives', () => {
   it('gives each bundled preset back whole, from its JSON and from itself', () => {
@@ -193,5 +196,192 @@ describe('a rule set the engine cannot analyze', () => {
     });
     expect(listed.ok).toBe(false);
     if (!listed.ok) expect(listed.error).toContain('→ at rules[1].ngram.skip[1]');
+  });
+
+  it('is refused for a key past its n-grams, read through `where`, and not where the rule is skipped', () => {
+    const where = { at: [2], hand: 'L' };
+    const rules: object[] = [
+      { id: 'r', ngram: { n: 2 }, where },
+      { id: 'r', ngram: { n: 2 }, aggregate_opts: { of: where } },
+      { id: 'r', ngram: { n: 3 }, where },
+      { id: 'r', enabled: false, ngram: { n: 2 }, where },
+      { id: 'r', aggregate: 'ratio', ngram: { n: 2 }, where },
+      { id: 'r', source: 'run', ngram: { n: 2 }, where },
+      // No table to read: a list of no gaps counts no pairs.
+      { id: 'r', ngram: { n: 2, skip: [] }, where },
+    ];
+    expect(rules.filter(throwsOn)).toHaveLength(2);
+    expect(misjudged(rules)).toEqual([]);
+  });
+
+  it('names the key past its n-grams, wherever the condition is', () => {
+    const told = (rule: object) => {
+      const parsed = safeParseRuleSet({ rules: [rule] });
+      return parsed.ok ? '' : parsed.error;
+    };
+    expect(told({ id: 'r', where: { at: [2], hand: 'L' } })).toContain('→ at rules[0].where.at[0]');
+    expect(told({ id: 'r', aggregate_opts: { of: { at: [-1], hand: 'L' } } })).toContain(
+      '→ at rules[0].aggregate_opts.of.at[0]',
+    );
+    expect(
+      told({ id: 'r', where: { all: [{ same_hand: true }, { at: [0, 2], same_hand: true }] } }),
+    ).toContain('→ at rules[0].where.all[1].at[1]');
+    expect(told({ id: 'r', ngram: { n: 3 }, where: { at: [3], hand: 'L' } })).toContain(
+      'keys 0 to 2',
+    );
+  });
+});
+
+/** A key as the engine sees it, on the left index finger unless told otherwise. */
+let nextId = 0;
+function key(over: Partial<Attrs> = {}): Attrs {
+  const finger: Finger = over.finger ?? 'LI';
+  nextId++;
+  return {
+    id: nextId,
+    pos: nextId,
+    layer: 0,
+    key_kind: 'alpha',
+    label: 'a',
+    reaches: null,
+    hand: finger[0] === 'L' ? 'L' : 'R',
+    fingers: [finger],
+    finger,
+    rank: FINGER_RANK[finger],
+    x: 0,
+    y: 0,
+    row: 1,
+    col: 1,
+    thumb: false,
+    home: false,
+    inner: false,
+    members: [nextId],
+    ...over,
+  };
+}
+
+/**
+ * Keys of every kind a condition tells apart: a home key and the one above it, an inner key of the
+ * other hand, a thumb, a key on another layer, and a chord of both hands.
+ */
+const KEYS: Attrs[] = [
+  key({ finger: 'LI', home: true, x: 3, y: 1, col: 4 }),
+  key({ finger: 'LM', x: 2, y: 2, row: 0, col: 3 }),
+  key({ finger: 'RI', inner: true, x: 6, y: 2, row: 2, col: 6 }),
+  key({ finger: 'LT', thumb: true, key_kind: 'space', x: 4, y: 3, row: 3, col: 5 }),
+  key({ finger: 'RP', layer: 1, key_kind: 'shift', x: 10, y: 1, col: 10 }),
+  key({
+    hand: 'both',
+    fingers: ['LI', 'RI'],
+    finger: null,
+    rank: 3,
+    key_kind: 'combo',
+    members: [90, 91],
+  }),
+];
+
+/** Every n-gram of `n` keys from `KEYS`. */
+function ngramsOf(n: number): Attrs[][] {
+  let out: Attrs[][] = [[]];
+  for (let i = 0; i < n; i++) out = out.flatMap((ng) => KEYS.map((k) => [...ng, k]));
+  return out;
+}
+
+/** Whether the engine's predicate throws on some n-gram of `n` keys. */
+function predicateThrows(pred: object, n: number): boolean {
+  const match = compilePredicate(pred as PredicateLeaf, { globals: DEFAULT_GLOBALS, params: {} });
+  return ngramsOf(n).some((ng) => {
+    try {
+      match(ng);
+      return false;
+    } catch {
+      return true;
+    }
+  });
+}
+
+/**
+ * Values for each condition, among which some key, or pair of keys, of `KEYS` meets one and some does
+ * not: and for a pair, a value a key meets with itself, so that `at: [0, 0, …]` reads past it.
+ */
+const SAMPLES: Record<Exclude<keyof PredicateLeaf, 'at'>, unknown[]> = {
+  hand: ['L'],
+  finger: ['LI'],
+  includes_finger: ['LI'],
+  finger_name: ['index'],
+  includes_finger_name: ['index'],
+  finger_name_pair: [
+    ['index', 'middle'],
+    ['index', 'index'],
+  ],
+  row: [1],
+  col: [4],
+  layer: [0],
+  any_layer: [0],
+  key_kind: ['alpha'],
+  any_key_kind: ['alpha'],
+  is_thumb: [false],
+  any_thumb: [false],
+  is_home: [true],
+  is_inner: [false],
+  any_inner: [false],
+  is_chord: [false],
+  same_hand: [true],
+  same_finger: [true, false],
+  same_key: [true, false],
+  adjacent_fingers: [true, false],
+  rank_delta: [0],
+  row_delta: [0, 1],
+  col_delta: [0],
+  x_distance: [{ max: 2 }],
+  y_distance: [{ max: 1 }],
+  distance: [{ max: 2 }],
+  direction: ['inward', 'same'],
+  hand_pattern: ['aa'],
+  monotone: [true],
+  changes_direction: [true],
+  distinct_fingers: [true],
+  finger_height_preference: ['violated'],
+};
+
+describe('a condition the engine cannot read', () => {
+  const refuses = (rule: object): boolean => !safeParseRuleSet({ rules: [rule] }).ok;
+
+  it('is refused for a key its n-grams lack, exactly where the engine reads that key', () => {
+    const misjudged: string[] = [];
+    const unreached: string[] = [];
+    let refused = 0;
+    for (const n of [1, 2, 3]) {
+      const places = [...new Set([-1, 0, n - 1, n])];
+      const selections: (number[] | undefined)[] = [
+        undefined,
+        ...places.map((i) => [i]),
+        ...places.flatMap((i) => places.map((j) => [i, j])),
+        [0, n - 1, n],
+      ];
+      for (const [name, values] of Object.entries(SAMPLES)) {
+        for (const at of selections) {
+          const leaves = values.map((value) => (at ? { at, [name]: value } : { [name]: value }));
+          // Whether the engine throws for some value of the condition: the check sees no values.
+          const throws = leaves.some((leaf) => predicateThrows(leaf, n));
+          const told = leaves.flatMap((leaf) => [
+            refuses({ id: 'r', ngram: { n }, where: leaf }),
+            refuses({ id: 'r', ngram: { n }, aggregate_opts: { of: leaf } }),
+          ]);
+          const said = `n=${n} at=${JSON.stringify(at)} ${name}: throws ${throws}, refused ${told}`;
+          if (told[0]) refused++;
+          // No key is higher than itself, so a pair of a key with itself never breaks a height
+          // preference, and the pair after it is never read: refused all the same.
+          if (name === 'finger_height_preference' && at && at.length > 2 && at[0] === at[1])
+            unreached.push(said);
+          else if (told.some((t) => t !== throws)) misjudged.push(said);
+        }
+      }
+    }
+    expect(refused).toBeGreaterThan(500);
+    expect(misjudged).toEqual([]);
+    expect(unreached).toEqual([
+      'n=1 at=[0,0,1] finger_height_preference: throws false, refused true,true',
+    ]);
   });
 });
