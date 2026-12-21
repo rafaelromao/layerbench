@@ -34,18 +34,38 @@ const config = json('release-please-config.json') as {
 };
 const manifest = json('.release-please-manifest.json') as Record<string, string>;
 
-/**
- * The `package.json` of every package of the workspace under `root`, as `extra-files` names one. A
- * directory that holds none is not a package: a tool's own folder or an empty one, which one
- * machine may have and CI not.
- */
-const packageFiles = (root: string) =>
+// The `package.json` of every package of the workspace in `tree`, as `extra-files` names one. A
+// directory that holds none is not a package: a tool's own folder or an empty one, which one machine
+// may have and CI not.
+const packageFiles = (tree: string) =>
   ['packages', 'apps'].flatMap((dir) =>
-    readdirSync(join(root, dir), { withFileTypes: true })
+    readdirSync(join(tree, dir), { withFileTypes: true })
       .filter((e) => e.isDirectory())
       .map((e) => `${dir}/${e.name}/package.json`)
-      .filter((path) => existsSync(join(root, path))),
+      .filter((path) => existsSync(join(tree, path))),
   );
+
+describe('a package of the workspace', () => {
+  it('is a directory under packages or apps that holds a package.json', () => {
+    const tree = mkdtempSync(join(tmpdir(), 'release-config-'));
+    try {
+      // Two packages, a tool's empty folder and a folder of notes: the last two are no packages.
+      // The packages have names the repository lacks, so it is this tree that is read.
+      for (const path of ['apps/site', 'apps/.claude', 'packages/lib', 'packages/notes']) {
+        mkdirSync(join(tree, path), { recursive: true });
+      }
+      writeFileSync(join(tree, 'apps/site/package.json'), '{}');
+      writeFileSync(join(tree, 'packages/lib/package.json'), '{}');
+      writeFileSync(join(tree, 'packages/notes/README.md'), '');
+      expect(packageFiles(tree).sort()).toEqual([
+        'apps/site/package.json',
+        'packages/lib/package.json',
+      ]);
+    } finally {
+      rmSync(tree, { recursive: true, force: true });
+    }
+  });
+});
 
 describe('the convention and Release Please', () => {
   const root = config.packages['.'];
@@ -81,25 +101,6 @@ describe('the convention and Release Please', () => {
     const doc = read('CONTRIBUTING.md');
     for (const word of [...PULL_TYPES, ...PULL_SCOPES]) {
       expect(doc, `CONTRIBUTING.md has no table row for \`${word}\``).toContain(`| \`${word}\` |`);
-    }
-  });
-
-  it('counts a directory as a package only when it holds a package.json', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'release-config-'));
-    try {
-      // Two packages, a tool's empty folder and a folder of notes: the last two are no packages.
-      for (const path of ['apps/web', 'apps/.claude', 'packages/core', 'packages/notes']) {
-        mkdirSync(join(dir, path), { recursive: true });
-      }
-      writeFileSync(join(dir, 'apps/web/package.json'), '{}');
-      writeFileSync(join(dir, 'packages/core/package.json'), '{}');
-      writeFileSync(join(dir, 'packages/notes/README.md'), '');
-      expect(packageFiles(dir).sort()).toEqual([
-        'apps/web/package.json',
-        'packages/core/package.json',
-      ]);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
     }
   });
 
