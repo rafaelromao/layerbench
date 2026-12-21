@@ -145,3 +145,9 @@ describe('the router', () => {
     },
   );
 });
+
+it('recovers an inline layout beside a retired rule snapshot in a copied working URL', () => {
+  expect(incoming('/analyze/?corpus=en-general#layout=inline%3Aaaa&rulesSnapshot=v1.old')).toBe(
+    '/analyze/?corpus=en-general&layout=inline%3Aaaa',
+  );
+});
