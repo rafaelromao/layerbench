@@ -299,15 +299,17 @@ describe('the size of a request', () => {
   });
 
   it('refuses it as well when the length it states is less than it is', async () => {
-    for (const route of ['session', 'submit']) {
+    // Each route's limit and a KiB more, the first chunk past it: Submit's is the larger, as a
+    // layout rides with the session.
+    const pulled = { session: 9 * 1024, submit: 68 * 1024 };
+    for (const [route, most] of Object.entries(pulled)) {
       const { body, taken } = stream(1024 * 1024);
       const res = await send(route, body, { 'Content-Length': '2' });
       expect(res.status, route).toBe(400);
       expect(await res.json()).toEqual({ error: 'bad request' });
       expect(res.headers.get('Access-Control-Allow-Origin')).toBe(PAGE);
       expect(taken.cancelled, route).toBe(true);
-      // Submit's limit is the larger: a layout rides with the session.
-      expect(taken.bytes, route).toBeLessThan(128 * 1024);
+      expect(taken.bytes, route).toBeLessThanOrEqual(most);
     }
     expect(calls).toEqual([]);
   });
