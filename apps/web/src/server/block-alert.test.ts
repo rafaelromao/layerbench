@@ -140,7 +140,7 @@ it('does nothing when unconfigured and never throws when the send fails', async 
     BLOCK_ALERT_FROM: 'd@e.f',
   };
   for (const env of [{}, failingEnv]) {
-    const result = await createSnapshot(fakeDb('daily-limit'), 1, 'k', 't', (reason, at) => {
+    const result = await createSnapshot(fakeDb('capacity'), 1, 'k', 't', (reason, at) => {
       void sendBlockAlert(env, reason, at);
     });
     expect(result).toEqual({ status: 'blocked' });

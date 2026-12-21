@@ -34,7 +34,7 @@ const gate = `
   WITH attempt(account_id, request_key, target_bytes, day) AS
     (VALUES (?1, ?2, ?3, unixepoch() / 86400)),
   gate AS (
-    SELECT s.id, s.target, day,
+    SELECT s.id, s.target, day, creates,
       CASE
         WHEN blocked_at IS NOT NULL THEN 'blocked'
         WHEN s.id IS NOT NULL THEN 'replay'
@@ -56,21 +56,34 @@ const gate = `
 
 type Creation =
   | { status: 'created' | 'replay'; id: string }
-  | { status: 'account-quota' | 'blocked' | 'key-conflict' | 'unavailable' };
+  | { status: 'account-quota' | 'daily-limit' | 'blocked' | 'key-conflict' | 'unavailable' };
 
 interface CreationRow {
   id: string | null;
   target: string | null;
   status: 'blocked' | 'replay' | 'account-quota' | 'daily-limit' | 'capacity' | 'candidate';
+  /** The day's creations, read after this request's insert when it made one. */
+  creates: number;
+  now: number;
 }
 
 /**
- * Every limit shared by all accounts is an abuse signal for a service with a couple of users a
- * day. Reaching one blocks creation and resolution until the owner clears it (README).
+ * Tells the operator, for a service with a couple of users a day (README): once when a hard block
+ * is recorded (`capacity`, `access-limit`), which stops creation and resolution until the owner
+ * clears it, and once a UTC day when creation reaches the day's limit (`daily-limit`), which
+ * refuses only new links, until the next UTC day.
  */
-export type OnBlock = (reason: string, blockedAt: number) => void;
+export type OnAlert = (reason: string, at: number) => void;
 
-export async function tripBlock(db: SnapshotDb, reason: string, onBlock?: OnBlock): Promise<void> {
+function alert(onAlert: OnAlert | undefined, reason: string, at: number) {
+  try {
+    onAlert?.(reason, at);
+  } catch {
+    // A notification never changes the answer or the block.
+  }
+}
+
+export async function tripBlock(db: SnapshotDb, reason: string, onAlert?: OnAlert): Promise<void> {
   // RETURNING makes the one request that moves the row from unblocked to blocked the only one
   // that sees a row back, so it alone reports the block, under concurrent requests too.
   const { results } = await db
@@ -81,13 +94,7 @@ export async function tripBlock(db: SnapshotDb, reason: string, onBlock?: OnBloc
     .bind(reason)
     .all<{ blocked_at: number }>();
   const row = results[0];
-  if (row) {
-    try {
-      onBlock?.(reason, row.blocked_at);
-    } catch {
-      // A notification never changes the block.
-    }
-  }
+  if (row) alert(onAlert, reason, row.blocked_at);
 }
 
 export async function createSnapshot(
@@ -95,7 +102,7 @@ export async function createSnapshot(
   account: number,
   key: string,
   target: string,
-  onBlock?: OnBlock,
+  onAlert?: OnAlert,
 ): Promise<Creation> {
   // Try at most three independent IDs in the same statement as admission. A collision does not
   // repeat quota reads or spend a write; the primary key still guards against reassignment.
@@ -115,22 +122,34 @@ export async function createSnapshot(
          ON CONFLICT(id) DO NOTHING RETURNING id`,
       )
       .bind(account, key, bytes, randomId(), randomId(), randomId(), target),
-    db.prepare(`${gate} SELECT id, target, status FROM gate`).bind(account, key, bytes),
+    db
+      .prepare(`${gate} SELECT id, target, status, creates, unixepoch() AS now FROM gate`)
+      .bind(account, key, bytes),
   ]);
   const id = inserted?.results[0]?.id;
-  if (id) return { status: 'created', id };
   const matching = checked?.results[0];
+  if (id) {
+    // The batch is one transaction, so the check reads the day's count after this insert: only
+    // the insert that reached the limit leaves it there, once a UTC day.
+    if (matching?.creates === globalDailyLimit) alert(onAlert, 'daily-limit', matching.now);
+    return { status: 'created', id };
+  }
   if (!matching) return { status: 'unavailable' };
   if (matching.status === 'replay' && matching.id) {
     return matching.target === target
       ? { status: 'replay', id: matching.id }
       : { status: 'key-conflict' };
   }
-  if (matching.status === 'account-quota' || matching.status === 'blocked')
+  // The gate looks a key up before it counts, so either refusal means this key made nothing.
+  if (
+    matching.status === 'account-quota' ||
+    matching.status === 'daily-limit' ||
+    matching.status === 'blocked'
+  )
     return { status: matching.status };
-  if (matching.status === 'daily-limit' || matching.status === 'capacity') {
+  if (matching.status === 'capacity') {
     // The refusal stands even if recording the block fails; the next request records it.
-    await tripBlock(db, matching.status, onBlock).catch(() => {});
+    await tripBlock(db, matching.status, onAlert).catch(() => {});
     return { status: 'blocked' };
   }
   return { status: 'unavailable' };
@@ -155,7 +174,7 @@ type Resolution = { target: string } | { error: 'not-found' | 'blocked' | 'unava
 export async function openSnapshot(
   db: SnapshotDb,
   id: string,
-  onBlock?: OnBlock,
+  onAlert?: OnAlert,
 ): Promise<Resolution> {
   const existing = await db.prepare(lookup).bind(id).first<OpenRow>();
   if (!existing) return { error: 'unavailable' };
@@ -180,7 +199,7 @@ export async function openSnapshot(
   if (!row || row.target === null) return { error: 'not-found' };
   if (row.recorded) return { target: row.target };
   // Only the daily access limit refuses a cold link's first access: block sharing.
-  await tripBlock(db, 'access-limit', onBlock).catch(() => {});
+  await tripBlock(db, 'access-limit', onAlert).catch(() => {});
   return { error: 'blocked' };
 }
 
