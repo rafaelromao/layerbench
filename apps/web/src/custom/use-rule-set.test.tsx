@@ -86,6 +86,37 @@ describe('the rule set a reference names', () => {
     });
   });
 
+  it('says a set that cannot be read will not open, rather than reading it for ever', async () => {
+    // Read from its JSON and handed over as stored: putting it would stringify it, which recurses
+    // on Node 22 and would give out before the read under test.
+    const depth = 100_000;
+    const nestedDoc = JSON.parse(
+      `{"name":"Deep","rules":[{"id":"r","where":${'{"all":['.repeat(depth)}{"same_hand":true}${']}'.repeat(depth)}}]}`,
+    );
+    const storage = new MemoryStorage();
+    storage.get = async () => ({ doc: nestedDoc, meta: { sha: 'abc' } });
+    const deep = track('custom:deep', storage);
+    await waitFor(() => expect(deep.result.current.status).toBe('failed'));
+    expect(deep.result.current).toMatchObject({
+      error: expect.stringMatching(/^rule set deep cannot be read: .*nested too deeply/),
+    });
+
+    // Nor one whose reading throws for any other reason.
+    const odd = new MemoryStorage();
+    const doc = Object.defineProperty({}, 'rules', {
+      enumerable: true,
+      get: () => {
+        throw new Error('no rules here');
+      },
+    });
+    odd.get = async () => ({ doc, meta: { sha: 'abc' } });
+    const thrown = track('custom:odd', odd);
+    await waitFor(() => expect(thrown.result.current.status).toBe('failed'));
+    expect(thrown.result.current).toMatchObject({
+      error: 'rule set odd cannot be read: no rules here',
+    });
+  });
+
   it('is not taken from the browser copy alone while sign-in is not known, as it may be behind', async () => {
     const id = `kept-${Date.now()}`;
     await new IndexedDbAdapter().put('rulesets', id, { ...getPreset('cyanophage'), name: 'Kept' });
