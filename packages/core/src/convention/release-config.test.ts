@@ -1,4 +1,14 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { PULL_SCOPES, PULL_TYPES } from './pr-title.js';
@@ -23,6 +33,39 @@ const config = json('release-please-config.json') as {
   packages: Record<string, Package>;
 };
 const manifest = json('.release-please-manifest.json') as Record<string, string>;
+
+// The `package.json` of every package of the workspace in `tree`, as `extra-files` names one. A
+// directory that holds none is not a package: a tool's own folder or an empty one, which one machine
+// may have and CI not.
+const packageFiles = (tree: string) =>
+  ['packages', 'apps'].flatMap((dir) =>
+    readdirSync(join(tree, dir), { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => `${dir}/${e.name}/package.json`)
+      .filter((path) => existsSync(join(tree, path))),
+  );
+
+describe('a package of the workspace', () => {
+  it('is a directory under packages or apps that holds a package.json', () => {
+    const tree = mkdtempSync(join(tmpdir(), 'release-config-'));
+    try {
+      // Two packages, a tool's empty folder and a folder of notes: the last two are no packages.
+      // The packages have names the repository lacks, so it is this tree that is read.
+      for (const path of ['apps/site', 'apps/.claude', 'packages/lib', 'packages/notes']) {
+        mkdirSync(join(tree, path), { recursive: true });
+      }
+      writeFileSync(join(tree, 'apps/site/package.json'), '{}');
+      writeFileSync(join(tree, 'packages/lib/package.json'), '{}');
+      writeFileSync(join(tree, 'packages/notes/README.md'), '');
+      expect(packageFiles(tree).sort()).toEqual([
+        'apps/site/package.json',
+        'packages/lib/package.json',
+      ]);
+    } finally {
+      rmSync(tree, { recursive: true, force: true });
+    }
+  });
+});
 
 describe('the convention and Release Please', () => {
   const root = config.packages['.'];
@@ -62,13 +105,8 @@ describe('the convention and Release Please', () => {
   });
 
   it('sets the version of every package, and each is at the manifest', () => {
-    const packages = ['packages', 'apps'].flatMap((dir) =>
-      readdirSync(`${ROOT}${dir}`, { withFileTypes: true })
-        .filter((e) => e.isDirectory())
-        .map((e) => `${dir}/${e.name}/package.json`),
-    );
     const set = root['extra-files'].map((f) => f.path);
-    expect([...set].sort()).toEqual(packages.sort());
+    expect([...set].sort()).toEqual(packageFiles(ROOT).sort());
     for (const file of root['extra-files']) expect(file.jsonpath).toBe('$.version');
     for (const path of ['package.json', ...set]) {
       expect(json(path).version, `${path} is not at the manifest's version`).toBe(manifest['.']);
