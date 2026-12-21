@@ -233,7 +233,7 @@ function breakdownBars(
   const label = (key: string): string => {
     switch (by) {
       case 'row':
-        return ROW_NAMES[Number(key)] ?? key;
+        return key === '-1' ? 'Number' : (ROW_NAMES[Number(key)] ?? key);
       case 'col':
         return key === 'thumb' ? 'Thumb' : (COLUMN_NAMES[Number(key)] ?? key);
       case 'layer':

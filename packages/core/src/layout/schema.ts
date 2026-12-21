@@ -174,7 +174,7 @@ const GeometryKeySchema = z
     id: z.string(),
     hand: z.enum(['L', 'R']),
     finger: FingerSchema,
-    row: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
+    row: z.union([z.literal(-1), z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
     col: z.number().int().min(0).max(5),
     x: z.number(),
     y: z.number(),

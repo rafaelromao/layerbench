@@ -273,12 +273,13 @@ export function buildGeometry(layout: Layout): Geometry {
     g = getGeometryPreset(layout.geometry.preset, offsets);
   } else {
     const keys = layout.geometry.custom.map((k) => ({ ...k }));
-    const rows: string[][] = [[], [], []];
+    const offset = keys.some((k) => k.row === -1) ? 1 : 0;
+    const rows: string[][] = Array.from({ length: 3 + offset }, () => []);
     const thumbs: string[] = [];
     const sorted = [...keys].sort((a, b) => a.x - b.x);
     for (const k of sorted) {
       if (k.row === 3) thumbs.push(k.id);
-      else rows[k.row].push(k.id);
+      else rows[k.row + offset].push(k.id);
     }
     g = {
       id: 'custom',

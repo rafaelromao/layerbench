@@ -167,3 +167,22 @@ describe('exporting a layer as text', () => {
     expect(lines).toHaveLength(4);
   });
 });
+
+it('reads Sofle rows in physical order and aligns compact layouts with the letters', () => {
+  const g = getGeometryPreset('4x6+5');
+  const rows = [
+    '~ 1 2 3 4 5 6 7 8 9 0 -',
+    'x q w e r t y u i o p [',
+    'x a s d f g h j k l ; ]',
+    'x z x c v b n m , . ? x',
+    'a b c d e ␣ g h i j',
+  ];
+  const { layout } = importTextLayout(rows.join('\n'), g.id);
+  expect(exportLayerText(g, layout.layers[0].bindings)).toBe(rows.join('\n'));
+  expect(
+    importTextLayout(rows.slice(0, 4).join('\n'), g.id).layout.layers[0].bindings.LNP,
+  ).toMatchObject({ symbol: '1' });
+  expect(importTextLayout(THIRTY, g.id).layout.layers[0].bindings.LTP).toMatchObject({
+    symbol: 'q',
+  });
+});

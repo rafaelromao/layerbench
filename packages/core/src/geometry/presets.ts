@@ -1,7 +1,7 @@
 import type { Finger, FingeringMode, Geometry, GeometryKey, Hand, Row } from './types.js';
 
 const COL_LETTER = ['O', 'P', 'R', 'M', 'I', 'C'] as const;
-const ROW_LETTER = ['T', 'H', 'B'] as const;
+const ROW_LETTER = { [-1]: 'N', 0: 'T', 1: 'H', 2: 'B' } as const;
 
 /** Default finger for a canonical column (0 outer-pinky … 5 inner). */
 export function columnFinger(hand: Hand, col: number): Finger {
@@ -55,6 +55,7 @@ interface ColumnarSpec {
    */
   rowsPerCol?: Partial<Record<number, Row[]>>;
   thumbs: number;
+  numberRow?: boolean;
   columnOffsets?: Record<number, number>;
 }
 
@@ -82,13 +83,14 @@ function makeKey(
 export function buildColumnar(spec: ColumnarSpec): Geometry {
   const offsets = { ...DEFAULT_COLUMN_OFFSETS, ...(spec.columnOffsets ?? {}) };
   const keys: GeometryKey[] = [];
-  const textRows: string[][] = [[], [], []];
+  const rows: Row[] = spec.numberRow ? [-1, 0, 1, 2] : [0, 1, 2];
+  const textRows: string[][] = rows.map(() => []);
   const textThumbs: string[] = [];
   const hands: Hand[] = ['L', 'R'];
   for (const hand of hands) {
     const cols =
       hand === 'L' ? [...spec.cols].sort((a, b) => a - b) : [...spec.cols].sort((a, b) => b - a);
-    for (const row of [0, 1, 2] as Row[]) {
+    for (const [index, row] of rows.entries()) {
       for (const col of cols) {
         const rows = rowsOf(spec, col);
         if (rows !== null && !rows.includes(row)) continue;
@@ -104,11 +106,12 @@ export function buildColumnar(spec: ColumnarSpec): Geometry {
             y: row + (offsets[col] ?? 0),
           }),
         );
-        textRows[row].push(id);
+        textRows[index].push(id);
       }
     }
   }
   // Thumbs: left outer→inner then right inner→outer, in reading order.
+  const thumbRotation = (i: number) => (spec.thumbs === 5 ? (i === 0 ? 15 : 0) : 10 + 8 * i);
   for (let i = spec.thumbs - 1; i >= 0; i--) {
     const id = keyId('L', 3, i);
     keys.push(
@@ -120,7 +123,7 @@ export function buildColumnar(spec: ColumnarSpec): Geometry {
         col: i,
         x: columnarThumbX('L', i),
         y: 3.25,
-        rotation: 10 + 8 * i,
+        rotation: thumbRotation(i),
       }),
     );
     textThumbs.push(id);
@@ -136,7 +139,7 @@ export function buildColumnar(spec: ColumnarSpec): Geometry {
         col: i,
         x: columnarThumbX('R', i),
         y: 3.25,
-        rotation: -(10 + 8 * i),
+        rotation: -thumbRotation(i),
       }),
     );
     textThumbs.push(id);
@@ -225,6 +228,14 @@ export const GEOMETRY_PRESETS: Record<string, () => Geometry> = {
       name: 'Split columnar 3×6 + 3 thumbs (42, Corne)',
       cols: [0, 1, 2, 3, 4, 5],
       thumbs: 3,
+    }),
+  '4x6+5': () =>
+    buildColumnar({
+      id: '4x6+5',
+      name: 'Split columnar 4×6 + 5 thumbs (58, Sofle)',
+      cols: [0, 1, 2, 3, 4, 5],
+      numberRow: true,
+      thumbs: 5,
     }),
   '1333+2': () =>
     buildColumnar({

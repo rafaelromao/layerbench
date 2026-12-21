@@ -1136,7 +1136,7 @@ function effortOf(geometry: ReturnType<typeof getGeometryPreset>, id: string): n
     [7, 3, 2, 2, 1, 8],
   ];
   const k = geometry.keys.find((x) => x.id === id);
-  return k && !k.thumb ? grid[k.row][k.col] : Number.POSITIVE_INFINITY;
+  return k && !k.thumb ? grid[Math.max(0, k.row)][k.col] : Number.POSITIVE_INFINITY;
 }
 
 describe('symbol pairs share a layer, side by side', () => {

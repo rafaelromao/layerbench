@@ -285,8 +285,18 @@ describe('a card that breaks its number down', () => {
     within(screen.getByRole('img', { name })).getAllByText(/\S/, { selector: '.lb-bar-label' });
 
   it('draws rows as the board has them, top to thumb, each with its share, and no fingers', () => {
-    render(<MetricCard result={usage('row_usage', 'row', { 0: 53.4, 1: 25.9, 2: 18.7, 3: 2 })} />);
-    expect(bars(/by row/).map((b) => b.textContent)).toEqual(['Top', 'Home', 'Bottom', 'Thumb']);
+    render(
+      <MetricCard
+        result={usage('row_usage', 'row', { '-1': 10, 0: 43.4, 1: 25.9, 2: 18.7, 3: 2 })}
+      />,
+    );
+    expect(bars(/by row/).map((b) => b.textContent)).toEqual([
+      'Number',
+      'Top',
+      'Home',
+      'Bottom',
+      'Thumb',
+    ]);
     expect(screen.getByText('25.9%')).toBeTruthy();
     expect(screen.queryByRole('img', { name: /per finger/i })).toBeNull();
     expect(screen.queryByText('LP')).toBeNull();

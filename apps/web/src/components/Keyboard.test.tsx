@@ -1048,3 +1048,14 @@ describe('drawing a split board', () => {
     });
   });
 });
+
+it('offers the Sofle number row and outer thumbs for editing', () => {
+  const compiled = compileLayout({ ...qwerty.layout, geometry: { preset: '4x6+5' } });
+  const onKeyClick = vi.fn();
+  const { container } = render(<Keyboard compiled={compiled} onKeyClick={onKeyClick} />);
+  expect(container.querySelectorAll('g[data-key]')).toHaveLength(58);
+  for (const id of ['LNP', 'RNC', 'L4', 'R4']) {
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Key ${id}:`) }));
+    expect(onKeyClick).toHaveBeenCalledWith(id, { add: false });
+  }
+});

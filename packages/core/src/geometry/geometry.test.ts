@@ -8,6 +8,7 @@ describe('geometry presets', () => {
       '3x5+2': 34,
       '3x5+3': 36,
       '3x6+3': 42,
+      '4x6+5': 58,
       '1333+2': 24,
       '1222+2': 18,
       '23332+2': 30,
@@ -114,4 +115,17 @@ describe('per-column row sets', () => {
     expect(left.filter((id) => id.endsWith('C'))).toEqual(['LHC']);
     expect(g.textRows.map((r) => r.length)).toEqual([6, 10, 6]);
   });
+});
+
+it('places the Sofle number row above the letters and mirrors five thumbs per hand', () => {
+  const g = getGeometryPreset('4x6+5');
+  expect(g.textRows.map((r) => r.length)).toEqual([12, 12, 12, 12]);
+  expect(g.textThumbs).toEqual(['L4', 'L3', 'L2', 'L1', 'L0', 'R0', 'R1', 'R2', 'R3', 'R4']);
+  const corne = getGeometryPreset('3x6+3');
+  expect(g.textRows.slice(1)).toEqual(corne.textRows);
+  for (const [i, id] of g.textRows[0].entries()) {
+    const n = g.keys.find((k) => k.id === id)!;
+    const t = g.keys.find((k) => k.id === g.textRows[1][i])!;
+    expect(n).toMatchObject({ x: t.x, y: t.y - 1, finger: t.finger, home: false, thumb: false });
+  }
 });

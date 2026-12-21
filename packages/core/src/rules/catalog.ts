@@ -536,9 +536,9 @@ export function usageRules(): Rule[] {
     }),
     rule('pinky_off', 'Pinky off home', 'usage', {
       description:
-        'Keystrokes on top/bottom-row pinky keys, of the finger keys’ keystrokes (no thumb or space).',
+        'Keystrokes on pinky keys outside the home row, of the finger keys’ keystrokes (no thumb or space).',
       ngram: { n: 1 },
-      where: byFingers({ all: [{ finger_name: { in: ['pinky'] } }, { row: { in: [0, 2] } }] }),
+      where: byFingers({ all: [{ finger_name: { in: ['pinky'] } }, { row: { in: [-1, 0, 2] } }] }),
       aggregate: 'percent_of_ngrams',
       aggregate_opts: OF_FINGERS,
       bands: BANDS.pinky_off,

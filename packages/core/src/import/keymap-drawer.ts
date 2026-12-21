@@ -445,11 +445,9 @@ function columnsByX(idx: number[], keys: PhysicalKey[]): number[][] {
 }
 
 /**
- * Put each physical key on the model's grid: a hand, one of three rows or the thumb row, and a
- * column counted from the outer pinky. Keys the model has no place for — a fourth row, a seventh
- * column — come back as null, so the caller can say which were left out. `weights`, by position,
- * is what each key is worth keeping (1 where the file's first layer types a letter): a hand taller
- * than three rows keeps the three worth most.
+ * Map physical keys by hand, row and column. Keep all four rows on a Sofle.
+ * On other boards, weights favor the three rows with the most letters.
+ * Positions that do not fit come back as null.
  */
 export function placeKeys(
   keys: PhysicalKey[],
@@ -545,7 +543,12 @@ export function placeKeys(
     // number row goes, and so does a row under the letters. The tallest columns set the rows, and
     // every column taller than three is cut to the three kept; a shorter one keeps all its keys.
     const height = Math.max(0, ...sorted.map((c) => c.length));
-    if (height > 3) {
+    // Preserve a complete Sofle matrix. Other shapes retain the existing three-row fit.
+    const numberRow =
+      sorted.length === 6 &&
+      sorted.every((c) => c.length === 4) &&
+      keys.filter((_, i) => hands[i] === hand && thumb[i]).length === 5;
+    if (height > 3 && !numberRow) {
       const tallest = sorted.filter((c) => c.length === height);
       const rows = Array.from({ length: height }, (_, r) =>
         median(tallest.map((c) => keys[c[r]].y)),
@@ -590,7 +593,7 @@ export function placeKeys(
       // A board no taller than two keys is its top and home rows, as the 18-key preset has it.
       const best = full === 1 ? 1 : fitColumn(keys, c, ref);
       c.forEach((i, j) => {
-        placed[i] = { hand, row: (best + j) as Row, col: first + k };
+        placed[i] = { hand, row: (best + j - (numberRow ? 1 : 0)) as Row, col: first + k };
       });
     });
 
