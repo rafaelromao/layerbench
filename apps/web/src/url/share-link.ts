@@ -3,6 +3,7 @@ import { decodeInline, MAX_INLINE_BYTES } from './inline.js';
 import type { RawSearch } from './params.js';
 import {
   isInlineRef,
+  MAX_SHARE_TARGET_CHARS,
   parseShareTarget,
   type ShareSide,
   type ShareTarget,
@@ -13,6 +14,47 @@ import {
  * The browser's half of the share contract: the long link on this site, the check of what a share
  * holds, and the view it opens. The contract itself (`share-contract.ts`) is shared with the Worker.
  */
+
+// The snapshot format also used share=1. Keep this exception on reads only.
+// Future incompatible formats need a distinct version.
+const legacySettings = new Set([
+  'case',
+  'corpus',
+  'corpus2',
+  'heat',
+  'mix',
+  'off',
+  'rules',
+  'sample',
+  'space',
+  'text',
+]);
+
+function readShareTarget(path: string): ShareTargetResult {
+  if (path.length > MAX_SHARE_TARGET_CHARS || !/^[!-~]+$/.test(path)) return parseShareTarget(path);
+  const match = /^(\/(?:analyze|compare)\?)([^#]*)(?:#([^#]+))?$/.exec(path);
+  if (!match) return parseShareTarget(path);
+  const [, prefix, query, fragment] = match;
+  const seen = new Set<string>();
+  // Retain the original spelling and order of every layout field for the strict parser.
+  function keep(field: string, inFragment: boolean) {
+    const key = field.split('=', 1)[0]!;
+    if (inFragment ? key !== 'rulesSnapshot' : !legacySettings.has(key)) return true;
+    if (seen.has(key)) return true;
+    seen.add(key);
+    return false;
+  }
+  const search = query!
+    .split('&')
+    .filter((field) => keep(field, false))
+    .join('&');
+  const hash = fragment
+    ?.split('&')
+    .filter((field) => keep(field, true))
+    .join('&');
+  if (!seen.size) return parseShareTarget(path);
+  return parseShareTarget(prefix + search + (hash ? `#${hash}` : ''));
+}
 
 function basePath(baseUrl: string, origin: string): string {
   const { pathname } = new URL(baseUrl, origin);
@@ -50,7 +92,7 @@ export function shareTargetFromHref(
   if (!url.pathname.startsWith(base))
     return { ok: false, error: 'Share links must stay on this LayerBench site.' };
   const route = url.pathname.slice(base.length).replace(/\/$/, '');
-  return parseShareTarget(`/${route}${url.search}${url.hash}`);
+  return readShareTarget(`/${route}${url.search}${url.hash}`);
 }
 
 /** What a share opens in the app: its layouts and layers, which are all it carries. */
