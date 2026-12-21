@@ -48,6 +48,37 @@ describe('reading a custom document', () => {
     });
   });
 
+  it('says a rule set nested too deeply is unreadable, rather than failing', async () => {
+    // Read from its JSON and handed over as stored: putting it would stringify it, which recurses
+    // on Node 22 and would give out before the read under test.
+    const depth = 100_000;
+    const doc = JSON.parse(
+      `{"name":"Deep","rules":[{"id":"r","where":${'{"all":['.repeat(depth)}{"same_hand":true}${']}'.repeat(depth)}}]}`,
+    );
+    const storage = new MemoryStorage();
+    storage.get = async () => ({ doc, meta: { sha: 'abc' } });
+    expect(await readCustom(storage, 'rulesets', 'deep')).toEqual({
+      status: 'unreadable',
+      why: expect.stringContaining('nested too deeply'),
+    });
+  });
+
+  it('says a document is unreadable when reading it throws, for any reason', async () => {
+    const storage = new MemoryStorage();
+    // What no parse can read: a value whose reading throws.
+    const doc = Object.defineProperty({}, 'rules', {
+      enumerable: true,
+      get: () => {
+        throw new Error('no rules here');
+      },
+    });
+    storage.get = async () => ({ doc, meta: { sha: 'abc' } });
+    expect(await readCustom(storage, 'rulesets', 'odd')).toEqual({
+      status: 'unreadable',
+      why: 'no rules here',
+    });
+  });
+
   it('tells why in the same words for every collection', () => {
     expect(customError('layouts', 'mine', { status: 'missing' })).toBe(
       'layout mine is not saved here',
