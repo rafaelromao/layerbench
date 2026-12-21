@@ -460,7 +460,9 @@ own; the settings you are looking at, and how an image looks, are not part of a 
 new one. If the answer to a request is lost, the button says **Retry** and sends the same request
 again, so one press can never make two links, even after you reload the page; **Abandon previous
 retry** gives it up. A retry belongs to the account that made it, is kept for 47 hours at most, and
-is never sent again unless you press the button. Inactive short links are removed in a monthly sweep
+is never sent again unless you press the button. The service makes at most 100 short links a day
+for all accounts together: once it has, it says so and makes no more until the next day (UTC),
+while every short link already made keeps opening. Inactive short links are removed in a monthly sweep
 after a year; the regular link remains available if the service is unavailable or the layouts are
 too large for a short link.
 

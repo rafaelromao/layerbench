@@ -149,7 +149,7 @@ export async function createSnapshot(
       ? { status: 'replay', id: matching.id }
       : { status: 'key-conflict' };
   }
-  // The gate looks a key up before it counts, so either refusal means this key made nothing.
+  // The gate looks a key up before it counts, so at either quota this key made nothing.
   if (
     matching.status === 'account-quota' ||
     matching.status === 'daily-limit' ||
