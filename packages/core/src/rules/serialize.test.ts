@@ -458,3 +458,20 @@ describe('a condition the engine cannot read', () => {
     expect(misjudged).toEqual([]);
   });
 });
+
+describe('a rule set nested too deeply', () => {
+  /** A set whose one condition is `depth` combinators deep. */
+  const nested = (depth: number) => {
+    let where: object = { same_hand: true };
+    for (let i = 0; i < depth; i++) where = { all: [where] };
+    return { rules: [{ id: 'r', where }] };
+  };
+
+  it('is not readable, as a set with a fault is, rather than a crash', () => {
+    const deep = safeParseRuleSet(nested(10_000));
+    expect(deep).toEqual({ ok: false, error: expect.stringContaining('nested too deeply') });
+    const fromJson = ruleSetFromJson(JSON.stringify(nested(10_000)));
+    expect(fromJson).toEqual({ ok: false, error: expect.stringContaining('nested too deeply') });
+    expect(safeParseRuleSet(nested(50)).ok).toBe(true);
+  });
+});

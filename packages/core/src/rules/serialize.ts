@@ -407,7 +407,16 @@ export function parseRuleSet(value: unknown): RuleSet {
 export function safeParseRuleSet(
   value: unknown,
 ): { ok: true; ruleSet: RuleSet } | { ok: false; error: string } {
-  const r = RuleSetSchema.safeParse(value);
+  let r: ReturnType<typeof RuleSetSchema.safeParse>;
+  try {
+    r = RuleSetSchema.safeParse(value);
+  } catch (e) {
+    // Conditions nested deeper than the stack goes: as unreadable as a set with a fault, not a crash.
+    // Browsers say so with a RangeError, Firefox with an InternalError.
+    if (e instanceof RangeError || (e instanceof Error && e.name === 'InternalError'))
+      return { ok: false, error: 'its conditions are nested too deeply to be read' };
+    throw e;
+  }
   if (r.success) return { ok: true, ruleSet: r.data };
   return { ok: false, error: tellIssues(r.error.issues) };
 }

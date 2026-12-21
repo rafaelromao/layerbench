@@ -66,7 +66,13 @@ export async function readCustom<C extends Collection>(
     };
   }
   if (!stored) return { status: 'missing' };
-  const parsed = parse(collection, stored.doc);
+  let parsed: ReturnType<typeof parse>;
+  try {
+    parsed = parse(collection, stored.doc);
+  } catch (e) {
+    // A document reading which throws is one that cannot be read, not a failure of the read.
+    return { status: 'unreadable', why: e instanceof Error ? e.message : String(e) };
+  }
   return parsed.ok
     ? { status: 'read', doc: parsed.doc as CustomDoc<C>, sha: stored.meta.sha }
     : { status: 'unreadable', why: parsed.error };

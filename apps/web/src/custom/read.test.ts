@@ -48,6 +48,33 @@ describe('reading a custom document', () => {
     });
   });
 
+  it('says a rule set nested too deeply is unreadable, rather than failing', async () => {
+    let where: object = { same_hand: true };
+    for (let i = 0; i < 10_000; i++) where = { all: [where] };
+    const storage = new MemoryStorage();
+    await storage.put('rulesets', 'deep', { name: 'Deep', rules: [{ id: 'r', where }] });
+    expect(await readCustom(storage, 'rulesets', 'deep')).toEqual({
+      status: 'unreadable',
+      why: expect.stringContaining('nested too deeply'),
+    });
+  });
+
+  it('says a document is unreadable when reading it throws, for any reason', async () => {
+    const storage = new MemoryStorage();
+    // What no parse can read: a value whose reading throws.
+    const doc = Object.defineProperty({}, 'rules', {
+      enumerable: true,
+      get: () => {
+        throw new Error('no rules here');
+      },
+    });
+    storage.get = async () => ({ doc, meta: { sha: 'abc' } });
+    expect(await readCustom(storage, 'rulesets', 'odd')).toEqual({
+      status: 'unreadable',
+      why: 'no rules here',
+    });
+  });
+
   it('tells why in the same words for every collection', () => {
     expect(customError('layouts', 'mine', { status: 'missing' })).toBe(
       'layout mine is not saved here',
