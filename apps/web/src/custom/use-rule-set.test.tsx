@@ -87,10 +87,14 @@ describe('the rule set a reference names', () => {
   });
 
   it('says a set that cannot be read will not open, rather than reading it for ever', async () => {
-    const storage = await storageWith();
-    let where: object = { same_hand: true };
-    for (let i = 0; i < 10_000; i++) where = { all: [where] };
-    await storage.put('rulesets', 'deep', { name: 'Deep', rules: [{ id: 'r', where }] });
+    // Read from its JSON and handed over as stored: putting it would stringify it, which recurses
+    // on Node 22 and would give out before the read under test.
+    const depth = 100_000;
+    const nestedDoc = JSON.parse(
+      `{"name":"Deep","rules":[{"id":"r","where":${'{"all":['.repeat(depth)}{"same_hand":true}${']}'.repeat(depth)}}]}`,
+    );
+    const storage = new MemoryStorage();
+    storage.get = async () => ({ doc: nestedDoc, meta: { sha: 'abc' } });
     const deep = track('custom:deep', storage);
     await waitFor(() => expect(deep.result.current.status).toBe('failed'));
     expect(deep.result.current).toMatchObject({

@@ -461,18 +461,25 @@ describe('a condition the engine cannot read', () => {
 });
 
 describe('a rule set nested too deeply', () => {
-  /** A set whose one condition is `depth` combinators deep. */
-  const nested = (depth: number) => {
-    let where: object = { same_hand: true };
-    for (let i = 0; i < depth; i++) where = { all: [where] };
-    return { rules: [{ id: 'r', where }] };
-  };
+  /**
+   * The JSON of a set whose one condition is `depth` combinators deep. It is written out, and read
+   * with `JSON.parse`, which does not recurse: `JSON.stringify` does on Node 22, as `structuredClone`
+   * does everywhere, and would give out on the way in, before the parse under test.
+   */
+  const nested = (depth: number) =>
+    `{"rules":[{"id":"r","where":${'{"all":['.repeat(depth)}{"same_hand":true}${']}'.repeat(depth)}}]}`;
 
-  it('is not readable, as a set with a fault is, rather than a crash', () => {
-    const deep = safeParseRuleSet(nested(10_000));
-    expect(deep).toEqual({ ok: false, error: expect.stringContaining('nested too deeply') });
-    const fromJson = ruleSetFromJson(JSON.stringify(nested(10_000)));
-    expect(fromJson).toEqual({ ok: false, error: expect.stringContaining('nested too deeply') });
-    expect(safeParseRuleSet(nested(50)).ok).toBe(true);
+  it('is not readable, as a set with a fault is, rather than a crash, whatever the stack', () => {
+    // Deeper than any stack gives the parse room for, many times over.
+    const deep = nested(100_000);
+    expect(safeParseRuleSet(JSON.parse(deep))).toEqual({
+      ok: false,
+      error: expect.stringContaining('nested too deeply'),
+    });
+    expect(ruleSetFromJson(deep)).toEqual({
+      ok: false,
+      error: expect.stringContaining('nested too deeply'),
+    });
+    expect(safeParseRuleSet(JSON.parse(nested(50))).ok).toBe(true);
   });
 });

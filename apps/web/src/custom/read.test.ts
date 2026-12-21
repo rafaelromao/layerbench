@@ -49,10 +49,14 @@ describe('reading a custom document', () => {
   });
 
   it('says a rule set nested too deeply is unreadable, rather than failing', async () => {
-    let where: object = { same_hand: true };
-    for (let i = 0; i < 10_000; i++) where = { all: [where] };
+    // Read from its JSON and handed over as stored: putting it would stringify it, which recurses
+    // on Node 22 and would give out before the read under test.
+    const depth = 100_000;
+    const doc = JSON.parse(
+      `{"name":"Deep","rules":[{"id":"r","where":${'{"all":['.repeat(depth)}{"same_hand":true}${']}'.repeat(depth)}}]}`,
+    );
     const storage = new MemoryStorage();
-    await storage.put('rulesets', 'deep', { name: 'Deep', rules: [{ id: 'r', where }] });
+    storage.get = async () => ({ doc, meta: { sha: 'abc' } });
     expect(await readCustom(storage, 'rulesets', 'deep')).toEqual({
       status: 'unreadable',
       why: expect.stringContaining('nested too deeply'),
