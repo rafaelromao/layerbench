@@ -3,7 +3,14 @@ import { bundledLayout, toCanonicalJson } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
 import { encodeInline } from './inline.js';
 import { encodeShareTarget, type ShareTarget } from './share-contract.js';
-import { openedSearch, shareLink, shareTargetFromHref, verifyShareTarget } from './share-link.js';
+import {
+  openedSearch,
+  openShareAddress,
+  openStoredShare,
+  shareLink,
+  shareTargetFromHref,
+  verifyShareTarget,
+} from './share-link.js';
 
 const ORIGIN = 'https://layerbench.github.io';
 const BASE = '/layerbench/';
@@ -56,7 +63,7 @@ describe('the long link of a share', () => {
 
   it('passes the contract its own errors', () => {
     const result = shareTargetFromHref(
-      `${ORIGIN}/layerbench/analyze?corpus=x&layout=romak&share=1`,
+      `${ORIGIN}/layerbench/analyze?unexpected=x&layout=romak&share=1`,
       ORIGIN,
       BASE,
     );
@@ -155,3 +162,71 @@ describe('verifying the contents of a share, before a link is made and after one
 function encodeJson(value: unknown): string {
   return deflateSync(JSON.stringify(value)).toString('base64url');
 }
+
+it('opens the inline layout in a copied legacy Analyze address without the sender’s corpus', async () => {
+  const ref = await inline();
+  const href = `/analyze?corpus=en-general&share=1#layout=${encodeURIComponent(ref)}`;
+  expect(await openShareAddress(href, ORIGIN, '/')).toEqual({
+    ok: true,
+    target: { route: 'analyze', a: { ref, layer: 0 } },
+  });
+});
+
+it('keeps Compare order and layers while dropping old analysis and rule data', async () => {
+  const ref = await inline('magic-romak');
+  const href = `/compare/?case=model&corpus=x&corpus2=y&heat=effort&layerA=1&layerB=1&layout=magic-romak&mix=25&off=x&rules=custom%3Ax&sample=10000&share=1&space=1&text=x#b=${encodeURIComponent(ref)}&rulesSnapshot=v1.unreadable`;
+  expect(await openShareAddress(href, ORIGIN, '/')).toEqual({
+    ok: true,
+    target: { route: 'compare', a: { ref: 'magic-romak', layer: 1 }, b: { ref, layer: 1 } },
+  });
+});
+
+it('still validates the original size, duplicate settings and remaining layout data', async () => {
+  for (const tail of [
+    'corpus=y&layout=qwerty&share=1',
+    'layout=qwerty&share=1#rulesSnapshot=x&rulesSnapshot=y',
+    'layout=qwerty&share=1#rulesSnapshot=x&',
+    'layout=qwerty&share=2',
+    'layout=qwerty&share=1&unknown=x',
+    'layout=qwerty&share=1#layout=inline%3Aabc',
+    'layer=31&layout=qwerty&share=1',
+    'share=1#layout=inline%3Aabc',
+    `layout=qwerty&share=1#rulesSnapshot=${'x'.repeat(2_000_000)}`,
+  ]) {
+    expect((await openShareAddress(`/analyze?corpus=x&${tail}`, ORIGIN, '/')).ok).toBe(false);
+  }
+});
+
+it('bounds the stored record before discarding a legacy rule snapshot', async () => {
+  const target = '/analyze?layout=qwerty&share=1#rulesSnapshot=v1.';
+  expect((await openStoredShare(target.padEnd(48 * 1024, 'x'))).ok).toBe(true);
+  expect((await openStoredShare(target.padEnd(48 * 1024 + 1, 'x'))).ok).toBe(false);
+});
+
+it.each([
+  '/analyze/?corpus=en-general&layout=qwerty&share=1',
+  '/compare/?b=romak&corpus=en-general&layout=qwerty&share=1',
+])('opens the legacy directory form of a stored target, %s', async (path) => {
+  const expected = await openStoredShare(path.replace('/?', '?'));
+  expect(expected.ok).toBe(true);
+  expect(await openStoredShare(path)).toEqual(expected);
+  expect((await verifyShareTarget(path)).ok).toBe(false);
+});
+
+it.each([
+  ['qwerty', 'magic-romak', 0, 1],
+  ['magic-romak', 'qwerty', 1, 0],
+] as const)('recovers explicit legacy first layers for %s and %s', async (a, b, layerA, layerB) => {
+  const path = `/compare?b=${b}&corpus=en-general&layerA=${layerA}&layerB=${layerB}&layout=${a}&share=1`;
+  const expected = {
+    ok: true,
+    target: { route: 'compare', a: { ref: a, layer: layerA }, b: { ref: b, layer: layerB } },
+  };
+  expect(await openStoredShare(path)).toEqual(expected);
+  expect(await openShareAddress(path, ORIGIN, '/')).toEqual(expected);
+  expect((await verifyShareTarget(path)).ok).toBe(false);
+  const side = layerA === 0 ? 'layerA' : 'layerB';
+  for (const value of ['00', `0&${side}=1`, `1&${side}=0`]) {
+    expect((await openStoredShare(path.replace(`${side}=0`, `${side}=${value}`))).ok).toBe(false);
+  }
+});

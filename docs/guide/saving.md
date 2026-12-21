@@ -435,9 +435,14 @@ including everything after the `#`. A recipient can open the link in a clean bro
 signing in or having your layouts saved. A custom layout they receive is their own copy unless its
 embedded id already belongs to a layout in their browser: then it opens as that layout, with the
 received contents marked unsaved, and **Save** can overwrite it. Use **Save as copy** to keep the
-received layout beside the existing one. A link that does not hold what it says, with a field
-LayerBench does not share, a layout it cannot read or a layer the layout does not have, opens
-nothing and says so.
+received layout beside the existing one. Older share links may include analysis settings or a saved rule set.
+LayerBench ignores those fields and opens the layouts on your own settings. An unknown field,
+a repeated field, an unreadable layout or a missing layer still produces an error.
+
+You can also copy the address bar when the address contains the layout itself or a public
+reference. A working address can preserve your analysis settings. An address that points to a
+local draft or saved layout only works where that layout is stored. Use **Share link** to send
+a portable copy. A deleted short link cannot be recovered from its code.
 
 A layout with more than 2 MB of content cannot be shared: **Share link** says so, and the layout
 stays usable on this device.
