@@ -1,9 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, expectTypeOf, it } from 'vitest';
+import { normalizeText } from '../corpus/normalize.js';
+import { FIXTURE_EN } from '../fixtures/index.js';
 import type { DistanceModel } from '../geometry/distance.js';
+import { compileLayout } from '../layout/compile.js';
+import { CLASSIC_LAYOUTS } from '../layouts/index.js';
+import { simulate } from '../sim/resolver.js';
+import { evaluate } from './engine.js';
 import { getPreset, PRESET_IDS } from './presets.js';
 import { parseRuleSet, ruleSetFromJson, ruleSetJsonSchema, safeParseRuleSet } from './serialize.js';
-import type { Globals } from './types.js';
+import type { Globals, Rule } from './types.js';
 
 describe('what parsing a rule set gives', () => {
   it('gives each bundled preset back whole, from its JSON and from itself', () => {
@@ -115,5 +121,77 @@ describe('rule-set serialization', () => {
     if (!bare.ok) expect(bare.error).toContain('Unrecognized key: "min_run"');
     // Inside a combinator, zod names only the rule's `where`, not the key.
     expect(of({ all: [{ same_hand: true }, { min_run: 3 }] }).ok).toBe(false);
+  });
+});
+
+describe('a rule set the engine cannot analyze', () => {
+  const OPTS = { caseMode: 'fold', crossWord: 'reset' } as const;
+  const qwerty = CLASSIC_LAYOUTS.find((l) => l.id === 'qwerty');
+  if (!qwerty) throw new Error('Qwerty is a classic layout');
+  const compiled = compileLayout(qwerty);
+  const sim = simulate(compiled, normalizeText(FIXTURE_EN, OPTS), OPTS);
+
+  /** Whether analysis throws on a set of this one rule, handed to the engine as written. */
+  const throwsOn = (rule: object): boolean => {
+    try {
+      evaluate(sim.tables, compiled, { globals: {}, rules: [rule as Rule] });
+      return false;
+    } catch {
+      return true;
+    }
+  };
+  const refuses = (rule: object): boolean => !safeParseRuleSet({ rules: [rule] }).ok;
+  /** The rules of `rules` that are refused and analyze, or are taken and throw. */
+  const misjudged = (rules: object[]) =>
+    rules
+      .map((rule) => ({ rule, throws: throwsOn(rule), refused: refuses(rule) }))
+      .filter((r) => r.throws !== r.refused);
+
+  it('is refused for a skip the press log counts no pairs for, and only then', () => {
+    const skips: (number | number[])[] = [
+      -1,
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      [],
+      [0],
+      [-1],
+      [1],
+      [1, 2, 3],
+      [1, 4],
+    ];
+    const rules: object[] = [
+      ...skips.map((skip) => ({ id: 'r', ngram: { n: 2, skip } })),
+      // Where it is not read: single keys and trigrams, and rules not counted over n-grams.
+      { id: 'r', ngram: { n: 1, skip: 4 } },
+      { id: 'r', ngram: { n: 3, skip: 4 } },
+      { id: 'r', enabled: false, ngram: { n: 2, skip: 4 } },
+      { id: 'r', aggregate: 'ratio', ngram: { n: 2, skip: 4 } },
+      ...['run', 'word', 'stat', 'travel'].map((source) => ({
+        id: 'r',
+        source,
+        ngram: { n: 2, skip: 4 },
+      })),
+    ];
+    // 4, 5, [0], [-1] and [1, 4] throw.
+    expect(rules.filter(throwsOn)).toHaveLength(5);
+    expect(misjudged(rules)).toEqual([]);
+  });
+
+  it('names the skip it cannot count, and the ones it can', () => {
+    const scalar = safeParseRuleSet({ rules: [{ id: 'r', ngram: { n: 2, skip: 4 } }] });
+    expect(scalar.ok).toBe(false);
+    if (!scalar.ok) {
+      expect(scalar.error).toContain('→ at rules[0].ngram.skip');
+      expect(scalar.error).toContain('1, 2 or 3');
+    }
+    const listed = safeParseRuleSet({
+      rules: [{ id: 'q' }, { id: 'r', ngram: { n: 2, skip: [1, 4] } }],
+    });
+    expect(listed.ok).toBe(false);
+    if (!listed.ok) expect(listed.error).toContain('→ at rules[1].ngram.skip[1]');
   });
 });

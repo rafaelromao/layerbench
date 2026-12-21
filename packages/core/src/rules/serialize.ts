@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { tellIssues } from '../layout/issues.js';
+import { SHAPES } from '../presses/press-log.js';
 import { layoutsDoc } from './presets.js';
 import type { RuleSet } from './types.js';
 
@@ -105,7 +106,7 @@ const BandsSchema = z.object({
   labels: z.array(z.string()).optional(),
 });
 
-const RuleSchema = z.object({
+const RuleFields = z.object({
   id: z.string(),
   label: z.string().optional(),
   description: z.string().optional(),
@@ -189,6 +190,49 @@ const RuleSchema = z.object({
     .optional(),
   min_length: z.number().int().optional(),
   min_count: z.number().int().optional(),
+});
+
+/** A fault of a rule, where it is and what is wrong. */
+interface Fault {
+  path: (string | number)[];
+  message: string;
+}
+
+/** The gaps between the two keys of a pair the press log counts: `skip1` is 1, and so on. */
+const SKIPS = SHAPES.flatMap((shape) => (shape.startsWith('skip') ? [Number(shape.slice(4))] : []));
+
+/** `1, 2 or 3`. */
+const listed = (items: readonly (string | number)[]) =>
+  items.length > 1
+    ? `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`
+    : `${items[0]}`;
+
+/**
+ * What the engine would throw on when it analyzed the rule, where it is in the rule. The engine reads
+ * a rule's `ngram` only when it counts the rule over n-grams: enabled, not a ratio, of the source
+ * `ngram` (`evaluate`, `evaluateFocus`). Only what throws is a fault here: a rule that analyzes and
+ * misreports is read as it is.
+ */
+function faultsOf(rule: z.output<typeof RuleFields>): Fault[] {
+  if (rule.enabled === false || rule.aggregate === 'ratio' || (rule.source ?? 'ngram') !== 'ngram')
+    return [];
+  const faults: Fault[] = [];
+  const n = rule.ngram?.n ?? 2;
+  const skip = rule.ngram?.skip ?? 0;
+  // Pairs are read from the table of a gap: one above 0, or each one listed. Up to 0, adjacent pairs.
+  const gap = (k: number, path: (string | number)[]) => {
+    if (!SKIPS.includes(k))
+      faults.push({ path, message: `a skipgram skips ${listed(SKIPS)} keys, not ${k}` });
+  };
+  if (n === 2) {
+    if (Array.isArray(skip)) for (const [i, k] of skip.entries()) gap(k, ['ngram', 'skip', i]);
+    else if (skip > 0) gap(skip, ['ngram', 'skip']);
+  }
+  return faults;
+}
+
+const RuleSchema = RuleFields.superRefine((rule, ctx) => {
+  for (const { path, message } of faultsOf(rule)) ctx.addIssue({ code: 'custom', path, message });
 });
 
 const GlobalsSchema = z.object({
