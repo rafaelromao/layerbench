@@ -221,22 +221,23 @@ describe('A custom rule set named by a link', () => {
     expect(client.analyses).toHaveLength(0);
   });
 
-  it('that needs fixing is said so in Compare and the Library', async () => {
+  it('that needs fixing is said so in Compare and the Library, and nothing is analyzed', async () => {
     const { storage } = await withChanged('steep', steepSfb);
+    const compareClient = new RecordingClient();
     const compare = renderRoute('/compare?layout=qwerty&b=colemak&rules=custom:steep', {
-      client: new RecordingClient(),
+      client: compareClient,
       storage,
     });
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'rule set steep needs fixing in Rules before it is used',
     );
+    expect(compareClient.analyses).toHaveLength(0);
     compare.unmount();
 
-    renderRoute('/library?sample=1000&rules=custom:steep', {
-      client: new RecordingClient(),
-      storage,
-    });
+    const libraryClient = new RecordingClient();
+    renderRoute('/library?sample=1000&rules=custom:steep', { client: libraryClient, storage });
     await rankingSays(/Could not score the layouts: rule set steep needs fixing in Rules/);
+    expect(libraryClient.analyses).toHaveLength(0);
   });
 
   it('that is not saved here is said so in Compare and the Library', async () => {

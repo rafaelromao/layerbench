@@ -411,7 +411,7 @@ const RuleSchema = RuleFields.superRefine((rule, ctx) => {
     ctx.addIssue({ code: 'custom', path, message });
 });
 
-/** Rules are told apart by their ids, in the Rules page and in a ratio: no two may share one. */
+/** A rule is named by its id, and a ratio reads only the last rule of one: no two may share one. */
 const RulesSchema = z.array(RuleSchema).superRefine((rules, ctx) => {
   const first = new Map<string, number>();
   for (const [i, { id }] of rules.entries()) {

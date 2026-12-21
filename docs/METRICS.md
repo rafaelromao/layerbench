@@ -201,8 +201,8 @@ Aggregates: `percent_of_ngrams`, `percent_of_keystrokes`, `percent_of_symbols`, 
 A rule set is refused, with the rule and the field named, when it says something LayerBench would report wrongly without a word, or could not count:
 
 - **Bands** whose `bounds` do not go up, each above the one before (`[5, 3, 1]` would grade 4 in the best band), or with fewer `labels` than categories (the last would be named *beyond*). More labels than categories are kept.
-- A **stat** rule (`source: "stat"`) whose `stat` is missing or not one LayerBench computes: `layer_taps_per_100`, `one_shots_per_word`, `wasted_one_shots_pct`, `macro_pct`, `adaptive_hit_rate`, `combo_pct`, `extra_keystrokes`, `keystrokes`, `hold_pct`, `repeat_pct`.
-- Two rules with one **id**: an edit in **Rules** would change both, and a `ratio` would take the last.
+- A **stat** rule (`source: "stat"`, not a `ratio`, which reads its parts) whose `stat` is missing or not one LayerBench computes: `layer_taps_per_100`, `one_shots_per_word`, `wasted_one_shots_pct`, `macro_pct`, `adaptive_hit_rate`, `combo_pct`, `extra_keystrokes`, `keystrokes`, `hold_pct`, `repeat_pct`.
+- Two rules with one **id**: a rule is named by its id, and a `ratio` would read only the last of them.
 - In a rule that is on and counted over sequences: an `ngram.skip` other than 1, 2 or 3 on pairs, an `at` naming a key past the rule's sequences, or a `"$global.name"` that is not a number where a number is compared, or not a pattern for `hand_pattern`.
 
 These hold for a rule whether it is on or not, but for the last, which only a rule that is counted could run into. A document of the wrong shape (a rule without an id, a value of the wrong type, a key outside the vocabulary) is refused too. A refused document is not imported. A rule set saved with one of these problems before they were refused opens in **Rules** with them named, to be fixed, and nothing is analyzed on it until it is saved fixed (see [the guide](guide/analyzing.md#a-rule-set-with-a-problem)).
