@@ -66,12 +66,20 @@ export function addableKeys(layout: Layout): GeometryKey[] {
           Object.entries(layout.geometry.columnOffsets ?? {}).map(([k, v]) => [Number(k), v]),
         )
       : undefined;
+  // Presets share thumb IDs but can place them at different angles. Prefer
+  // the cluster that matches the remaining thumbs when restoring a key.
+  const thumbs = board.keys.filter((k) => k.thumb);
   const found = new Map<string, GeometryKey>();
   for (const id of GEOMETRY_PRESET_IDS) {
     const preset = getGeometryPreset(id, offsets);
     if (preset.family !== board.family) continue;
-    for (const key of preset.keys)
-      if (!have.has(key.id) && !found.has(key.id)) found.set(key.id, key);
+    const matchesThumbs =
+      thumbs.length > 0 &&
+      thumbs.every((t) => preset.keys.some((k) => k.id === t.id && k.rotation === t.rotation));
+    for (const key of preset.keys) {
+      if (have.has(key.id)) continue;
+      if (!found.has(key.id) || (key.thumb && matchesThumbs)) found.set(key.id, key);
+    }
   }
   // A board that was edited keeps its stagger in the keys: a key added takes its column's.
   if (!('preset' in layout.geometry)) {
