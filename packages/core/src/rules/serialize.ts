@@ -1,16 +1,21 @@
 import { z } from 'zod';
 import { tellIssues } from '../layout/issues.js';
+import { SHAPES } from '../presses/press-log.js';
 import { layoutsDoc } from './presets.js';
-import type { RuleSet } from './types.js';
+import { DEFAULT_GLOBALS, type RuleSet } from './types.js';
 
 /**
  * Rule sets are stored as JSON with the same snake_case keys and enum values used in memory, so
- * serialization is validation plus `JSON.parse`, with no key mapping.
+ * serialization is validation plus `JSON.parse`, with no key mapping. The schema is also where the
+ * rule-set types come from (`types.ts`): what parsing a document gives is what the engine is typed
+ * to take, so the two cannot drift apart.
  */
 
+/** A number, or a reference to a rule-set global such as `"$global.lsb_adjacent_u"`. */
 const NumSchema = z.union([z.number(), z.string().regex(/^\$global\./)]);
 
-const NumCondSchema: z.ZodType<unknown> = z.union([
+/** Numeric matcher. A bare number means equality. */
+const NumCondSchema = z.union([
   NumSchema,
   z.object({ abs: NumSchema }),
   z.object({ abs_min: NumSchema, abs_max: NumSchema.optional() }),
@@ -24,6 +29,7 @@ const NumCondSchema: z.ZodType<unknown> = z.union([
   }),
 ]);
 
+/** Set membership: a value, a list, or `{ in: [...] }`. */
 const SetCondSchema = z.union([
   z.string(),
   z.number(),
@@ -34,6 +40,7 @@ const SetCondSchema = z.union([
 
 const LeafSchema = z
   .object({
+    /** Restrict the predicate to these n-gram positions (0-based). */
     at: z.array(z.number().int()).optional(),
     hand: SetCondSchema.optional(),
     finger: SetCondSchema.optional(),
@@ -55,6 +62,7 @@ const LeafSchema = z
     is_chord: z.boolean().optional(),
     same_hand: z.boolean().optional(),
     same_finger: z.boolean().optional(),
+    /** Identical positions, or a single key repeated as a member of a chord. */
     same_key: z.boolean().optional(),
     adjacent_fingers: z.boolean().optional(),
     rank_delta: NumCondSchema.optional(),
@@ -72,14 +80,25 @@ const LeafSchema = z
   })
   .strict();
 
-const PredicateSchema: z.ZodType<unknown> = z.lazy(() =>
-  z.union([
-    z.object({ all: z.array(PredicateSchema) }),
-    z.object({ any: z.array(PredicateSchema) }),
-    z.object({ none: z.array(PredicateSchema) }),
-    LeafSchema,
-  ]),
-);
+/** A condition on an n-gram: all, any or none of some conditions, or a leaf of them. */
+const PredicateSchema = z.union([
+  z.object({
+    get all(): z.ZodArray<typeof PredicateSchema> {
+      return z.array(PredicateSchema);
+    },
+  }),
+  z.object({
+    get any(): z.ZodArray<typeof PredicateSchema> {
+      return z.array(PredicateSchema);
+    },
+  }),
+  z.object({
+    get none(): z.ZodArray<typeof PredicateSchema> {
+      return z.array(PredicateSchema);
+    },
+  }),
+  LeafSchema,
+]);
 
 const BandsSchema = z.object({
   direction: z.enum(['lower_is_better', 'higher_is_better']).optional(),
@@ -87,7 +106,7 @@ const BandsSchema = z.object({
   labels: z.array(z.string()).optional(),
 });
 
-const RuleSchema = z.object({
+const RuleFields = z.object({
   id: z.string(),
   label: z.string().optional(),
   description: z.string().optional(),
@@ -131,10 +150,20 @@ const RuleSchema = z.object({
     .optional(),
   aggregate_opts: z
     .object({
+      /** Credit each hand with half a two-handed chord in a per-hand split. */
       split_two_hand_combos: z.boolean().optional(),
       numerator: z.string().optional(),
       denominator: z.string().optional(),
       per: z.enum(['symbols', 'keystrokes', 'words']).optional(),
+      /**
+       * The n-grams the rule counts over, when not all of them. What `percent_of_ngrams` and
+       * `sum_distance` divide by, a key's part of the value (`key_scale`) and an item's percent are
+       * then of the n-grams this matches: of single keys and trigrams, those pressed; of pairs, the
+       * same share of the text's pairs. The other aggregates divide by what they name (keystrokes,
+       * symbols, the matched n-grams themselves), so their value does not read it, though their
+       * items' percents do, but for `percent_of_symbols`, whose items stay shares of the text's
+       * symbols. `where` should select among these n-grams, or a share can pass 100.
+       */
       of: PredicateSchema.optional(),
     })
     .optional(),
@@ -150,6 +179,7 @@ const RuleSchema = z.object({
   bands: BandsSchema.nullable().optional(),
   score: z.object({ weight: z.number() }).optional(),
   unit: z.enum(['percent', 'ratio', 'distance', 'length', 'per100', 'effort', 'count']).optional(),
+  // Any name: one the engine does not compute (`StatKey`) reads as no value.
   stat: z.string().optional(),
   travel_mode: z.enum(['continuous', 'reset_at_word']).optional(),
   run: z
@@ -162,6 +192,190 @@ const RuleSchema = z.object({
   min_count: z.number().int().optional(),
 });
 
+/** A fault of a rule, where it is and what is wrong. */
+interface Fault {
+  path: (string | number)[];
+  message: string;
+}
+
+/** The gaps between the two keys of a pair the press log counts: `skip1` is 1, and so on. */
+const SKIPS = SHAPES.flatMap((shape) => (shape.startsWith('skip') ? [Number(shape.slice(4))] : []));
+
+/** `1, 2 or 3`. */
+const listed = (items: readonly (string | number)[]) =>
+  items.length > 1
+    ? `${items.slice(0, -1).join(', ')} or ${items[items.length - 1]}`
+    : `${items[0]}`;
+
+type Leaf = z.output<typeof LeafSchema>;
+
+/**
+ * What each condition of a leaf reads (`leaf()` in predicates.ts): each key `at` selects (every key
+ * without it), each pair of consecutive keys it selects, or the whole n-gram, whatever it selects.
+ */
+const READS: Record<Exclude<keyof Leaf, 'at'>, 'keys' | 'pairs' | 'ngram'> = {
+  hand: 'keys',
+  finger: 'keys',
+  includes_finger: 'keys',
+  finger_name: 'keys',
+  includes_finger_name: 'keys',
+  row: 'keys',
+  col: 'keys',
+  layer: 'keys',
+  any_layer: 'keys',
+  key_kind: 'keys',
+  any_key_kind: 'keys',
+  is_thumb: 'keys',
+  any_thumb: 'keys',
+  is_home: 'keys',
+  is_inner: 'keys',
+  any_inner: 'keys',
+  is_chord: 'keys',
+  distinct_fingers: 'keys',
+  same_hand: 'pairs',
+  same_finger: 'pairs',
+  same_key: 'pairs',
+  adjacent_fingers: 'pairs',
+  rank_delta: 'pairs',
+  row_delta: 'pairs',
+  col_delta: 'pairs',
+  x_distance: 'pairs',
+  y_distance: 'pairs',
+  distance: 'pairs',
+  direction: 'pairs',
+  finger_name_pair: 'pairs',
+  finger_height_preference: 'pairs',
+  hand_pattern: 'ngram',
+  monotone: 'ngram',
+  changes_direction: 'ngram',
+};
+
+/** Every leaf of a condition, with where it is: walked without recursion, however deep it nests. */
+function leavesOf(
+  pred: z.output<typeof PredicateSchema> | null | undefined,
+  path: (string | number)[],
+): { leaf: Leaf; path: (string | number)[] }[] {
+  const out: { leaf: Leaf; path: (string | number)[] }[] = [];
+  const todo = pred ? [{ pred, path }] : [];
+  for (let next = todo.pop(); next; next = todo.pop()) {
+    const p = next.pred;
+    const parts =
+      'all' in p
+        ? ['all', p.all]
+        : 'any' in p
+          ? ['any', p.any]
+          : 'none' in p
+            ? ['none', p.none]
+            : null;
+    if (!parts) out.push({ leaf: p as Leaf, path: next.path });
+    else
+      for (const [i, part] of (parts[1] as (typeof p)[]).entries())
+        todo.push({ pred: part, path: [...next.path, parts[0] as string, i] });
+  }
+  return out;
+}
+
+/** The conditions that compare a number, which may be a global's: `"$global.<name>"`. */
+const NUMERIC = [
+  'rank_delta',
+  'row_delta',
+  'col_delta',
+  'x_distance',
+  'y_distance',
+  'distance',
+] as const satisfies readonly (keyof Leaf)[];
+
+/** What `"$global.<name>"` reads, as the engine resolves it: a global, or what any object has. */
+const globalOf = (ref: string): unknown =>
+  (DEFAULT_GLOBALS as unknown as Record<string, unknown>)[ref.slice('$global.'.length)];
+
+/** The globals of each kind, to say which a condition can name. */
+const globalsHolding = (kind: string) =>
+  listed(Object.entries(DEFAULT_GLOBALS).flatMap(([k, v]) => (typeof v === kind ? [k] : [])));
+
+/** What a leaf of a rule over n-grams of `n` keys would throw on, where it is. */
+function leafFaults(leaf: Leaf, path: (string | number)[], n: number): Fault[] {
+  const faults: Fault[] = [];
+  const { at } = leaf;
+  // A global compared as a whole is looked into for `abs`, `min`…, which throws on anything that
+  // is not a number or an object. It is read over pairs, so only where two keys or more are
+  // selected.
+  for (const name of NUMERIC) {
+    const ref = leaf[name];
+    if (typeof ref !== 'string' || (at?.length ?? n) < 2) continue;
+    const value = globalOf(ref);
+    const object = (typeof value === 'object' && value !== null) || typeof value === 'function';
+    if (typeof value !== 'number' && !object)
+      faults.push({
+        path: [...path, name],
+        message: `"${ref}" is not a number: name one of ${globalsHolding('number')}`,
+      });
+  }
+  // A pattern is read letter by letter, whatever is selected: a global's must be text, or a list.
+  const pattern = leaf.hand_pattern;
+  if (pattern?.startsWith('$global.')) {
+    const value = globalOf(pattern);
+    if (typeof value !== 'string' && !Array.isArray(value))
+      faults.push({
+        path: [...path, 'hand_pattern'],
+        message: `"${pattern}" is not a pattern: name one of ${globalsHolding('string')}`,
+      });
+  }
+  if (at) {
+    // A key past the n-gram is read as nothing, which throws where a condition reads that key.
+    const reads = new Set(
+      Object.keys(leaf).flatMap((k) => (k === 'at' ? [] : [READS[k as keyof typeof READS]])),
+    );
+    if (reads.has('keys') || (reads.has('pairs') && at.length >= 2)) {
+      const keys = n === 1 ? 'one key, 0' : `keys 0 to ${n - 1}`;
+      for (const [j, i] of at.entries())
+        if (i < 0 || i >= n)
+          faults.push({
+            path: [...path, 'at', j],
+            message: `the rule's n-grams have ${keys}; there is no key ${i}`,
+          });
+    }
+  }
+  return faults;
+}
+
+/**
+ * What the engine would throw on when it analyzed the rule, where it is in the rule. The engine
+ * reads a rule's `ngram`, `where` and `aggregate_opts.of` only when it counts the rule over
+ * n-grams: enabled, not a ratio, of the source `ngram` (`evaluate`, `evaluateFocus`); and its
+ * conditions only when there are n-grams to match. Only what throws is a fault here: a rule that
+ * analyzes and misreports is read as it is.
+ */
+function faultsOf(rule: z.output<typeof RuleFields>): Fault[] {
+  if (rule.enabled === false || rule.aggregate === 'ratio' || (rule.source ?? 'ngram') !== 'ngram')
+    return [];
+  const faults: Fault[] = [];
+  const n = rule.ngram?.n ?? 2;
+  const skip = rule.ngram?.skip ?? 0;
+  // Pairs are read from the table of a gap: one above 0, or each one listed. Up to 0, adjacent
+  // pairs.
+  const gap = (k: number, path: (string | number)[]) => {
+    if (!SKIPS.includes(k))
+      faults.push({ path, message: `a skipgram skips ${listed(SKIPS)} keys, not ${k}` });
+  };
+  if (n === 2) {
+    if (Array.isArray(skip)) for (const [i, k] of skip.entries()) gap(k, ['ngram', 'skip', i]);
+    else if (skip > 0) gap(skip, ['ngram', 'skip']);
+  }
+  // A list of no gaps counts no pairs, so no condition is ever matched.
+  if (n === 2 && Array.isArray(skip) && skip.length === 0) return faults;
+  for (const { leaf, path } of [
+    ...leavesOf(rule.where, ['where']),
+    ...leavesOf(rule.aggregate_opts?.of, ['aggregate_opts', 'of']),
+  ])
+    faults.push(...leafFaults(leaf, path, n));
+  return faults;
+}
+
+const RuleSchema = RuleFields.superRefine((rule, ctx) => {
+  for (const { path, message } of faultsOf(rule)) ctx.addIssue({ code: 'custom', path, message });
+});
+
 const GlobalsSchema = z.object({
   universe: z.enum(['no_space', 'with_space']).optional(),
   cross_word: z.enum(['reset', 'bridge']).optional(),
@@ -171,6 +385,11 @@ const GlobalsSchema = z.object({
   lsb_semi_adjacent_u: z.number().optional(),
   top_items: z.number().int().optional(),
   space_per_word_in_keystrokes: z.boolean().optional(),
+  /**
+   * Whether the characters the layout cannot type count as keystrokes, in the percentages over
+   * keystrokes and in Effort, as cyanophage counts every character of a word whether his layout has
+   * it or not.
+   */
   untyped_in_keystrokes: z.boolean().optional(),
 });
 
@@ -184,14 +403,23 @@ export const RuleSetSchema = z.object({
 });
 
 export function parseRuleSet(value: unknown): RuleSet {
-  return RuleSetSchema.parse(value) as unknown as RuleSet;
+  return RuleSetSchema.parse(value);
 }
 
 export function safeParseRuleSet(
   value: unknown,
 ): { ok: true; ruleSet: RuleSet } | { ok: false; error: string } {
-  const r = RuleSetSchema.safeParse(value);
-  if (r.success) return { ok: true, ruleSet: r.data as unknown as RuleSet };
+  let r: ReturnType<typeof RuleSetSchema.safeParse>;
+  try {
+    r = RuleSetSchema.safeParse(value);
+  } catch (e) {
+    // Conditions nested deeper than the stack goes: as unreadable as a set with a fault, not a
+    // crash. Most engines say so with a RangeError, Firefox with an InternalError.
+    if (e instanceof RangeError || (e instanceof Error && e.name === 'InternalError'))
+      return { ok: false, error: 'its conditions are nested too deeply to be read' };
+    throw e;
+  }
+  if (r.success) return { ok: true, ruleSet: r.data };
   return { ok: false, error: tellIssues(r.error.issues) };
 }
 
