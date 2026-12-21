@@ -130,7 +130,7 @@ describe('rule-set serialization', () => {
 describe('a rule set the engine cannot analyze', () => {
   const OPTS = { caseMode: 'fold', crossWord: 'reset' } as const;
   const qwerty = CLASSIC_LAYOUTS.find((l) => l.id === 'qwerty');
-  if (!qwerty) throw new Error('Qwerty is a classic layout');
+  if (!qwerty) throw new Error('Qwerty is a bundled layout');
   const compiled = compileLayout(qwerty);
   const sim = simulate(compiled, normalizeText(FIXTURE_EN, OPTS), OPTS);
 
@@ -164,6 +164,7 @@ describe('a rule set the engine cannot analyze', () => {
       [-1],
       [1],
       [1, 2, 3],
+      [3, 1],
       [1, 4],
     ];
     const rules: object[] = [
@@ -338,8 +339,8 @@ function predicateThrows(pred: object, n: number): boolean {
 }
 
 /**
- * Values for each condition, among which some key, or pair of keys, of `KEYS` meets one and some does
- * not: and for a pair, a value a key meets with itself, so that `at: [0, 0, …]` reads past it.
+ * Values for each condition, among which some key, or pair of keys, of `KEYS` meets one and some
+ * does not: and for a pair, a value a key meets with itself, so that `at: [0, 0, …]` reads past it.
  */
 const SAMPLES: Record<Exclude<keyof PredicateLeaf, 'at'>, unknown[]> = {
   hand: ['L'],

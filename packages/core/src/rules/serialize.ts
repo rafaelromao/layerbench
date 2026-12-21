@@ -7,8 +7,8 @@ import { DEFAULT_GLOBALS, type RuleSet } from './types.js';
 /**
  * Rule sets are stored as JSON with the same snake_case keys and enum values used in memory, so
  * serialization is validation plus `JSON.parse`, with no key mapping. The schema is also where the
- * rule-set types come from (`types.ts`): what parsing a document gives is what the engine is typed to
- * take, so the two cannot drift apart.
+ * rule-set types come from (`types.ts`): what parsing a document gives is what the engine is typed
+ * to take, so the two cannot drift apart.
  */
 
 /** A number, or a reference to a rule-set global such as `"$global.lsb_adjacent_u"`. */
@@ -285,7 +285,7 @@ const NUMERIC = [
   'distance',
 ] as const satisfies readonly (keyof Leaf)[];
 
-/** What `"$global.<name>"` reads, as the engine resolves it: the globals, or what any object has. */
+/** What `"$global.<name>"` reads, as the engine resolves it: a global, or what any object has. */
 const globalOf = (ref: string): unknown =>
   (DEFAULT_GLOBALS as unknown as Record<string, unknown>)[ref.slice('$global.'.length)];
 
@@ -297,8 +297,9 @@ const globalsHolding = (kind: string) =>
 function leafFaults(leaf: Leaf, path: (string | number)[], n: number): Fault[] {
   const faults: Fault[] = [];
   const { at } = leaf;
-  // A global compared as a whole is looked into for `abs`, `min`…, which throws on anything that is
-  // not a number or an object. It is read over pairs, so only where two keys or more are selected.
+  // A global compared as a whole is looked into for `abs`, `min`…, which throws on anything that
+  // is not a number or an object. It is read over pairs, so only where two keys or more are
+  // selected.
   for (const name of NUMERIC) {
     const ref = leaf[name];
     if (typeof ref !== 'string' || (at?.length ?? n) < 2) continue;
@@ -339,11 +340,11 @@ function leafFaults(leaf: Leaf, path: (string | number)[], n: number): Fault[] {
 }
 
 /**
- * What the engine would throw on when it analyzed the rule, where it is in the rule. The engine reads
- * a rule's `ngram`, `where` and `aggregate_opts.of` only when it counts the rule over n-grams:
- * enabled, not a ratio, of the source `ngram` (`evaluate`, `evaluateFocus`); and its conditions only
- * when there are n-grams to match. Only what throws is a fault here: a rule that analyzes and
- * misreports is read as it is.
+ * What the engine would throw on when it analyzed the rule, where it is in the rule. The engine
+ * reads a rule's `ngram`, `where` and `aggregate_opts.of` only when it counts the rule over
+ * n-grams: enabled, not a ratio, of the source `ngram` (`evaluate`, `evaluateFocus`); and its
+ * conditions only when there are n-grams to match. Only what throws is a fault here: a rule that
+ * analyzes and misreports is read as it is.
  */
 function faultsOf(rule: z.output<typeof RuleFields>): Fault[] {
   if (rule.enabled === false || rule.aggregate === 'ratio' || (rule.source ?? 'ngram') !== 'ngram')
@@ -351,7 +352,8 @@ function faultsOf(rule: z.output<typeof RuleFields>): Fault[] {
   const faults: Fault[] = [];
   const n = rule.ngram?.n ?? 2;
   const skip = rule.ngram?.skip ?? 0;
-  // Pairs are read from the table of a gap: one above 0, or each one listed. Up to 0, adjacent pairs.
+  // Pairs are read from the table of a gap: one above 0, or each one listed. Up to 0, adjacent
+  // pairs.
   const gap = (k: number, path: (string | number)[]) => {
     if (!SKIPS.includes(k))
       faults.push({ path, message: `a skipgram skips ${listed(SKIPS)} keys, not ${k}` });
@@ -411,8 +413,8 @@ export function safeParseRuleSet(
   try {
     r = RuleSetSchema.safeParse(value);
   } catch (e) {
-    // Conditions nested deeper than the stack goes: as unreadable as a set with a fault, not a crash.
-    // Browsers say so with a RangeError, Firefox with an InternalError.
+    // Conditions nested deeper than the stack goes: as unreadable as a set with a fault, not a
+    // crash. Most engines say so with a RangeError, Firefox with an InternalError.
     if (e instanceof RangeError || (e instanceof Error && e.name === 'InternalError'))
       return { ok: false, error: 'its conditions are nested too deeply to be read' };
     throw e;
