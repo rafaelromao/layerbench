@@ -1,4 +1,14 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { PULL_SCOPES, PULL_TYPES } from './pr-title.js';
@@ -23,6 +33,19 @@ const config = json('release-please-config.json') as {
   packages: Record<string, Package>;
 };
 const manifest = json('.release-please-manifest.json') as Record<string, string>;
+
+/**
+ * The `package.json` of every package of the workspace under `root`, as `extra-files` names one. A
+ * directory that holds none is not a package: a tool's own folder or an empty one, which one
+ * machine may have and CI not.
+ */
+const packageFiles = (root: string) =>
+  ['packages', 'apps'].flatMap((dir) =>
+    readdirSync(join(root, dir), { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => `${dir}/${e.name}/package.json`)
+      .filter((path) => existsSync(join(root, path))),
+  );
 
 describe('the convention and Release Please', () => {
   const root = config.packages['.'];
@@ -61,14 +84,28 @@ describe('the convention and Release Please', () => {
     }
   });
 
+  it('counts a directory as a package only when it holds a package.json', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'release-config-'));
+    try {
+      // Two packages, a tool's empty folder and a folder of notes: the last two are no packages.
+      for (const path of ['apps/web', 'apps/.claude', 'packages/core', 'packages/notes']) {
+        mkdirSync(join(dir, path), { recursive: true });
+      }
+      writeFileSync(join(dir, 'apps/web/package.json'), '{}');
+      writeFileSync(join(dir, 'packages/core/package.json'), '{}');
+      writeFileSync(join(dir, 'packages/notes/README.md'), '');
+      expect(packageFiles(dir).sort()).toEqual([
+        'apps/web/package.json',
+        'packages/core/package.json',
+      ]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('sets the version of every package, and each is at the manifest', () => {
-    const packages = ['packages', 'apps'].flatMap((dir) =>
-      readdirSync(`${ROOT}${dir}`, { withFileTypes: true })
-        .filter((e) => e.isDirectory())
-        .map((e) => `${dir}/${e.name}/package.json`),
-    );
     const set = root['extra-files'].map((f) => f.path);
-    expect([...set].sort()).toEqual(packages.sort());
+    expect([...set].sort()).toEqual(packageFiles(ROOT).sort());
     for (const file of root['extra-files']) expect(file.jsonpath).toBe('$.version');
     for (const path of ['package.json', ...set]) {
       expect(json(path).version, `${path} is not at the manifest's version`).toBe(manifest['.']);
