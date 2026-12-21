@@ -43,7 +43,8 @@ export function cyanophageKeyEffort(
 ): number {
   if (k.thumb || k.row > 2) return 0;
   const col = Math.max(0, Math.min(5, k.col));
-  return CYANOPHAGE_EFFORT_GRID[k.row][k.hand === 'L' ? col : 11 - col];
+  // The reference grid has no number row. Estimate it from the same column one row down.
+  return CYANOPHAGE_EFFORT_GRID[Math.max(0, k.row)][k.hand === 'L' ? col : 11 - col];
 }
 
 /** Default per-key effort, what the Effort rule charges: cyanophage's grid, thumbs at `THUMB_EFFORT`. */

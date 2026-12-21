@@ -140,6 +140,7 @@ describe('boards', () => {
   it('offers the presets a named keyboard could be, by its number of keys', () => {
     expect(presetsWithKeys(34)).toEqual(['3x5+2']);
     expect(presetsWithKeys(42)).toEqual(['3x6+3']);
+    expect(presetsWithKeys(58)).toEqual(['4x6+5']);
     const board = boardFromPreset('3x5+2', 36);
     expect(board.ids.slice(34)).toEqual([null, null]);
     expect(board.description).toMatch(/last 2 positions/);
@@ -1102,4 +1103,14 @@ describe('names every object answers to', () => {
     const info = { layouts: { LAYOUT_split_3x5_2: { layout: [{ x: 0, y: 0 }] } } };
     for (const name of names) expect(qmkInfoKeys(info, name).name).toBe('LAYOUT_split_3x5_2');
   });
+});
+
+it('maps all 58 Sofle positions in keymap-drawer order', () => {
+  const g = getGeometryPreset('4x6+5');
+  const notation = colsThumbsNotation(g.keys, g.family);
+  expect(notation).toBe('444444+5 5+444444');
+  const board = boardFromKeys(cptKeys(notation!), 'Sofle');
+  expect(board.geometry).toEqual({ preset: g.id });
+  expect(board.ids).toEqual([...g.textRows.flat(), ...g.textThumbs]);
+  expect(boardFromPreset(g.id, 58).ids).toEqual(board.ids);
 });

@@ -65,10 +65,13 @@ keyboard's own layout file, if you have it.
 A board whose columns match one of LayerBench's presets becomes that preset, key for key.
 Anything else is drawn as a board of its own.
 
-LayerBench models up to three rows of up to six columns on each hand, and up to six thumb keys on
-each hand.
-Keys beyond that, such as a number row or a seventh column, are left out, and the import says how
-many.
+The **4×6 + 5** preset fits the [Sofle](https://josefadamcik.github.io/SofleKeyboard/).
+Each half has four rows of six keys and five thumb keys. All 58 switches are editable.
+Encoder controls are separate. The number row sits one row above the letters. For Effort,
+each number key uses the cost of the key below it because the reference grid covers three rows.
+
+Other shapes fit up to three rows of six columns and six thumb keys per hand.
+The import reports how many keys it leaves out.
 
 ## What the legends become
 
@@ -136,3 +139,7 @@ unmodified part.
 as text the way layouts are often shared: three rows of letters separated by spaces, with an
 optional thumb row, or a single string of 30 characters as cmini writes them, or of 33 to 35 as
 cyanophage does. A text layout goes onto the board you choose under **Physical layout**.
+
+For **4×6 + 5**, put the number row first, then the three letter rows and the ten thumbs
+from left to right. For a layout with no thumb line, give all twelve positions on the fourth
+line. Three-row layouts still start on the letter keys.

@@ -22,7 +22,7 @@ const qwerty = compileLayout(bundledLayout('qwerty')!);
 const piano = compileLayout(bundledLayout('ben-vallack-piano')!);
 
 function effortOf(text: string, globals: Partial<Globals> = {}, layout = qwerty): number {
-  const sim = simulate(layout, normalizeText(text, OPTS), OPTS);
+  const sim = simulate(layout, normalizeText(text, { ...OPTS, textClass: 'letters+digits' }), OPTS);
   const ruleSet: RuleSet = { globals, rules: [catalogRule('effort')!] };
   return evaluate(sim.tables, layout, ruleSet).results[0].value as number;
 }
@@ -145,4 +145,14 @@ describe('what a chord costs', () => {
       expect((part('LBP') + part('LBR')) * (r.key_scale ?? 0)).toBeCloseTo(r.value as number, 6);
     });
   });
+});
+
+it('scores number-row presses with the top-row estimate and outer thumbs as thumbs', () => {
+  const layout = structuredClone(qwerty.layout);
+  layout.geometry = { preset: '4x6+5' };
+  layout.layers[0].bindings.LNP = { kind: 'kp', symbol: '1' };
+  layout.layers[0].bindings.R4 = { kind: 'kp', symbol: '2' };
+  const c = compileLayout(layout);
+  expect(effortOf('1', {}, c)).toBe(577 * 3);
+  expect(effortOf('2', {}, c)).toBe(577 * THUMB_EFFORT);
 });

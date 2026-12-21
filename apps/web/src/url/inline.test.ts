@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { bundledLayout, toCanonicalJson } from '@layerbench/core';
+import {
+  bundledLayout,
+  compileLayout,
+  getGeometryPreset,
+  importTextLayout,
+  toCanonicalJson,
+} from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
 import { decodeInline, encodeInline, MAX_INLINE_BYTES } from './inline.js';
 
@@ -84,4 +90,22 @@ describe('inline layout links', () => {
     if (decoded.ok) return;
     expect(decoded.error).toBe('invalid inline layout');
   });
+});
+
+it('shares Sofle bindings before and after a geometry edit', async () => {
+  const { layout } = importTextLayout('a\nb\nc', '4x6+5');
+  layout.layers[0].bindings.LNP = { kind: 'kp', symbol: '1' };
+  layout.layers[0].bindings.R4 = { kind: 'kp', symbol: '!' };
+  const custom = getGeometryPreset('4x6+5').keys.filter((k) => k.id !== 'L4');
+  for (const geometry of [layout.geometry, { custom }]) {
+    const decoded = await decodeInline(await encodeInline({ ...layout, geometry }));
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok) return;
+    const c = compileLayout(decoded.layout);
+    expect(c.geometry.textRows[0][1]).toBe('LNP');
+    expect(c.layout.layers[0].bindings).toMatchObject({
+      LNP: { symbol: '1' },
+      R4: { symbol: '!' },
+    });
+  }
 });

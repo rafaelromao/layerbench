@@ -119,6 +119,20 @@ describe('Creating layouts', () => {
     expect(doc.layers.map((l) => l.id)).toEqual(['base', 'num', 'sym', 'extras', 'accents']);
   });
 
+  it('creates a Sofle layout from the board selector', async () => {
+    const user = userEvent.setup();
+    const storage = freshStorage();
+    const { currentSearch } = renderRoute(LIBRARY, { storage });
+    await user.click(await screen.findByRole('button', { name: 'New layout' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'New layout' }));
+    await user.selectOptions(dialog.getByLabelText('New layout board'), '4x6+5');
+    await user.click(dialog.getByRole('button', { name: 'Create and edit' }));
+    await waitFor(async () => expect(await customInLink(currentSearch())).toBe('my-layout'));
+    expect((await storage.get('layouts', 'my-layout'))?.doc).toMatchObject({
+      geometry: { preset: '4x6+5' },
+    });
+  });
+
   it('refuses a new layout with no name', async () => {
     const user = userEvent.setup();
     renderRoute(LIBRARY, { storage: freshStorage() });
@@ -960,6 +974,19 @@ describe('Choosing which boards are listed', () => {
     await user.click(boards.getByRole('checkbox', { name: 'All' }));
     expect(board(0)).toBeChecked();
     await user.click(custom);
+    expect(listed('Mine')).toBeInTheDocument();
+  });
+
+  it('filters a saved Sofle layout by its board', async () => {
+    const storage = freshStorage();
+    await savePlain(storage, 'mine', { name: 'Mine', geometry: { preset: '4x6+5' } });
+    renderRoute(LIBRARY, { storage });
+    await screen.findByRole('heading', { name: 'Mine', level: 3 });
+    await openRanking();
+    const board = screen.getByRole('checkbox', { name: '4×6 + 5 thumbs (58, Sofle) (1)' });
+    await userEvent.click(board);
+    expect(listed('Mine')).toBeNull();
+    await userEvent.click(board);
     expect(listed('Mine')).toBeInTheDocument();
   });
 

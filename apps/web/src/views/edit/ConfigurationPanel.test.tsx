@@ -70,17 +70,17 @@ describe('the board in the Configuration tab', () => {
     expect(edit.geometry.custom.map((k: { id: string }) => k.id)).not.toContain('RHP');
   });
 
-  it('offers a place for a key the board lacks, and another preset', async () => {
+  it.each(['3x5+3', '4x6+5'])('offers a missing key and the %s preset', async (preset) => {
     const send = vi.fn();
     render(<ConfigurationPanel state={state} send={send} />);
     await userEvent.setup().click(screen.getByRole('button', { name: 'Add key LHO' }));
     expect(send.mock.calls[0][0].edit.geometry.custom.map((k: { id: string }) => k.id)).toContain(
       'LHO',
     );
-    await userEvent.setup().selectOptions(screen.getByLabelText('Physical layout preset'), '3x5+3');
+    await userEvent.setup().selectOptions(screen.getByLabelText('Physical layout preset'), preset);
     expect(send).toHaveBeenLastCalledWith({
       type: 'edit',
-      edit: { kind: 'setGeometry', geometry: { preset: '3x5+3' } },
+      edit: { kind: 'setGeometry', geometry: { preset } },
     });
   });
 });

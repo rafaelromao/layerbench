@@ -15,9 +15,12 @@ export interface TextImportResult {
  * - rows separated by newlines or `/`, tokens separated by spaces (multi-character tokens allowed);
  * - a 30-character string (cmini 3×10);
  * - cyanophage 33/34/35-character strings (11+11+10 + `\` + thumb).
- * The optional 4th row holds thumb keys.
+ * An optional thumb line follows the finger rows.
  */
-export function parseTextLayout(text: string): {
+export function parseTextLayout(
+  text: string,
+  fingerRows = 3,
+): {
   rows: string[][];
   thumbs: string[];
   extras: string[];
@@ -29,8 +32,18 @@ export function parseTextLayout(text: string): {
       ? trimmed.split('/')
       : null;
   if (lines && lines.length >= 3) {
-    const rows = lines.slice(0, 3).map((l) => l.trim().split(/\s+/).filter(Boolean));
-    const thumbs = lines.length > 3 ? lines[3].trim().split(/\s+/).filter(Boolean) : [];
+    const tokens = lines.map((l) => l.trim().split(/\s+/).filter(Boolean));
+    // Three letter rows plus thumbs also fit a four-row board. A full fourth
+    // line or a leading digit row distinguishes a board without a thumb line.
+    const count =
+      fingerRows === 4 &&
+      (lines.length >= 5 ||
+        (lines.length === 4 &&
+          (tokens[3].length > 10 || tokens[0].filter((t) => /^\d$/.test(t)).length >= 5)))
+        ? 4
+        : 3;
+    const rows = tokens.slice(0, count);
+    const thumbs = tokens[count] ?? [];
     return { rows, thumbs, extras: [] };
   }
   const compact = trimmed.replace(/\s+/g, '');
@@ -59,7 +72,7 @@ export function parseTextLayout(text: string): {
 }
 
 /**
- * Map a 3-row text layout onto a geometry preset's base layer.
+ * Map a text layout onto a geometry preset's base layer.
  * Row tokens are laid out left→right using the geometry's text row order; extra tokens overflow.
  */
 export function importTextLayout(
@@ -68,18 +81,19 @@ export function importTextLayout(
   name = 'My layout',
 ): TextImportResult {
   const geometry = getGeometryPreset(presetId);
-  const { rows, thumbs, extras } = parseTextLayout(text);
+  const { rows, thumbs, extras } = parseTextLayout(text, geometry.textRows.length);
+  const targetRows = geometry.textRows.slice(-rows.length);
   const bindings: Record<string, Binding> = {};
   const overflow: string[] = [];
   const warnings: string[] = [];
   // Extra right-outer symbols (cyanophage `-` and `'`) go to outer keys when the geometry has them.
   extras.forEach((tok, r) => {
-    const id = geometry.textRows[r]?.find((k) => k.startsWith('R') && k.endsWith('O'));
+    const id = targetRows[r]?.find((k) => k.startsWith('R') && k.endsWith('O'));
     if (id) bindings[id] = { kind: 'kp', symbol: tok };
     else overflow.push(tok);
   });
   rows.forEach((tokens, r) => {
-    const ids = geometry.textRows[r] ?? [];
+    const ids = targetRows[r] ?? [];
     const placement = placeRow(tokens, ids);
     for (const [id, tok] of placement.placed) bindings[id] = { kind: 'kp', symbol: tok };
     overflow.push(...placement.overflow);
