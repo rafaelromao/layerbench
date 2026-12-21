@@ -100,16 +100,18 @@ describe('the ci workflow', () => {
     expect(last).toBeGreaterThan(wait.indexOf('sleep 90'));
   });
 
-  it('builds the deployed app knowing its commit, which a pull request build has no use for', () => {
-    // The app settles a merged proposal once its own commit has the merge: it reads this.
+  it('checks the initial bundle with the same public features and commit metadata as deployment', () => {
     const build = stepWith(ci, 'run: pnpm build');
-    expect(build).toContain(
-      "VITE_BUILD_COMMIT: ${{ github.event_name == 'push' && github.sha || '' }}",
-    );
-    // What is deployed is built again by the one workflow that publishes, from the same commit.
-    const site = read('.github/workflows/site.yml');
-    expect(stepWith(site, 'run: pnpm build')).toContain(
-      'VITE_BUILD_COMMIT: ${{ steps.revisions.outputs.app }}',
-    );
+    const publish = stepWith(read('.github/workflows/site.yml'), 'run: pnpm build');
+    const features = (step: string) =>
+      step
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line.startsWith('VITE_') && !line.startsWith('VITE_BUILD_COMMIT:'))
+        .sort();
+    expect(features(publish)).toContainEqual(expect.stringMatching(/^VITE_ANALYTICS_ENABLED:/));
+    expect(features(build)).toEqual(features(publish));
+    expect(build).toMatch(/VITE_BUILD_COMMIT: \$\{\{ github\.sha \}\}/);
+    expect(publish).toMatch(/VITE_BUILD_COMMIT: \$\{\{ steps\.revisions\.outputs\.app \}\}/);
   });
 });

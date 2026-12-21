@@ -20,7 +20,7 @@ import { Shell } from './components/Shell.js';
 import { inlineInFragment } from './url/fragment.js';
 import type { RawSearch } from './url/params.js';
 import { resolvePublicRef } from './url/public-layout.js';
-import { openedSearch, openShareAddress, verifyShareTarget } from './url/share-link.js';
+import { openedSearch, openShareAddress, openStoredShare } from './url/share-link.js';
 import { isOAuthCallback, snapshotCode } from './url/snapshot-code.js';
 import { LibraryView } from './views/LibraryView.js';
 
@@ -134,7 +134,7 @@ const homeRoute = createRoute({
     }
     if (!target) return failed('unavailable');
     // A stored target is read by the same contract and checked as a pasted address is.
-    const verified = await verifyShareTarget(target);
+    const verified = await openStoredShare(target);
     if (!verified.ok) return failed('invalid');
     if (!preload && !abortController.signal.aborted) recordShare('share_opened', verified.target);
     throw redirect({

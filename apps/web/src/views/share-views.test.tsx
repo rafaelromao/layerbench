@@ -1820,8 +1820,8 @@ describe('Analyze and Compare share links', () => {
   }, 90_000);
 
   it.each([
-    ['a corpus', '/analyze?corpus=en-general&layout=qwerty&share=1'],
-    ['a rule set', '/analyze?layout=qwerty&rules=cyanophage&share=1'],
+    ['an unknown field', '/analyze?unexpected=x&layout=qwerty&share=1'],
+    ['a repeated setting', '/analyze?corpus=x&corpus=y&layout=qwerty&share=1'],
     ['a layer the layout does not have', '/analyze?layer=31&layout=qwerty&share=1'],
     ['a layout this site does not have', '/analyze?layout=no-such-layout&share=1'],
     ['a layout it cannot read', `/analyze?share=1#layout=${encodeURIComponent('inline:AAAA')}`],

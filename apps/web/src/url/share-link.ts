@@ -3,6 +3,8 @@ import { decodeInline, MAX_INLINE_BYTES } from './inline.js';
 import type { RawSearch } from './params.js';
 import {
   isInlineRef,
+  MAX_SHARE_TARGET_CHARS,
+  MAX_STORED_TARGET_CHARS,
   parseShareTarget,
   type ShareSide,
   type ShareTarget,
@@ -13,6 +15,47 @@ import {
  * The browser's half of the share contract: the long link on this site, the check of what a share
  * holds, and the view it opens. The contract itself (`share-contract.ts`) is shared with the Worker.
  */
+
+// The snapshot format also used share=1. Keep this exception on reads only.
+// Future incompatible formats need a distinct version.
+const legacySettings = new Set([
+  'case',
+  'corpus',
+  'corpus2',
+  'heat',
+  'mix',
+  'off',
+  'rules',
+  'sample',
+  'space',
+  'text',
+]);
+
+function readShareTarget(path: string): ShareTargetResult {
+  if (path.length > MAX_SHARE_TARGET_CHARS || !/^[!-~]+$/.test(path)) return parseShareTarget(path);
+  const match = /^(\/(?:analyze|compare)\?)([^#]*)(?:#([^#]+))?$/.exec(path);
+  // An empty field must not disappear along with the last discarded setting.
+  if (!match || /[?#&]&|&(?:#|$)/.test(path)) return parseShareTarget(path);
+  const [, prefix, query, fragment] = match;
+  // Remove fields only after checking for duplicates, including explicit first layers.
+  const fields = query!.split('&');
+  const snapshots = fragment?.split('&') ?? [];
+  const names = (entries: string[]) => new Set(entries.map((field) => field.split('=', 1)[0]!));
+  const keys = names(fields);
+  if (keys.size !== fields.length || names(snapshots).size !== snapshots.length)
+    return parseShareTarget(path);
+
+  // The old Compare writer could spell out layer zero. The current format omits it.
+  const legacyCompare = prefix === '/compare?' && keys.has('corpus');
+  const search = fields
+    .filter((field) => {
+      if (legacyCompare && (field === 'layerA=0' || field === 'layerB=0')) return false;
+      return !legacySettings.has(field.split('=', 1)[0]!);
+    })
+    .join('&');
+  const hash = snapshots.filter((field) => !field.startsWith('rulesSnapshot=')).join('&');
+  return parseShareTarget(prefix + search + (hash ? `#${hash}` : ''));
+}
 
 function basePath(baseUrl: string, origin: string): string {
   const { pathname } = new URL(baseUrl, origin);
@@ -50,7 +93,7 @@ export function shareTargetFromHref(
   if (!url.pathname.startsWith(base))
     return { ok: false, error: 'Share links must stay on this LayerBench site.' };
   const route = url.pathname.slice(base.length).replace(/\/$/, '');
-  return parseShareTarget(`/${route}${url.search}${url.hash}`);
+  return readShareTarget(`/${route}${url.search}${url.hash}`);
 }
 
 /** What a share opens in the app: its layouts and layers, which are all it carries. */
@@ -112,7 +155,16 @@ async function verifyLayouts(target: ShareTarget): Promise<ShareTargetResult> {
   return { ok: true, target };
 }
 
-/** A target as a short link stores it (`/analyze?…`), read and checked down to its layouts. */
+/** A short link returned by the Worker. Bound the original record before discarding settings. */
+export async function openStoredShare(path: string): Promise<ShareTargetResult> {
+  if (path.length > MAX_STORED_TARGET_CHARS)
+    return { ok: false, error: 'The stored share link is too large.' };
+  // The snapshot Worker accepted both directory and slashless route names.
+  const parsed = readShareTarget(path.replace(/^(\/(?:analyze|compare))\/\?/, '$1?'));
+  return parsed.ok ? verifyLayouts(parsed.target) : parsed;
+}
+
+/** Check a newly generated link before publication, accepting only the current format. */
 export async function verifyShareTarget(path: string): Promise<ShareTargetResult> {
   const parsed = parseShareTarget(path);
   return parsed.ok ? verifyLayouts(parsed.target) : parsed;

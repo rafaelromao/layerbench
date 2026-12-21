@@ -509,8 +509,8 @@ export function defaultLayers(
   };
 }
 
-/** Home first among keys of equal Effort, then the top row, then the bottom one. */
-const ROW_RANK = [1, 0, 2];
+/** Home first among keys of equal Effort, then the top row, then bottom, then numbers. */
+const ROW_RANK: Record<number, number> = { [-1]: 3, 0: 1, 1: 0, 2: 2 };
 
 /**
  * The board's finger keys, prime first: the least Effort, the home row first among keys that cost

@@ -38,7 +38,17 @@ export function fromFragment(url: URL): URL {
     url.pathname === import.meta.env.BASE_URL.replace(/\/$/, '')
   )
     return url;
-  const entries = [...new URLSearchParams(url.hash.slice(1))] as [string, string][];
+  const params = new URLSearchParams(url.hash.slice(1));
+  // Older working addresses could put a rule snapshot beside the inline layouts.
+  // Marked shares must reach the share reader intact for duplicate and size checks.
+  if (
+    !url.searchParams.has('share') &&
+    /\/(analyze|compare)\/?$/.test(url.pathname) &&
+    params.getAll('rulesSnapshot').length === 1 &&
+    (params.has('layout') || params.has('b'))
+  )
+    params.delete('rulesSnapshot');
+  const entries = [...params];
   // Anything else after the `#`, such as a guide section's, is an anchor and stays one.
   if (entries.length === 0 || !entries.every(([, value]) => isInline(value))) return url;
   for (const [key, value] of entries) url.searchParams.set(key, value);

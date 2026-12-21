@@ -1382,6 +1382,13 @@ describe('changing the board', () => {
     expect(added.compiled.keyIndex.has('LHO')).toBe(true);
   });
 
+  it.each(['4x6+5', '3x6+3'])('restores the thumb angle and preset for %s', (preset) => {
+    const board = { ...layout, geometry: { preset } };
+    const edited = { ...board, geometry: geometryWithKeys(board, { remove: ['L2', 'R2'] }) };
+    const add = addableKeys(edited).filter((k) => k.id === 'L2' || k.id === 'R2');
+    expect(geometryWithKeys(edited, { add })).toEqual({ preset });
+  });
+
   it('is the preset again when the keys are the preset, and keeps the name of a custom board', () => {
     const withNone: Layout = {
       ...layout,

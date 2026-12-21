@@ -57,8 +57,8 @@ export function adjacentFingers(a: Finger, b: Finger): boolean {
   return fingerHand(a) === fingerHand(b) && Math.abs(FINGER_RANK[a] - FINGER_RANK[b]) === 1;
 }
 
-/** Row index: 0 = top, 1 = home, 2 = bottom, 3 = thumb row. */
-export type Row = 0 | 1 | 2 | 3;
+/** Row index: -1 = number, 0 = top, 1 = home, 2 = bottom, 3 = thumb row. */
+export type Row = -1 | 0 | 1 | 2 | 3;
 
 export type GeometryFamily = 'columnar' | 'rowstagger';
 
