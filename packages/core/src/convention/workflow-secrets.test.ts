@@ -307,3 +307,37 @@ describe("the App's token", () => {
     }
   });
 });
+
+describe('git, where a credential follows an install', () => {
+  // A job that ran `pnpm` ran code the repository did not write, beside its checkouts. A later step
+  // that holds a credential calls git with hooks off, every time: `-c` on the command line is read
+  // after every configuration file, so no hook a checkout gained by then runs.
+  const exposed = JOBS.flatMap((job) => {
+    const steps = jobSteps(job);
+    const install = steps.findIndex((step) => calls(step, 'pnpm'));
+    return install < 0
+      ? []
+      : steps.slice(install + 1).filter((step) => holdsCredential(step) && calls(step, 'git'));
+  });
+
+  it('runs no hook', () => {
+    // The three pushes: an applied Library request, the site, the community layouts moved out.
+    expect(exposed.map((step) => step.job)).toEqual([
+      'library-edit.yml / apply',
+      'site.yml / publish',
+      'site.yml / community-cleanup',
+    ]);
+    for (const step of exposed) {
+      const script = scriptOf(step);
+      const gits = [...script.matchAll(COMMAND('git'))];
+      expect(gits.length, step.job).toBeGreaterThanOrEqual(3);
+      for (const { index } of gits) {
+        expect(
+          script.slice(index, index + 'git -c core.hooksPath=/dev/null '.length),
+          step.job,
+        ).toBe('git -c core.hooksPath=/dev/null ');
+      }
+      expect(script, step.job).toMatch(/ push /);
+    }
+  });
+});

@@ -152,7 +152,8 @@ jobs:
       # keep a page for ten minutes, and a page asks for the bundles it was built with.
       - if: steps.fresh.outputs.publish == 'true'
         run: node apps/web/scripts/publish-assets.mjs "$RUNNER_TEMP/site-build" site
-      # The deploy key is given here alone, the last step, after every step that runs code.
+      # The deploy key is given here alone, the last step, after every step that runs code. Git runs
+      # with hooks off: the install, the build and the catalog ran beside this checkout.
       - if: steps.fresh.outputs.publish == 'true'
         env:
           APP: ${{ steps.revisions.outputs.app }}
@@ -160,12 +161,13 @@ jobs:
           DEPLOY_KEY: ${{ secrets.APP_DEPLOY_KEY }}
         run: |
           cd site
-          git add -A
-          if git diff --cached --quiet; then
+          git -c core.hooksPath=/dev/null add -A
+          if git -c core.hooksPath=/dev/null diff --cached --quiet; then
             echo "The site already has this build."
             exit 0
           fi
-          git -c user.name='github-actions[bot]' \
+          git -c core.hooksPath=/dev/null \
+            -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -q -m "Deploy rafaelromao/layerbench@${APP} with community data ${DATA}"
           # The key as the checkout action writes one (trimmed, one final newline, for this user
@@ -180,7 +182,7 @@ jobs:
           # A push refused because the site moved is a failed run: the site stays as it is, and the
           # next run, which starts from the site as it is, publishes.
           GIT_SSH_COMMAND="ssh -i '$ssh_dir/key' -o StrictHostKeyChecking=yes -o CheckHostIP=no -o UserKnownHostsFile='$ssh_dir/known_hosts'" \
-            git push git@github.com:layerbench/layerbench.github.io.git HEAD:main
+            git -c core.hooksPath=/dev/null push git@github.com:layerbench/layerbench.github.io.git HEAD:main
 
   # A community layout promoted into the Library is moved: once a publication that bundles it is out,
   # its file goes from the layerbench-data branch, so the Library lists it once. It follows the
@@ -219,16 +221,19 @@ jobs:
       - run: pnpm community-cleanup
         env:
           COMMUNITY_CLEANUP: ${{ github.workspace }}/data
+      # Git runs with hooks off where it holds the token: the install and the cleanup ran beside
+      # these checkouts.
       - env:
           TOKEN: ${{ steps.app.outputs.token }}
         run: |
           cd data
-          git add -A community
-          if git diff --cached --quiet; then
+          git -c core.hooksPath=/dev/null add -A community
+          if git -c core.hooksPath=/dev/null diff --cached --quiet; then
             echo "No community layout was moved into the Library."
             exit 0
           fi
-          git -c user.name='github-actions[bot]' \
+          git -c core.hooksPath=/dev/null \
+            -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -q -m "Community: the layouts rafaelromao/layerbench@$(git -C .. rev-parse HEAD) bundles leave"
-          git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:layerbench-data
+            commit -q -m "Community: the layouts rafaelromao/layerbench@$(git -c core.hooksPath=/dev/null -C .. rev-parse HEAD) bundles leave"
+          git -c core.hooksPath=/dev/null push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:layerbench-data

@@ -119,13 +119,16 @@ jobs:
         run: pnpm check:fix
       - if: steps.request.outputs.found == 'true'
         run: pnpm typecheck && pnpm check
+      # Git runs with hooks off where it holds the token: the install and the repository's scripts
+      # ran in this checkout.
       - if: steps.request.outputs.found == 'true'
         env:
           TOKEN: ${{ steps.app.outputs.token }}
           WHAT: ${{ steps.request.outputs.what }}
         run: |
-          git add -A
-          git -c user.name='github-actions[bot]' \
+          git -c core.hooksPath=/dev/null add -A
+          git -c core.hooksPath=/dev/null \
+            -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -q -m "chore(library): ${WHAT}, applied"
-          git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${GITHUB_REF_NAME}"
+          git -c core.hooksPath=/dev/null push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${GITHUB_REF_NAME}"
