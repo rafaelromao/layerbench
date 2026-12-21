@@ -291,6 +291,18 @@ describe('an ambiguous attempt', () => {
     expect(requests[1]?.key).not.toBe(requests[0]?.key);
   });
 
+  it('ends at the day’s limit, which proves the key made nothing: the next press sends a new one', async () => {
+    const answers: PublishOutcome[] = [{ kind: 'daily-limit' }, { kind: 'created', id: 'Ab43Kd' }];
+    const { service, requests } = fixture({
+      transport: async () => answers.shift() as PublishOutcome,
+    });
+
+    expect(await service.publish(QWERTY)).toMatchObject({ ok: false, kind: 'daily-limit' });
+    expect(service.getSnapshot().pending).toBeNull();
+    expect((await service.publish(QWERTY)).ok).toBe(true);
+    expect(requests[1]?.key).not.toBe(requests[0]?.key);
+  });
+
   it('is not sent after it is abandoned while a retry waits on the session', async () => {
     let release: (session: SharingSession) => void = () => {};
     let waits = false;
@@ -402,6 +414,10 @@ describe('one message for each way it can fail', () => {
   const messages: [PublishOutcome['kind'], string][] = [
     ['sign-in', 'Sign in again to create a short link.'],
     ['account-quota', 'You have created ten links today. Try again tomorrow (UTC).'],
+    [
+      'daily-limit',
+      'The service has reached today’s limit of new short links. Try again tomorrow (UTC).',
+    ],
     ['rate-limited', 'Too many requests. Try again shortly.'],
     ['blocked', 'Sharing is paused because the service reached its capacity.'],
     ['rejected', 'The sharing service rejected this request. Create a new link later.'],

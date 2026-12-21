@@ -23,6 +23,7 @@ describe('snapshot publication', () => {
   it.each([
     [401, 'sign-in-required', 'sign-in'],
     [429, 'account-quota', 'account-quota'],
+    [429, 'daily-limit', 'daily-limit'],
     [429, 'rate-limited', 'rate-limited'],
     [503, 'blocked', 'blocked'],
     [503, 'unavailable', 'unavailable'],

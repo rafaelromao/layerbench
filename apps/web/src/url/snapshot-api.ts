@@ -1,6 +1,15 @@
 export type PublishOutcome =
   | { kind: 'created'; id: string }
-  | { kind: 'sign-in' | 'account-quota' | 'rate-limited' | 'blocked' | 'rejected' | 'unavailable' };
+  | {
+      kind:
+        | 'sign-in'
+        | 'account-quota'
+        | 'daily-limit'
+        | 'rate-limited'
+        | 'blocked'
+        | 'rejected'
+        | 'unavailable';
+    };
 
 /** A caller retains the same target and key for retries after an ambiguous response. */
 export async function publishSnapshot(
@@ -34,6 +43,7 @@ export async function publishSnapshot(
     if ('error' in body) {
       if (response.status === 429 && body.error === 'account-quota')
         return { kind: 'account-quota' };
+      if (response.status === 429 && body.error === 'daily-limit') return { kind: 'daily-limit' };
       if (response.status === 429 && body.error === 'rate-limited') return { kind: 'rate-limited' };
       if (response.status === 503 && body.error === 'blocked') return { kind: 'blocked' };
     }
