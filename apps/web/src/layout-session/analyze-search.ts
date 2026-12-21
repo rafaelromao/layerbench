@@ -14,7 +14,7 @@ const SAVED_TOO_LONG_MESSAGE = [
   'Even the saved layout reference would make the analysis URL too long.',
   'Shorten the layout description, then try again.',
 ].join(' ');
-/** A layout picked, or a saved one opened, that the address cannot take. */
+/** A layout picked, or a custom one opened, that the address cannot take. */
 export const OPEN_TOO_LONG_MESSAGE =
   'This layout would make the analysis URL too long. Choose a smaller layout; Analyze is unchanged.';
 /** Undo back to the layout as saved, which the address cannot take. */
@@ -25,7 +25,7 @@ export interface AnalyzeWrite {
   ref: string;
   /** `edit` leaves the rest of the page as it is; `open` is a layout picked, on its first layer. */
   how: 'edit' | 'open';
-  /** The saved layout the snapshot is of, kept current while an oversized one is local-only. */
+  /** The custom layout the snapshot is of, kept current while an oversized one is local-only. */
   savedRef?: string;
   /** Whether the snapshot exceeds the reader's inflated limit, however long its address. */
   tooLarge?: boolean;
@@ -34,12 +34,15 @@ export interface AnalyzeWrite {
   localDraft?: () => string;
 }
 
-/** A write, with the saved layout the link falls back to when the address is read. */
+/** A write, with the custom layout the link falls back to when the address is read. */
 export interface AnalyzeRequest extends AnalyzeWrite {
   fallback: string | null;
 }
 
-/** Something a write tells once the address is settled: the user a message, or a paired selection the layer it landed on. */
+/**
+ * Something a write tells once the address is settled: the user a message, or a paired selection
+ * the layer it landed on.
+ */
 export type Told = { message: string } | { settled: number };
 
 /** What one write makes of the Analyze address. */
@@ -52,14 +55,14 @@ export interface NextAnalyzeSearch {
   told: Told[];
   /** Whether to tell the draft, after the rest, that the address took it. */
   published: boolean;
-  /** The saved layout to fall back to from now on. */
+  /** The custom layout to fall back to from now on. */
   fallback: string | null;
 }
 
 /**
- * The saved layout a link falls back to once `write` is asked of it, before the address is read. A
- * link falls back to none until it has opened, restored or kept local only a saved layout; then a
- * saved layout given replaces it, a saved layout written replaces it too, and a layout picked
+ * The custom layout a link falls back to once `write` is asked of it, before the address is read. A
+ * link falls back to none until it has opened, restored or kept local only a custom layout; then a
+ * custom layout given replaces it, a custom layout written replaces it too, and a layout picked
  * forgets it.
  */
 export function fallbackForWrite(fallback: string | null, write: AnalyzeWrite): string | null {
@@ -77,7 +80,7 @@ export function fallbackForWrite(fallback: string | null, write: AnalyzeWrite): 
  * address holds by then; a layout picked starts on its first layer. A draft lands with the layer
  * its paired selection asks for, or with the address's layer as it resolves it in its own layer
  * order. One the address cannot take is kept in the tab when it can be, or else is kept local only
- * under its saved layout, or is refused, and the reference the link holds goes back to the one the
+ * under its custom layout, or is refused, and the reference the link holds goes back to the one the
  * address names. It calls the draft's own callbacks, and the local-draft maker only for a draft the
  * address cannot take, in that order, and does nothing else: what it tells, the caller tells.
  */
@@ -117,7 +120,7 @@ export function nextAnalyzeSearch(
   const paired = selection?.current() ?? false;
   const draftLayer = paired ? undefined : draft?.resolveLayer?.(previousLayer);
   const previousLayout = typeof prev.layout === 'string' ? prev.layout : null;
-  // The saved layout a draft that does not fit is kept under: the one the link falls back to, or
+  // The custom layout a draft that does not fit is kept under: the one the link falls back to, or
   // the one the address names.
   const savedLayout =
     fallback ??
@@ -165,7 +168,7 @@ export function nextAnalyzeSearch(
     }
     const localOnly: RawSearch = { ...candidate, layout: saved };
     // A draft's layer index belongs to its own layer order. Keep the previous selection only
-    // when the address already named this saved layout; otherwise reopen it on its base layer.
+    // when the address already named this custom layout; otherwise reopen it on its base layer.
     if (prev.layout === saved && prev.layer !== undefined) localOnly.layer = prev.layer;
     else delete localOnly.layer;
     if (tooLong(localOnly)) return refused(SAVED_TOO_LONG_MESSAGE);

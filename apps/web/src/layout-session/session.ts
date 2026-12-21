@@ -58,14 +58,14 @@ export interface LinkPort {
   revision(): number;
   /**
    * Put `ref` in the link in place of the one there. `edit` leaves the rest of the page as it is;
-   * `open` is a layout picked, which starts on its first layer. `savedRef`, when supplied, keeps
+   * `open` is a layout picked, which starts on its first layer. `localRef`, when supplied, keeps
    * a compact saved-layout reference current while an oversized snapshot is local-only. What the
    * address becomes is `nextAnalyzeSearch`'s to say (`analyze-search.ts`).
    */
   write(
     ref: string,
     how: 'edit' | 'open',
-    savedRef?: string,
+    localRef?: string,
     tooLarge?: boolean,
     draft?: DraftUpdate,
     localDraft?: () => string,
@@ -80,7 +80,7 @@ export interface LinkPort {
   openSaved(ref: string, snapshot: { ref: string; tooLarge: boolean }): boolean;
   /** Whether renaming can replace an address that still needs the old saved ID. */
   canRename(from: string, to: string, snapshot: { ref: string; tooLarge: boolean }): boolean;
-  /** Replace the old saved ID in the address with the renamed layout, if the address names it. */
+  /** Put the renamed layout in place of its old `custom:` id, if the address names it. */
   commitRename(
     from: string,
     to: string,

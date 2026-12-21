@@ -46,7 +46,7 @@ interface Row {
     /** The reference a local-draft maker returns; absent, the write has none. */
     localDraft?: string;
   };
-  /** A saved layout the link opened before this write, which it falls back to. */
+  /** A custom layout the link opened before this write, which it falls back to. */
   opened?: string;
   /** The searches the address cannot take; by default, none. */
   tooLong?: (search: RawSearch) => boolean;
@@ -64,7 +64,7 @@ interface Outcome {
    * then the reports as they run (`settled <layer>`, `published`).
    */
   calls: string[];
-  /** What a next draft that does not fit falls back to: the saved layout the link knows. */
+  /** What a next draft that does not fit falls back to: the custom layout the link knows. */
   fallback: string | null;
 }
 
@@ -102,7 +102,7 @@ const ROWS: Row[] = [
     expected: { search: { ...PREV, layout: 'colemak' }, ref: 'colemak', calls: [], fallback: null },
   },
   {
-    name: 'an edit to a saved layout replaces it, and is what a later draft falls back to',
+    name: 'an edit to a custom layout replaces it, and is what a later draft falls back to',
     prev: PREV,
     write: { ref: 'custom:mine', how: 'edit', tooLarge: true },
     expected: {
@@ -352,6 +352,36 @@ const ROWS: Row[] = [
     },
   },
   {
+    name: "a selection no longer current, the named layer past the draft's but resolved, lands on the layer resolved",
+    prev: PREV,
+    write: {
+      ref: 'inline:A',
+      how: 'edit',
+      draft: {
+        published: true,
+        resolveLayer: 1,
+        selection: { layer: 1, count: 2, current: false },
+      },
+    },
+    expected: {
+      search: withLayer(INLINE, '1'),
+      ref: 'inline:A',
+      calls: ['current', 'resolve 2', 'queued', 'published'],
+      fallback: null,
+    },
+  },
+  {
+    name: 'a draft that fits is not kept in the tab, though it could be',
+    prev: PREV,
+    write: {
+      ref: 'inline:A',
+      how: 'edit',
+      localDraft: 'local-draft:L',
+      draft: { published: true },
+    },
+    expected: { search: INLINE, ref: 'inline:A', calls: ['queued', 'published'], fallback: null },
+  },
+  {
     name: 'a draft too large is kept in the tab when it can be',
     prev: PREV,
     write: {
@@ -386,7 +416,7 @@ const ROWS: Row[] = [
     },
   },
   {
-    name: 'a draft too long falls back to the saved layout it is of, on its first layer',
+    name: 'a draft too long falls back to the custom layout it is of, on its first layer',
     prev: PREV,
     write: { ref: 'inline:A', how: 'edit', savedRef: 'custom:saved', draft: { published: true } },
     tooLong: layout('inline:A'),
@@ -398,7 +428,7 @@ const ROWS: Row[] = [
     },
   },
   {
-    name: 'a draft too large falls back to the saved layout it is of, as too large',
+    name: 'a draft too large falls back to the custom layout it is of, as too large',
     prev: PREV,
     write: { ref: 'inline:A', how: 'edit', savedRef: 'custom:saved', tooLarge: true },
     expected: {
@@ -409,7 +439,7 @@ const ROWS: Row[] = [
     },
   },
   {
-    name: 'a draft too long falls back to the saved layout the address names, on the layer named',
+    name: 'a draft too long falls back to the custom layout the address names, on the layer named',
     prev: { ...PREV, layout: 'custom:saved' },
     write: { ref: 'inline:A', how: 'edit', savedRef: 'custom:saved' },
     tooLong: layout('inline:A'),
@@ -421,7 +451,7 @@ const ROWS: Row[] = [
     },
   },
   {
-    name: 'a draft too long with no saved layout given falls back to the one the address names',
+    name: 'a draft too long with no custom layout given falls back to the one the address names',
     prev: { ...PREV, layout: 'custom:mine' },
     write: { ref: 'inline:A', how: 'edit' },
     tooLong: layout('inline:A'),
@@ -433,7 +463,7 @@ const ROWS: Row[] = [
     },
   },
   {
-    name: 'a draft too long whose saved layout does not fit either is refused',
+    name: 'a draft too long whose custom layout does not fit either is refused',
     prev: PREV,
     write: { ref: 'inline:A', how: 'edit', savedRef: 'custom:saved' },
     tooLong: layout('inline:A', 'custom:saved'),
@@ -453,14 +483,14 @@ const ROWS: Row[] = [
     expected: { search: 'unchanged', ref: 'qwerty', calls: ['say TOO_LARGE'], fallback: null },
   },
   {
-    name: 'a draft that fits keeps the saved layout the link opened to fall back to',
+    name: 'a draft that fits keeps the custom layout the link opened to fall back to',
     prev: PREV,
     opened: 'custom:saved',
     write: { ref: 'inline:A', how: 'edit' },
     expected: { search: INLINE, ref: 'inline:A', calls: [], fallback: 'custom:saved' },
   },
   {
-    name: 'a draft too long falls back to the saved layout the link opened',
+    name: 'a draft too long falls back to the custom layout the link opened',
     prev: PREV,
     opened: 'custom:saved',
     write: { ref: 'inline:A', how: 'edit' },
@@ -473,14 +503,14 @@ const ROWS: Row[] = [
     },
   },
   {
-    name: 'a saved layout given replaces the one the link opened to fall back to',
+    name: 'a custom layout given replaces the one the link opened to fall back to',
     prev: PREV,
     opened: 'custom:saved',
     write: { ref: 'inline:A', how: 'edit', savedRef: 'custom:renamed' },
     expected: { search: INLINE, ref: 'inline:A', calls: [], fallback: 'custom:renamed' },
   },
   {
-    name: 'a layout picked forgets the saved layout the link opened',
+    name: 'a layout picked forgets the custom layout the link opened',
     prev: PREV,
     opened: 'custom:saved',
     write: { ref: 'colemak', how: 'open' },
@@ -492,7 +522,7 @@ const ROWS: Row[] = [
     },
   },
   {
-    name: 'a saved layout written becomes the one to fall back to',
+    name: 'a custom layout written becomes the one to fall back to',
     prev: PREV,
     opened: 'custom:saved',
     write: { ref: 'custom:other', how: 'edit' },
@@ -521,7 +551,7 @@ const ROWS: Row[] = [
     },
   },
   {
-    name: 'a paired selection too long on both, with a saved layout given, is refused before any fallback',
+    name: 'a paired selection too long on both, with a custom layout given, is refused before any fallback',
     prev: PREV,
     write: {
       ref: 'inline:A',
@@ -538,7 +568,7 @@ const ROWS: Row[] = [
     },
   },
   {
-    name: 'a paired selection with a draft too large, a saved layout given, is refused as too large',
+    name: 'a paired selection with a draft too large, a custom layout given, is refused as too large',
     prev: PREV,
     write: {
       ref: 'inline:A',
@@ -555,13 +585,13 @@ const ROWS: Row[] = [
     },
   },
   {
-    name: 'a draft that fits takes the saved layout the address named as the one to fall back to',
+    name: 'a draft that fits takes the custom layout the address named as the one to fall back to',
     prev: { ...PREV, layout: 'custom:mine' },
     write: { ref: 'inline:A', how: 'edit' },
     expected: { search: INLINE, ref: 'inline:A', calls: [], fallback: 'custom:mine' },
   },
   {
-    name: 'a saved layout given is not taken to fall back to by a link that falls back to none',
+    name: 'a custom layout given is not taken to fall back to by a link that falls back to none',
     prev: PREV,
     write: { ref: 'inline:A', how: 'edit', savedRef: 'custom:saved' },
     expected: { search: INLINE, ref: 'inline:A', calls: [], fallback: null },
@@ -584,13 +614,13 @@ const ROWS: Row[] = [
     },
   },
   {
-    name: 'an edit to a reference that is no draft takes no saved layout given',
+    name: 'an edit to a reference that is no draft takes no custom layout given',
     prev: PREV,
     write: { ref: 'colemak', how: 'edit', savedRef: 'custom:saved' },
     expected: { search: { ...PREV, layout: 'colemak' }, ref: 'colemak', calls: [], fallback: null },
   },
   {
-    name: 'a paired selection of the layer named, too long, says so before refusing a saved layout too long',
+    name: 'a paired selection of the layer named, too long, says so before refusing a custom layout too long',
     prev: PREV,
     write: {
       ref: 'inline:A',
@@ -691,7 +721,7 @@ async function throughRouterLink(row: Row): Promise<Outcome> {
     budgetOf(row),
   );
   if (row.opened !== undefined) {
-    // Opened, the saved layout carried in the address as it is: the link falls back to it.
+    // Opened, the custom layout carried in the address as it is: the link falls back to it.
     apply = false;
     link.openSaved(row.opened, { ref: row.prev.layout ?? '', tooLarge: false });
     apply = true;

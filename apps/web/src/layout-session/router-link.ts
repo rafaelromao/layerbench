@@ -26,7 +26,7 @@ type Navigate = ReturnType<typeof useNavigate>;
 export class RouterLink implements LinkPort {
   private readonly listeners = new Set<(ref: string) => void>();
   private navigation = 0;
-  /** The saved layout this link falls back to when a draft does not fit in the address. */
+  /** The custom layout this link falls back to when a draft does not fit in the address. */
   private localFallback: string | null = null;
   private observedHref: string | null = null;
   /** What this link's own writes put in the address, until the router reports each landing. */

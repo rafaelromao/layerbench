@@ -9,20 +9,24 @@ reaches the router through a small link port (read, write, check, follow), adapt
 the app and kept in memory in tests, and the same contract tests run against both.
 
 The port is `LinkPort` (`layout-session/session.ts`), and both links implement all of it: reading
-(`current`, and `revision`, the count of navigations the link has seen, which tells the session a
-checkpoint kept before one from those after), writing (`write`; `checkpoint`, which holds an unsaved
-edit under a local-draft reference; `restore`; `openSaved`; `commitRename`), the checks made before
-a write the user asked for (`canOpen`, `canRename`), and following (`subscribe`). `RouterLink` is
-the router's link and `MemoryLink` (`test/memory-link.ts`) the one in memory. What one write puts in
+(`current`, and `revision`, the count of navigations the link has seen, which tells the session
+that one overtook a pick still being resolved or a checkpoint it kept), writing (`write`;
+`checkpoint`, which holds an unsaved edit under a local-draft reference; `restore`; `openSaved`;
+`commitRename`), the checks made before a write the user asked for (`canOpen`, `canRename`), and
+following (`subscribe`). `RouterLink` is the router's link and `MemoryLink` (`test/memory-link.ts`)
+the one in memory; the memory link refuses checkpoints unless it is made with `checkpoints: true`,
+as the session's own tests were written against a link that keeps none. What one write puts in
 Analyze's address both decide with one pure rule, `nextAnalyzeSearch` in
-`layout-session/analyze-search.ts`: from the search before, the write, the saved layout a draft too
+`layout-session/analyze-search.ts`: from the search before, the write, the custom layout a draft too
 long for the address falls back to, and the address budget, it gives the search to put there (the
 one before when the write is refused), the reference the link then holds, what to tell the user and
-the layer a paired selection settled on, in their order, and whether the draft was published. Its
-table tests run it alone and through the router's link; `link-port.test.tsx` holds both links to the
-port's contract, and `link.test.tsx` both under the session. The session takes a `SessionLink`, the
-port with only `current`, `write` and `subscribe` required, so a test can hand it a stub of a few
-members; it calls the others only where the link has them.
+the layer a paired selection settled on, in their order, whether the draft was published, and the
+custom layout to fall back to next. Beside it, `fallbackForWrite` updates that fallback before the
+address is read and `tell` tells what the write told, in order. Its table tests run it alone and
+through the router's link; `link-port.test.tsx` holds both links to the port's contract, and
+`link.test.tsx` both under the session. The session takes a `SessionLink`, the port with only
+`current`, `write` and `subscribe` required, so a test can hand it a stub of a few members; it calls
+the others only where the link has them.
 
 Analyze's selected layer is paired with the link in two places still: the session's draft updates,
 and refs and effects in `views/analyze/Workbench.tsx` (`pairedLayer`, `localLayer`,

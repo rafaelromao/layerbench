@@ -28,7 +28,7 @@ import type { LinkPort } from './session.js';
 
 /** A query parameter long enough that no address that keeps it fits. */
 const OVERSIZED = { padding: 'x'.repeat(8_000) };
-/** A saved layout's reference no address can take: the query carries it, and is too long for it. */
+/** A custom layout's reference no address can take: the query carries it, and is too long for it. */
 const UNFITTING = `custom:${'x'.repeat(8_000)}`;
 
 interface Harness {
@@ -138,6 +138,35 @@ describe.each([
     expect(h.link.revision()).toBeGreaterThan(before);
   });
 
+  it('tells whoever listens of a link followed, not of a write of its own', async () => {
+    const h = await harness('qwerty');
+    const heard: string[] = [];
+    const stop = h.link.subscribe((ref) => heard.push(ref));
+    h.link.write('colemak', 'edit');
+    await h.address();
+    await act(async () => {});
+    expect(heard).toEqual([]);
+    await h.follow('dvorak');
+    await waitFor(() => expect(heard).toEqual(['dvorak']));
+    stop();
+    await h.follow('engram');
+    await waitFor(() => expect(h.link.current()).toBe('engram'));
+    expect(heard).toEqual(['dvorak']);
+  });
+
+  it('forgets the custom layout it opened once a link is followed', async () => {
+    const h = await harness('qwerty');
+    expect(h.link.openSaved('custom:mine', { ref: 'inline:mine', tooLarge: false })).toBe(true);
+    await h.address();
+    await h.follow('inline:other');
+    await waitFor(() => expect(h.link.current()).toBe('inline:other'));
+    // An edit too large to carry has nothing to be kept under now.
+    h.link.write('inline:draft', 'edit', undefined, true);
+    expect(h.link.current()).toBe('inline:other');
+    expect((await h.address()).layout).toBe('inline:other');
+    expect(h.told()).toEqual([LAYOUT_TOO_LARGE_MESSAGE]);
+  });
+
   it('allows a layout picked that the address can take, and refuses one it cannot, saying so', async () => {
     const h = await harness('qwerty');
     expect(h.link.canOpen('colemak')).toBe(true);
@@ -147,7 +176,7 @@ describe.each([
     expect(h.link.current()).toBe('qwerty');
   });
 
-  it('opens a saved layout carried whole, on its first layer, and falls back to it after', async () => {
+  it('opens a custom layout carried whole, on its first layer, and falls back to it after', async () => {
     const h = await harness('qwerty');
     expect(h.link.openSaved('custom:mine', { ref: 'inline:mine', tooLarge: false })).toBe(true);
     expect(h.link.current()).toBe('inline:mine');
@@ -155,7 +184,7 @@ describe.each([
     expect(address.layout).toBe('inline:mine');
     expect(parseParams(address).layer).toBe(0);
     expect(h.told()).toEqual([]);
-    // An edit too large to carry is kept under the saved layout opened, which the address no
+    // An edit too large to carry is kept under the custom layout opened, which the address no
     // longer names.
     h.link.write('inline:draft', 'edit', undefined, true);
     expect(h.link.current()).toBe('custom:mine');
@@ -163,7 +192,7 @@ describe.each([
     expect(h.told()).toEqual([LAYOUT_TOO_LARGE_MESSAGE]);
   });
 
-  it('opens a saved layout too large to carry by its saved reference', async () => {
+  it('opens a custom layout too large to carry by its custom reference', async () => {
     const h = await harness('qwerty');
     expect(h.link.openSaved('custom:mine', { ref: 'inline:mine', tooLarge: true })).toBe(true);
     expect(h.link.current()).toBe('custom:mine');
@@ -171,7 +200,7 @@ describe.each([
     expect(h.told()).toEqual([LAYOUT_TOO_LARGE_MESSAGE]);
   });
 
-  it('refuses a saved layout no address can take, saying so', async () => {
+  it('refuses a custom layout no address can take, saying so', async () => {
     const h = await harness('qwerty');
     expect(h.link.openSaved(UNFITTING, { ref: 'inline:mine', tooLarge: true })).toBe(false);
     expect(h.link.current()).toBe('qwerty');
@@ -186,7 +215,7 @@ describe.each([
     expect(parseParams(await h.address()).layer).toBe(1);
   });
 
-  it('restores a layout too large to carry by its saved reference', async () => {
+  it('restores a layout too large to carry by its custom reference', async () => {
     const h = await harness('inline:edited');
     expect(h.link.restore({ ref: 'inline:clean', tooLarge: true }, 1, 'custom:mine')).toBe(true);
     expect(h.link.current()).toBe('custom:mine');
@@ -213,7 +242,7 @@ describe.each([
     expect(h.link.current()).toBe('qwerty');
   });
 
-  it('puts a renamed layout in place of its old saved reference, the layer kept', async () => {
+  it('puts a renamed layout in place of its old custom reference, the layer kept', async () => {
     const h = await harness('custom:mine');
     const snapshot = { ref: 'inline:renamed', tooLarge: false };
     expect(h.link.canRename('custom:mine', 'custom:renamed', snapshot)).toBe(true);
@@ -229,7 +258,7 @@ describe.each([
     expect(h.link.current()).toBe('custom:renamed');
   });
 
-  it('puts the new saved reference in place of the old when the renamed layout is too large', async () => {
+  it('puts the new custom reference in place of the old when the renamed layout is too large', async () => {
     const h = await harness('custom:mine');
     const snapshot = { ref: 'inline:renamed', tooLarge: true };
     expect(h.link.canRename('custom:mine', 'custom:renamed', snapshot)).toBe(true);
@@ -271,6 +300,7 @@ describe('The memory link', () => {
     await Promise.resolve();
     expect(link.current()).toBe('qwerty');
     expect(link.writes).toEqual([]);
+    expect(link.messages).toEqual([]);
     expect(published).not.toHaveBeenCalled();
   });
 });
