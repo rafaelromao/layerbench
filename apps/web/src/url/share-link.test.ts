@@ -185,6 +185,7 @@ it('still validates the original size, duplicate settings and remaining layout d
   for (const tail of [
     'corpus=y&layout=qwerty&share=1',
     'layout=qwerty&share=1#rulesSnapshot=x&rulesSnapshot=y',
+    'layout=qwerty&share=1#rulesSnapshot=x&',
     'layout=qwerty&share=2',
     'layout=qwerty&share=1&unknown=x',
     'layout=qwerty&share=1#layout=inline%3Aabc',

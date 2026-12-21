@@ -34,7 +34,8 @@ const legacySettings = new Set([
 function readShareTarget(path: string): ShareTargetResult {
   if (path.length > MAX_SHARE_TARGET_CHARS || !/^[!-~]+$/.test(path)) return parseShareTarget(path);
   const match = /^(\/(?:analyze|compare)\?)([^#]*)(?:#([^#]+))?$/.exec(path);
-  if (!match) return parseShareTarget(path);
+  // An empty field must not disappear along with the last discarded setting.
+  if (!match || /[?#&]&|&(?:#|$)/.test(path)) return parseShareTarget(path);
   const [, prefix, query, fragment] = match;
   const seen = new Set<string>();
   // Retain the original spelling and order of every layout field for the strict parser.
