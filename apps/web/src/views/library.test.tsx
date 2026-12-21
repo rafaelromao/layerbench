@@ -1927,6 +1927,20 @@ describe('Importing from keymap-drawer', () => {
     await userEvent.click(screen.getByRole('tab', { name: 'keymap-drawer' }));
   }
 
+  it('opens the keymap importer on first use and keeps the draft across tab changes', async () => {
+    const user = userEvent.setup();
+    renderRoute(LIBRARY, { storage: freshStorage() });
+    await user.click(await screen.findByRole('button', { name: 'Import' }));
+    expect(screen.queryByLabelText('keymap-drawer YAML')).toBeNull();
+    const keymap = screen.getByRole('tab', { name: 'keymap-drawer' });
+    await user.click(keymap);
+    await user.click(await screen.findByLabelText('keymap-drawer YAML'));
+    await user.paste(KEYMAP);
+    await user.click(screen.getByRole('tab', { name: 'Text or JSON' }));
+    await user.click(keymap);
+    expect(screen.getByLabelText('keymap-drawer YAML')).toHaveValue(KEYMAP);
+  });
+
   it('imports the layers chosen, under the names given, and opens the result in the editor', async () => {
     const user = userEvent.setup();
     const storage = freshStorage();
