@@ -47,44 +47,55 @@ export interface DraftUpdate {
 }
 
 /**
- * The link, as the layout session reaches it: the router in the app, an array in tests. The session
- * is the only writer of the layout in it (ADR 0002).
+ * The link, as the layout session reaches it: the router in the app (`RouterLink`), an in-memory
+ * address in tests (`MemoryLink`). The session is the only writer of the layout in it (ADR 0002).
+ * Both links implement every member, and `link-port.test.tsx` holds them to one contract.
  */
 export interface LinkPort {
-  /** Refuse a layout pick before the session leaves the current opening. */
-  canOpen?(ref: string): boolean;
-  /** Commit a resolved saved pick, or leave the current address unchanged. */
-  openSaved?(ref: string, snapshot: { ref: string; tooLarge: boolean }): boolean;
-  /** Whether renaming can replace an address that still needs the old saved ID. */
-  canRename?(from: string, to: string, snapshot: { ref: string; tooLarge: boolean }): boolean;
-  commitRename?(
-    from: string,
-    to: string,
-    snapshot: { ref: string; tooLarge: boolean },
-  ): Promise<boolean>;
-  /** Changes when navigation supersedes a pending pick, even with the same layout reference. */
-  revision?(): number;
   /** The layout reference the link holds now. */
   current(): string;
+  /** Changes when navigation supersedes a pending pick, even with the same layout reference. */
+  revision(): number;
   /**
    * Put `ref` in the link in place of the one there. `edit` leaves the rest of the page as it is;
-   * `open` is a layout picked, which starts on its first layer. `localRef`, when supplied, keeps
-   * a compact saved-layout reference current while an oversized snapshot is local-only.
+   * `open` is a layout picked, which starts on its first layer. `savedRef`, when supplied, keeps
+   * a compact saved-layout reference current while an oversized snapshot is local-only. What the
+   * address becomes is `nextAnalyzeSearch`'s to say (`analyze-search.ts`).
    */
   write(
     ref: string,
     how: 'edit' | 'open',
-    localRef?: string,
+    savedRef?: string,
     tooLarge?: boolean,
     draft?: DraftUpdate,
     localDraft?: () => string,
   ): void;
-  restore?(snapshot: { ref: string; tooLarge: boolean }, layer: number, localRef?: string): boolean;
   /** Keep an edit in this tab immediately, before its inline representation is prepared. */
-  checkpoint?(ref: string, draft?: DraftUpdate): void;
+  checkpoint(ref: string, draft?: DraftUpdate): void;
+  /** Put the layout as saved back on `layer`, or refuse and leave the address unchanged. */
+  restore(snapshot: { ref: string; tooLarge: boolean }, layer: number, localRef?: string): boolean;
+  /** Refuse a layout pick before the session leaves the current opening. */
+  canOpen(ref: string): boolean;
+  /** Commit a resolved saved pick, or leave the current address unchanged. */
+  openSaved(ref: string, snapshot: { ref: string; tooLarge: boolean }): boolean;
+  /** Whether renaming can replace an address that still needs the old saved ID. */
+  canRename(from: string, to: string, snapshot: { ref: string; tooLarge: boolean }): boolean;
+  /** Replace the old saved ID in the address with the renamed layout, if the address names it. */
+  commitRename(
+    from: string,
+    to: string,
+    snapshot: { ref: string; tooLarge: boolean },
+  ): Promise<boolean>;
   /** Hear external reference changes, such as Back, Forward, or a followed link. */
   subscribe(listener: (ref: string) => void): () => void;
 }
+
+/**
+ * The link a session can be given: a whole `LinkPort`, or in a test a stub that reads, writes and
+ * follows the link and has as much of the rest as the test needs. For a member a stub lacks, the
+ * session does what it would with a link that has nothing to say there.
+ */
+export type SessionLink = Pick<LinkPort, 'current' | 'write' | 'subscribe'> & Partial<LinkPort>;
 
 export type SessionState =
   | { status: 'opening'; opening: number }
@@ -176,7 +187,7 @@ export interface SessionPorts {
   /** Read at each use: storage changes when someone signs in, and the layout stays open. */
   storage: () => StorageAdapter;
   drafts: Drafts;
-  link: LinkPort;
+  link: SessionLink;
 }
 
 const LINK_DELAY_MS = 400;

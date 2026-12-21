@@ -184,11 +184,11 @@ export class RouterLink implements LinkPort {
       search: ((prev: RawSearch) => {
         const next = nextAnalyzeSearch(
           prev,
-          { ...request, localRef: this.localFallback },
+          { ...request, fallback: this.localFallback },
           (search) => this.tooLong(search),
         );
         this.ref = next.ref;
-        this.localFallback = next.localRef;
+        this.localFallback = next.fallback;
         tell(next, draft, (message) => toast.error(message));
         return next.search === prev ? prev : this.written(next.search);
       }) as never,

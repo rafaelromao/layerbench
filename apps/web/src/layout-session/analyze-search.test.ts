@@ -520,6 +520,108 @@ const ROWS: Row[] = [
       fallback: 'custom:saved',
     },
   },
+  {
+    name: 'a paired selection too long on both, with a saved layout given, is refused before any fallback',
+    prev: PREV,
+    write: {
+      ref: 'inline:A',
+      how: 'edit',
+      savedRef: 'custom:saved',
+      draft: { published: true, selection: { layer: 1, count: 4, current: true } },
+    },
+    tooLong: layout('inline:A'),
+    expected: {
+      search: 'unchanged',
+      ref: 'qwerty',
+      calls: ['current', 'say LAYER_TOO_LONG', 'queued', 'settled 2'],
+      fallback: null,
+    },
+  },
+  {
+    name: 'a paired selection with a draft too large, a saved layout given, is refused as too large',
+    prev: PREV,
+    write: {
+      ref: 'inline:A',
+      how: 'edit',
+      savedRef: 'custom:saved',
+      tooLarge: true,
+      draft: { published: true, selection: { layer: 1, count: 4, current: true } },
+    },
+    expected: {
+      search: 'unchanged',
+      ref: 'qwerty',
+      calls: ['current', 'queued', 'say TOO_LARGE', 'settled 2'],
+      fallback: null,
+    },
+  },
+  {
+    name: 'a draft that fits takes the saved layout the address named as the one to fall back to',
+    prev: { ...PREV, layout: 'custom:mine' },
+    write: { ref: 'inline:A', how: 'edit' },
+    expected: { search: INLINE, ref: 'inline:A', calls: [], fallback: 'custom:mine' },
+  },
+  {
+    name: 'a saved layout given is not taken to fall back to by a link that falls back to none',
+    prev: PREV,
+    write: { ref: 'inline:A', how: 'edit', savedRef: 'custom:saved' },
+    expected: { search: INLINE, ref: 'inline:A', calls: [], fallback: null },
+  },
+  {
+    name: 'a draft whose reference in the tab is still too long is refused',
+    prev: PREV,
+    write: {
+      ref: 'inline:A',
+      how: 'edit',
+      localDraft: 'local-draft:L',
+      draft: { published: true },
+    },
+    tooLong: layout('inline:A', 'local-draft:L'),
+    expected: {
+      search: 'unchanged',
+      ref: 'qwerty',
+      calls: ['local', 'say DRAFT_TOO_LONG'],
+      fallback: null,
+    },
+  },
+  {
+    name: 'an edit to a reference that is no draft takes no saved layout given',
+    prev: PREV,
+    write: { ref: 'colemak', how: 'edit', savedRef: 'custom:saved' },
+    expected: { search: { ...PREV, layout: 'colemak' }, ref: 'colemak', calls: [], fallback: null },
+  },
+  {
+    name: 'a paired selection of the layer named, too long, says so before refusing a saved layout too long',
+    prev: PREV,
+    write: {
+      ref: 'inline:A',
+      how: 'edit',
+      savedRef: 'custom:saved',
+      draft: { published: true, selection: { layer: 2, count: 4, current: true } },
+    },
+    tooLong: layout('inline:A', 'custom:saved'),
+    expected: {
+      search: 'unchanged',
+      ref: 'qwerty',
+      calls: ['current', 'say LAYER_TOO_LONG', 'queued', 'say SAVED_TOO_LONG', 'settled 2'],
+      fallback: null,
+    },
+  },
+  {
+    name: 'a paired selection of the layer named, too long, says so before refusing with nothing to fall back to',
+    prev: PREV,
+    write: {
+      ref: 'inline:A',
+      how: 'edit',
+      draft: { published: true, selection: { layer: 2, count: 4, current: true } },
+    },
+    tooLong: layout('inline:A'),
+    expected: {
+      search: 'unchanged',
+      ref: 'qwerty',
+      calls: ['current', 'say LAYER_TOO_LONG', 'queued', 'say DRAFT_TOO_LONG', 'settled 2'],
+      fallback: null,
+    },
+  },
 ];
 
 /** The reference of a draft that never fits, written after each row to see what it falls back to. */
@@ -620,8 +722,8 @@ function throughTheFunction(row: Row): Outcome {
     draft: draftOf(draft, calls),
     localDraft: localDraftOf(localDraft, calls),
   };
-  const localRef = fallbackForWrite(row.opened ?? null, write);
-  const next = nextAnalyzeSearch(row.prev, { ...write, localRef }, tooLong);
+  const fallback = fallbackForWrite(row.opened ?? null, write);
+  const next = nextAnalyzeSearch(row.prev, { ...write, fallback }, tooLong);
   const reports: string[] = [];
   for (const told of next.told) {
     if ('message' in told) calls.push(said(told.message));
@@ -637,7 +739,7 @@ function throughTheFunction(row: Row): Outcome {
   const probe = { ref: PROBE, how: 'edit' as const };
   const after = nextAnalyzeSearch(
     next.search,
-    { ...probe, localRef: fallbackForWrite(next.localRef, probe) },
+    { ...probe, fallback: fallbackForWrite(next.fallback, probe) },
     tooLong,
   );
   return {
@@ -659,5 +761,30 @@ describe('One write of the link, as the function makes it', () => {
 describe('One write of the link, through the router', () => {
   it.each(ROWS)('$name', async (row) => {
     expect(await throughRouterLink(row)).toEqual(row.expected);
+  });
+
+  it('knows each search it writes for its own when it lands, and nothing it refuses', () => {
+    vi.spyOn(toast, 'error').mockImplementation(() => {});
+    for (const row of ROWS) {
+      let returned: RawSearch | undefined;
+      let apply = false;
+      const link = new RouterLink(
+        row.prev.layout ?? '',
+        row.prev,
+        (opts) => {
+          if (!apply) return;
+          const update = opts.search as unknown as (prev: RawSearch) => RawSearch;
+          returned = update(row.prev);
+        },
+        budgetOf(row),
+      );
+      if (row.opened !== undefined) {
+        link.openSaved(row.opened, { ref: row.prev.layout ?? '', tooLarge: false });
+      }
+      apply = true;
+      const { ref, how, savedRef, tooLarge, draft, localDraft } = row.write;
+      link.write(ref, how, savedRef, tooLarge, draftOf(draft, []), localDraftOf(localDraft, []));
+      expect(link.acknowledge(returned as RawSearch), row.name).toBe(returned !== row.prev);
+    }
   });
 });

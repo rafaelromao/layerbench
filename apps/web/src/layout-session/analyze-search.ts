@@ -36,7 +36,7 @@ export interface AnalyzeWrite {
 
 /** A write, with the saved layout the link falls back to when the address is read. */
 export interface AnalyzeRequest extends AnalyzeWrite {
-  localRef: string | null;
+  fallback: string | null;
 }
 
 /** Something a write tells once the address is settled: the user a message, or a paired selection the layer it landed on. */
@@ -53,7 +53,7 @@ export interface NextAnalyzeSearch {
   /** Whether to tell the draft, after the rest, that the address took it. */
   published: boolean;
   /** The saved layout to fall back to from now on. */
-  localRef: string | null;
+  fallback: string | null;
 }
 
 /**
@@ -62,8 +62,8 @@ export interface NextAnalyzeSearch {
  * saved layout given replaces it, a saved layout written replaces it too, and a layout picked
  * forgets it.
  */
-export function fallbackForWrite(localRef: string | null, write: AnalyzeWrite): string | null {
-  let next = localRef;
+export function fallbackForWrite(fallback: string | null, write: AnalyzeWrite): string | null {
+  let next = fallback;
   if (next !== null && write.savedRef !== undefined) next = write.savedRef;
   if (next !== null && (write.how === 'open' || customId(write.ref) !== null)) {
     next = customId(write.ref) !== null ? write.ref : null;
@@ -89,14 +89,14 @@ export function nextAnalyzeSearch(
   const { ref, how, savedRef, draft, localDraft } = request;
   let tooLarge = request.tooLarge ?? false;
   let held = ref;
-  let fallback = request.localRef;
+  let fallback = request.fallback;
   const told: Told[] = [];
   const result = (search: RawSearch, published = false): NextAnalyzeSearch => ({
     search,
     ref: held,
     told,
     published,
-    localRef: fallback,
+    fallback,
   });
   const refused = (message?: string): NextAnalyzeSearch => {
     held = parseParams(prev).layoutRef;
@@ -117,7 +117,9 @@ export function nextAnalyzeSearch(
   const paired = selection?.current() ?? false;
   const draftLayer = paired ? undefined : draft?.resolveLayer?.(previousLayer);
   const previousLayout = typeof prev.layout === 'string' ? prev.layout : null;
-  const localRef =
+  // The saved layout a draft that does not fit is kept under: the one the link falls back to, or
+  // the one the address names.
+  const savedLayout =
     fallback ??
     (previousLayout !== null && customId(previousLayout) !== null ? previousLayout : null);
   let candidate: RawSearch = { ...prev, layout: ref };
@@ -157,7 +159,7 @@ export function nextAnalyzeSearch(
     candidate = selected;
   }
   if (tooLong(candidate) || tooLarge) {
-    const saved = savedRef ?? localRef;
+    const saved = savedRef ?? savedLayout;
     if (saved === null) {
       return refused(tooLarge ? LAYOUT_TOO_LARGE_MESSAGE : DRAFT_TOO_LONG_MESSAGE);
     }
@@ -172,7 +174,7 @@ export function nextAnalyzeSearch(
     told.push({ message: tooLarge ? LAYOUT_TOO_LARGE_MESSAGE : LOCAL_ONLY_TOO_LONG_MESSAGE });
     return result(localOnly);
   }
-  if (localRef !== null) fallback = localRef;
+  if (savedLayout !== null) fallback = savedLayout;
   return result(candidate, draft !== undefined);
 }
 
