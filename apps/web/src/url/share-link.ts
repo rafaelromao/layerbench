@@ -4,6 +4,7 @@ import type { RawSearch } from './params.js';
 import {
   isInlineRef,
   MAX_SHARE_TARGET_CHARS,
+  MAX_STORED_TARGET_CHARS,
   parseShareTarget,
   type ShareSide,
   type ShareTarget,
@@ -154,7 +155,15 @@ async function verifyLayouts(target: ShareTarget): Promise<ShareTargetResult> {
   return { ok: true, target };
 }
 
-/** A target as a short link stores it (`/analyze?…`), read and checked down to its layouts. */
+/** A short link returned by the Worker. Bound the original record before discarding settings. */
+export async function openStoredShare(path: string): Promise<ShareTargetResult> {
+  if (path.length > MAX_STORED_TARGET_CHARS)
+    return { ok: false, error: 'The stored share link is too large.' };
+  const parsed = readShareTarget(path);
+  return parsed.ok ? verifyLayouts(parsed.target) : parsed;
+}
+
+/** Check a newly generated link before publication, accepting only the current format. */
 export async function verifyShareTarget(path: string): Promise<ShareTargetResult> {
   const parsed = parseShareTarget(path);
   return parsed.ok ? verifyLayouts(parsed.target) : parsed;

@@ -6,6 +6,7 @@ import { encodeShareTarget, type ShareTarget } from './share-contract.js';
 import {
   openedSearch,
   openShareAddress,
+  openStoredShare,
   shareLink,
   shareTargetFromHref,
   verifyShareTarget,
@@ -193,4 +194,10 @@ it('still validates the original size, duplicate settings and remaining layout d
   ]) {
     expect((await openShareAddress(`/analyze?corpus=x&${tail}`, ORIGIN, '/')).ok).toBe(false);
   }
+});
+
+it('bounds the stored record before discarding a legacy rule snapshot', async () => {
+  const target = '/analyze?layout=qwerty&share=1#rulesSnapshot=v1.';
+  expect((await openStoredShare(target.padEnd(48 * 1024, 'x'))).ok).toBe(true);
+  expect((await openStoredShare(target.padEnd(48 * 1024 + 1, 'x'))).ok).toBe(false);
 });
