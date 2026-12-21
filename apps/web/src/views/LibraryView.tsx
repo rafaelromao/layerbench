@@ -101,12 +101,13 @@ import { useCorpora } from './useCorpora.js';
 /** Where a layout on a board of its own is filed among the boards. */
 const CUSTOM_BOARD = 'custom';
 
-function boardOf(layout: Layout | undefined): string {
-  return layout && 'preset' in layout.geometry ? layout.geometry.preset : CUSTOM_BOARD;
+function boardOf(layout: Layout | undefined, preset?: string): string {
+  const id = preset ?? (layout && 'preset' in layout.geometry ? layout.geometry.preset : undefined);
+  return id && GEOMETRY_PRESET_IDS.includes(id) ? id : CUSTOM_BOARD;
 }
 
 function boardLabel(id: string): string {
-  if (id === CUSTOM_BOARD || !GEOMETRY_PRESET_IDS.includes(id)) return 'Other boards';
+  if (id === CUSTOM_BOARD) return 'Other boards';
   // Every columnar board is split; the prefix only lengthens a list of them.
   return getGeometryPreset(id).name.replace(/^Split columnar /, '');
 }
@@ -743,7 +744,7 @@ export function LibraryView() {
         ]
           .filter(Boolean)
           .join(' · '),
-        board: entry.geometry ?? boardOf(customLayouts.get(entry.id)),
+        board: boardOf(customLayouts.get(entry.id), entry.geometry),
         // One not read yet, or that will not compile, is in no category.
         category: customCompiled.has(entry.id)
           ? layoutCategory(customLayouts.get(entry.id) as Layout)
@@ -781,16 +782,16 @@ export function LibraryView() {
     [listed, hideBundled, hideCustom, hideCommunity],
   );
 
-  // The boards the listed layouts are on, in the order the presets are offered, each with how
-  // many layouts it has; only shown boards are listed, and only listed layouts are scored.
+  // Keep the full board list selectable even when the chosen sources have no matching layouts.
   const hiddenBoards = useSession((s) => s.hiddenBoards);
   const boards: BoardChoice[] = useMemo(() => {
     const counts = new Map<string, number>();
     for (const item of pool) counts.set(item.board, (counts.get(item.board) ?? 0) + 1);
-    const order = [...GEOMETRY_PRESET_IDS, CUSTOM_BOARD];
-    return [...counts]
-      .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
-      .map(([id, count]) => ({ id, label: boardLabel(id), count }));
+    return [...GEOMETRY_PRESET_IDS, CUSTOM_BOARD].map((id) => ({
+      id,
+      label: boardLabel(id),
+      count: counts.get(id) ?? 0,
+    }));
   }, [pool]);
   // The categories, each with how many layouts it has, the same way.
   const hiddenCategories = useSession((s) => s.hiddenCategories);

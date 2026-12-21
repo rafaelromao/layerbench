@@ -4,6 +4,8 @@ import {
   compileLayout,
   declaredLanguages,
   forRanking,
+  GEOMETRY_PRESET_IDS,
+  getGeometryPreset,
   getPreset,
   homeRowLetters,
   LANGUAGE_PROFILES,
@@ -935,6 +937,43 @@ describe('Rank and filter', () => {
 });
 
 describe('Choosing which boards are listed', () => {
+  it('remembers a board choice made while its source is hidden', async () => {
+    const user = userEvent.setup();
+    const storage = freshStorage();
+    await savePlain(storage, 'mine', { name: 'Mine', geometry: OWN_BOARD });
+    renderRoute(LIBRARY, { storage });
+    await screen.findByRole('heading', { name: 'Mine', level: 3 });
+    await openRanking();
+    const custom = screen.getByRole('checkbox', { name: /^Custom layouts/ });
+    const boards = within(screen.getByRole('group', { name: 'Boards' }));
+    const board = (count: number) =>
+      boards.getByRole('checkbox', { name: `3×5 + 3 thumbs (36) (${count})` });
+
+    await user.click(custom);
+    await user.click(board(0));
+    expect(boards.getByRole('checkbox', { name: 'All' })).toBePartiallyChecked();
+    await user.click(custom);
+    expect(board(1)).not.toBeChecked();
+    expect(listed('Mine')).toBeNull();
+
+    await user.click(custom);
+    await user.click(boards.getByRole('checkbox', { name: 'All' }));
+    expect(board(0)).toBeChecked();
+    await user.click(custom);
+    expect(listed('Mine')).toBeInTheDocument();
+  });
+
+  it('counts a layout with an unknown preset under Other boards', async () => {
+    const user = userEvent.setup();
+    const storage = freshStorage();
+    await savePlain(storage, 'unknown', { geometry: { preset: 'unknown' } });
+    renderRoute(LIBRARY, { storage });
+    await screen.findByRole('heading', { name: 'Plain', level: 3 });
+    await openRanking();
+    await user.click(screen.getByRole('checkbox', { name: 'Other boards (1)' }));
+    expect(listed('Plain')).toBeNull();
+  });
+
   it('lists only the layouts on the boards chosen, and remembers the choice', async () => {
     const user = userEvent.setup();
     renderRoute(LIBRARY, { storage: freshStorage() });
@@ -1039,8 +1078,22 @@ describe('Choosing which boards are listed', () => {
     expect(
       screen.getByText('No layout is left by the choices in Rank and filter.'),
     ).toBeInTheDocument();
-    // No layout is on any board: a Boards group with only its All box would do nothing.
-    expect(screen.queryByRole('group', { name: 'Boards' })).toBeNull();
+    const boards = within(screen.getByRole('group', { name: 'Boards' }));
+    const [all, ...choices] = boards.getAllByRole('checkbox');
+    expect(all).toHaveAccessibleName('All');
+    const labels = GEOMETRY_PRESET_IDS.map((id) =>
+      getGeometryPreset(id).name.replace(/^Split columnar /, ''),
+    );
+    labels.push('Other boards');
+    expect(choices).toHaveLength(labels.length);
+    for (const [index, choice] of choices.entries()) {
+      expect(choice).toHaveAccessibleName(`${labels[index]} (0)`);
+      expect(choice).toBeEnabled();
+    }
+    await user.click(all);
+    for (const choice of choices) expect(choice).not.toBeChecked();
+    await user.click(all);
+    for (const choice of choices) expect(choice).toBeChecked();
   });
 
   it('leaves the community layouts to their own switch, so only the custom ones are listed once both are off', async () => {
