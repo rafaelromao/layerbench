@@ -28,6 +28,14 @@ function randomId(): string {
   return id;
 }
 
+/**
+ * A recorded block that stops creation and resolution: any but `daily-limit`, which only earlier
+ * versions record and which this one leaves to the day's counter (README → Daily creation limit).
+ * `IS NOT` keeps a block with no reason, set by hand, a stop. The columns are the budget row's,
+ * unqualified: no other table the queries read has them.
+ */
+const stopped = `(blocked_at IS NOT NULL AND block_reason IS NOT 'daily-limit')`;
+
 // Reuse the admission decision for the insert and for classifying a refusal. The batch is
 // transactional. The trigger counts only successful inserts.
 const gate = `
@@ -36,7 +44,7 @@ const gate = `
   gate AS (
     SELECT s.id, s.target, day, creates,
       CASE
-        WHEN blocked_at IS NOT NULL THEN 'blocked'
+        WHEN ${stopped} THEN 'blocked'
         WHEN s.id IS NOT NULL THEN 'replay'
         WHEN (SELECT count(*) FROM snapshots
               WHERE account_id = attempt.account_id AND created_day = day) >= ${accountDailyLimit}
@@ -90,7 +98,7 @@ export async function tripBlock(db: SnapshotDb, reason: string, onAlert?: OnAler
   const { results } = await db
     .prepare(
       `UPDATE snapshot_budget SET blocked_at = unixepoch(), block_reason = ?
-       WHERE singleton = 1 AND blocked_at IS NULL RETURNING blocked_at`,
+       WHERE singleton = 1 AND NOT ${stopped} RETURNING blocked_at`,
     )
     .bind(reason)
     .all<{ blocked_at: number }>();
@@ -165,7 +173,7 @@ interface OpenRow {
 const dayInSql = '(unixepoch() / 86400)';
 // The budget row always answers, so a block is seen even for an unknown ID.
 const lookup = `SELECT s.target AS target, coalesce(s.access_day >= ${dayInSql}, 0) AS recorded,
-                       b.blocked_at AS blocked
+                       iif(${stopped}, blocked_at, NULL) AS blocked
                 FROM snapshot_budget b
                 LEFT JOIN snapshots s ON s.id = ? AND s.target IS NOT NULL
                 WHERE b.singleton = 1`;

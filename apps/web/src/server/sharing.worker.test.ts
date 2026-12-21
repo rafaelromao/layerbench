@@ -625,8 +625,8 @@ it('stops creation and resolution at capacity, on a full day too, until the owne
     .run();
   await keepBudget(async () => {
     for (const [creates, accounts] of [
-      [0, ['full-82', 'full-83']],
-      [100, ['full-84', 'full-85']],
+      [0, ['full-87', 'full-88']],
+      [100, ['full-89', 'full-90']],
     ] as const) {
       await db
         .prepare(
@@ -651,6 +651,68 @@ it('stops creation and resolution at capacity, on a full day too, until the owne
     }
   });
   expect((await resolve('full82', '192.0.2.82')).status).toBe(200);
+});
+
+it('lets a daily-limit block left by an earlier version stop nothing, and records capacity over it', async () => {
+  const db = await runtime.getD1Database('SHARES');
+  await db
+    .prepare(
+      `INSERT INTO snapshots (id, target, created_day) VALUES ('left91', ?, unixepoch() / 86400 - 1)`,
+    )
+    .bind(target)
+    .run();
+  await keepBudget(async () => {
+    await db
+      .prepare(
+        `UPDATE snapshot_budget SET create_day = unixepoch() / 86400, creates = 0,
+         blocked_at = unixepoch() - 86400, block_reason = 'daily-limit'`,
+      )
+      .run();
+    await warnings();
+    expect((await resolve('left91', '192.0.2.91')).status).toBe(200);
+    expect((await create(await signIn('left-91'))).status).toBe(201);
+    expect(await warnings()).toEqual([]);
+
+    await db.prepare('UPDATE snapshot_budget SET active = 2500').run();
+    const refused = await create(await signIn('left-92'));
+    expect(refused.status).toBe(503);
+    expect(await refused.json()).toEqual({ error: 'blocked' });
+    expect(await db.prepare('SELECT block_reason FROM snapshot_budget').first('block_reason')).toBe(
+      'capacity',
+    );
+    expect(await warnings()).toEqual([['layerbench.snapshot.blocked']]);
+    expect((await resolve('left91', '192.0.2.91')).status).toBe(503);
+  });
+});
+
+it('keeps a block set by hand, with no reason or another one, a stop for creation and resolution', async () => {
+  const db = await runtime.getD1Database('SHARES');
+  await db
+    .prepare(
+      `INSERT INTO snapshots (id, target, created_day) VALUES ('hand93', ?, unixepoch() / 86400 - 1)`,
+    )
+    .bind(target)
+    .run();
+  await keepBudget(async () => {
+    for (const reason of [null, 'manual']) {
+      await db
+        .prepare('UPDATE snapshot_budget SET blocked_at = unixepoch(), block_reason = ?')
+        .bind(reason)
+        .run();
+      await warnings();
+      for (const response of [
+        await create(await signIn('hand-93')),
+        await resolve('hand93', '192.0.2.93'),
+      ]) {
+        expect(response.status).toBe(503);
+        expect(await response.json()).toEqual({ error: 'blocked' });
+      }
+      expect(
+        await db.prepare('SELECT block_reason FROM snapshot_budget').first('block_reason'),
+      ).toBe(reason);
+      expect(await warnings()).toEqual([]);
+    }
+  });
 });
 
 it('drains a full eligible population in five indexed, bounded cleanup batches', async () => {
