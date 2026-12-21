@@ -393,7 +393,9 @@ function misreportsOf(rule: z.output<typeof RuleFields>): Fault[] {
       path: ['bands', 'labels'],
       message: `${bounds.length} bounds make ${bounds.length + 1} bands, and each needs a label: give ${bounds.length + 1}, not ${labels.length}`,
     });
-  if (rule.source === 'stat' && !(STAT_KEYS as readonly string[]).includes(rule.stat ?? ''))
+  // The engine takes a ratio as one before it looks at the source: only another stat rule reads it.
+  const readsStat = rule.source === 'stat' && rule.aggregate !== 'ratio';
+  if (readsStat && !(STAT_KEYS as readonly string[]).includes(rule.stat ?? ''))
     faults.push({
       path: ['stat'],
       message:

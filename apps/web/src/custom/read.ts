@@ -98,10 +98,16 @@ const NOUN: Record<Collection, string> = {
   proposals: 'proposed change',
 };
 
+/** Where a faulty document of a collection is opened to be fixed: only rule sets are read so. */
+const FIXED_IN: Partial<Record<Collection, string>> = { rulesets: 'Rules' };
+
 /** What to tell someone a custom document did not open: the same words for every collection. */
 export function customError(collection: Collection, id: string, failure: CustomFailure): string {
   const what = `${NOUN[collection]} ${id}`;
   if (failure.status === 'missing') return `${what} is not saved here`;
-  if (failure.status === 'faulty') return `${what} needs fixing before it is used: ${failure.why}`;
+  if (failure.status === 'faulty') {
+    const where = FIXED_IN[collection];
+    return `${what} needs fixing${where ? ` in ${where}` : ''} before it is used: ${failure.why}`;
+  }
   return `${what} cannot be read: ${failure.why}`;
 }

@@ -348,8 +348,9 @@ describe('a rule set that would misreport', () => {
     expect(told([{ id: 'r', source: 'stat', enabled: false, stat: 'nope' }])).toContain(
       '→ at rules[0].stat',
     );
-    // Only a stat rule reads it.
+    // Only a stat rule reads it, and not one that is a ratio, which the engine takes as a ratio.
     expect(told([{ id: 'r', source: 'ngram', stat: 'nope' }])).toBe('');
+    expect(told([{ id: 'r', source: 'stat', aggregate: 'ratio', stat: 'nope' }])).toBe('');
   });
 
   it('knows every stat the engine computes, and no other', () => {

@@ -128,6 +128,6 @@ describe('reading a custom document', () => {
         written: getPreset('layouts_doc'),
         why: 'bounds go up',
       }),
-    ).toBe('rule set mine needs fixing before it is used: bounds go up');
+    ).toBe('rule set mine needs fixing in Rules before it is used: bounds go up');
   });
 });

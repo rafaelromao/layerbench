@@ -225,6 +225,23 @@ describe('rule set editing', () => {
     );
   });
 
+  it('compares the id as it is written into the rule', () => {
+    const added = rulesReducer(
+      { ...start(), composer: { ...NEW_COMPOSER, id: 'my rule' } },
+      { type: 'composerAddRule' },
+    );
+    expect(added.ruleSet.rules.at(-1)?.id).toBe('my-rule');
+    const again = rulesReducer(
+      { ...added, composer: { ...NEW_COMPOSER, id: 'My Rule' } },
+      { type: 'composerAddRule' },
+    );
+    expect(again.ruleSet.rules).toHaveLength(added.ruleSet.rules.length);
+    expect(again.composerError).toMatch(/^Not added: the set has a rule my-rule already/);
+    // A set loaded starts with no message.
+    const loaded = rulesReducer(again, { type: 'load', ruleSet: start().ruleSet, ref: 'x' });
+    expect(loaded.composerError).toBeNull();
+  });
+
   it('gives a composed rule with no id one the set does not have', () => {
     const custom = rulesReducer(start(), { type: 'composerAddRule' });
     expect(custom.ruleSet.rules.at(-1)?.id).toBe('custom_1');

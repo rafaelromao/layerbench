@@ -214,11 +214,29 @@ describe('A custom rule set named by a link', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(
-      'Could not analyze: rule set steep needs fixing before it is used:',
+      'Could not analyze: rule set steep needs fixing in Rules before it is used:',
     );
     expect(alert).toHaveTextContent(`0.5 is not above 1 → at rules[${sfb}].bands.bounds[1]`);
     await pause(300);
     expect(client.analyses).toHaveLength(0);
+  });
+
+  it('that needs fixing is said so in Compare and the Library', async () => {
+    const { storage } = await withChanged('steep', steepSfb);
+    const compare = renderRoute('/compare?layout=qwerty&b=colemak&rules=custom:steep', {
+      client: new RecordingClient(),
+      storage,
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'rule set steep needs fixing in Rules before it is used',
+    );
+    compare.unmount();
+
+    renderRoute('/library?sample=1000&rules=custom:steep', {
+      client: new RecordingClient(),
+      storage,
+    });
+    await rankingSays(/Could not score the layouts: rule set steep needs fixing in Rules/);
   });
 
   it('that is not saved here is said so in Compare and the Library', async () => {
@@ -380,6 +398,55 @@ describe('The Rules page', () => {
     await waitFor(() => expect(screen.queryByText('SFB again')).not.toBeInTheDocument());
     expect(screen.getByLabelText('Enable Same finger bigrams')).not.toBeChecked();
     expect(screen.queryByRole('alert', { name: 'Problems to fix' })).not.toBeInTheDocument();
+  });
+
+  it('shows each of two rules of one id with its own bounds once the other is removed', async () => {
+    const user = userEvent.setup();
+    const { storage } = await withChanged('twice', (r) =>
+      r.id === 'sfb'
+        ? [
+            { ...r, score: { weight: 2 } },
+            {
+              ...r,
+              label: 'SFB again',
+              bands: { ...r.bands, bounds: [0.6, 1.2] },
+              score: { weight: 5 },
+            },
+          ]
+        : r,
+    );
+    renderRoute('/rules?rules=custom:twice', { storage });
+    await screen.findByText('SFB again');
+    expect(screen.getByLabelText('Band bounds for SFB again')).toHaveValue('0.6, 1.2');
+    expect(screen.getByLabelText('Score weight for SFB again')).toHaveValue(5);
+
+    await user.click(screen.getByLabelText('Remove Same finger bigrams'));
+    await waitFor(() => expect(screen.queryByText('Same finger bigrams')).not.toBeInTheDocument());
+    // Its row takes the place of the one removed, and still shows its own bounds and weight.
+    expect(screen.getByLabelText('Band bounds for SFB again')).toHaveValue('0.6, 1.2');
+    expect(screen.getByLabelText('Score weight for SFB again')).toHaveValue(5);
+  });
+
+  it('opens a set saved with a rule the engine could not analyze, which is fixed by turning it off', async () => {
+    const user = userEvent.setup();
+    const { storage } = await withChanged('skips', (r) =>
+      r.id === 'sfs' ? { ...r, ngram: { n: 2, skip: 4 } } : r,
+    );
+    renderRoute('/rules?rules=custom:skips', { storage });
+    await screen.findByText('Same finger skipgrams');
+
+    expect(screen.getByRole('alert', { name: 'Problems to fix' })).toHaveTextContent(
+      'Same finger skipgrams, ngram.skip: a skipgram skips 1, 2 or 3 keys, not 4',
+    );
+    await user.click(screen.getByLabelText('Enable Same finger skipgrams'));
+    expect(screen.queryByRole('alert', { name: 'Problems to fix' })).not.toBeInTheDocument();
+    const name = screen.getByLabelText('Rule set name');
+    await user.clear(name);
+    await user.type(name, 'skips');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await toastShown(/^Saved rule set skips$/);
+    const rules = (await storage.get('rulesets', 'skips'))?.doc.rules as Rule[];
+    expect(rules.find((r) => r.id === 'sfs')?.enabled).toBe(false);
   });
 
   it('does not save a rule ticked on that the engine could not analyze', async () => {

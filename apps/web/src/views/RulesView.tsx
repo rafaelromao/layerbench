@@ -347,10 +347,7 @@ export function RulesView() {
           {problems.length > 0 && (
             <div role="alert" aria-label="Problems to fix" className="alert alert-warning text-sm">
               <div>
-                <p>
-                  This rule set has {problemCount} to fix before it can be saved, and it is not
-                  analyzed until it is saved fixed:
-                </p>
+                <p>This rule set has {problemCount} to fix before it can be saved or analyzed:</p>
                 <ul className="list-disc pl-5">
                   {problems.map((p, i) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: two problems may read alike
@@ -508,6 +505,9 @@ export function RulesView() {
                       </td>
                       <td data-label="Bands">
                         <input
+                          // Keyed by what it shows too: a row that takes another's place, the
+                          // other removed, shows its own rule's bounds, not the removed one's.
+                          key={boundsText(rule)}
                           aria-label={`Band bounds for ${rule.label ?? rule.id}`}
                           placeholder="e.g. 0.5, 1, 1.5"
                           className="input input-xs input-bordered w-40 font-mono"
@@ -517,6 +517,7 @@ export function RulesView() {
                       </td>
                       <td data-label="Weight">
                         <input
+                          key={rule.score?.weight ?? 0}
                           type="number"
                           step="0.5"
                           min="0"
