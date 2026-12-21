@@ -1,12 +1,10 @@
 import {
-  type AnalysisSettings,
   BUNDLED_LAYOUTS,
   type CompiledLayout,
   type CorpusManifest,
   coverLanguage,
   documentMissing,
   type LanguageCoverage,
-  type Layout,
   languagesToJudge,
   layoutLanguageCoverage,
   nameTaken,
@@ -110,6 +108,7 @@ import { MissingKeysTray } from './MissingKeysTray.js';
 import { type CopyName, ProposeDialog, type ProposeOutcome } from './ProposeDialog.js';
 import { playFrames } from './playback.js';
 import { SubmitDialog } from './SubmitDialog.js';
+import { useShownReport } from './use-shown-report.js';
 
 /** Built once: a reducer rebuilt on every render would reset the editor's history. */
 const undoableEditReducer = undoable(editReducer);
@@ -276,81 +275,33 @@ export function Workbench({
   const loading = analysis.loading || settings.status === 'reading';
   const analysisError = settings.error ?? analysis.error;
 
-  /** The last report that landed, and the layout and settings it was made on. */
-  const [landed, setLanded] = useState<{
-    report: ReportDTO;
-    layout: Layout;
-    settings: AnalysisSettings | null;
-  } | null>(null);
-  const readyNow = useRef(ready);
-  readyNow.current = ready;
-  const layoutNow = useRef(state.layout);
-  layoutNow.current = state.layout;
-  useEffect(() => {
-    // A report lands only for the request still standing, so it is of the layout now on screen.
-    if (report && !report.provisional) {
-      setLanded({ report, layout: layoutNow.current, settings: readyNow.current });
-    }
-  }, [report]);
-
-  // A swap changes which key types which symbol, nothing else, so the tables already typed can be
-  // re-scored in milliseconds — as long as they are of the layout the swap was made on.
-  const [estimate, setEstimate] = useState<{
-    report: ReportDTO;
-    layout: Layout;
-    settings: AnalysisSettings;
-  } | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new edit can ask for an estimate; a report landing later must not
-  useEffect(() => {
-    const last = state.lastEdit;
-    // Re-scoring exchanges two keys of one layer: a swap across layers waits for the analysis.
-    if (last?.status !== 'landed' || last.edit.kind !== 'swap' || last.edit.toLayer) return;
-    if (!landed || landed.layout !== last.before || landed.settings !== ready) return;
-    const swap = last.edit;
-    const layerIdx = state.compiled.layerIndex.get(swap.layer);
-    const posA = state.compiled.keyIndex.get(swap.from);
-    const posB = state.compiled.keyIndex.get(swap.to);
-    if (layerIdx === undefined || posA === undefined || posB === undefined || !ready) return;
-    let cancelled = false;
-    const layout = state.layout;
-    client
-      .relabel({
-        baseKey: landed.report.key,
-        layout: toCanonicalJson(layout),
-        layerIdx,
-        posA,
-        posB,
-        settings: ready,
-      })
-      .then((dto) => {
-        if (!cancelled && dto) setEstimate({ report: dto, layout, settings: ready });
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [state.lastEdit]);
-
-  // Of this layout, on these settings: one made on rules changed since is the last there was.
-  const current = landed !== null && landed.layout === state.layout && landed.settings === ready;
-  const provisional = !current && estimate !== null && estimate.layout === state.layout;
   /**
-   * What the numbers show: the analysis of this layout, an estimate of it, or the last there was.
-   * None while a custom rule set is read, or when it will not open: the set before's would stand in.
+   * What the numbers show: the analysis of this layout, an estimate of it after a swap, or the last
+   * there was (`useShownReport`). None while a custom rule set is read, or when it will not open:
+   * the set before's would stand in. Its two effects, a report landing and an edit asking for an
+   * estimate, run here, before the link's below, as they did when they were written in this
+   * component.
    */
-  const shown =
-    settings.status !== 'read'
-      ? null
-      : provisional && estimate
-        ? estimate.report
-        : (landed?.report ?? report);
-  const stale = shown !== null && !current && !provisional;
+  const {
+    shown,
+    current,
+    provisional,
+    stale,
+    rules: shownRules,
+  } = useShownReport({
+    read: settings.status === 'read',
+    layout: state.layout,
+    compiled: state.compiled,
+    lastEdit: state.lastEdit,
+    settings: ready,
+    report,
+    client,
+  });
   /**
    * Where the badges of Effort and SFB lead. Not while the numbers shown, the last analysis or an
    * estimate made from it, were rated on other rules than the link now names: they are on a ruler
    * the link no longer names. An edit of the layout leaves the rules, and so the link, alone.
    */
-  const shownRules = provisional && estimate ? estimate.settings.rules : landed?.settings?.rules;
   const ruler = rulerShown(settings.linked.rules, shownRules, ready?.rules);
 
   // ------------------------------------------------------------------ the link
@@ -1200,7 +1151,7 @@ export function Workbench({
   const measureLanguages = async () => {
     const measured = state.layout;
     const verdicts = await measureLanguagesOf(client, measured);
-    if (layoutNow.current !== measured) {
+    if (editorState.current.layout !== measured) {
       throw new Error('The layout changed while its languages were measured: measure them again.');
     }
     if (verdicts.some((v) => v.kind === 'added')) {
