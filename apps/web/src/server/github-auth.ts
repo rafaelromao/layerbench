@@ -30,6 +30,7 @@ import {
   targetOf,
 } from './library.js';
 import { client, LIBRARY_REPO } from './pull-request.js';
+import { readBody } from './request-body.js';
 import {
   checkSubmission,
   MAX_LAYOUT_BYTES,
@@ -555,13 +556,16 @@ function allowedOrigin(request: Request, env: AuthEnv): string | null {
   return allowed.includes(origin) ? origin : null;
 }
 
-/** The JSON object a request carries, or null for anything else. */
+/**
+ * The JSON object a request carries, or null for anything else, a body over `max` bytes included,
+ * which is not read past the limit. A body that breaks while it is read fails the request.
+ */
 async function bodyOf(request: Request, max: number): Promise<Record<string, unknown> | null> {
-  if (Number(request.headers.get('Content-Length') ?? 0) > max) return null;
-  const text = await request.text();
-  if (text.length > max) return null;
+  const bytes = await readBody(request, max);
+  if (!bytes) return null;
   try {
-    const value: unknown = JSON.parse(text);
+    // As a Request's own `text()` reads it: UTF-8, U+FFFD for a byte it cannot read, no BOM.
+    const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
     return value && typeof value === 'object' && !Array.isArray(value)
       ? (value as Record<string, unknown>)
       : null;

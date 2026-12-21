@@ -1,4 +1,5 @@
 import { type AuthEnv, sharingAccount } from '../apps/web/src/server/github-auth.js';
+import { readBody } from '../apps/web/src/server/request-body.js';
 import { MAX_STORED_TARGET_CHARS, parseShareTarget } from '../apps/web/src/url/share-contract.js';
 import { type BlockAlertEnv, sendBlockAlert } from './block-alert.js';
 import {
@@ -31,32 +32,17 @@ function freshKey(key: string): boolean {
   return age <= 2 * dayMs && age >= -300_000;
 }
 
+/** The creation a request carries, or null for anything else: a body over the limit, unread. */
 async function readCreation(request: Request): Promise<Record<string, unknown> | null> {
   if (
-    request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !==
-      'application/json' ||
-    Number(request.headers.get('Content-Length')) > maxBodyBytes ||
-    !request.body
+    request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json'
   )
     return null;
 
-  const reader = request.body.getReader();
-  const buffer = new Uint8Array(maxBodyBytes);
-  let size = 0;
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (size + value.byteLength > maxBodyBytes) {
-        await reader.cancel();
-        return null;
-      }
-      buffer.set(value, size);
-      size += value.byteLength;
-    }
-    const parsed: unknown = JSON.parse(
-      new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, size)),
-    );
+    const bytes = await readBody(request, maxBodyBytes);
+    if (!bytes) return null;
+    const parsed: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
     const body = parsed as Record<string, unknown>;
     if (Object.keys(body).some((key) => !['session', 'target', 'idempotencyKey'].includes(key)))
@@ -64,8 +50,6 @@ async function readCreation(request: Request): Promise<Record<string, unknown> |
     return body;
   } catch {
     return null;
-  } finally {
-    reader.releaseLock();
   }
 }
 
