@@ -47,18 +47,21 @@ export type Num = Extract<NumCond, number | string>;
 /** Set membership: a value, a list, or `{ in: [...] }`. */
 export type SetCond = NonNullable<PredicateLeaf['hand']>;
 
-/** The stats the engine computes. A rule's `stat` may name another, which reads as no value. */
-export type StatKey =
-  | 'layer_taps_per_100'
-  | 'one_shots_per_word'
-  | 'wasted_one_shots_pct'
-  | 'macro_pct'
-  | 'adaptive_hit_rate'
-  | 'combo_pct'
-  | 'extra_keystrokes'
-  | 'keystrokes'
-  | 'hold_pct'
-  | 'repeat_pct';
+/** The stats the engine computes (`evalStat`), the only ones a stat rule may name. */
+export const STAT_KEYS = [
+  'layer_taps_per_100',
+  'one_shots_per_word',
+  'wasted_one_shots_pct',
+  'macro_pct',
+  'adaptive_hit_rate',
+  'combo_pct',
+  'extra_keystrokes',
+  'keystrokes',
+  'hold_pct',
+  'repeat_pct',
+] as const;
+
+export type StatKey = (typeof STAT_KEYS)[number];
 
 export interface BandResult {
   index: number | null;
