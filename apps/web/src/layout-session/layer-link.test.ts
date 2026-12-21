@@ -364,6 +364,15 @@ describe('LayerLink: the draft step', () => {
     expect(h.draft()).toBeNull();
   });
 
+  it("pairs the selection of an edit off the address's layer, though the count is the same", () => {
+    const h = opened();
+    h.editor = editing(fixture('first', 'second', 'third'), 2);
+    const step = h.draft();
+    expect(step?.unsaved).toBe(true);
+    expect(pairedIn(step)).toMatchObject({ layer: 2, count: 3 });
+    expect(h.link.paired).toBe(true);
+  });
+
   it('pairs every change while a selection waits, the selection made last the current one', () => {
     const h = opened();
     h.editor = editing(ADDED, 3);
@@ -457,6 +466,7 @@ describe('LayerLink: the draft step', () => {
     step?.draft?.published();
     expect(h.link.publishedAt(REORDERED, 1)).toBe(true);
   });
+
   it('takes the layout of an older draft as published again when its report comes late', () => {
     const h = opened();
     h.editor = editing(REORDERED, 0);
@@ -643,6 +653,7 @@ describe('LayerLink: the address step', () => {
     unpublished.follow();
     expect(unpublished.calls).toEqual([]);
   });
+
   it("starts on the address's layer as given, past the editor's layers: its own layer is written", async () => {
     const h = opened(5);
     h.editor = editing(PUBLISHED, 2, false);

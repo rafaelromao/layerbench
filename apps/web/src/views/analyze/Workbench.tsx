@@ -359,9 +359,10 @@ export function Workbench({
   // unsaved edits a moment after the last one, or the layout's clean reference once nothing is.
   const { edited } = session;
   /**
-   * The selected layer, paired with the layer the URL names (`LayerLink`): which selection waits
-   * for its draft, which is kept in this tab only, and which layout the URL's layer index was last
-   * known to match. Made once for this opening; the two effects below drive it, in this order.
+   * The selected layer, paired with the layer the address names (`LayerLink`): which selection
+   * waits for its draft, which is kept in this tab only, and which layout the address's layer index
+   * was last known to match. Made once for this opening; the two effects below drive it, in this
+   * order.
    */
   const layerLinkRef = useRef<LayerLink | null>(null);
   if (layerLinkRef.current === null) {

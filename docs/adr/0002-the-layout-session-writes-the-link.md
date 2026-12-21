@@ -33,15 +33,17 @@ the session hands it with a draft (`DraftUpdate`), which `nextAnalyzeSearch` ask
 editor's half has one owner, `LayerLink` in `layout-session/layer-link.ts`: which selection waits
 for its draft to land, which is kept in this tab only, and which layout the address's layer index
 was last known to match, with its rules as pure functions beside it (`resolveLayer`,
-`addressLayerOn`, `publishedAt`, `draftStep`). `views/analyze/Workbench.tsx` makes it once per
-opening and drives it from two effects, in this order in a commit: the one that follows the
-editor's layout (`draft`, whose answer it hands the session's `edited`), then the one that follows
-the address (`followAddress`). Run the other way round, the address would take a new layer's index
-ahead of its draft. `layer-link.test.ts` holds the rules in tables and the owner at that seam: a
-stale settle told apart by the pair's identity and the history count, the order of the two steps,
-the fallback to a saved layout. The layer itself is still written to the address outside the port,
-by Workbench's `setParams`: the address step decides when and is handed it, and the board's
-gestures (`stopPlaying`, `selectLayer`, a rule item) call it after asking the layer link.
+`addressLayerOn`, `publishedAt`, `draftStep`). `views/analyze/Workbench.tsx`, keyed by the opening,
+makes it once per opening and drives it from two effects, in this order in a commit: the one that
+follows the editor's layout (`draft`, whose answer it hands the session's `edited`), then the one
+that follows the address (`followAddress`). Run the other way round, the address would take a new
+layer's index ahead of its draft. Workbench keeps the history subscription and hands the layer link
+the count of history steps. `layer-link.test.ts` holds the rules in tables and the owner at that
+seam: a stale selection told apart by the pair's identity and the history count (`current`), a
+stale settle by the pair's identity alone, the order of the two steps, the fallback to a saved
+layout. The layer itself is still written to the address outside the port, by Workbench's
+`setParams`: the address step decides when and is handed it, and the board's gestures
+(`stopPlaying`, `selectLayer`, a rule item) call it after asking the layer link.
 
 A public path is an opening and sharing form, not a second address for the active view. Opening one
 resolves it once to the router's ordinary Analyze or Compare address. Only an explicit Share action

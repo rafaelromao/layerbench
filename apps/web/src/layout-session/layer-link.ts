@@ -89,7 +89,8 @@ export interface DraftStepInput {
 
 /**
  * What a step of the editor hands the session: a draft whose selection lands with it (`pair`), a
- * plain edit (`edit`), or nothing. A clean layout forgets any pairing, so it is always an edit. An
+ * plain call of the session's `edited` with no selection (`edit`), or nothing. `edit` is not only
+ * an Edit: a clean layout forgets any pairing and is always told, and so is the layout opened. An
  * unsaved change pairs the selection when one is already paired, when no layout is published, when
  * the selection is off the address's layer, or when the count of layers changed.
  */
