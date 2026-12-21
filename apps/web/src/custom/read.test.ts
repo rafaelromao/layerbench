@@ -48,6 +48,39 @@ describe('reading a custom document', () => {
     });
   });
 
+  it('reads a rule set refused for what it says as one to fix, as it was written', async () => {
+    const sets: Record<string, { rules: object[] }> = {
+      bounds: { rules: [{ id: 'r', bands: { bounds: [2, 1] } }] },
+      labels: { rules: [{ id: 'r', bands: { bounds: [1, 2], labels: ['a'] } }] },
+      stat: { rules: [{ id: 'r', source: 'stat', stat: 'nope' }] },
+      ids: { rules: [{ id: 'r' }, { id: 'r' }] },
+      // One the engine would throw on, which #352 refused whole.
+      skip: { rules: [{ id: 'r', ngram: { n: 2, skip: 4 } }] },
+    };
+    const where = {
+      bounds: 'rules[0].bands.bounds[1]',
+      labels: 'rules[0].bands.labels',
+      stat: 'rules[0].stat',
+      ids: 'rules[1].id',
+      skip: 'rules[0].ngram.skip',
+    };
+    const storage = new MemoryStorage();
+    for (const [id, set] of Object.entries(sets)) {
+      await storage.put('rulesets', id, { name: id, ...set });
+      expect(await readCustom(storage, 'rulesets', id), id).toEqual({
+        status: 'faulty',
+        written: { name: id, globals: {}, ...set },
+        why: expect.stringContaining(`→ at ${where[id as keyof typeof where]}`),
+        sha: (await storage.get('rulesets', id))?.meta.sha,
+      });
+    }
+    // A shape that is wrong is not one to fix here: it cannot be read.
+    await storage.put('rulesets', 'odd', {
+      rules: [{ id: 3 }, { id: 'r', bands: { bounds: [2, 1] } }],
+    });
+    expect(await readCustom(storage, 'rulesets', 'odd')).toMatchObject({ status: 'unreadable' });
+  });
+
   it('says a rule set nested too deeply is unreadable, rather than failing', async () => {
     // Read from its JSON and handed over as stored: putting it would stringify it, which recurses
     // on Node 22 and would give out before the read under test.
@@ -89,5 +122,12 @@ describe('reading a custom document', () => {
     expect(customError('corpora', 'notes', { status: 'unreadable', why: 'offline' })).toBe(
       'text notes cannot be read: offline',
     );
+    expect(
+      customError('rulesets', 'mine', {
+        status: 'faulty',
+        written: getPreset('layouts_doc'),
+        why: 'bounds go up',
+      }),
+    ).toBe('rule set mine needs fixing before it is used: bounds go up');
   });
 });

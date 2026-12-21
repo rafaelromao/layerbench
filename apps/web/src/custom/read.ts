@@ -16,19 +16,24 @@ export type CustomDoc<C extends Collection> = C extends 'layouts'
     ? RuleSet
     : JsonObject;
 
-/** A custom document read: there and readable, not saved here, or there but not readable. */
+/**
+ * A custom document read: there and readable, not saved here, there but not readable, or there and
+ * of its collection's shape but refused for what it says. A faulty one is never used as it is: it is
+ * `written` to be opened and fixed (a rule set, in Rules).
+ */
 export type CustomRead<T> =
   /** `sha`: the version that was read, which an edit of it is made on. */
   | { status: 'read'; doc: T; sha?: string }
   | { status: 'missing' }
-  | { status: 'unreadable'; why: string; unreachable?: true };
+  | { status: 'unreadable'; why: string; unreachable?: true }
+  | { status: 'faulty'; written: T; why: string; sha?: string };
 
 export type CustomFailure = Exclude<CustomRead<unknown>, { status: 'read' }>;
 
 function parse(
   collection: Collection,
   doc: JsonObject,
-): { ok: true; doc: unknown } | { ok: false; error: string } {
+): { ok: true; doc: unknown } | { ok: false; error: string; written?: unknown } {
   switch (collection) {
     case 'layouts': {
       const parsed = safeParseLayout(doc);
@@ -36,7 +41,8 @@ function parse(
     }
     case 'rulesets': {
       const parsed = safeParseRuleSet(doc);
-      return parsed.ok ? { ok: true, doc: parsed.ruleSet } : parsed;
+      if (parsed.ok) return { ok: true, doc: parsed.ruleSet };
+      return { ok: false, error: parsed.error, ...(parsed.written && { written: parsed.written }) };
     }
     case 'corpora':
       return { ok: true, doc };
@@ -47,8 +53,9 @@ function parse(
 
 /**
  * Read the custom document `id` of a collection. It never fails: storage that cannot be read, or a
- * document that is not one of its collection, is unreadable, and one storage does not hold is
- * missing. Nothing stands in for either.
+ * document that is not one of its collection, is unreadable, one storage does not hold is missing,
+ * and one of its collection's shape that says what would be reported wrongly is faulty. Nothing
+ * stands in for any of them.
  */
 export async function readCustom<C extends Collection>(
   storage: StorageAdapter,
@@ -73,9 +80,15 @@ export async function readCustom<C extends Collection>(
     // A document reading which throws is one that cannot be read, not a failure of the read.
     return { status: 'unreadable', why: e instanceof Error ? e.message : String(e) };
   }
-  return parsed.ok
-    ? { status: 'read', doc: parsed.doc as CustomDoc<C>, sha: stored.meta.sha }
-    : { status: 'unreadable', why: parsed.error };
+  if (parsed.ok) return { status: 'read', doc: parsed.doc as CustomDoc<C>, sha: stored.meta.sha };
+  return parsed.written === undefined
+    ? { status: 'unreadable', why: parsed.error }
+    : {
+        status: 'faulty',
+        written: parsed.written as CustomDoc<C>,
+        why: parsed.error,
+        sha: stored.meta.sha,
+      };
 }
 
 const NOUN: Record<Collection, string> = {
@@ -88,7 +101,7 @@ const NOUN: Record<Collection, string> = {
 /** What to tell someone a custom document did not open: the same words for every collection. */
 export function customError(collection: Collection, id: string, failure: CustomFailure): string {
   const what = `${NOUN[collection]} ${id}`;
-  return failure.status === 'missing'
-    ? `${what} is not saved here`
-    : `${what} cannot be read: ${failure.why}`;
+  if (failure.status === 'missing') return `${what} is not saved here`;
+  if (failure.status === 'faulty') return `${what} needs fixing before it is used: ${failure.why}`;
+  return `${what} cannot be read: ${failure.why}`;
 }

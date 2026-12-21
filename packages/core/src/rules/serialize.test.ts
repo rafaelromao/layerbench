@@ -357,6 +357,11 @@ describe('a rule set that would misreport', () => {
       expect(evaluated([{ id: 'r', source: 'stat', stat }])[0].value, stat).not.toBeNull();
       expect(told([{ id: 'r', source: 'stat', stat }]), stat).toBe('');
     }
+    // What `evalStat` in engine.ts has a case for; any other name reads as no value there.
+    const source = readFileSync(new URL('./engine.ts', import.meta.url), 'utf8');
+    const body = source.slice(source.indexOf('function evalStat('));
+    const computed = [...body.slice(0, body.indexOf('default:')).matchAll(/case '([a-z_0-9]+)':/g)];
+    expect(computed.map((m) => m[1]).sort()).toEqual([...STAT_KEYS].sort());
   });
 
   it('is refused for two rules of one id, which a ratio cannot tell apart', () => {
