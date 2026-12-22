@@ -156,7 +156,8 @@ says: one pull request into `main` for each action with a newer release, changin
 version comment in every workflow, those of `data-branch/.github/workflows` included. Its title, for
 instance `chore(deps): bump actions/checkout across 2 directories`, is one `pr-title` accepts. Review
 and merge it like any other pull request, with its SHA checked against the release's tag, as below.
-The file covers the actions alone, not the npm packages or Wrangler.
+Dependabot keeps at most five of them open at a time, its default, and opens the next once one is
+merged or closed. The file covers the actions alone, not the npm packages or Wrangler.
 
 To update an action by hand, resolve its release tag, inspecting both its direct ref and its peeled
 ref:
