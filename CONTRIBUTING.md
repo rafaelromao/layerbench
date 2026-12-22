@@ -76,7 +76,7 @@ that has a merge conflict, so one is neither checked nor merged until the confli
 ### Pull requests the app opens
 
 The sign-in server opens a pull request when someone proposes a change or submits a layout, and
-when a maintainer deletes or promotes one. No dialog takes a title: the server writes it, from
+when a maintainer deletes or bundles one. No dialog takes a title: the server writes it, from
 what was asked and the layout's id, in the form above, so every one passes the check.
 Merging a pull request is its maintainer's acceptance, and what it adds is a feature, what it
 changes or takes out is a fix.
@@ -85,7 +85,7 @@ changes or takes out is a fix.
 |---|---|---|
 | Change a layout that comes with the app | `main` | `fix(library): change <id>` |
 | Delete one | `main` | `fix(library): delete <id>` |
-| Promote a custom or community layout into the Library | `main` | `feat(library): promote <id>` |
+| Bundle a custom or community layout with the app | `main` | `feat(library): bundle <id>` |
 | Change a community layout | `layerbench-data` | `fix(community): change <id>` |
 | Delete one | `layerbench-data` | `fix(community): delete <id>` |
 | Submit a layout | `layerbench-data` | `feat(community): add <id>` |

@@ -92,8 +92,8 @@ describe.skipIf(!run)('write the catalog', () => {
         ),
       fonts: fontFingerprint(),
       revisions: { app: env('PREVIEW_APP_REVISION'), community: env('PREVIEW_DATA_REVISION') },
-      // Promotion is the cleanup's move of a file out of the data branch: the IDs it moved.
-      promoted: (process.env.PREVIEW_PROMOTED ?? '').split(',').filter(Boolean),
+      // The IDs whose files the cleanup moved out of the data branch, their layouts bundled.
+      moved: (process.env.PREVIEW_MOVED ?? '').split(',').filter(Boolean),
       previous,
     });
     const millis = Date.now() - started;

@@ -160,15 +160,15 @@ describe('catalog', () => {
   });
 });
 
-describe('aliases and promotion', () => {
+describe('aliases of layouts bundled since', () => {
   const entries = publicEntries([first, second], [community('night')]);
 
-  it('keeps a promoted community ID valid and never substitutes another layout', async () => {
-    const promoted = publicEntries([first, { ...second, id: 'night' }], []);
-    const aliases = publicAliases(promoted, ['night', 'gone']);
+  it('keeps the community ID of a bundled layout valid and never substitutes another layout', async () => {
+    const moved = publicEntries([first, { ...second, id: 'night' }], []);
+    const aliases = publicAliases(moved, ['night', 'gone']);
     expect(aliases).toEqual({ 'community:night': 'night' });
-    expect(resolvePublic('community:night', promoted, aliases)?.id).toBe('night');
-    expect(resolvePublic('community:gone', promoted, aliases)).toBeNull();
+    expect(resolvePublic('community:night', moved, aliases)?.id).toBe('night');
+    expect(resolvePublic('community:gone', moved, aliases)).toBeNull();
     expect(resolvePublic('community:night', entries, {})?.id).toBe('community:night');
     // An alias never shadows a layout that exists, and a dangling target is dropped.
     expect(
@@ -177,18 +177,18 @@ describe('aliases and promotion', () => {
     expect(resolvePublic(`${first.name}`, entries, {})).toBeNull();
   });
 
-  it('carries promotions forward from the last publication, and drops them on removal', async () => {
+  it('carries them forward from the last publication, and drops them on removal', async () => {
     const before = await buildCatalog(base());
     const previous = { manifest: before.manifest, read: () => undefined };
-    const promoted = await buildCatalog(
+    const moved = await buildCatalog(
       base({ bundled: [first, { ...second, id: 'night' }], community: [], previous }),
     );
-    expect(promoted.manifest.aliases).toEqual({ 'community:night': 'night' });
+    expect(moved.manifest.aliases).toEqual({ 'community:night': 'night' });
     const again = await buildCatalog(
       base({
         bundled: [first, { ...second, id: 'night' }],
         community: [],
-        previous: { manifest: promoted.manifest, read: () => undefined },
+        previous: { manifest: moved.manifest, read: () => undefined },
       }),
     );
     expect(again.manifest.aliases).toEqual({ 'community:night': 'night' });
@@ -196,7 +196,7 @@ describe('aliases and promotion', () => {
       base({
         bundled: [first, second],
         community: [],
-        previous: { manifest: promoted.manifest, read: () => undefined },
+        previous: { manifest: moved.manifest, read: () => undefined },
       }),
     );
     expect(removed.manifest.aliases).toEqual({});
@@ -205,7 +205,7 @@ describe('aliases and promotion', () => {
 
   it('publishes alias pages with the target card, beyond the primary pages', async () => {
     const c = await buildCatalog(
-      base({ bundled: [first, { ...second, id: 'night' }], community: [], promoted: ['night'] }),
+      base({ bundled: [first, { ...second, id: 'night' }], community: [], moved: ['night'] }),
     );
     expect(c.manifest.aliases).toEqual({ 'community:night': 'night' });
     expect(c.manifest.pages).toBe(2 + 4);
@@ -262,7 +262,7 @@ describe('a Pages-shaped deployment', () => {
   it('serves every page and image with the right status, type and trailing-slash handling', async () => {
     const real = async (svg: string) =>
       new Uint8Array(await sharp(Buffer.from(svg)).png().toBuffer());
-    const c = await buildCatalog(base({ render: real, promoted: [] }));
+    const c = await buildCatalog(base({ render: real, moved: [] }));
     writeFiles(dir, c.files);
     writeFiles(
       dir,
@@ -302,7 +302,7 @@ describe('a Pages-shaped deployment', () => {
     const real = async (svg: string) =>
       new Uint8Array(await sharp(Buffer.from(svg)).png().toBuffer());
     const siteUrl = `${SITE}/fork`;
-    const catalog = await buildCatalog(base({ render: real, siteUrl, promoted: [] }));
+    const catalog = await buildCatalog(base({ render: real, siteUrl, moved: [] }));
     writeFiles(root, catalog.files);
     writeFiles(
       root,

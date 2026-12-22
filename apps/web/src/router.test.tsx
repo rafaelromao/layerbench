@@ -269,7 +269,7 @@ describe('public layout addresses', () => {
     }
   });
 
-  it('opens a community alias as the bundled layout once it is promoted', async () => {
+  it('opens a community alias as the bundled layout once it is one', async () => {
     setCommunitySource(branchWith());
     const route = renderRoute('/layout/community:graphite/');
     await analyzed(route);
