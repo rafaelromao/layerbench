@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { authConfig, productionConfig } from './staging.mjs';
+import { authConfig, databaseIdIn, productionConfig, SITE_NAME, siteConfig } from './staging.mjs';
 
 const production = productionConfig();
 const given = {
@@ -65,4 +77,88 @@ test('a setting production gains is refused by name until staging has a rule for
       name,
     );
   }
+});
+
+test("the app's Worker serves the built site alone, with the app's 404 page", () => {
+  const site = siteConfig(production, { directory: '/handed/site' });
+
+  assert.equal(site.name, SITE_NAME);
+  assert.equal(site.compatibility_date, production.compatibility_date);
+  assert.deepEqual(site.assets, {
+    directory: '/handed/site',
+    not_found_handling: '404-page',
+    html_handling: 'auto-trailing-slash',
+  });
+  for (const code of ['main', 'vars', 'd1_databases', 'ratelimits', 'triggers']) {
+    assert.ok(!(code in site), code);
+  }
+});
+
+const run = (args, options) =>
+  spawnSync(process.execPath, [join(import.meta.dirname, 'staging.mjs'), ...args], {
+    encoding: 'utf8',
+    ...options,
+  });
+
+/** What the build hands over, in a folder removed when the test ends. */
+function handedOver(t) {
+  const folder = mkdtempSync(join(tmpdir(), 'layerbench-staging-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  mkdirSync(join(folder, 'handed/site/assets'), { recursive: true });
+  writeFileSync(join(folder, 'handed/site/index.html'), '<!doctype html>');
+  return { handed: join(folder, 'handed'), out: join(folder, 'config') };
+}
+
+test('rendering writes both configurations and keeps search engines off every page', (t) => {
+  const { handed, out } = handedOver(t);
+
+  const { status, stderr } = run(['render', given.databaseId, handed, out], {
+    env: { ...process.env, STAGING_CLIENT_ID: 'Iv23staging' },
+  });
+
+  assert.equal(status, 0, stderr);
+  const auth = JSON.parse(readFileSync(join(out, 'auth.json'), 'utf8'));
+  assert.equal(auth.main, join(handed, 'worker/auth.js'));
+  assert.equal(auth.d1_databases[0].migrations_dir, join(handed, 'migrations'));
+  assert.equal(auth.vars.GITHUB_CLIENT_ID, 'Iv23staging');
+  const site = JSON.parse(readFileSync(join(out, 'site.json'), 'utf8'));
+  assert.equal(site.assets.directory, join(handed, 'site'));
+  assert.equal(
+    readFileSync(join(handed, 'site/_headers'), 'utf8'),
+    '/*\n  X-Robots-Tag: noindex\n',
+  );
+});
+
+test('a link in what the build handed over stops the deployment before anything is written', (t) => {
+  const { handed, out } = handedOver(t);
+  symlinkSync('/proc/self/environ', join(handed, 'site/assets/app.js'));
+
+  const { status, stderr } = run(['render', given.databaseId, handed, out]);
+
+  assert.notEqual(status, 0);
+  assert.match(stderr, /Neither a file nor a folder: \S+app\.js/);
+  assert.ok(!existsSync(out));
+});
+
+test("the database is found by staging's name alone, and an unreadable list is no empty one", () => {
+  const theirs = { name: 'layerbench-shares', uuid: 'theirs' };
+  const ours = { name: 'layerbench-staging-shares', uuid: given.databaseId };
+
+  assert.equal(databaseIdIn(JSON.stringify([theirs, ours])), given.databaseId);
+  assert.equal(databaseIdIn(JSON.stringify([theirs])), '');
+  assert.throws(() => databaseIdIn(''));
+  assert.throws(() => databaseIdIn('{"error":"Authentication error"}'), /list of databases/);
+  assert.notEqual(run(['database-id'], { input: '' }).status, 0);
+});
+
+test("the workflow is given staging's addresses and database as step outputs", () => {
+  assert.equal(
+    run(['names']).stdout,
+    [
+      'site=https://layerbench-staging.rafaelromao.workers.dev',
+      'auth=https://layerbench-staging-auth.rafaelromao.workers.dev',
+      'database=layerbench-staging-shares',
+      '',
+    ].join('\n'),
+  );
 });
