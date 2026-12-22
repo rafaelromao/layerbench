@@ -108,11 +108,18 @@ describe("the pins' updates", () => {
   it('are for the actions alone, in every folder of workflows this test reads', () => {
     expect(config.version).toBe(2);
     expect(config.updates.map((u) => u['package-ecosystem'])).toEqual(['github-actions']);
-    expect(update.directories).toEqual(['/', '/data-branch/.github/workflows']);
     expect(update.directories.map(readFrom)).toEqual(
       [WORKFLOWS, dirname(COMMUNITY_WORKFLOW)].map((folder) => relative(ROOT, folder)),
     );
-    expect(update.schedule?.interval).toBeTruthy();
+    expect(update.schedule?.interval).toBe('weekly');
+    // No other setting, as one that ignores or limits updates would leave pins behind.
+    expect(Object.keys(update).sort()).toEqual([
+      'commit-message',
+      'directories',
+      'groups',
+      'package-ecosystem',
+      'schedule',
+    ]);
   });
 
   it('change an action in every folder in one pull request, as the test above needs', () => {
@@ -141,7 +148,8 @@ describe("the pins' updates", () => {
     for (const action of actions) {
       // A group by dependency name is titled by `dependency_name_group_pr_name`
       // (`pull_request_creator/message_builder.rb`); the documentation's own example reads
-      // "Bump lodash in monorepo-dependencies group". A fix adds `[security] ` after the prefix.
+      // "Bump lodash in monorepo-dependencies group". An update that fixes a known vulnerability
+      // has `[security] ` after the prefix.
       for (const title of [
         `bump ${action} across ${update.directories.length} directories`,
         ...update.directories.map((directory) => `bump ${action} in ${directory}`),

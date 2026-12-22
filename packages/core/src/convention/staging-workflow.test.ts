@@ -188,26 +188,23 @@ describe('the staging deployment', () => {
     const { dependencies } = JSON.parse(
       readFileSync(`${ROOT}worker/wrangler/package.json`, 'utf8'),
     );
-    // Every document and configuration in the repository, but for what a release or a lockfile wrote.
-    const files = execFileSync(
-      'git',
-      [
-        ...['-c', 'core.fsmonitor=false', 'ls-files', '-z', '--'],
-        ...['*.md', '*.jsonc', '*.yml', '*.yaml', ':!CHANGELOG.md', ':!*pnpm-lock.yaml'],
-      ],
-      { cwd: ROOT, encoding: 'utf8' },
-    );
-    const named = files
+    // Every Markdown, JSONC and YAML file in the repository, but what a release or a lockfile wrote.
+    const files = ['*.md', '*.jsonc', '*.yml', '*.yaml', ':!CHANGELOG.md', ':!*pnpm-lock.yaml'];
+    const listed = execFileSync('git', ['ls-files', '-z', ...files], {
+      cwd: ROOT,
+      encoding: 'utf8',
+    });
+    // A command that names no version, or a version, exact or not.
+    const wrangler =
+      /\b(?:dlx|npx|pnpx)(?: -\S+)* wrangler\b(?!@)|\bwrangler@[\w^~*-]*(?:\.[\w-]+)*/g;
+    const named = listed
       .split('\0')
       .filter(Boolean)
       .flatMap((file) =>
         readFileSync(`${ROOT}${file}`, 'utf8')
           .split('\n')
           .flatMap((line, i) =>
-            (
-              line.match(/\b(?:dlx|npx|pnpx) wrangler\b(?!@)|\bwrangler@[\w^~*-]*(?:\.[\w-]+)*/g) ??
-              []
-            ).map((text) => ({ at: `${file}:${i + 1}`, text })),
+            [...line.matchAll(wrangler)].map(([text]) => ({ at: `${file}:${i + 1}`, text })),
           ),
       );
     expect(named.length).toBeGreaterThan(0);

@@ -173,7 +173,7 @@ the starting tree copied to the `layerbench-data` branch. Keep that workflow's p
 itself so an update runs the community index check. The pin test reads this starting-tree workflow
 directly. Run `pnpm --filter @layerbench/core exec vitest run src/convention/workflow-pins.test.ts`
 to check the main workflow inventory, pin format, version comments and consistent GitHub-owned action
-versions.
+versions, and that Dependabot reads both folders and writes titles `pr-title` accepts.
 
 ## Releases
 

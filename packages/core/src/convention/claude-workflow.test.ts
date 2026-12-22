@@ -3,9 +3,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parseYaml } from '../import/yaml.js';
 
-// `.github/workflows/claude.yml` answers a mention of @claude, with write permissions. What the
-// session may do is the list its step states, and the permission mode makes that list the whole of
-// it: in auto mode, the action's default, a safety review can pass a call no rule covers.
+// `.github/workflows/claude.yml` answers a mention of @claude, with write permissions. Its step
+// states the tools the session may use, and the permission mode that denies a call no rule covers;
+// the comment there says what the action and that mode add to the list.
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const workflow = parseYaml(readFileSync(`${ROOT}.github/workflows/claude.yml`, 'utf8')) as {
   jobs: Record<string, { steps: { uses?: string; with?: Record<string, string> }[] }>;
@@ -26,7 +26,7 @@ describe('the Claude workflow', () => {
     .flatMap((job) => job.steps)
     .filter((step) => step.uses?.startsWith('anthropics/claude-code-action@'));
 
-  it('states the tools Claude may use, and lets no review pass another', () => {
+  it('states the tools Claude may use, and the mode that keeps it to them', () => {
     expect(steps).toHaveLength(1);
     const { with: inputs = {} } = steps[0];
     // Its inputs are these two alone, so no `settings` widens them.
