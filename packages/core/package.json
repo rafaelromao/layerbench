@@ -16,7 +16,8 @@
     "./prepare": "./src/corpus/prepare/index.ts",
     "./analysis": "./src/analysis/index.ts",
     "./node": "./src/corpus/node-loader.ts",
-    "./lang": "./src/lang/index.ts"
+    "./lang": "./src/lang/index.ts",
+    "./tooling": "./src/tooling/time-limit.ts"
   },
   "files": [
     "src",
@@ -28,20 +29,21 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
-    "goldens": "GOLDENS=1 vitest run src/golden/dump.test.ts",
-    "generate": "GENERATE=1 vitest run src/generate/run.test.ts",
-    "keymap": "KEYMAP=1 vitest run src/layouts/magic-romak-source.test.ts",
-    "languages": "LANGUAGES=1 vitest run src/lang/write.test.ts",
-    "roll-bands": "ROLL_BANDS=1 vitest run src/rules/directional-roll-bands.test.ts",
-    "library-edit": "LIBRARY_EDIT=1 vitest run src/layouts/library-edit/write.test.ts",
-    "library-retitle": "vitest run src/layouts/library-edit/retitle-write.test.ts",
-    "community-cleanup": "vitest run src/layouts/library-edit/cleanup-write.test.ts",
-    "pr-title": "vitest run src/convention/pr-title-check.test.ts"
+    "goldens": "esbuild scripts/goldens.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/goldens.mjs --log-level=warning && node dist/goldens.mjs",
+    "generate": "esbuild scripts/generate.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/generate.mjs --log-level=warning && node dist/generate.mjs",
+    "keymap": "esbuild scripts/keymap.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/keymap.mjs --log-level=warning && node dist/keymap.mjs",
+    "languages": "esbuild scripts/languages.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/languages.mjs --log-level=warning && node dist/languages.mjs",
+    "roll-bands": "esbuild scripts/roll-bands.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/roll-bands.mjs --log-level=warning && node dist/roll-bands.mjs",
+    "library-edit": "esbuild scripts/library-edit.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/library-edit.mjs --log-level=warning && node dist/library-edit.mjs",
+    "library-retitle": "esbuild scripts/library-retitle.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/library-retitle.mjs --log-level=warning && node dist/library-retitle.mjs",
+    "community-cleanup": "esbuild scripts/community-cleanup.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/community-cleanup.mjs --log-level=warning && node dist/community-cleanup.mjs",
+    "pr-title": "esbuild scripts/pr-title.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/pr-title.mjs --log-level=warning && node dist/pr-title.mjs"
   },
   "dependencies": {
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "5.1.0"
+    "@vitest/coverage-v8": "5.1.0",
+    "esbuild": "^0.28.2"
   }
 }
