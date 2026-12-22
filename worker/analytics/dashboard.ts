@@ -1,4 +1,4 @@
-import { EVENT_TIERS, THROTTLE_MARKER } from '../../apps/web/src/analytics/events.js';
+import { EVENT_TIERS, THROTTLE_MARKER } from '../../apps/web/src/contract/events.js';
 import { renderDashboardPage } from './dashboard-page.js';
 
 const DAY_MS = 86_400_000;

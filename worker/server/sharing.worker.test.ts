@@ -5,14 +5,14 @@ import { bundledLayout, toCanonicalJson } from '@layerbench/core';
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { encodeInline } from '../url/inline.js';
-import { encodeShareTarget } from '../url/share-contract.js';
-import { publishSnapshot } from '../url/snapshot-api.js';
+import { encodeShareTarget } from '../../apps/web/src/contract/share-contract.js';
+import { encodeInline } from '../../apps/web/src/url/inline.js';
+import { publishSnapshot } from '../../apps/web/src/url/snapshot-api.js';
 
 const origin = 'https://layerbench.github.io';
 const worker = 'https://worker.example';
 const target = '/analyze?layout=qwerty&share=1';
-const root = fileURLToPath(new URL('../../../..', import.meta.url));
+const root = fileURLToPath(new URL('../..', import.meta.url));
 let runtime: Miniflare;
 let bundle = '';
 let createdCount = 0;

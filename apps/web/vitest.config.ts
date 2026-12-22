@@ -11,21 +11,12 @@ export default defineConfig({
         test: {
           name: 'web',
           include: ['src/**/*.test.{ts,tsx}'],
-          exclude: ['src/**/*.worker.test.ts'],
           setupFiles: ['src/test/setup.ts'],
         },
       },
-      {
-        extends: true,
-        test: {
-          name: 'workerd',
-          environment: 'node',
-          include: ['src/**/*.worker.test.ts'],
-        },
-      },
     ],
-    // The root test command runs the core suite beside this one; cap both pools below half of an
-    // 8-core laptop to leave room for the test runner and OS.
+    // The root test command runs the core and Worker suites beside this one; three workers in each
+    // pool leave room for the test runner and OS.
     maxWorkers: 3,
     // Analyses run for real in these tests, on a small sample.
     // Coverage slows every test, and the heavy ones run for tens of seconds on a CI runner with

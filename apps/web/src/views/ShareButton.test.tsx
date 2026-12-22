@@ -2,9 +2,9 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as auth from '../auth/github-session.js';
+import { MAX_STORED_TARGET_CHARS } from '../contract/share-contract.js';
 import { createSharePublication, sharePublication } from '../sharing/publication.js';
 import { ShortLinkControl } from '../sharing/ShortLinkControl.js';
-import { MAX_STORED_TARGET_CHARS } from '../url/share-contract.js';
 import type { ShareOffer } from '../url/share-offer.js';
 import { ShareButton as SharePress } from './ShareButton.js';
 

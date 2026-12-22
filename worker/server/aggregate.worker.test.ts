@@ -6,8 +6,8 @@ import {
   reconcileDay,
   reconciliationDays,
   validatedRows,
-} from '../../../../worker/analytics/aggregate.js';
-import worker from '../../../../worker/analytics/aggregation-worker.js';
+} from '../analytics/aggregate.js';
+import worker from '../analytics/aggregation-worker.js';
 
 const valid = {
   rows: 1,

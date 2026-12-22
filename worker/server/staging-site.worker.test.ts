@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // Cloudflare sends an address with a colon to the same one with `%3A`, which the app refuses: a
 // public address has one spelling (`parsePublicPath`). GitHub Pages serves it as it is, and so does
 // the script in front of staging's files.
-const root = fileURLToPath(new URL('../../../..', import.meta.url));
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const SITE = 'https://layerbench-staging.rafaelromao.workers.dev';
 const folder = mkdtempSync(join(tmpdir(), 'layerbench-staging-site-'));
 let runtime: Miniflare;

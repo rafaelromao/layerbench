@@ -4,7 +4,7 @@ import {
   parseBatch,
   siteAllows,
   THROTTLE_MARKER,
-} from '../../apps/web/src/analytics/events.js';
+} from '../../apps/web/src/contract/events.js';
 import { BUNDLED_IDS } from '../../packages/core/src/layouts/bundled-ids.js';
 import { type Budget, reserve } from './budget.js';
 

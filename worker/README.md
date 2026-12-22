@@ -28,7 +28,7 @@ the Workers Free release gate below has passed.
    ```sh
    pnpm dlx wrangler@4 d1 migrations list layerbench-shares --remote -c worker/wrangler.jsonc
    pnpm dlx wrangler@4 d1 migrations apply layerbench-shares --local -c worker/wrangler.jsonc
-   pnpm --filter @layerbench/web test src/server/sharing.worker.test.ts
+   pnpm --filter @layerbench/worker test server/sharing.worker.test.ts
    pnpm dlx wrangler@4 d1 migrations apply layerbench-shares --remote -c worker/wrangler.jsonc
    ```
 
@@ -91,7 +91,7 @@ result as in [Production check](#production-check-2026-12-13).
   any fragment: the layouts (a public reference, or a snapshot of a custom one)
   and the layer each shows, and no other field. Limit: 48 KiB for the target and
   51 KiB for the JSON request. The Worker checks the route, the fields the contract
-  allows (one definition, `apps/web/src/url/share-contract.ts`, which the
+  allows (one definition, `apps/web/src/contract/share-contract.ts`, which the
   browser uses too), canonical order, size and characters, and refuses any other
   field, a repeated or malformed value and an unknown layer. It does not inflate
   layouts, which keeps a create within the Free CPU limit: the browser validates
@@ -350,7 +350,7 @@ authorized staging database name; the commands below use it without exposing an 
    ```sh
    pnpm dlx wrangler@4 d1 migrations apply "$STAGING_DB" --local \
      -c worker/.wrangler/wrangler.block-alert.staging.jsonc
-   pnpm --filter @layerbench/web test src/server/sharing.worker.test.ts src/server/block-alert.test.ts
+   pnpm --filter @layerbench/worker test server/sharing.worker.test.ts server/block-alert.test.ts
    pnpm dlx wrangler@4 d1 migrations apply "$STAGING_DB" --remote \
      -c worker/.wrangler/wrangler.block-alert.staging.jsonc
    ```
@@ -391,7 +391,7 @@ authorized staging database name; the commands below use it without exposing an 
 4. Send four concurrent authenticated, layout-only requests using the staging-only test account
    below its personal quota, the canonical target above, and four fresh idempotency keys. Stay
    within the staging rate limits. The request shape and bounded synthetic concurrency are covered
-   locally by `signIn`/`create` in `apps/web/src/server/sharing.worker.test.ts`; those helpers stub
+   locally by `signIn`/`create` in `worker/server/sharing.worker.test.ts`; those helpers stub
    GitHub. Use only an isolated staging secret for remote synthetic sessions. Confirm the Worker responses
    and persisted row show `503 blocked` and `capacity`; then confirm further create and anonymous
    resolve requests (including the saved link) also return `503 blocked`. Never send production
@@ -433,7 +433,7 @@ receipt count and block/recovery results. A provider log does not prove receipt.
 Reproduce local workerd/D1 metrics from the repo root:
 
 ```sh
-SHARING_METRICS=1 pnpm --filter @layerbench/web test src/server/sharing.worker.test.ts --reporter=verbose --silent=false
+SHARING_METRICS=1 pnpm --filter @layerbench/worker test server/sharing.worker.test.ts --reporter=verbose --silent=false
 ```
 
 Sample D1 `meta.rows_read` / `meta.rows_written` from local workerd: create

@@ -5,7 +5,7 @@ import {
   publishedLayoutPath,
 } from '@layerbench/core';
 import { communityId } from '../community/ref.js';
-import { isInlineRef, type ShareTarget } from './share-contract.js';
+import { isInlineRef, type ShareTarget } from '../contract/share-contract.js';
 
 /**
  * Where the static, specific-preview pages of public layouts and comparisons are served: production,

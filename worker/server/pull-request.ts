@@ -1,4 +1,4 @@
-import { pullTitleProblems } from '../../../../packages/core/src/convention/pr-title.js';
+import { pullTitleProblems } from '../../packages/core/src/convention/pr-title.js';
 
 /**
  * The steps every pull request the sign-in server opens is made of, as the GitHub App, in the one

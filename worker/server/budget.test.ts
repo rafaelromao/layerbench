@@ -1,15 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { BUNDLED_IDS } from '@layerbench/core';
 import { expect, it } from 'vitest';
-import { MAX_ROWS, reconcileDay } from '../../../../worker/analytics/aggregate.js';
-import { RESERVE } from '../../../../worker/analytics/budget.js';
+import { MAX_ROWS, reconcileDay } from '../analytics/aggregate.js';
+import { RESERVE } from '../analytics/budget.js';
 
 const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as typeof import('node:sqlite');
 
 it('reconciles weighted page buckets once and rolls back an invalid replacement', async () => {
   const db = new DatabaseSync(':memory:');
   try {
-    db.exec(readFileSync('../../worker/analytics/migrations/0001_daily_events.sql', 'utf8'));
+    db.exec(readFileSync('analytics/migrations/0001_daily_events.sql', 'utf8'));
     const store = {
       prepare: (sql: string) => ({
         bind: (...args: unknown[]) => ({
@@ -56,7 +56,7 @@ it('reconciles weighted page buckets once and rolls back an invalid replacement'
 it('caps each UTC site independently even after repeated rejected reservations', () => {
   const db = new DatabaseSync(':memory:');
   try {
-    db.exec(readFileSync('../../worker/analytics/migrations/0002_budget.sql', 'utf8'));
+    db.exec(readFileSync('analytics/migrations/0002_budget.sql', 'utf8'));
     const reserve = db.prepare(RESERVE);
     for (let i = 1; i <= 1000; i++) expect(reserve.get('app')?.batches).toBe(i);
     expect(reserve.get('app')).toBeUndefined();

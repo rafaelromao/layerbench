@@ -8,8 +8,8 @@ import {
   loadData,
   parseOptions,
   queries,
-} from '../../../../worker/analytics/dashboard.js';
-import { renderDashboardPage } from '../../../../worker/analytics/dashboard-page.js';
+} from '../analytics/dashboard.js';
+import { renderDashboardPage } from '../analytics/dashboard-page.js';
 
 const now = Date.parse('2026-12-16T12:00:00Z');
 const token = 't'.repeat(32);
