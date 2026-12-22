@@ -3,10 +3,10 @@ import { extname, resolve, sep } from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { type Connect, defineConfig, loadEnv, type Plugin } from 'vite';
+import { type AuthEnv, handleAuth } from '../../worker/server/github-auth.js';
 import { BEACON_REPORT, BEACON_SCRIPT } from './src/analytics/beacon.js';
 import { assertSafeBuildOutput, CHUNK_WARNING_LIMIT_KB } from './src/build/output.js';
 import { RAW_ORIGIN } from './src/import/keymap-url.js';
-import { type AuthEnv, handleAuth } from '../../worker/server/github-auth.js';
 import staticRoutes from './static-routes.json' with { type: 'json' };
 
 /**

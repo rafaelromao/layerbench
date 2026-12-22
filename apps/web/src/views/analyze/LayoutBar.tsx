@@ -10,8 +10,8 @@ import {
 } from '@layerbench/core';
 import { useState } from 'react';
 import { track } from '../../analytics/client.js';
-import { durationBucket } from '../../contract/events.js';
 import { Switch, SwitchGroup } from '../../components/FeatureSwitches.js';
+import { durationBucket } from '../../contract/events.js';
 import { addedText, verdictText } from '../../engine/measure-languages.js';
 import { ProposedBadge } from '../../proposals/ProposedBadge.js';
 import { SyncNote } from '../../storage/SyncNote.js';

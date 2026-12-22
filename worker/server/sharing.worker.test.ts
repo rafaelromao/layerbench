@@ -5,8 +5,8 @@ import { bundledLayout, toCanonicalJson } from '@layerbench/core';
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { encodeInline } from '../../apps/web/src/url/inline.js';
 import { encodeShareTarget } from '../../apps/web/src/contract/share-contract.js';
+import { encodeInline } from '../../apps/web/src/url/inline.js';
 import { publishSnapshot } from '../../apps/web/src/url/snapshot-api.js';
 
 const origin = 'https://layerbench.github.io';

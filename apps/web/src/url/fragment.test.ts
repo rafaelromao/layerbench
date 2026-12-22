@@ -1,11 +1,11 @@
 import { BUNDLED_LAYOUTS } from '@layerbench/core';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { describe, expect, it, vi } from 'vitest';
+import { encodeShareTarget } from '../contract/share-contract.js';
 import { createAppRouter } from '../router.js';
 import { fromFragment, toFragment } from './fragment.js';
 import { encodeInline } from './inline.js';
 import { inlineRef } from './params.js';
-import { encodeShareTarget } from '../contract/share-contract.js';
 import { shareLink } from './share-link.js';
 
 const ORIGIN = 'https://app.example';
