@@ -37,8 +37,11 @@ Global Privacy Control keeps them off.
 - `packages/corpora`: builds the corpus samples the app serves.
 - `apps/web`: the single-page app. The engine runs in a Web Worker, so a million-symbol analysis
   never blocks the interface.
-- `worker/`: the Cloudflare Worker for signing in with GitHub, a thin wrapper around
-  `apps/web/src/server/github-auth.ts`.
+- `worker/` (`@layerbench/worker`): the Cloudflare Workers. `auth.ts` signs in with GitHub (its
+  handlers are in `worker/server/`, which the dev server runs too) and serves short links;
+  `analytics/` collects, aggregates and shows the analytics. Its tests are in `worker/server/`.
+- `apps/web/src/contract/`: what the page and the Workers send each other (the share target, the
+  analytics events, the sign-in server's answers), imported by both and importing nothing.
 - `docs/guide`: the user guide, shown in the app under **Guide**. `docs/site`: the landing page.
 
 ## Routes
@@ -54,7 +57,7 @@ Global Privacy Control keeps them off.
 
 `/` opens the Library. The address of Analyze and Compare keeps the whole view, so a reload or Back
 returns to it; **Share link** shares the layouts alone, by the contract in
-`apps/web/src/url/share-contract.ts` that the Worker checks too. Ordinarily the layout travels in the address as
+`apps/web/src/contract/share-contract.ts` that the Worker checks too. Ordinarily the layout travels in the address as
 `#layout=inline:…`: after the `#`, which the browser keeps to itself, so a long one cannot make the
 request too long for GitHub Pages to answer (`apps/web/src/url/fragment.ts`). Analyze writes every
 layout it has open into its link that way, a custom one too, with its id inside, so the link can be
@@ -79,7 +82,7 @@ the layout fits its limits.
 
 The sign-in state, the trip to GitHub, the in-memory access token and the sealed session the page
 keeps are in `apps/web/src/auth/github-session.ts`. The server half is
-`apps/web/src/server/github-auth.ts`.
+`worker/server/github-auth.ts`.
 
 ## Bundled layouts
 
@@ -158,14 +161,14 @@ live on the `layerbench-data` branch, kept apart from main:
 
 A pull request into `layerbench-data` that adds one file proposes a layout; merging it is the
 maintainer's acceptance. **Submit**, beside Save in Analyze, opens one for a signed-in user's custom
-layout (`apps/web/src/server/submit.ts`, through the sign-in Worker): the page checks the layout as
+layout (`worker/server/submit.ts`, through the sign-in Worker): the page checks the layout as
 the Library would, has an id no bundled or community layout has, and is saved; the Worker checks it
 again, and, as the GitHub App, creates the branch `submit/<login>/<id>` from `layerbench-data`,
 commits `community/<id>.json` to it and opens the pull request, naming the submitter. While that
 pull request is open, submitting the layout again commits the new version to it. A layout is at
 most 64 KB, and an id the branch already holds is refused. **Propose change**, which Save offers
 on a community layout, opens a pull request into the branch from `data/<login>/change/<id>` that
-replaces its file (`apps/web/src/server/library.ts`).
+replaces its file (`worker/server/library.ts`).
 
 The app (`apps/web/src/community/community.ts`) reads the index and each
 file from `raw.githubusercontent.com` each time the Library opens, with no sign-in: plain files, as
@@ -233,18 +236,22 @@ pnpm dev          # http://localhost:4011
 CI runs `pnpm check`, `pnpm typecheck` and `pnpm build` in one job, and each package's tests in a
 job of its own beside it: the tests on a pull request, `test:coverage` on a push to main. The
 release pull request alone also runs the end-to-end checks, `e2e` (see below).
-Locally, `pnpm test` runs the workspace test scripts in parallel: the core engine and web app suites
-run side by side (the corpora package has no tests). Each Vitest pool is capped at three workers, so
-the full command uses up to six test workers and leaves headroom on an 8-core laptop. Three full runs
+Locally, `pnpm test` runs the workspace test scripts in parallel: the core engine, web app and Worker
+suites run side by side (the corpora package has no tests). Each Vitest pool is capped at three
+workers; the Worker's suite takes seconds, so for most of the run the command uses six test workers
+and leaves headroom on an 8-core laptop. Three full runs
 here took 7m32s–8m59s; expect about 8–9 minutes, depending on hardware and background load. This is
 the regular suite, not `pnpm test:coverage`.
 `test:coverage` runs them under Vitest's v8 coverage, about three times slower, and fails when a
 package covers less than 80% of its lines, statements, functions or branches: run it before opening
 a pull request that adds code, as the pull request's own checks do not. The gate is per package
-(`packages/core` and `apps/web`), set in each `vitest.config.ts`, and the thresholds are not lowered
-to make a change pass: add tests instead. `src/main.tsx`, the analysis worker's entry, `src/test`,
-`e2e`, `shots`, type declarations, test files and config files do not count. The table of each
-file's coverage is printed by `pnpm --filter @layerbench/core test:coverage` (or `@layerbench/web`),
+(`packages/core`, `apps/web` and `worker`), set in each `vitest.config.ts`, and the thresholds are
+not lowered to make a change pass: add tests instead. `src/main.tsx`, the analysis worker's entry,
+`src/test`, `e2e`, `shots`, type declarations, test files and config files do not count; in `worker`,
+the `.mjs` scripts (tested by `node --test`) do not either, and what runs only inside Cloudflare's
+local runtime (miniflare) is counted as not covered, since V8 does not see it. The table of each
+file's coverage is printed by `pnpm --filter @layerbench/core test:coverage` (or `@layerbench/web`,
+`@layerbench/worker`),
 and `coverage/` is git ignored.
 
 A pull request's title is checked too, by the `pr-title` workflow: a Conventional Commits header
@@ -453,7 +460,7 @@ its checks run; the App needs to write the repository's contents and pull reques
 ### Setting up sign-in
 
 Sign-in needs a GitHub App of your own and the Worker in `worker/`, whose logic is
-`apps/web/src/server/github-auth.ts`. It swaps GitHub's sign-in code for tokens, which needs the
+`worker/server/github-auth.ts`. It swaps GitHub's sign-in code for tokens, which needs the
 app's client secret, and renews them. It also opens Submit's pull requests, as the GitHub App. It
 stores nothing: the page keeps the session, sealed with a key only the Worker has, and a submission
 goes straight to GitHub. Without the Worker the app still works, saving in the browser only, and
