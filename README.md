@@ -39,7 +39,8 @@ Global Privacy Control keeps them off.
   never blocks the interface.
 - `worker/` (`@layerbench/worker`): the Cloudflare Workers. `auth.ts` signs in with GitHub (its
   handlers are in `worker/server/`, which the dev server runs too) and serves short links;
-  `analytics/` collects, aggregates and shows the analytics. Its tests are in `worker/server/`.
+  `analytics/` collects, aggregates and shows the analytics. Its Vitest tests are in
+  `worker/server/`; the `.mjs` scripts' tests (`*.test.mjs`, run by `node --test`) sit beside them.
 - `apps/web/src/contract/`: what the page and the Workers send each other (the share target, the
   analytics events, the sign-in server's answers), imported by both and importing nothing.
 - `docs/guide`: the user guide, shown in the app under **Guide**. `docs/site`: the landing page.

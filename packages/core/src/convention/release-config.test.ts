@@ -94,7 +94,17 @@ describe('a package of the workspace', () => {
       }
       writeFileSync(
         join(tree, 'pnpm-workspace.yaml'),
-        "packages:\n  - packages/*\n  - apps/*\n  - tools\nallowBuilds:\n  esbuild: true\nminimumReleaseAgeExclude:\n  - 'extras'\n",
+        [
+          'packages:',
+          '  - packages/*',
+          '  - apps/*',
+          '  - tools',
+          'allowBuilds:',
+          '  esbuild: true',
+          'minimumReleaseAgeExclude:',
+          "  - 'extras'",
+          '',
+        ].join('\n'),
       );
       writeFileSync(join(tree, 'apps/site/package.json'), '{}');
       writeFileSync(join(tree, 'packages/lib/package.json'), '{}');
