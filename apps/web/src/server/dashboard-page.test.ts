@@ -171,7 +171,10 @@ describe('dashboard page parts', () => {
 
   it('has a script that parses', () => {
     // The check reports a syntax error, so a clean answer below means the script parsed.
-    expect(parse('const a = ;').stdout).toContain('dashboard-view.script.js(1,11): error TS1109');
+    expect(parse('const a = ;')).toMatchObject({
+      status: 1,
+      stdout: expect.stringContaining('dashboard-view.script.js(1,11): error TS1109'),
+    });
     expect(
       parse(script),
       'line 1 of dashboard-view.script.js is the line of `export const script` in dashboard-view.ts',
