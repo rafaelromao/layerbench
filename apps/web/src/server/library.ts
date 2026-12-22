@@ -3,7 +3,7 @@
 import { libraryPull } from '../../../../packages/core/src/convention/library-title.js';
 import { compileLayout } from '../../../../packages/core/src/layout/compile.js';
 import { BUNDLED_IDS } from '../../../../packages/core/src/layouts/bundled-ids.js';
-import { documentLayout } from '../../../../packages/core/src/layouts/documents.js';
+import { documentLayout } from '../../../../packages/core/src/layouts/document-layouts.js';
 import {
   keptInLibrary,
   LIBRARY_REQUEST,
