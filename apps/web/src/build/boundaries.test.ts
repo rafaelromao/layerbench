@@ -61,6 +61,7 @@ describe("core's modules", () => {
         'packages/core/src/sim/accumulator.ts',
         'packages/core/src/import/keymap-drawer/legends.ts',
         'packages/core/src/sim/resolver.test.ts',
+        'packages/core/vitest.config.ts',
       ]),
     );
   });
@@ -100,6 +101,9 @@ describe("core's modules", () => {
           .map(named),
       ]),
     );
+    expect(edges.get('packages/core/src/sim/resolver.ts')).toContain(
+      'packages/core/src/sim/accumulator.ts',
+    );
     expect(cyclesOf(edges).map((cycle) => cycle.join(' → '))).toEqual([]);
   });
 });
@@ -109,9 +113,10 @@ const pageEntries = [
   ...readFileSync(join(WEB, 'index.html'), 'utf8').matchAll(/<script\b[^>]*\bsrc="\/([^"]+)"/g),
 ].map((m) => named(join(WEB, m[1])));
 /** Each Worker's entry: the `main` of a Wrangler configuration. */
-const workerEntries = sourceFiles(WORKERS, /^wrangler.*\.jsonc?$/).flatMap((config) => {
+const workerEntries = sourceFiles(WORKERS, /^wrangler.*\.jsonc?$/).map((config) => {
   const main = /"main"\s*:\s*"([^"]+)"/.exec(readFileSync(config, 'utf8'));
-  return main ? [named(resolve(dirname(config), main[1]))] : [];
+  if (!main) throw new Error(`${named(config)} names no main module`);
+  return named(resolve(dirname(config), main[1]));
 });
 
 /**
@@ -179,6 +184,19 @@ const WORKERS_TAKE: Record<string, string[]> = {
  * is the page.
  */
 describe('the page and the Workers', () => {
+  it('meet in a contract that imports nothing', () => {
+    const contract = sourceFiles(resolve(WEB, 'src/contract')).filter(
+      (module) => !/\.test\.tsx?$/.test(module),
+    );
+    expect(contract.map(named)).toEqual(
+      expect.arrayContaining(['apps/web/src/contract/share-contract.ts']),
+    );
+    const imports = contract.flatMap((module) =>
+      importsOf(module, false).map((specifier) => `${named(module)} imports ${specifier}`),
+    );
+    expect(imports).toEqual([]);
+  });
+
   it('meet only in the contract: the page loads no module of the Workers', () => {
     const taken = pageEntries.flatMap((entry) =>
       (loads.get(entry) ?? [])
@@ -203,5 +221,68 @@ describe('the page and the Workers', () => {
       modules.map((module): Edge => [importer, module]),
     );
     expect(unlisted(found, listed, 'WORKERS_TAKE')).toEqual([]);
+  });
+});
+
+/**
+ * Core's modules that code outside core imports by their path, not by the package's name, with the
+ * files that do: the Workers' code and tests.
+ */
+const DEEP: Record<string, string[]> = {
+  'convention/library-title.ts': ['worker/server/library.ts', 'worker/server/submit.ts'],
+  'convention/pr-title.ts': [
+    'worker/server/library.test.ts',
+    'worker/server/pull-request.ts',
+    'worker/server/submit.test.ts',
+  ],
+  'layout/compile.ts': ['worker/server/library.ts', 'worker/server/submit.ts'],
+  'layouts/bundled-ids.ts': [
+    'worker/analytics/aggregate.ts',
+    'worker/analytics/index.ts',
+    'worker/server/library.ts',
+    'worker/server/submit.ts',
+  ],
+  'layouts/document-layouts.ts': ['worker/server/library.ts', 'worker/server/submit.ts'],
+  'layouts/library-edit/request.ts': ['worker/server/github-auth.ts', 'worker/server/library.ts'],
+  'storage/ids.ts': ['worker/server/library.ts', 'worker/server/submit.ts'],
+};
+
+/**
+ * Code outside core takes it by the package's name and its subpaths, `@layerbench/core/…`, which
+ * are not pinned here; a path into core's folder is an exception.
+ */
+describe("core's sources", () => {
+  const outside = ['apps', 'packages', 'worker', '.github', 'docs']
+    .flatMap((root) => sourceFiles(resolve(REPO, root)))
+    .filter((module) => !within(CORE, module));
+
+  it('are looked for in every module outside core', () => {
+    expect(outside.map(named)).toEqual(
+      expect.arrayContaining([
+        'apps/web/vite.config.ts',
+        'apps/web/e2e/analyze-layout.spec.ts',
+        'packages/corpora/src/archive.ts',
+        'worker/auth.ts',
+        '.github/scripts/compose-release-notes.mjs',
+        'docs/site/assets/analytics-preference.js',
+      ]),
+    );
+  });
+
+  it('are imported by their path from outside core only where DEEP lists', () => {
+    const found = outside.flatMap((module) =>
+      importsOf(module, false)
+        .filter((specifier) => specifier.startsWith('.'))
+        .flatMap((specifier) => {
+          const target = resolved(module, specifier);
+          return 'file' in target && within(CORE, target.file)
+            ? [[named(module), named(target.file)] satisfies Edge]
+            : [];
+        }),
+    );
+    const listed = Object.entries(DEEP).flatMap(([module, importers]) =>
+      importers.map((importer): Edge => [importer, `packages/core/src/${module}`]),
+    );
+    expect(unlisted(found, listed, 'DEEP')).toEqual([]);
   });
 });
