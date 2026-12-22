@@ -31,17 +31,35 @@ function originFrom(name: string, value: string | undefined): string {
 }
 
 /**
- * Everything the page is allowed to load. The bundle contains no inline script, no `eval` and no
- * `new Function`, and the analysis worker is a same-origin module, so `'self'` covers scripts;
- * inline styles are React writing heat colours and bar widths onto elements.
+ * Where the page may load from and connect to. The bundle contains no inline script, no `eval` and
+ * no `new Function` (`assertSafeBuildOutput` refuses a build with one), and the analysis worker is
+ * a same-origin module, so `'self'` covers the app's own scripts; inline styles are React writing
+ * heat colours and bar widths onto elements. A build given the analytics collector
+ * (`analyticsOrigin`) names the collector's `/api/analytics` in `connect-src`. One that also turns
+ * Cloudflare Web Analytics on (`webAnalytics`, which the build allows only with the collector)
+ * names one third-party script in `script-src`, `BEACON_SCRIPT` in `src/analytics/beacon.ts`, and
+ * its report address, `BEACON_REPORT`, in `connect-src`.
  *
- * `connect-src` is the one that matters: the GitHub access token and the session it is renewed
- * with are in this page, and this line is what stops any injected code from sending them anywhere
- * but the GitHub API and the sign-in server they came from. The one other origin is GitHub's own
- * file server, `RAW_ORIGIN` in `src/import/keymap-url.ts`, which only serves the files GitHub
- * gives an address: the community layouts are read from it, and so is a keymap-drawer file that
- * Import fetches by its address. It is the whole host, not the folder of the community layouts, because
- * an address is the reader's to give; the code refuses every other host before asking.
+ * The GitHub access token and the session it is renewed with are in this page. What keeps them
+ * from being sent elsewhere is, first, that the page runs no code but its own and, with Web
+ * Analytics on, Cloudflare's script, a decision `SECURITY.md` names. The policy is a second line,
+ * limiting what code the page did not mean to run could load or reach. `connect-src` limits the
+ * addresses scripts may connect to (`fetch`, `fetchLater`, `XMLHttpRequest`, WebSocket,
+ * EventSource, `navigator.sendBeacon` and `<a ping>`) to the page's own origin, the GitHub API,
+ * the sign-in server they came from, `RAW_ORIGIN` and the analytics addresses above. `script-src`
+ * limits where scripts come from and blocks inline scripts, inline event handlers and `eval`;
+ * `object-src 'none'` allows no `<object>` or `<embed>`; `img-src` allows images only from the
+ * page's own origin and `data:` URLs; `base-uri 'self'` keeps a `<base>` element from pointing
+ * relative addresses at another origin; `form-action 'none'` allows no form submission; and
+ * `default-src 'self'` is the fallback for the kinds of load not listed, such as frames and media.
+ * Navigating the page other than by a form, or opening a window, to another address is outside
+ * every directive here.
+ *
+ * `RAW_ORIGIN`, in `src/import/keymap-url.ts`, is GitHub's own file server, which only serves the
+ * files GitHub gives an address: the community layouts are read from it, and so is a keymap-drawer
+ * file that Import fetches by its address. It is the whole host, not the folder of the community
+ * layouts, because an address is the reader's to give; the code refuses every other host before
+ * asking.
  */
 export function contentSecurityPolicy(
   authOrigin: string,
@@ -193,6 +211,11 @@ function githubAuth(): Plugin {
   return {
     name: 'github-auth',
     configResolved(config) {
+      // With the prefix '', `loadEnv` returns every variable of the mode's `.env` files and of the
+      // process, not only the `VITE_` ones: the sign-in secrets among them. This runs on every
+      // command, the build's too. Only `AUTH_ENV_KEYS` are kept, and only the dev and preview
+      // servers' handler above, in their Node process, uses them; nothing read here may reach the
+      // page. A secret never takes a `VITE_` name either: Vite exposes those to the page's code.
       const all = loadEnv(
         config.mode,
         typeof config.envDir === 'string' ? config.envDir : config.root,
