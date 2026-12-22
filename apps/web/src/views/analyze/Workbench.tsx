@@ -113,9 +113,9 @@ import { useShownReport } from './use-shown-report.js';
 /** Built once: a reducer rebuilt on every render would reset the editor's history. */
 const undoableEditReducer = undoable(editReducer);
 
-/** How long each press of a played word stays lit, and the rest before it plays again. */
 /** How long Submit waits for the community layouts to be read before it goes by the ones it has. */
 const COMMUNITY_WAIT_MS = 2500;
+/** How long each press of a played word stays lit, and the rest before it plays again. */
 const PLAY_STEP_MS = 750;
 const PLAY_REST_MS = 1200;
 
@@ -140,7 +140,6 @@ export interface WorkbenchProps {
   session: OpenSession;
   params: Params;
   setParams: (overrides: Partial<Params>) => Promise<boolean>;
-  /** What the layout is analyzed on, the rule set read. */
   /** What the numbers are made on, as far as their rule set is read. */
   settings: AnalysisSettingsState;
   corpora: CorpusManifest[];

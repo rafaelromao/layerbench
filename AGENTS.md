@@ -65,7 +65,8 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   the keymap outside its repository. RSTHD's Symbols is its keymap's Special layer; its number row
   and keypad layer are past what is copied. The guide lists them all
   ([docs/guide/editing.md](docs/guide/editing.md#layouts-with-their-authors-layers)).
-  No code singles a layout out: each uses `ClassicDef` fields any layout may use.
+  No code singles a layout out: each uses `ClassicDef` fields any layout may use, or is a document,
+  as LayerBench saves any layout.
   - Romak models its author's write-up (rafaelromao.github.io/romak, `docs/index.md`) plus Magic
     Romak's Numbers and Symbols (the owner's decision, 2026-11-10), with `ClassicDef` fields other
     layouts use too: `rows`, `thumbs`, `special`, `layers`, `base`, `holds`, `combos` and
