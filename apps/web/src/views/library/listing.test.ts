@@ -28,6 +28,7 @@ import {
   rankedLayouts,
   readFailure,
   shownOf,
+  summaryEntriesOf,
 } from './listing.js';
 
 /** A small layout of the test's own: Qwerty's letters, under the name given. */
@@ -528,5 +529,41 @@ describe('why fewer layouts are listed than there are', () => {
   it('says nothing when nothing is left out', () => {
     const listed = [item('bundled'), item('community', { community: true })];
     expect(leftOutOf(listed, listed, NOTHING_HIDDEN, NO_FILTER)).toEqual([]);
+  });
+});
+
+describe('what is sent to be scored', () => {
+  it('is each layout listed, in order, under its key', () => {
+    const bundled = own('One', { id: 'one' });
+    const community = own('Two', { id: 'two' });
+    const custom = own('Three');
+    const listed = listLayouts(
+      bundledSources([bundled]),
+      communitySources([community]),
+      customDocs([entry('three')], new Map([['three', custom]])),
+    );
+    expect(summaryEntriesOf(listed)).toEqual([
+      { key: 'b:one', layout: bundled },
+      { key: 'm:two', layout: community },
+      { key: 'c:three', layout: custom },
+    ]);
+    expect(summaryEntriesOf(listed.slice(1))).toEqual([
+      { key: 'm:two', layout: community },
+      { key: 'c:three', layout: custom },
+    ]);
+  });
+
+  it('sends a custom layout not read yet as nothing, and one that will not compile as it is', () => {
+    const layout = broken('Broken');
+    const listed = listLayouts(
+      [],
+      [],
+      customDocs([entry('later'), entry('bad')], new Map([['bad', layout]])),
+    );
+    // Sent, each fails and shows as unscored rather than being left off the list.
+    expect(summaryEntriesOf(listed)).toEqual([
+      { key: 'c:later', layout: null },
+      { key: 'c:bad', layout },
+    ]);
   });
 });

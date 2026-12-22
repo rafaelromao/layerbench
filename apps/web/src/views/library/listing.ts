@@ -15,6 +15,7 @@ import {
 } from '@layerbench/core';
 import { communityRef } from '../../community/ref.js';
 import { customRef } from '../../custom/ref.js';
+import type { SummaryEntry } from '../../engine/use-summaries.js';
 
 /**
  * The Library's list, worked out from the layouts it has and the choices in Rank and filter: which
@@ -390,4 +391,12 @@ export function leftOutOf(
     pool.some((item) => !languageShown(item, hidden)) ? 'in the languages chosen' : '',
     pool.some((item) => !boardShown(item, hidden)) ? 'on the boards chosen' : '',
   ].filter(Boolean);
+}
+
+/**
+ * What is sent to be scored: each layout listed, under its key. A custom one not read yet is sent as
+ * nothing, and one that will not compile as it is, so that it fails and shows as unscored.
+ */
+export function summaryEntriesOf(shown: readonly Listed[]): SummaryEntry[] {
+  return shown.map((item) => ({ key: item.key, layout: item.layout ?? null }));
 }

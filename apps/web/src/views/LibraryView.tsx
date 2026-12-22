@@ -43,12 +43,7 @@ import { customRef } from '../custom/ref.js';
 import { retryingSaver, type SaveOptions } from '../custom/save-new.js';
 import { effectiveHeat, type HeatSource } from '../engine/heat.js';
 import { rankingKey } from '../engine/ranking-memory.js';
-import {
-  compareBy,
-  type LayoutSummary,
-  type SummaryEntry,
-  useSummaries,
-} from '../engine/use-summaries.js';
+import { compareBy, type LayoutSummary, useSummaries } from '../engine/use-summaries.js';
 import { HELP, type HelpTopic, rulerHelp } from '../guide/help.js';
 import { ProposedBadge } from '../proposals/ProposedBadge.js';
 import { forgetProposal, proposalOf } from '../proposals/proposals.js';
@@ -86,13 +81,13 @@ import {
   type Listed,
   languageChoices,
   leftOutOf,
-  listKey,
   listLayouts,
   noLanguageTicked,
   poolOf,
   rankedLayouts,
   readFailure,
   shownOf,
+  summaryEntriesOf,
 } from './library/listing.js';
 import { RankFilters, SORTS } from './library/RankFilters.js';
 import { type NewLayoutSpec, newLayout } from './new-layout.js';
@@ -631,21 +626,8 @@ export function LibraryView() {
     { bundled: hideBundled, custom: hideCustom, community: hideCommunity },
     { boards: hiddenBoards, categories: hiddenCategories, languages: hiddenLanguages },
   );
-  const shownKeys = useMemo(() => new Set(shownListed.map((item) => item.key)), [shownListed]);
 
-  const summaryEntries: SummaryEntry[] = useMemo(
-    () =>
-      [
-        ...bundled.map(({ id, layout }) => ({ key: listKey('bundled', id), layout })),
-        ...community.map(({ id, layout }) => ({ key: listKey('community', id), layout })),
-        // One that will not compile is still sent, so it fails and shows as unscored.
-        ...custom.entries.map((e) => ({
-          key: listKey('custom', e.id),
-          layout: customLayouts.get(e.id) ?? null,
-        })),
-      ].filter((entry) => shownKeys.has(entry.key)),
-    [bundled, community, custom.entries, customLayouts, shownKeys],
-  );
+  const summaryEntries = useMemo(() => summaryEntriesOf(shownListed), [shownListed]);
   // The last ranking on the same settings is what the list opens with.
   const rankingContext = rankingKey(ranking);
   // Nothing is scored until the rule set is read, and a rule set that will not open scores nothing.
