@@ -12,6 +12,7 @@
     "./layout": "./src/layout/index.ts",
     "./layouts": "./src/layouts/index.ts",
     "./sim": "./src/sim/index.ts",
+    "./presses": "./src/presses/index.ts",
     "./tables": "./src/tables/tables.ts",
     "./host": "./src/host/locale.ts",
     "./fixtures": "./src/fixtures/index.ts",

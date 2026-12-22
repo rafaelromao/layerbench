@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import viteConfig from '../../vite.config.js';
 import { communityRef } from '../community/ref.js';
 import type { ShareTarget } from './share-contract.js';
 import { decideShare } from './share-decision.js';
@@ -75,5 +76,36 @@ describe('decideShare', () => {
       reason: 'unpublished',
     });
     expect(decideShare(analyze('qwerty'), null)).toEqual({ kind: 'long', reason: 'unpublished' });
+  });
+});
+
+describe('the origin public addresses are on', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('is the one the build is given, so a link shared on staging opens there', async () => {
+    vi.stubEnv('VITE_PUBLIC_ORIGIN', 'https://staging.example.com');
+    vi.resetModules();
+    const built = await import('./share-decision.js');
+
+    expect(built.decideShare(analyze('qwerty'), catalog)).toEqual({
+      kind: 'public',
+      url: 'https://staging.example.com/layout/qwerty/',
+    });
+  });
+
+  it('is refused by the build unless it is an https origin and nothing more', () => {
+    const build = (origin: string) => {
+      vi.stubEnv('VITE_PUBLIC_ORIGIN', origin);
+      return viteConfig({ mode: 'production', command: 'build' });
+    };
+
+    expect(() => build('https://staging.example.com')).not.toThrow();
+    expect(() => build('')).not.toThrow();
+    for (const other of ['http://staging.example.com', 'https://staging.example.com/', 'staging']) {
+      expect(() => build(other), other).toThrow(/VITE_PUBLIC_ORIGIN/);
+    }
   });
 });

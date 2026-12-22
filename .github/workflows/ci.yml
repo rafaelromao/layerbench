@@ -71,7 +71,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
-      - run: node --test worker/analytics/config.test.mjs
+      - run: node --test worker/analytics/config.test.mjs worker/staging.test.mjs worker/staging-smoke.test.mjs
       - run: pnpm typecheck
       # Measure the same feature set as site.yml, including commit metadata.
       # Keep these public settings local to the build so tests use their own origin.
