@@ -367,7 +367,7 @@ const STURDY_COMBOS: ComboDef[] = [
   chord('semicolon', 'RBM RBR', kp(';'), ['base']),
 ];
 
-// ---------------------------------------------------------------- Enthium
+// Enthium, whose author's layers it keeps too, is a document: `documents/enthium.json`.
 
 // ---------------------------------------------------------------- Hands Down
 
@@ -761,7 +761,7 @@ export const SMALL_DEFS: ClassicDef[] = [
    * author's keymap (`KEYMAP`): the home block mods and the dead-key combos with them. What
    * keymap-drawer has no field for is added here: the adaptive keys (`h`/`v` and the alt repeat), a
    * sentence space and a sentence morph on the thumbs, caps word on the shift key, the accents as
-   * macros that tag the press, `qu`, the holds of `?`, `!` and `º`, and the keymap's combo timeout.
+   * macros that tag the press, `qu`, the hold of `º` that types `ª`, and the keymap's combo timeout.
    *
    * The firmware needs extra layers for these — pre-shifted copies of the alphas for caps word and
    * shifted Alpha 2, and a one-shot layer armed by every accent macro so the repeat key can offer
@@ -770,7 +770,7 @@ export const SMALL_DEFS: ClassicDef[] = [
    * word is the `caps_word` behaviour, on the shift key in a mod morph, so shift pressed while shift
    * is on starts it, as in its keymap, and shifted Alpha 2 is simply shift state. The alt-repeat
    * follow-ups match on the tag the accent macro leaves behind. What is left is the layers you can
-   * see: its keymap's own Numbers and Symbols.
+   * see, its keymap's own: Alpha 1, Alpha 2, the Ç extension, Numbers and Symbols.
    */
   {
     id: 'magic-romak',
