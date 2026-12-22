@@ -5,9 +5,10 @@
 The title of a pull request into `main` is a Conventional Commits header, `type(scope): description`
 (`!` before the colon for a breaking change), with a type and a scope from the lists in
 [CONTRIBUTING.md](CONTRIBUTING.md#pull-request-titles); the `pr-title` check fails any other, and
-`main`'s ruleset (`.github/rulesets/main.json`) merges nothing until it passes, by a squash only,
-and a setting of the repository ([CONTRIBUTING.md](CONTRIBUTING.md#merging)) makes the squash take
-the title alone. Release Please reads the next version and the changelog from it. Name the pull request that way when
+`main`'s ruleset (`.github/rulesets/main.json`) merges nothing until it passes, with CI's `build`
+and each `test (…)`, by a squash only, and a setting of the repository
+([CONTRIBUTING.md](CONTRIBUTING.md#merging)) makes the squash take the title alone. Release Please
+reads the next version and the changelog from it. Name the pull request that way when
 you open it, with a scope from the list, none if none fits. The pull requests the sign-in server
 opens have their titles written by `libraryPull` (`packages/core/src/convention/library-title.ts`):
 no dialog takes one, and `createPull` refuses a title the rule does not accept. A new part of the
