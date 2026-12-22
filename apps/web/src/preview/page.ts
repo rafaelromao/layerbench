@@ -38,5 +38,6 @@ export function renderPage(shell: string, meta: PageMeta): string {
     `<meta name="twitter:image" content="${esc(meta.image)}" />`,
     `<meta name="twitter:image:alt" content="${esc(meta.imageAlt)}" />`,
   ].join('\n    ');
-  return shell.replace(HEAD_TAG, '').replace('</head>', `    ${tags}\n  </head>`);
+  // A replacer, so a `$` in a name is the name's, not a pattern.
+  return shell.replace(HEAD_TAG, '').replace('</head>', () => `    ${tags}\n  </head>`);
 }
