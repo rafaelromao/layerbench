@@ -1,4 +1,5 @@
-import { relative, resolve, sep } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { cyclesOf, importsOf, REPO, resolved, sourceFiles } from '../test/module-graph.js';
 
@@ -34,6 +35,30 @@ describe("core's modules", () => {
         'packages/core/src/sim/resolver.test.ts',
       ]),
     );
+  });
+
+  /**
+   * Imports alone, types included. A file core reads by its path is not one: `golden/paths.ts`
+   * reads the corpora the web app serves, and tests read documents and workflows.
+   */
+  it('import nothing outside core but Node, the packages core declares and the test runner', () => {
+    const manifest = JSON.parse(readFileSync(join(CORE, 'package.json'), 'utf8'));
+    const declared = new Set(['vitest', ...Object.keys(manifest.dependencies ?? {})]);
+    const outside = coreModules.flatMap((module) =>
+      importsOf(module, false).flatMap((specifier) => {
+        const target = resolved(module, specifier);
+        if ('file' in target)
+          return within(CORE, target.file) ? [] : [`${named(module)} imports ${named(target.file)}`];
+        const name = target.package
+          .split('/')
+          .slice(0, target.package.startsWith('@') ? 2 : 1)
+          .join('/');
+        return target.package.startsWith('node:') || declared.has(name)
+          ? []
+          : [`${named(module)} imports ${target.package}`];
+      }),
+    );
+    expect(outside).toEqual([]);
   });
 
   it('load no cycle of one another when they run', () => {
