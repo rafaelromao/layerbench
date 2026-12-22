@@ -215,12 +215,12 @@ describe('the page and the Workers', () => {
     expect(imports).toEqual([]);
   });
 
-  it('meet only in the contract: the page loads no module of the Workers', () => {
+  it('meet only in the contract: the page imports no module of the Workers, types too', () => {
     const taken = pageEntries.flatMap((entry) =>
       (loads.get(entry) ?? [])
         .filter((file) => SCRIPT.test(file))
         .flatMap((file) =>
-          importedFiles(resolve(REPO, file), true)
+          importedFiles(resolve(REPO, file), false)
             .filter((imported) => within(WORKERS, imported))
             .map((imported) => `${file} imports ${named(imported)}`),
         ),
@@ -270,9 +270,10 @@ const DEEP: Record<string, string[]> = {
  * are not pinned here; a path into core's folder is an exception.
  */
 describe("core's sources", () => {
-  const outside = ['apps', 'packages', 'worker', '.github', 'docs']
-    .flatMap((root) => sourceFiles(resolve(REPO, root)))
-    .filter((module) => !within(CORE, module));
+  /** The whole repository, past its hidden folders but for its workflows' scripts. */
+  const outside = [...sourceFiles(REPO), ...sourceFiles(resolve(REPO, '.github'))].filter(
+    (module) => !within(CORE, module),
+  );
 
   it('are looked for in every module outside core', () => {
     expect(outside.map(named)).toEqual(
