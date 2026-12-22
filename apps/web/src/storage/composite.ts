@@ -12,8 +12,8 @@ import {
   type StorageAdapter,
   StorageConflictError,
   type StorageMeta,
-  stableStringify,
 } from '@layerbench/core';
+import { sameStored } from './same-stored.js';
 import {
   type Audited,
   type Conflict,
@@ -58,11 +58,6 @@ const nothingDone = (): CopiedUp => ({
   failed: [],
   removed: [],
 });
-
-/** Whether two stored documents say the same, whichever order their keys came in. */
-function sameDocument(a: JsonObject, b: JsonObject): boolean {
-  return stableStringify(a) === stableStringify(b);
-}
 
 const SLOW = Symbol('slow');
 
@@ -192,7 +187,7 @@ export class CompositeStorage implements StorageAdapter, Syncing {
         }
         if (remote) {
           const mine = await this.local.get(collection, id).catch(() => null);
-          if (mine && !sameDocument(mine.doc, remote.doc)) {
+          if (mine && !sameStored(mine.doc, remote.doc)) {
             // This browser's copy differs, and is not known to be an older one nobody edited: it is an
             // edit whose mark was never written or was lost, as with the first version to keep
             // them. It is the latest work, so it is marked, shown, and weighed when sent.
@@ -236,7 +231,7 @@ export class CompositeStorage implements StorageAdapter, Syncing {
       if (this.marks.has(collection, id)) return;
       const mine = await this.local.get(collection, id).catch(() => null);
       if (!mine) return;
-      if (!sameDocument(mine.doc, remote.doc)) {
+      if (!sameStored(mine.doc, remote.doc)) {
         const base = this.marks.base(collection, id);
         if (base === null || mine.meta.sha !== base) {
           this.marks.mark(collection, id);
@@ -442,7 +437,7 @@ export class CompositeStorage implements StorageAdapter, Syncing {
       this.marks.notify();
       return saved;
     }
-    if (seen && sameDocument(seen.doc, doc)) {
+    if (seen && sameStored(seen.doc, doc)) {
       await this.settled(collection, id, seen.meta.sha, doc);
       return saved;
     }
@@ -534,7 +529,7 @@ export class CompositeStorage implements StorageAdapter, Syncing {
         const mine = base === null && seen ? await this.local.get(collection, id) : null;
         if (
           seen &&
-          (base === null ? mine && !sameDocument(mine.doc, seen.doc) : seen.meta.sha !== base)
+          (base === null ? mine && !sameStored(mine.doc, seen.doc) : seen.meta.sha !== base)
         ) {
           throw new StorageConflictError();
         }
@@ -689,7 +684,7 @@ export class CompositeStorage implements StorageAdapter, Syncing {
             lack(id, name);
             return;
           }
-          if (sameDocument(mine.doc, seen.doc)) {
+          if (sameStored(mine.doc, seen.doc)) {
             this.marks.setBase(collection, id, seen.meta.sha);
             found.equal++;
             return;
@@ -952,7 +947,7 @@ export class CompositeStorage implements StorageAdapter, Syncing {
     // that lands in between is never written over.
     let seen = await remote.get(collection, id);
     let now = (await remote.list(collection)).find((e) => e.id === id);
-    if (seen && sameDocument(seen.doc, stored.doc)) {
+    if (seen && sameStored(seen.doc, stored.doc)) {
       // The same, but missing from the account's list: an index rewritten from a stale read by
       // another tab dropped its row, which leaves the document unseen by every browser without a
       // copy. Written again, over the version just read, it is listed.
@@ -1023,7 +1018,7 @@ export class CompositeStorage implements StorageAdapter, Syncing {
         if (again) return this.sendOne(collection, listed, everything, done, false);
         throw e;
       }
-      if (sameDocument(seen.doc, stored.doc)) {
+      if (sameStored(seen.doc, stored.doc)) {
         await this.settled(collection, id, seen.meta.sha, stored.doc);
         done.current++;
       } else {
@@ -1049,7 +1044,7 @@ export class CompositeStorage implements StorageAdapter, Syncing {
     // Sent, it is no longer a document of this browser's own, but the account's version of it.
     this.marks.setMade(collection, id, false);
     const now = await this.local.get(collection, id).catch(() => null);
-    if (!now || sameDocument(now.doc, sent)) this.marks.clear(collection, id);
+    if (!now || sameStored(now.doc, sent)) this.marks.clear(collection, id);
   }
 
   /**
@@ -1121,7 +1116,7 @@ export class CompositeStorage implements StorageAdapter, Syncing {
         return 'kept';
       }
       // What is sent is what the user chose: not an edit made here since they were shown the two.
-      if (!sameDocument(stored.doc, conflict.mine.doc)) return 'edited';
+      if (!sameStored(stored.doc, conflict.mine.doc)) return 'edited';
       if (!this.remote) throw new Error('GitHub is not set up here');
       try {
         const meta = await this.remote.put(collection, id, stored.doc, {
@@ -1154,7 +1149,7 @@ export class CompositeStorage implements StorageAdapter, Syncing {
       if (seen.meta.sha !== conflict.theirs.sha) return 'changed';
       // An edit made here since the user was shown the two is not one they chose to throw away.
       const mine = await this.local.get(collection, id);
-      if (mine && !sameDocument(mine.doc, conflict.mine.doc)) return 'edited';
+      if (mine && !sameStored(mine.doc, conflict.mine.doc)) return 'edited';
       try {
         await this.local.put(collection, id, seen.doc, {
           message: `Keep GitHub's ${collection} ${conflict.name}`,
@@ -1183,7 +1178,7 @@ export class CompositeStorage implements StorageAdapter, Syncing {
     const wasMarked = this.marks.has(collection, id);
     const mine = await this.local.get(collection, id);
     if (mine) {
-      if (!sameDocument(mine.doc, conflict.mine.doc)) return 'edited';
+      if (!sameStored(mine.doc, conflict.mine.doc)) return 'edited';
       try {
         // Only the copy the user was shown, even if one is saved between the look and the delete.
         await this.local.delete(collection, id, { expectedSha: mine.meta.sha });

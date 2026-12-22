@@ -7,7 +7,6 @@ import {
   ruleSetFromJson,
   safeParseRuleSet,
   slug,
-  stableStringify,
 } from '@layerbench/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -21,6 +20,7 @@ import { useRuleSet } from '../custom/use-rule-set.js';
 import { HELP } from '../guide/help.js';
 import { useCarried } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
+import { sameStored } from '../storage/same-stored.js';
 import { useCollection, useStorage } from '../storage/use-storage.js';
 import { parseParams, type RawSearch } from '../url/params.js';
 import { RuleSetSelect } from './AnalysisSelects.js';
@@ -175,8 +175,7 @@ export function RulesView() {
   useEffect(() => {
     if (!opened) return;
     const other = state.sourceRef !== rules.ref;
-    const changed =
-      !other && !state.dirty && stableStringify(opened) !== stableStringify(state.ruleSet);
+    const changed = !other && !state.dirty && !sameStored(opened, state.ruleSet);
     if (other || changed) send({ type: 'load', ruleSet: opened, ref: rules.ref });
   }, [rules]);
   /** The set just saved, which the link names a moment later: it stays shown meanwhile. */
