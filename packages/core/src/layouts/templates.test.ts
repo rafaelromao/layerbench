@@ -667,7 +667,10 @@ const LACKS: Record<string, Record<string, string[][]>> = {
   'ben-vallack-piano': ACCENTLESS,
 };
 
-/** The digits, the default layers' symbols and German's letters: what a layout's layers may leave out. */
+/**
+ * The digits, the default layers' symbols and German's letters: what a layout's layers may leave
+ * out.
+ */
 const EVERY_DEFAULT = [...new Set([...'0123456789', ...defaultLayerSymbols(), ...'ßäöü'])];
 
 /** The ids of the layouts written in code. */
@@ -827,7 +830,10 @@ describe("every bundled layout is its author's design, with what its layers leav
   }
 });
 
-/** The guide's page on editing, whose table says what each layout with its author's layers cannot type. */
+/**
+ * The guide's page on editing, whose table says what each layout with its author's layers cannot
+ * type.
+ */
 const GUIDE = fileURLToPath(new URL('../../../../docs/guide/editing.md', import.meta.url));
 
 /** The cells of a Markdown table row: a `\|` is a pipe inside a cell. */
@@ -854,7 +860,9 @@ function listed(cell: string): string[] {
   return out;
 }
 
-/** A row of the guide's table: the layouts it names, as written, and what it says they cannot type. */
+/**
+ * A row of the guide's table: the layouts it names, as written, and what it says they cannot type.
+ */
 interface GuideRow {
   names: string;
   cannot: string[];
@@ -889,8 +897,8 @@ function untypedDefaults(layout: Layout): string[] {
 }
 
 /**
- * The layouts of `layouts` a row names: "Hands Down Gold, Promethium, Vibranium" is three, the later
- * ones by the first one's leading words. A name none of them has is left out.
+ * The layouts of `layouts` a row names: "Hands Down Gold, Promethium, Vibranium" is three, the
+ * later ones by the first one's leading words. A name none of them has is left out.
  */
 function rowLayouts(names: string, layouts: readonly Layout[]): Layout[] {
   const parts = names.split(', ');
@@ -939,7 +947,7 @@ describe("the guide's table of the layouts with their authors' layers", () => {
     expect(guideProblems(rows, written)).toEqual([]);
   });
 
-  it('still does when a change has made any one of them a document, under another name or not', () => {
+  it('still does when a change has made any one a document, under another name or not', () => {
     for (const changed of written) {
       const others = written.filter((l) => l !== changed);
       expect(guideProblems(rows, others), changed.id).toEqual([]);
@@ -951,6 +959,9 @@ describe("the guide's table of the layouts with their authors' layers", () => {
     const pairA: Layout = { ...oneShotThumb(), id: 'pair-a', name: 'Pair A' };
     const pairB: Layout = { ...oneShotThumb(), id: 'pair-b', name: 'Pair B' };
     const flat: Layout = { ...adaptiveWithoutDefault(), id: 'flat', name: 'Flat' };
+    // What each stands in for: a layout with layers past its base, and one with none.
+    expect(pairA.layers.length).toBeGreaterThan(1);
+    expect(flat.layers).toHaveLength(1);
     const layouts = [pairA, pairB, flat];
     const right: GuideRow = { names: 'Pair A, B', cannot: untypedDefaults(pairA) };
     expect(guideProblems([right], layouts)).toEqual([]);
@@ -1259,15 +1270,22 @@ function symbolKeys(layers: readonly { id: string; bindings: Record<string, Bind
   return out;
 }
 
+/** The default layers' symbols but their letters: each is typed by a `kp` of its own. */
+const OWN_KP = new Set(defaultLayerSymbols().filter((c) => !/\p{L}/u.test(c)));
+
 /**
- * Where a layer types one symbol as the Shift half of another key: a `shifted` (a key's, or a dead
- * key's), a `shiftedSymbol` (a Unicode key's) or a mod morph, anywhere in a binding, its tap and hold
+ * Where a layer types a symbol other than by its own `kp`: a macro or a Unicode key that types one
+ * of `OWN_KP`, or the Shift half of another key, a `shifted` (a key's, or a dead key's), a
+ * `shiftedSymbol` (a Unicode key's) or a mod morph; anywhere in a binding, its tap and hold
  * included. Each as its layer, key and what it carries.
  */
-function shiftHalves(layers: readonly { id: string; bindings: Record<string, Binding> }[]) {
+function notOwnKp(layers: readonly { id: string; bindings: Record<string, Binding> }[]) {
   const out: string[] = [];
   const walk = (at: string, value: unknown) => {
     if (typeof value !== 'object' || value === null) return;
+    const b = value as { kind?: unknown; symbols?: unknown; symbol?: unknown };
+    const types = b.kind === 'macro' ? b.symbols : b.kind === 'unicode' ? b.symbol : undefined;
+    if (typeof types === 'string' && OWN_KP.has(types)) out.push(`${at} ${b.kind} ${types}`);
     for (const [field, inner] of Object.entries(value)) {
       if (field === 'shifted' || field === 'shiftedSymbol') out.push(`${at} ${field} ${inner}`);
       else if (field === 'kind' && inner === 'mod_morph') out.push(`${at} mod_morph`);
@@ -1295,7 +1313,9 @@ function sideBySide(
   return Math.abs(ka.col - kb.col) + Math.abs(ka.row - kb.row) === 1;
 }
 
-/** Each pair's halves: on one layer, side by side, else what is wrong. Extras puts a pair in a row. */
+/**
+ * Each pair's halves: on one layer, side by side, else what is wrong. Extras puts a pair in a row.
+ */
 function pairsApart(
   geometry: ReturnType<typeof getGeometryPreset>,
   layers: readonly { id: string; bindings: Record<string, Binding> }[],
@@ -1349,8 +1369,9 @@ describe('symbol pairs share a layer, side by side', () => {
       expect(pairsApart(geometry, layers)).toEqual([]);
       const twice = [...symbolKeys(layers)].filter(([, at]) => at.length > 1).map(([s]) => s);
       expect(twice).toEqual([]);
-      // Each its own key: none the Shift half of another (AGENTS.md, Default layers).
-      expect(shiftHalves(layers)).toEqual([]);
+      // Each its own `kp`: no macro's or Unicode key's, none the Shift half of another (AGENTS.md,
+      // Default layers).
+      expect(notOwnKp(layers)).toEqual([]);
       for (const l of layers)
         expect([l.id, Object.keys(l.bindings).filter((id) => id !== '*').length <= 34]).toEqual([
           l.id,

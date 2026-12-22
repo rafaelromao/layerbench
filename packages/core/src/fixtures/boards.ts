@@ -48,10 +48,10 @@ export function eighteenKeys(): Layout {
  * A one-shot layer on a thumb, on Ben Vallack Piano's board (1222+2): `s` and `t` under the left
  * ring and index fingers' home keys, `e` under the right middle finger's, space on the outer left
  * thumb, and the outer right thumb, R1, a one-shot onto Alpha 2, where `v` is under the left ring
- * finger's top key and `x` under the right ring finger's home key. Neither is anywhere else, so each
- * is two presses: the thumb's tap, then its key. `set` is left, right, left on finger keys, and `ev`
- * a right finger, the right thumb (inward of it), then a left finger. Test-only, as the rest of this
- * folder.
+ * finger's top key and `x` under the right ring finger's home key. Neither is anywhere else, so
+ * each is two presses: the thumb's tap, then its key. `set` is left, right, left on finger keys,
+ * and `ev` a right finger, the right thumb (inward of it), then a left finger. Test-only, as the
+ * rest of this folder.
  */
 export function oneShotThumb(): Layout {
   const kp = (symbol: string): Binding => ({ kind: 'kp', symbol });

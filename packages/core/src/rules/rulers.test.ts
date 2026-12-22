@@ -274,8 +274,9 @@ const METRICS = fileURLToPath(new URL('../../../../docs/METRICS.md', import.meta
 
 /**
  * Every ruler of the built-in rules, once: the rule, the name of its row in docs/METRICS.md's table
- * of bands (none for the two layer rules the table leaves out), and the ruler. The cyanophage-like
- * set takes the same but where it has its own, for SFB and full scissors.
+ * of bands (none for the two layer rules the table leaves out, whose rows in the Layers table print
+ * their bands instead), and the ruler. The cyanophage-like set takes the same but where it has its
+ * own, for SFB and full scissors.
  */
 const RULERS: {
   id: string;
@@ -476,6 +477,19 @@ describe('every ruler, held to one table', () => {
         labels,
         cyanophage,
       });
+    }
+  });
+
+  it("is printed as the table has it where its rule's row in METRICS.md prints its bands", () => {
+    const lines = readFileSync(METRICS, 'utf8').split('\n');
+    for (const { id, row, bounds, cyanophage } of RULERS) {
+      const line = lines.find((l) => l.startsWith(`| \`${id}\` |`)) ?? '';
+      const printed = numbers(new RegExp(`Bands (${NUMBERS})`).exec(line)?.[1]);
+      // The table of bands leaves these out: their own rows are where the doc prints them.
+      if (!row) expect(printed, `${id}'s row prints no bands`).toBeDefined();
+      if (printed) expect(printed, id).toEqual(bounds);
+      const own = numbers(new RegExp(`cyanophage-like (${NUMBERS})`).exec(line)?.[1]);
+      if (own) expect(own, `${id}, cyanophage-like`).toEqual(cyanophage);
     }
   });
 });
