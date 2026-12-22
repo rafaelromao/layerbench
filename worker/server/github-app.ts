@@ -6,6 +6,8 @@
  * Built on Web APIs only (`fetch`, `crypto.subtle`), as the rest of the server is.
  */
 
+import { base64url } from '../../apps/web/src/contract/base64url.js';
+
 export interface AppCredentials {
   /** The App's numeric id, from its settings page; not the client id. */
   appId: string;
@@ -15,12 +17,6 @@ export interface AppCredentials {
 
 const API = 'https://api.github.com';
 const USER_AGENT = 'LayerBench';
-
-function base64url(bytes: Uint8Array): string {
-  let binary = '';
-  for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
 
 function derLength(n: number): number[] {
   if (n < 0x80) return [n];
