@@ -78,7 +78,7 @@ describe('proposeCopy', () => {
     expect(calls[0].layout).not.toBe(colemak);
   });
 
-  it('proposes nothing for a layout that is none of the Library’s, before any other rule', async () => {
+  it('proposes nothing for a layout that is neither bundled nor community, before any other rule', async () => {
     const log: string[] = [];
     const { save } = saving(log);
     for (const layout of [colemak, { ...qwerty, name: 'Colemak' }]) {

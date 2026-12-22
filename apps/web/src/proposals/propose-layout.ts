@@ -34,8 +34,8 @@ export type ProposeOutcome =
   | { kind: 'unsaved'; error: string };
 
 /**
- * Check that the layout can be proposed to `source`, the Library's layout it is a change to, and
- * save its copy: under the layout's name, or `copy`'s where a custom layout has that one. Saved, the
+ * Check that the layout can be proposed to `source`, the bundled or community layout it is a change
+ * to, and save its copy: under the layout's name, or `copy`'s where a custom layout has that one. Saved, the
  * copy's id, the layout saved, which is the layout in hand itself under its own name, and the
  * layout the change is to; else how it went, nothing proposed.
  */

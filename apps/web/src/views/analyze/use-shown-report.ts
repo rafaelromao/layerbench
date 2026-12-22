@@ -47,7 +47,7 @@ export function useShownReport({
     if (made) setLanded(made);
   }, [report]);
 
-  // A swap can be re-scored at once from the tables already typed, until the layout as edited is
+  // A swap can be re-scored at once from the press log already typed, until the layout as edited is
   // typed afresh.
   const [estimate, setEstimate] = useState<Made<AnalysisSettings> | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new edit can ask for an estimate; a report landing later must not

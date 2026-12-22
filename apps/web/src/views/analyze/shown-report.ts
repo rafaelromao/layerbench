@@ -86,7 +86,7 @@ export function landedFrom(
 
 /**
  * What to re-score, when the edit just made can be estimated from the last report: a swap changes
- * which key types which symbol, nothing else, so the tables already typed can be re-scored in
+ * which key types which symbol, nothing else, so the press log already typed can be re-scored in
  * milliseconds, as long as they are of the layout the swap was made on, on these settings. A swap
  * across layers waits for the analysis. `layout` is the layout in hand, after the swap.
  */

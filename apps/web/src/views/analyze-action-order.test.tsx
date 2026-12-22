@@ -19,7 +19,9 @@ import { renderRoute } from '../test/render.js';
  * Not logged, as other parts of the page do them on their own schedule: reads, GitHub's answers
  * about a pull request (the tag asks on its own), and the address (the layout opened in place
  * writes it from its own effects). Each case starts its log once the page has settled, and waits
- * for its last event before reading the whole of it.
+ * for its last event before reading the whole of it. That the editor is marked saved before a
+ * proposal is sent is seen instead by holding the proposal unanswered: the layout is no longer
+ * marked unsaved meanwhile.
  */
 function watched(storage: StorageAdapter): {
   storage: StorageAdapter;
@@ -48,13 +50,28 @@ function watched(storage: StorageAdapter): {
   return { storage: proxy, log, stop: unsubscribe };
 }
 
-/** The sign-in server's propose route, each change sent to it logged as it is asked. */
-function logProposals(log: string[]): void {
+/**
+ * The sign-in server's propose route, each change sent to it logged as it is asked, and answered
+ * once `answered` is: an unanswered change shows what the page did before it sent it.
+ */
+function logProposals(log: string[], answered: Promise<void> = Promise.resolve()): void {
   const stubbed = globalThis.fetch;
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (String(input).endsWith('/api/auth/propose')) log.push('propose');
+    if (String(input).endsWith('/api/auth/propose')) {
+      log.push('propose');
+      await answered;
+    }
     return stubbed(input, init);
   });
+}
+
+/** A promise kept until `answer` is called. */
+function held(): { answered: Promise<void>; answer: () => void } {
+  let answer = () => {};
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  return { answered, answer };
 }
 
 const start = (log: string[]) => log.splice(0, log.length);
@@ -118,7 +135,8 @@ describe('the order of what Save, Propose change and Save as copy do', () => {
     });
     const { storage, log, stop } = watched(seeded);
     await proposing();
-    logProposals(log);
+    const { answered, answer } = held();
+    logProposals(log, answered);
     try {
       renderRoute('/analyze?layout=custom%3Aplain&corpus=en-general&sample=1000', { storage });
       await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
@@ -127,9 +145,15 @@ describe('the order of what Save, Propose change and Save as copy do', () => {
       await user.clear(name);
       await user.type(name, 'Breeze');
       await waitFor(() => expect(within(bar()).getByLabelText('Name')).toHaveValue('Breeze'));
+      await user.keyboard('{Enter}');
+      await within(bar()).findByText('unsaved');
       start(log);
 
       await user.click(within(bar()).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(log).toContain('propose'));
+      // The proposal not yet answered, the editor is already marked saved under the new name.
+      await waitFor(() => expect(within(bar()).queryByText('unsaved')).toBeNull());
+      answer();
       await waitFor(() =>
         expect(log).toContain('info: Your proposed change to Plain has this version'),
       );
@@ -144,6 +168,7 @@ describe('the order of what Save, Propose change and Save as copy do', () => {
         'info: Your proposed change to Plain has this version',
       ]);
     } finally {
+      answer();
       stop();
       vi.unstubAllGlobals();
       signedOut();
@@ -154,15 +179,24 @@ describe('the order of what Save, Propose change and Save as copy do', () => {
     const user = userEvent.setup();
     const { storage, log, stop } = watched(freshStorage());
     await proposing();
-    logProposals(log);
+    const { answered, answer } = held();
+    logProposals(log, answered);
     try {
       renderRoute('/analyze?layout=colemak&corpus=en-general&sample=1000', { storage });
       await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
+      key('Key LHM: s').focus();
+      await user.keyboard('ç{Enter}');
+      await screen.findByRole('button', { name: keyNamed('Key LHM: ç') });
+      expect(within(bar()).getByText('unsaved')).toBeInTheDocument();
       start(log);
 
       await user.click(within(bar()).getByRole('button', { name: 'Save' }));
       const choice = await screen.findByRole('dialog', { name: 'Save Colemak' });
       await user.click(within(choice).getByRole('button', { name: 'Propose change' }));
+      await waitFor(() => expect(log).toContain('propose'));
+      // The change not yet answered, the editor is already marked saved as the copy.
+      await waitFor(() => expect(within(bar()).queryByText('unsaved')).toBeNull());
+      answer();
       await within(choice).findByRole('link', { name: PULL });
       expect(log).toEqual([
         'put layouts/colemak',
@@ -171,6 +205,7 @@ describe('the order of what Save, Propose change and Save as copy do', () => {
         'put proposals/colemak',
       ]);
     } finally {
+      answer();
       stop();
       vi.unstubAllGlobals();
       signedOut();

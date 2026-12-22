@@ -61,7 +61,7 @@ describe('openInCompare', () => {
     expect(localSnapshot).not.toHaveBeenCalled();
   });
 
-  it('keeps an unsaved layout in this tab, and opens that, when its link is too long', () => {
+  it('keeps the draft in this tab, and opens that, when its link is too long', () => {
     const localSnapshot = vi.fn(() => 'local-draft:kept');
     expect(handoff({ ref: LONG_REF, dirty: true }, localSnapshot)).toMatchObject({
       kind: 'local',
@@ -80,9 +80,10 @@ describe('openInCompare', () => {
     expect(localSnapshot).toHaveBeenCalledTimes(1);
   });
 
-  it('opens a layout too large to carry on this device, however short its link', () => {
+  it('opens a layout too large to carry on this device, by the custom layout it is saved as', () => {
     const localSnapshot = vi.fn(() => 'local-draft:kept');
-    expect(handoff({ tooLarge: true }, localSnapshot)).toEqual({
+    // A custom layout's link carries it whole; the address names it by its id instead.
+    expect(handoff({ ref: 'inline:whole', tooLarge: true }, localSnapshot)).toEqual({
       kind: 'local',
       search: { layout: 'custom:mine', corpus: 'en-general', heat: 'effort', b: 'qwerty' },
       tooLarge: true,
