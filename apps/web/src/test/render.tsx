@@ -9,7 +9,7 @@ import { AnalysisCore } from '../engine/analysis-core.js';
 import { AnalysisClientProvider, CustomCorporaProvider } from '../engine/client-context.js';
 import { DirectClient } from '../engine/direct-client.js';
 import type { AnalysisClient } from '../engine/protocol.js';
-import { createAppRouter } from '../router.js';
+import { type AppRouter, createAppRouter } from '../router.js';
 import { useToasts } from '../state/toasts.js';
 import { StorageProvider } from '../storage/use-storage.js';
 import { decodeInline } from '../url/inline.js';
@@ -115,6 +115,8 @@ export function renderRoute(
   } = {},
 ): RenderResult & {
   client: AnalysisClient;
+  /** The app's router, for what the page cannot show: when it has rendered a location. */
+  router: AppRouter;
   currentSearch: () => string;
   currentPath: () => string;
   currentAddress: () => string;
@@ -149,6 +151,7 @@ export function renderRoute(
   return {
     ...result,
     client,
+    router,
     currentSearch: () => router.state.location.searchStr,
     currentPath: () => router.state.location.pathname,
     currentAddress: () =>
