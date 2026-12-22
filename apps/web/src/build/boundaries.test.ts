@@ -53,6 +53,24 @@ function importedFiles(module: string, runtime: boolean): string[] {
   });
 }
 
+describe('a list of exceptions', () => {
+  it('fails for an edge it lacks and for one it lists that is gone', () => {
+    const found: Edge[] = [
+      ['a.ts', 'b.ts'],
+      ['a.ts', 'c.ts'],
+    ];
+    const listed: Edge[] = [
+      ['a.ts', 'b.ts'],
+      ['d.ts', 'b.ts'],
+    ];
+    expect(unlisted(found, listed, 'LIST')).toEqual([
+      'a.ts imports c.ts, which LIST lacks',
+      'LIST says d.ts imports b.ts, which it no longer does',
+    ]);
+    expect(unlisted(found, found, 'LIST')).toEqual([]);
+  });
+});
+
 describe("core's modules", () => {
   it('are all read, the parts of a file split in two included', () => {
     expect(coreModules.map(named)).toEqual(
@@ -210,7 +228,7 @@ describe('the page and the Workers', () => {
     expect(taken).toEqual([]);
   });
 
-  it('meet only in the contract: the Workers import from the web app only it, types included', () => {
+  it('meet only in the contract: the Workers import only it from the web app, types too', () => {
     const contract = resolve(WEB, 'src/contract');
     const found = sourceFiles(WORKERS).flatMap((module) =>
       importedFiles(module, false)

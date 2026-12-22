@@ -31,10 +31,10 @@ const BEFORE_PATTERN = new Set(
  * A module's source as its imports are read: its comments, its template literals and every string
  * but a specifier blanked, each of their characters a space but a line's end, so that what one of
  * them holds is not read as an import and every line keeps its place. A specifier is a string after
- * `from` or `import`, or first in `import(` or `URL(`. Regular expressions are passed over whole, so
- * a `/*`, a quote or a backtick in one starts nothing. A scanner, not a parser, as TypeScript 7 has
- * no JavaScript API to parse with: a source that ends inside a template literal or a comment, as
- * one it misread would, fails.
+ * `from` or `import`, or first in `import(` or `URL(`. Regular expressions are passed over whole,
+ * so a `/*`, a quote or a backtick in one starts nothing. A scanner, not a parser, as TypeScript 7
+ * has no JavaScript API to parse with: a source that ends inside a template literal or a comment,
+ * as one it misread would, fails.
  */
 export function codeOf(text: string): string {
   const out = text.split('');
@@ -226,8 +226,18 @@ export function runtimeGraph(entry: string): { files: string[]; packages: string
   };
 }
 
-/** Folders of no source of the repository's own: installed packages, builds, test output, assets. */
-const NOT_SOURCE = new Set(['node_modules', 'dist', 'public', 'test-results', 'playwright-report']);
+/**
+ * Folders of no source of the repository's own: installed packages, builds, coverage reports,
+ * test output and assets.
+ */
+const NOT_SOURCE = new Set([
+  'node_modules',
+  'dist',
+  'coverage',
+  'public',
+  'test-results',
+  'playwright-report',
+]);
 
 /**
  * Every module under a folder, or every file whose name `pattern` matches, by its full path;
