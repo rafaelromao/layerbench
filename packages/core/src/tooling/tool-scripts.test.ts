@@ -22,6 +22,7 @@ const CORE_TOOLS = [
   'library-retitle',
   'community-cleanup',
   'pr-title',
+  'roll-bands',
 ];
 
 /** `esbuild <source> <flags> --outfile=<bundle> <flags> && node <bundle>`. */
