@@ -1,4 +1,4 @@
-import { type Binding, compileLayout, type Layout } from '@layerbench/core';
+import { type Binding, compileLayout, FAMILY_NAME, type Layout } from '@layerbench/core';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -83,6 +83,31 @@ describe('a key stock ZMK has', () => {
     ['a dead key', { kind: 'dead_key', diacritic: '´' }],
   ])('names no module for %s', (_, value) => {
     expect(links(value)).toEqual([]);
+  });
+});
+
+describe('a morph with a modifier', () => {
+  const morph: Binding = {
+    kind: 'mod_morph',
+    mods: ['LSHIFT', 'RSHIFT'],
+    default: kp(','),
+    morphed: kp(';'),
+  };
+
+  it('offers each modifier, as a sentence names it, Shift first', () => {
+    render(<BindingEditor scope={scope} value={morph} onChange={vi.fn()} />);
+    const offered = within(screen.getByRole('group', { name: 'Modifier that changes it' }))
+      .getAllByRole('radio')
+      .map((radio) => radio.getAttribute('aria-label'));
+    expect(offered).toEqual(['Shift', 'Control', 'Alt', 'Command']);
+    expect([...offered].sort()).toEqual(Object.values(FAMILY_NAME).sort());
+  });
+
+  it('takes either side of the modifier chosen', async () => {
+    const onChange = vi.fn();
+    render(<BindingEditor scope={scope} value={morph} onChange={onChange} />);
+    await userEvent.click(screen.getByRole('radio', { name: 'Command' }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...morph, mods: ['LGUI', 'RGUI'] });
   });
 });
 

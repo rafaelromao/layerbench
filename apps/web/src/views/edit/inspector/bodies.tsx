@@ -3,6 +3,7 @@ import {
   bindingModule,
   bindingModules,
   type CompiledLayout,
+  FAMILY_NAME,
   legend,
   legendText,
   MAX_MACRO_NESTING,
@@ -791,12 +792,11 @@ function TapDanceBody({
 
 // ---------------------------------------------------------------------------- morph
 
-const MORPH_FAMILIES: readonly (readonly [ModFamily, string])[] = [
-  ['shift', 'Shift'],
-  ['ctrl', 'Control'],
-  ['alt', 'Alt'],
-  ['gui', 'Command'],
-];
+/** The modifiers a morph can change with, in the order its choice shows them: Shift first. */
+const MORPH_ORDER = ['shift', 'ctrl', 'alt', 'gui'] as const satisfies readonly ModFamily[];
+
+/** Each named as a sentence names it. */
+const MORPH_FAMILIES = MORPH_ORDER.map((family) => [family, FAMILY_NAME[family]] as const);
 
 function MorphBody({ scope, fields: { view, set }, onChange, name, depth }: BodyProps<'morph'>) {
   return (
