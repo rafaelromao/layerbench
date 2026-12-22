@@ -1,4 +1,5 @@
 import { bundledLayout } from '@layerbench/core';
+import { isCommunityRef } from '../community/ref.js';
 import {
   inlineBlob,
   MAX_SHARE_TARGET_CHARS,
@@ -127,7 +128,7 @@ async function layerCount(
           : `The snapshot of ${name} is not a layout this site can open.`,
     };
   }
-  if (ref.startsWith('community:')) return { count: null };
+  if (isCommunityRef(ref)) return { count: null };
   const layout = bundledLayout(ref);
   return layout
     ? { count: layout.layers.length }

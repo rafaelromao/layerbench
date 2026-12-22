@@ -1,18 +1,22 @@
 import { isDocumentId } from '@layerbench/core';
+import { COMMUNITY_PREFIX } from '../contract/share-contract.js';
 
 /**
  * How a link names a community layout, one accepted into the Library from someone else, by its id:
- * `community:<id>`. This is the only place that spells it.
+ * `community:<id>`. The prefix is the share contract's, as the Worker reads such links too.
  */
-const COMMUNITY = 'community:';
-
 export function communityRef(id: string): string {
-  return `${COMMUNITY}${id}`;
+  return `${COMMUNITY_PREFIX}${id}`;
+}
+
+/** Whether a reference is of that kind, by its prefix alone: what follows may be no id at all. */
+export function isCommunityRef(ref: string): boolean {
+  return ref.startsWith(COMMUNITY_PREFIX);
 }
 
 /** The id a reference names a community layout by, or null when it names none. */
 export function communityId(ref: string): string | null {
-  if (!ref.startsWith(COMMUNITY)) return null;
-  const id = ref.slice(COMMUNITY.length);
+  if (!isCommunityRef(ref)) return null;
+  const id = ref.slice(COMMUNITY_PREFIX.length);
   return isDocumentId(id) ? id : null;
 }

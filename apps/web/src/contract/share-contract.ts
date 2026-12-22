@@ -47,7 +47,8 @@ const VERSION = '1';
 const MAX_LAYER = 31;
 
 const INLINE = 'inline:';
-const COMMUNITY = 'community:';
+/** How a reference names a community layout. `community/ref.ts` makes and reads such references. */
+export const COMMUNITY_PREFIX = 'community:';
 const PUBLIC_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const INLINE_BLOB = /^[A-Za-z0-9_-]+$/;
 const ROUTE_PREFIX = /^\/(analyze|compare)\?/;
@@ -68,7 +69,7 @@ export function inlineBlob(ref: string): string | null {
 
 /** Whether `ref` names a bundled or a community layout, by the syntax alone. */
 export function isPublicRef(ref: string): boolean {
-  const id = ref.startsWith(COMMUNITY) ? ref.slice(COMMUNITY.length) : ref;
+  const id = ref.startsWith(COMMUNITY_PREFIX) ? ref.slice(COMMUNITY_PREFIX.length) : ref;
   return PUBLIC_ID.test(id) && id.toLowerCase() !== 'index';
 }
 

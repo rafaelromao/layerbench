@@ -7,6 +7,7 @@ import {
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { track } from '../analytics/client.js';
+import { isCommunityRef } from '../community/ref.js';
 import { Collapsible } from '../components/Collapsible.js';
 import { ErrorAlert } from '../components/ErrorAlert.js';
 import { FamilyFilter, useFamilyShown } from '../components/FamilyFilter.js';
@@ -146,7 +147,7 @@ function ComparePage({ search }: { search: RawSearch }) {
     const kind = (ref: string) =>
       BUNDLED_IDS.some((id) => id === ref)
         ? 'bundled'
-        : ref.startsWith('community:')
+        : isCommunityRef(ref)
           ? 'community'
           : 'custom';
     const aType = kind(a.ref),
