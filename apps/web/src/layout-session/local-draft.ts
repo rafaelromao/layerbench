@@ -1,8 +1,8 @@
 import type { Opened } from './open.js';
 
 /**
- * How the address names a draft kept in this tab alone: `local-draft:<uuid>`. This is the only place
- * that spells it.
+ * How the address names a draft kept in this tab alone: `local-draft:<uuid>`. This is the only
+ * place that spells it.
  */
 const LOCAL_DRAFT = 'local-draft:';
 

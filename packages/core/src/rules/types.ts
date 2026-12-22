@@ -17,7 +17,7 @@ export type Globals = Required<RuleSet['globals']>;
 
 export type RuleSource = NonNullable<Rule['source']>;
 
-/** The families a rule can name, in the order a view lists them; Other is also a rule's that names none. */
+/** The families a rule can name, in the order a view lists them. One that names none is `other`. */
 export const RULE_FAMILIES = [
   'bigram',
   'skipgram',

@@ -23,7 +23,7 @@ const SPELLED: [what: string, spelling: RegExp, where: string[]][] = [
   [
     'the reference to a community layout',
     /['"`]community:/,
-    // The contract's, which `community/ref.ts` makes references with; core's is of a public address.
+    // `community/ref.ts` makes references with the contract's; core's is of a public address.
     ['apps/web/src/contract/share-contract.ts', 'packages/core/src/convention/public-path.ts'],
   ],
   [

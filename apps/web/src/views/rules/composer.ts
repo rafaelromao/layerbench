@@ -186,7 +186,7 @@ export function boundsText(rule: Rule): string {
   return (rule.bands?.bounds ?? []).join(', ');
 }
 
-/** Globals are typed: each name says how its text is read. A number that will not parse is its default. */
+/** Globals are typed: each name says how its text is read. An unreadable number is its default. */
 export function coerceGlobal(name: string, value: string): Partial<Globals> {
   switch (name) {
     case 'skip_weights':

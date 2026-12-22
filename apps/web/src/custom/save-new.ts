@@ -19,8 +19,9 @@ export interface SaveOptions {
 /**
  * The id a layout called `name` is stored under, among the custom layouts there are: for one not
  * stored yet (`storedId` null) a free id from its name; for one stored, its own while that still
- * matches the name, and once renamed a free one from the new name. Where another has the name, this
- * throws `NameTakenError` naming that one, unless `overwrite`, the id chosen to store over, is given.
+ * matches the name, and once renamed a free one from the new name. Where another has the name this
+ * throws `NameTakenError`, naming that one. `overwrite`, the id of the one chosen to store over, is
+ * taken as given, unless the layout there goes by another name by now.
  */
 export function idToStoreAt(
   entries: readonly { id: string; name: string }[],
@@ -77,8 +78,8 @@ function stable(value: unknown): string {
 /**
  * Whether two documents say the same, whichever order their keys came in: how a save tried again
  * knows the layout it wrote. A field that is `undefined` is one the document does not have, as JSON
- * has it; the sync's `sameStored` (`storage/same-stored.ts`) takes it for `null`. And where two keys
- * sort as one in a language, their order counts here, which it does not there.
+ * has it; the sync's `sameStored` (`storage/same-stored.ts`) takes it for `null`. Where two keys sort
+ * as one in a language, their order counts here, which it does not there.
  */
 export function sameDocument(a: JsonObject, b: JsonObject): boolean {
   return stable(a) === stable(b);
