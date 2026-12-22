@@ -70,8 +70,9 @@ chore(deps): bump vitest
 If the check fails, edit the title on GitHub. It runs again as soon as the title changes; no push is
 needed, and re-running the failed run would read the title it had then. A pull request into `main`
 does not merge until the check passes: the repository's ruleset for `main` requires
-`pr-title / title` ([Merging](#merging)). GitHub starts no `pull_request` workflow for a pull request
-that has a merge conflict, so one is neither checked nor merged until the conflict is gone.
+`pr-title / title`, beside CI's build and tests ([Merging](#merging)). GitHub starts no
+`pull_request` workflow for a pull request that has a merge conflict, so one is neither checked nor
+merged until the conflict is gone.
 
 ### Pull requests the app opens
 
@@ -119,11 +120,17 @@ Two settings of the repository hold this, each set by an owner:
   REST API). With GitHub's default, a pull request of one commit is squashed under that commit's own
   title.
 - **Settings**, **Rules**, **Rulesets**: the ruleset `main`, made from `.github/rulesets/main.json`.
-  It holds the default branch to pull requests, merged by a squash only, and only once
-  `pr-title / title` has passed: the check run named `title`, the workflow's job, from GitHub
-  Actions. It asks for no approval, as GitHub does not count an author's own, and no one bypasses
-  it. Merge commits and rebase merges stay on for the repository, for the pull requests into
-  `layerbench-data`, which nothing is released from.
+  It holds the default branch to pull requests, merged by a squash only, and only once the title's
+  check and CI's build and tests have passed on the last commit: the check runs named `title`,
+  `build`, `test (@layerbench/core)`, `test (@layerbench/web)` and `test (@layerbench/worker)`, from
+  GitHub Actions. It does not ask for a branch up to date with `main`, nor for an approval, as GitHub
+  does not count an author's own, and no one bypasses it. Merge commits and rebase merges stay on for
+  the repository, for the pull requests into `layerbench-data`, which nothing is released from.
+
+Those checks are the jobs of `pr-title.yml` and `ci.yml` that run on every pull request into `main`,
+and `merge-ruleset.test.ts` fails until the file names them all. A required check that is never
+reported stops the merge, so neither workflow has a path filter. A job with a condition, as `e2e`, is
+not required: where it is skipped, its check would count as passed.
 
 When the file changes, apply it again, with an owner's token (`gh` fills `{owner}` and `{repo}`
 from the clone's remote):
@@ -137,6 +144,11 @@ else
   gh api -X POST repos/{owner}/{repo}/rulesets --input .github/rulesets/main.json
 fi
 ```
+
+Apply a file that only adds a check once that check's job is on `main`. A pull request that renames a
+required job, or takes a package out of the tests, does not report the old name, which `main` still
+asks for: apply its file just before merging it. An open pull request whose checks last ran before a
+name was added does not report that one: push to it, or close it and reopen it.
 
 Release Please also reads a merge commit, by the title in its body, but it does not read a title with
 a `!` there: such a pull request is missed altogether, with no release and no changelog line. And a
@@ -198,8 +210,8 @@ in `.github/workflows/ci.yml`, README → Develop), in a real browser, which tak
 run checks it merged into `main` as `main` was when Release Please last pushed to it, and a change
 it writes no changelog line for (a refactor, a dependency) pushes nothing to it: before merging the
 release, close the pull request and reopen it to check `main` as it is now (re-running the old run
-checks the old merge). The ruleset does not require the checks, so a red `e2e` is a reason not to
-merge the release yet, not a lock.
+checks the old merge). The ruleset does not require `e2e`: a red `e2e` is a reason not to merge the
+release yet, not a lock.
 Publishing a merged release PR and opening the next release PR are separate action calls: after
 publishing, the workflow refreshes tags and only opens the next PR for release-worthy commits after
 the new tag. This prevents housekeeping commits merged after a release from creating another PR.
