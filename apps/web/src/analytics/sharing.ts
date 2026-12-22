@@ -1,4 +1,4 @@
-import { isInlineRef, parseShareTarget, type ShareTarget } from '../url/share-contract.js';
+import { isInlineRef, parseShareTarget, type ShareTarget } from '../contract/share-contract.js';
 import { track } from './client.js';
 
 export function recordShare(name: 'share_created' | 'share_opened', target: ShareTarget) {

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { blockAlertMessage, sendBlockAlert } from '../../../../worker/block-alert.js';
-import { createSnapshot, openSnapshot, tripBlock } from '../../../../worker/snapshot-store.js';
+import { blockAlertMessage, sendBlockAlert } from '../block-alert.js';
+import { createSnapshot, openSnapshot, tripBlock } from '../snapshot-store.js';
 
 // A one-row budget: the UPDATE that records a block returns a row only the first time. `checked`
 // is what the creation's second statement reads: the day's count, after an insert if one was made.

@@ -1,10 +1,10 @@
 import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { BUNDLED_LAYOUTS, toCanonicalJson } from '@layerbench/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { pullTitleProblems } from '../../../../packages/core/src/convention/pr-title.js';
+import { MAX_LAYOUT_BYTES, type SubmitAnswer } from '../../apps/web/src/contract/sign-in.js';
+import { pullTitleProblems } from '../../packages/core/src/convention/pr-title.js';
 import { appJwt } from './github-app.js';
 import { type AuthEnv, handleAuth } from './github-auth.js';
-import { MAX_LAYOUT_BYTES, type SubmitAnswer } from './submit.js';
 
 const PAGE = 'https://app.example';
 const AUTH = 'https://auth.example';

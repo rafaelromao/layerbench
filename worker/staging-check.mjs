@@ -15,7 +15,7 @@ import {
   encodeShareTarget,
   MAX_STORED_TARGET_CHARS,
   parseShareTarget,
-} from '../apps/web/src/url/share-contract.ts';
+} from '../apps/web/src/contract/share-contract.ts';
 
 const { STAGING_URL, STAGING_ORIGIN, STAGING_SECRETS } = process.env;
 const account = Number(process.argv[2]);

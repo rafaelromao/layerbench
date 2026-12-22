@@ -9,7 +9,7 @@ import {
   MAX_BATCH_EVENTS,
   parseEvent,
   routeName,
-} from './events.js';
+} from '../contract/events.js';
 import {
   analyticsConfigured,
   essentialAllowed,

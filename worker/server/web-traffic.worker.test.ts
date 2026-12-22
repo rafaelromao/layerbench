@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import worker from '../../../../worker/analytics/aggregation-worker.js';
+import worker from '../analytics/aggregation-worker.js';
 import {
   aggregateWebTraffic,
   countryKey,
@@ -11,7 +11,7 @@ import {
   trafficDays,
   trafficVariables,
   validatedTraffic,
-} from '../../../../worker/analytics/web-traffic.js';
+} from '../analytics/web-traffic.js';
 
 const group = (count: number, dimensions?: Record<string, string | null>, visits = count) => ({
   count,

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type AuthEnv, handleAuth, type SessionAnswer } from './github-auth.js';
+import type { SessionAnswer } from '../../apps/web/src/contract/sign-in.js';
+import { type AuthEnv, handleAuth } from './github-auth.js';
 
 /** The app's pages, on a site of their own. */
 const PAGE = 'https://app.example';

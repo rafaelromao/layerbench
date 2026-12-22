@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import viteConfig from '../../vite.config.js';
 import { communityRef } from '../community/ref.js';
-import type { ShareTarget } from './share-contract.js';
+import type { ShareTarget } from '../contract/share-contract.js';
 import { decideShare } from './share-decision.js';
 
 const catalog = {
