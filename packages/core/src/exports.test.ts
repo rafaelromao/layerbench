@@ -22,9 +22,13 @@ describe("the package's entries", () => {
     expect(parts.map(([sub]) => sub)).toContain('./layout');
   });
 
-  // By the names a module has at run time: a type is gone by then, so this cannot see one.
+  // By the names a module has at run time: a type is gone by then, so this cannot see one. None
+  // differs today: a module an entry and the root both take whole gives both the same types, and
+  // of the two they take in part, `keys.ts` and `ops.ts`, each names values alone.
   it.each(parts)('%s names nothing the root does not, each the same', async (_, path) => {
     const part: Record<string, unknown> = await import(new URL(`../${path}`, import.meta.url).href);
+    // An entry that names nothing would check nothing.
+    expect(Object.keys(part)).not.toEqual([]);
     const all: Record<string, unknown> = root;
     const apart = Object.keys(part).filter((name) => !(name in all) || all[name] !== part[name]);
     expect(apart).toEqual([]);

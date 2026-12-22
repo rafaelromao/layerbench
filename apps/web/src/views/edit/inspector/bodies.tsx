@@ -796,7 +796,10 @@ function TapDanceBody({
 const MORPH_ORDER = ['shift', 'ctrl', 'alt', 'gui'] as const satisfies readonly ModFamily[];
 
 /** Each named as a sentence names it. */
-const MORPH_FAMILIES = MORPH_ORDER.map((family) => [family, FAMILY_NAME[family]] as const);
+const MORPH_FAMILIES: readonly (readonly [ModFamily, string])[] = MORPH_ORDER.map((family) => [
+  family,
+  FAMILY_NAME[family],
+]);
 
 function MorphBody({ scope, fields: { view, set }, onChange, name, depth }: BodyProps<'morph'>) {
   return (

@@ -96,11 +96,12 @@ describe('a morph with a modifier', () => {
 
   it('offers each modifier, as a sentence names it, Shift first', () => {
     render(<BindingEditor scope={scope} value={morph} onChange={vi.fn()} />);
-    const offered = within(screen.getByRole('group', { name: 'Modifier that changes it' }))
-      .getAllByRole('radio')
-      .map((radio) => radio.getAttribute('aria-label'));
-    expect(offered).toEqual(['Shift', 'Control', 'Alt', 'Command']);
-    expect([...offered].sort()).toEqual(Object.values(FAMILY_NAME).sort());
+    const choice = within(screen.getByRole('group', { name: 'Modifier that changes it' }));
+    const names = ['Shift', 'Control', 'Alt', 'Command'];
+    expect(choice.getAllByRole('radio')).toEqual(
+      names.map((name) => choice.getByRole('radio', { name })),
+    );
+    expect([...names].sort()).toEqual(Object.values(FAMILY_NAME).sort());
   });
 
   it('takes either side of the modifier chosen', async () => {
