@@ -1,11 +1,19 @@
-import { type CompiledLayout, compileLayout, type Layout } from '@layerbench/core';
+import {
+  type CompiledLayout,
+  compileLayout,
+  homeRowLetters,
+  type IndexEntry,
+  type Layout,
+} from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
 import { qwertyAsWritten } from '../../test/qwerty.js';
 import {
   bundledSources,
+  type CustomDocs,
   communitySources,
   compileCustom,
   listKey,
+  listLayouts,
   rankedLayouts,
   readFailure,
 } from './listing.js';
@@ -28,6 +36,28 @@ const brokenWhy = (() => {
   }
   throw new Error('a layout on no board compiled');
 })();
+
+/** A custom layout's entry in the index, as storage lists it. */
+const entry = (id: string, extra: Partial<IndexEntry> = {}): IndexEntry => ({
+  id,
+  name: `Saved ${id}`,
+  updatedAt: '2026-12-01T10:00:00.000Z',
+  ...extra,
+});
+
+/**
+ * The custom layouts as the view has them: their entries, the documents read, compiled, and why any
+ * would not open.
+ */
+function customDocs(
+  entries: IndexEntry[],
+  layouts: Map<string, Layout> = new Map(),
+  unreadable: Map<string, string> = new Map(),
+): CustomDocs {
+  const { compiled, failed } = compileCustom(layouts);
+  return { entries, layouts, unreadable, compiled, uncompiled: failed };
+}
+const NO_CUSTOM = customDocs([]);
 
 /**
  * The Library's list, worked out with no page: what it lists, how, what the filters count and what
@@ -99,5 +129,189 @@ describe('the layouts as they are ranked', () => {
     expect(ranked.get('m:same')).toBe(typedFrom.get(community.compiled));
     expect(ranked.get('c:same')).toBe(typedFrom.get(custom.get('same') as CompiledLayout));
     expect(typedFrom.size).toBe(3);
+  });
+});
+
+describe('the layouts listed', () => {
+  it('lists the bundled, then the community, then the custom layouts', () => {
+    const listed = listLayouts(
+      bundledSources([own('One', { id: 'one' })]),
+      communitySources([own('Two', { id: 'two' })]),
+      customDocs([entry('three')], new Map([['three', own('Three')]])),
+    );
+    expect(listed.map((item) => item.key)).toEqual(['b:one', 'm:two', 'c:three']);
+  });
+
+  it('lists a bundled and a community layout alike but for its key, its flag and its link', () => {
+    const layout = own('Mine', { id: 'mine', author: 'Ann' });
+    const [bundled] = listLayouts(bundledSources([layout]), [], NO_CUSTOM);
+    const [community] = listLayouts([], communitySources([layout]), NO_CUSTOM);
+
+    expect(bundled).toMatchObject({
+      key: 'b:mine',
+      name: 'Mine',
+      custom: false,
+      community: false,
+      id: 'mine',
+      ref: 'mine',
+      layout,
+      board: '3x5+2',
+      category: 'standard',
+      languages: ['en'],
+    });
+    expect(bundled.homeRow).toBe(homeRowLetters(bundled.compiled as CompiledLayout));
+    expect(bundled.homeRow).not.toBe('');
+    expect(community).toEqual({
+      ...bundled,
+      key: 'm:mine',
+      community: true,
+      ref: 'community:mine',
+      compiled: community.compiled,
+    });
+  });
+
+  it('lists a custom layout by its entry: its name, and a link to it as custom', () => {
+    const [item] = listLayouts(
+      [],
+      [],
+      customDocs([entry('abc', { name: 'Kept' })], new Map([['abc', own('Read')]])),
+    );
+    expect(item).toMatchObject({
+      key: 'c:abc',
+      name: 'Kept',
+      custom: true,
+      community: false,
+      id: 'abc',
+      ref: 'custom:abc',
+      category: 'standard',
+      languages: ['en'],
+    });
+    expect(item.compiled?.layout.name).toBe('Read');
+    expect(item.homeRow).toBe(homeRowLetters(item.compiled as CompiledLayout));
+  });
+
+  describe('the line under a name', () => {
+    it('gives a bundled or community layout its author, board and layers', () => {
+      const [withAuthor, without] = listLayouts(
+        bundledSources([own('A', { id: 'a', author: 'Ann' }), own('B', { id: 'b' })]),
+        [],
+        NO_CUSTOM,
+      );
+      expect(withAuthor.meta).toBe('Ann · 3x5+2 · 1 layer');
+      expect(without.meta).toBe('3x5+2 · 1 layer');
+    });
+
+    it('gives a custom layout its entry’s author, board and layers, and the day it was saved', () => {
+      const [full, bare, dated] = listLayouts(
+        [],
+        [],
+        customDocs([
+          entry('full', { author: 'Ann', geometry: '3x5+3', layers: 2 }),
+          entry('bare', { layers: 0, updatedAt: '' }),
+          entry('dated', { layers: 1 }),
+        ]),
+      );
+      expect(full.meta).toBe('Ann · 3x5+3 · 2 layers · updated 2026-12-01');
+      expect(bare.meta).toBe('');
+      expect(dated.meta).toBe('1 layer · updated 2026-12-01');
+    });
+  });
+
+  describe('the board a layout is filed under', () => {
+    it('is the preset it is on, or Other boards for a board the app does not know', () => {
+      const [known, unknown] = listLayouts(
+        bundledSources([own('Known', { id: 'known', geometry: { preset: '3x5+3' } })]),
+        [],
+        customDocs([entry('unknown')], new Map([['unknown', broken('Unknown')]])),
+      );
+      expect(known.board).toBe('3x5+3');
+      expect(unknown.board).toBe('custom');
+    });
+
+    it('is a custom entry’s, over its document’s, even one the app does not know', () => {
+      const [named, unnamed, unknown] = listLayouts(
+        [],
+        [],
+        customDocs(
+          [
+            entry('named', { geometry: '3x5+3' }),
+            entry('unnamed'),
+            entry('unknown', { geometry: 'no-such-board' }),
+          ],
+          new Map([
+            ['named', own('Named')],
+            ['unnamed', own('Unnamed', { geometry: { preset: '3x5+3' } })],
+            ['unknown', own('Unknown')],
+          ]),
+        ),
+      );
+      expect(named.board).toBe('3x5+3');
+      expect(unnamed.board).toBe('3x5+3');
+      expect(unknown.board).toBe('custom');
+    });
+  });
+
+  describe('a custom layout that cannot be shown whole', () => {
+    it('is listed by its entry alone while it is being read', () => {
+      const [item] = listLayouts([], [], customDocs([entry('later', { geometry: '3x5+3' })]));
+      expect(item).toMatchObject({ key: 'c:later', name: 'Saved later', board: '3x5+3' });
+      expect(item.layout).toBeUndefined();
+      expect(item.compiled).toBeUndefined();
+      expect(item.unreadable).toBeUndefined();
+      expect(item.category).toBeUndefined();
+      expect(item.languages).toBeUndefined();
+      expect(item.homeRow).toBeUndefined();
+    });
+
+    it('says why one would not open', () => {
+      const [item] = listLayouts(
+        [],
+        [],
+        customDocs([entry('gone')], new Map(), new Map([['gone', 'It could not be loaded: x']])),
+      );
+      expect(item.unreadable).toBe('It could not be loaded: x');
+      expect(item.layout).toBeUndefined();
+    });
+
+    it('lists one that will not compile with its languages, in no category, saying why', () => {
+      const layout = broken('Broken', { languages: ['pt'] });
+      const [item] = listLayouts([], [], customDocs([entry('bad')], new Map([['bad', layout]])));
+      expect(item.layout).toBe(layout);
+      expect(item.languages).toEqual(['pt']);
+      expect(item.unreadable).toBe(`It cannot be read: ${brokenWhy}`);
+      expect(item.compiled).toBeUndefined();
+      expect(item.category).toBeUndefined();
+      expect(item.homeRow).toBeUndefined();
+    });
+
+    it('says why its read failed rather than why it would not compile, given both', () => {
+      // The view never has both, as it sets the documents read and the reasons together.
+      const docs = customDocs(
+        [entry('both')],
+        new Map([['both', broken('Both')]]),
+        new Map([['both', 'It cannot be read: first']]),
+      );
+      expect(listLayouts([], [], docs)[0].unreadable).toBe('It cannot be read: first');
+    });
+  });
+
+  describe('the languages the filter counts a layout for', () => {
+    const languagesOf = (languages?: string[]) =>
+      listLayouts(bundledSources([own('L', { id: 'l', languages })]), [], NO_CUSTOM)[0].languages;
+
+    it('are English for a layout that names none', () => {
+      expect(languagesOf(undefined)).toEqual(['en']);
+      expect(languagesOf([])).toEqual(['en']);
+    });
+
+    it('are English for one that names only languages without a box, and leave those out otherwise', () => {
+      expect(languagesOf(['xx'])).toEqual(['en']);
+      expect(languagesOf(['xx', 'pt'])).toEqual(['pt']);
+    });
+
+    it('go by a box’s tag, each once', () => {
+      expect(languagesOf(['pt-BR', 'pt'])).toEqual(['pt']);
+      expect(languagesOf(['es', 'en'])).toEqual(['es', 'en']);
+    });
   });
 });

@@ -1,4 +1,17 @@
-import { type CompiledLayout, compileLayout, type Layout } from '@layerbench/core';
+import {
+  type CompiledLayout,
+  compileLayout,
+  declaredLanguages,
+  GEOMETRY_PRESET_IDS,
+  homeRowLetters,
+  type IndexEntry,
+  type Layout,
+  type LayoutCategory,
+  languageProfile,
+  layoutCategory,
+} from '@layerbench/core';
+import { communityRef } from '../../community/ref.js';
+import { customRef } from '../../custom/ref.js';
 
 /**
  * The Library's list, worked out from the layouts it has and the choices in Rank and filter: which
@@ -92,4 +105,143 @@ export function rankedLayouts(
   for (const { id, compiled } of community) out.set(listKey('community', id), typed(compiled));
   for (const [id, compiled] of custom) out.set(listKey('custom', id), typed(compiled));
   return out;
+}
+
+/** A layout as the list shows it, whether it came with the app, from the community, or is custom. */
+export interface Listed {
+  /** What its score is kept under: see `listKey`. */
+  key: string;
+  name: string;
+  custom: boolean;
+  /** Accepted into the Library from someone else, read from the `layerbench-data` branch. */
+  community: boolean;
+  /** The bundled or community id, or the id it is kept under. */
+  id: string;
+  /** How a link names it: the bundled id, `community:<id>` or `custom:<id>`. */
+  ref: string;
+  /** Missing while a custom document is still being read, or if it will not parse. */
+  layout: Layout | undefined;
+  /** Why a custom document will not open or compile, once it has been read and would not. */
+  unreadable?: string;
+  /** Missing as `layout` is, or if it will not compile. */
+  compiled: CompiledLayout | undefined;
+  /** Author, board and layers, and when a custom one last changed. */
+  meta: string;
+  /** The board's preset id, or `custom`: what the board filter goes by. */
+  board: string;
+  /** Worked out from its keys; missing while a custom document is still being read. */
+  category: LayoutCategory | undefined;
+  /**
+   * The languages it declares, by their profiles' tags, English when it declares none: what the
+   * language filter goes by. Missing while a custom document is still being read.
+   */
+  languages: string[] | undefined;
+  /** The letters on its base layer's home row, what Home row sorts by; missing as `compiled` is. */
+  homeRow: string | undefined;
+}
+
+/** The custom layouts: their index, and what reading and compiling each gave. */
+export interface CustomDocs {
+  entries: readonly IndexEntry[];
+  /** Each document read, by id. */
+  layouts: ReadonlyMap<string, Layout>;
+  /** Why each that was there would not open, by id. */
+  unreadable: ReadonlyMap<string, string>;
+  compiled: ReadonlyMap<string, CompiledLayout>;
+  /** Why each read that will not compile will not. */
+  uncompiled: ReadonlyMap<string, string>;
+}
+
+/** Where a layout on a board of its own is filed among the boards. */
+const CUSTOM_BOARD = 'custom';
+
+function boardOf(layout: Layout | undefined, preset?: string): string {
+  const id = preset ?? (layout && 'preset' in layout.geometry ? layout.geometry.preset : undefined);
+  return id && GEOMETRY_PRESET_IDS.includes(id) ? id : CUSTOM_BOARD;
+}
+
+/**
+ * The languages a layout declares that the filter has a box for, by their profiles' tags (`pt-BR` is
+ * `pt`), English when it declares none of them: a layout for a language the app has no profile for
+ * is counted and filtered as one for English, rather than listed whatever is ticked.
+ */
+function filterLanguages(layout: Layout | undefined): string[] | undefined {
+  if (!layout) return undefined;
+  const known = declaredLanguages(layout.languages)
+    .map((tag) => languageProfile(tag)?.tag)
+    .filter((tag): tag is string => tag !== undefined);
+  return declaredLanguages([...new Set(known)]);
+}
+
+function layerCount(n: number): string {
+  return `${n} layer${n === 1 ? '' : 's'}`;
+}
+
+/** The parts of a card's line under its name that it has, one dot between each. */
+function metaOf(parts: readonly (string | null | undefined)[]): string {
+  return parts.filter(Boolean).join(' · ');
+}
+
+/** A bundled or a community layout, listed: the two differ only in key, flag and reference. */
+function listSource({ id, layout, compiled }: Source, origin: 'bundled' | 'community'): Listed {
+  const community = origin === 'community';
+  return {
+    key: listKey(origin, id),
+    name: layout.name,
+    custom: false,
+    community,
+    id,
+    ref: community ? communityRef(id) : id,
+    layout,
+    compiled,
+    meta: metaOf([layout.author, compiled.geometry.id, layerCount(compiled.layers.length)]),
+    board: boardOf(layout),
+    category: layoutCategory(layout),
+    languages: filterLanguages(layout),
+    homeRow: homeRowLetters(compiled),
+  };
+}
+
+function listCustom(entry: IndexEntry, docs: CustomDocs): Listed {
+  const layout = docs.layouts.get(entry.id);
+  const compiled = docs.compiled.get(entry.id);
+  return {
+    key: listKey('custom', entry.id),
+    name: entry.name,
+    custom: true,
+    community: false,
+    id: entry.id,
+    ref: customRef(entry.id),
+    layout,
+    unreadable: docs.unreadable.get(entry.id) ?? docs.uncompiled.get(entry.id),
+    compiled,
+    meta: metaOf([
+      entry.author,
+      entry.geometry,
+      entry.layers ? layerCount(entry.layers) : null,
+      entry.updatedAt ? `updated ${entry.updatedAt.slice(0, 10)}` : null,
+    ]),
+    board: boardOf(layout, entry.geometry),
+    // One not read yet, or that will not compile, is in no category.
+    category: compiled ? layoutCategory(layout as Layout) : undefined,
+    languages: filterLanguages(layout),
+    homeRow: compiled ? homeRowLetters(compiled) : undefined,
+  };
+}
+
+/**
+ * Bundled, community and custom layouts are one list, ranked together: a layout of one's own means
+ * something next to the ones it would replace. A community layout is in the category its keys give
+ * it, as one submitted is never standardized.
+ */
+export function listLayouts(
+  bundled: readonly Source[],
+  community: readonly Source[],
+  custom: CustomDocs,
+): Listed[] {
+  return [
+    ...bundled.map((source) => listSource(source, 'bundled')),
+    ...community.map((source) => listSource(source, 'community')),
+    ...custom.entries.map((entry) => listCustom(entry, custom)),
+  ];
 }
