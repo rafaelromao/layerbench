@@ -66,8 +66,8 @@ import { useSession } from '../state/session.js';
 import { toast } from '../state/toasts.js';
 import { saveDestination } from '../storage/composite.js';
 import { useCollection, useSettled, useStorage } from '../storage/use-storage.js';
-import { addressTooLong } from '../url/address-budget.js';
 import { encodeInline } from '../url/inline.js';
+import { writeSearch } from '../url/navigate.js';
 import {
   ENGLISH_CORPUS,
   HEAT_MODES,
@@ -569,12 +569,12 @@ export function LibraryView() {
       // No layout is being looked at here; the one `toSearch` always writes would only be noise.
       const next = toSearch(params, overrides);
       const { layout: _layout, ...rest } = next;
-      if (addressTooLong('library', rest, window.location.origin)) {
-        reportLongAddress();
-        return;
-      }
       // The same view, written again: the page stays where it was scrolled to.
-      navigate({ to: '/library', search: rest as never, replace: true, resetScroll: false });
+      writeSearch(navigate, 'library', rest, {
+        replace: true,
+        resetScroll: false,
+        refused: reportLongAddress,
+      });
     },
     [navigate, params],
   );
@@ -595,12 +595,7 @@ export function LibraryView() {
   );
   const openInAnalyze = useCallback(
     (ref: string) => {
-      const destination = analyzeSearch(ref);
-      if (addressTooLong('analyze', destination, window.location.origin)) {
-        reportLongAddress();
-        return;
-      }
-      navigate({ to: '/analyze', search: destination as never });
+      writeSearch(navigate, 'analyze', analyzeSearch(ref), { refused: reportLongAddress });
     },
     [analyzeSearch, navigate],
   );

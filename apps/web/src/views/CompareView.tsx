@@ -42,7 +42,7 @@ import { freezeLink } from '../sharing/link-choice.js';
 import { useRememberSelection } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
 import { useCollection, useStorage } from '../storage/use-storage.js';
-import { addressTooLong } from '../url/address-budget.js';
+import { writeSearch } from '../url/navigate.js';
 import { type Params, parseParams, type RawSearch, settingsOf, toSearch } from '../url/params.js';
 import { publishedCatalog } from '../url/published-catalog.js';
 import { captureShareOffer, type ShareOffer } from '../url/share-offer.js';
@@ -223,18 +223,14 @@ function ComparePage({ search }: { search: RawSearch }) {
       const selectedB = nextLayerB ?? parsedLayer(currentSearch.layerB);
       if (selectedA > 0) next.layerA = String(selectedA);
       if (selectedB > 0) next.layerB = String(selectedB);
-      if (addressTooLong('compare', next, window.location.origin)) {
-        toast.error(
-          'This change would make the shared comparison URL too long. Shorten the layout description; the current comparison is unchanged.',
-        );
-        return;
-      }
-      navigate({
-        to: '/compare',
-        search: next as never,
+      writeSearch(navigate, 'compare', next, {
         replace: true,
         // The same view, written again: the page stays where it was scrolled to.
         resetScroll: false,
+        refused: () =>
+          toast.error(
+            'This change would make the shared comparison URL too long. Shorten the layout description; the current comparison is unchanged.',
+          ),
       });
     },
     [navigate, router],

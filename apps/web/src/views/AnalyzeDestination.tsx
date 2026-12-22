@@ -26,7 +26,7 @@ export function AnalyzeDestination({
       </button>
     );
   return (
-    <Link to="/analyze" search={search as never} aria-label={label} className={className}>
+    <Link to="/analyze" search={search} aria-label={label} className={className}>
       {children}
     </Link>
   );
