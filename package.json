@@ -29,6 +29,7 @@
     "keymap": "pnpm --filter @layerbench/core run keymap",
     "languages": "pnpm --filter @layerbench/core run languages",
     "roll-bands": "pnpm --filter @layerbench/core run roll-bands",
+    "catalog": "pnpm --filter @layerbench/web run catalog",
     "library-edit": "pnpm --filter @layerbench/core run library-edit",
     "library-retitle": "pnpm --filter @layerbench/core run library-retitle",
     "community-cleanup": "pnpm --filter @layerbench/core run community-cleanup",

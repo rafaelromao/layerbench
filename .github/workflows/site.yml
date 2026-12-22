@@ -131,7 +131,8 @@ jobs:
           VITE_BUILD_COMMIT: ${{ steps.revisions.outputs.app }}
       # The complete site, in a directory of its own: the app, the catalog, the manifest. It fails,
       # and nothing is published, when a community document cannot be read, the catalog is over its
-      # budget (README → Social previews), or a page or image is not served as it should be.
+      # budget (README → Social previews and public pages), or a page or image is not served as it
+      # should be.
       - if: steps.fresh.outputs.publish == 'true'
         run: pnpm --filter @layerbench/web run catalog
         env:

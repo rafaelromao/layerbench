@@ -91,13 +91,13 @@ changes or takes out is a fix.
 | Delete one | `layerbench-data` | `fix(community): delete <id>` |
 | Submit a layout | `layerbench-data` | `feat(community): add <id>` |
 
-The sign-in server is deployed by hand (README → Worker), so one deployed before this rule goes on
-opening pull requests into `main` with the old titles, as `Library: change enthium`, until it is
-deployed again. The `library-edit` workflow does not wait for that: it titles the pull request as
-the table says, from the request, before it applies it, unless the title it has follows the check
-already, in which case a person's own is kept. The check runs again within a minute or so of the
-pull request being opened, once the workflow has installed what it needs; failing to title never
-stops the request from being applied. The check runs again by itself when the title is
+The sign-in server is deployed by hand (README → Setting up sign-in), so one deployed before this
+rule goes on opening pull requests into `main` with the old titles, as `Library: change enthium`,
+until it is deployed again. The `library-edit` workflow does not wait for that: it titles the pull
+request as the table says, from the request, before it applies it, unless the title it has follows
+the check already, in which case a person's own is kept. The check runs again within a minute or so
+of the pull request being opened, once the workflow has installed what it needs; failing to title
+never stops the request from being applied. The check runs again by itself when the title is
 edited. And CI does not fail a pull request for the request still being on its branch while
 `library-edit` applies it: it waits for that run, which replaces it with the result's own.
 
@@ -168,7 +168,8 @@ says: one pull request into `main` for each action with a newer release, changin
 version comment in every workflow, those of `data-branch/.github/workflows` included. Its title, for
 instance `chore(deps): bump actions/checkout across 2 directories`, is one `pr-title` accepts. Review
 and merge it like any other pull request, with its SHA checked against the release's tag, as below.
-The file covers the actions alone, not the npm packages or Wrangler.
+Dependabot keeps at most five of them open at a time, its default, and opens the next once one is
+merged or closed. The file covers the actions alone, not the npm packages or Wrangler.
 
 To update an action by hand, resolve its release tag, inspecting both its direct ref and its peeled
 ref:

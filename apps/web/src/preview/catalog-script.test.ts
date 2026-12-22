@@ -4,7 +4,8 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // `pnpm catalog` bundles `scripts/catalog.ts` with esbuild and runs the bundle with Node
-// (README → Develop); `packages/core/src/tooling/tool-scripts.test.ts` checks the command's shape.
+// (README → Social previews and public pages); `packages/core/src/tooling/tool-scripts.test.ts`
+// checks the command's shape.
 // The web tests run from `apps/web` and find its files from there, as the other web tests do.
 const WEB = process.cwd();
 const command: string = JSON.parse(readFileSync(resolve(WEB, 'package.json'), 'utf8')).scripts
