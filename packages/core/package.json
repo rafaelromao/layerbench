@@ -30,7 +30,7 @@
     "test:watch": "vitest",
     "goldens": "esbuild scripts/goldens.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/goldens.mjs --log-level=warning && node dist/goldens.mjs",
     "generate": "GENERATE=1 vitest run src/generate/run.test.ts",
-    "keymap": "KEYMAP=1 vitest run src/layouts/magic-romak-source.test.ts",
+    "keymap": "esbuild scripts/keymap.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/keymap.mjs --log-level=warning && node dist/keymap.mjs",
     "languages": "LANGUAGES=1 vitest run src/lang/write.test.ts",
     "roll-bands": "ROLL_BANDS=1 vitest run src/rules/directional-roll-bands.test.ts",
     "library-edit": "LIBRARY_EDIT=1 vitest run src/layouts/library-edit/write.test.ts",
