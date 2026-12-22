@@ -1,6 +1,8 @@
-import { resolve } from 'node:path';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cyclesOf, importsIn, REPO, resolved } from './module-graph.js';
+import { cyclesOf, importsIn, importsOf, REPO, resolved } from './module-graph.js';
 
 describe('the imports read from a module', () => {
   it('include one after a string that holds a comment’s opening, as a glob does', () => {
@@ -57,6 +59,17 @@ describe('the imports read from a module', () => {
     expect(() => importsIn('const a = `open', true)).toThrow('ends inside a template literal');
     expect(() => importsIn('const a = `${b', true)).toThrow('ends inside a template literal');
     expect(() => importsIn('/* open', true)).toThrow('ends inside a comment');
+  });
+
+  it('fail, for a file, naming the file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'module-graph-'));
+    const file = join(dir, 'open.ts');
+    writeFileSync(file, 'const a = `open');
+    try {
+      expect(() => importsOf(file, true)).toThrow(`${relative(REPO, file)} ends inside a template`);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
   });
 
   it('leave type-only imports out of what runs, and keep them in the rest', () => {

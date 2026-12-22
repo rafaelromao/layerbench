@@ -153,9 +153,9 @@ function readImports(text: string): Import[] {
 }
 
 /**
- * What a module's source imports, by specifier, re-exports included. With `runtime`, `import type`
- * and `export type` are left out, as they are erased; every other import counts, one of types alone
- * included, which `verbatimModuleSyntax` keeps.
+ * What a module's source imports, by specifier, re-exports included. With `runtime`, `import type`,
+ * `export type` and `typeof import()` are left out, as they are erased; every other import counts,
+ * one of types alone included, which `verbatimModuleSyntax` keeps.
  */
 export function importsIn(text: string, runtime: boolean): string[] {
   return readImports(text)
@@ -166,11 +166,15 @@ export function importsIn(text: string, runtime: boolean): string[] {
 /** Each module's imports, read once however many graphs walk it. */
 const read = new Map<string, Import[]>();
 
-/** What the module at `path` imports, as `importsIn` reads it. */
+/** What the module at `path` imports, as `importsIn` reads it; a failure names the module. */
 export function importsOf(path: string, runtime: boolean): string[] {
   let imports = read.get(path);
   if (!imports) {
-    imports = readImports(readFileSync(path, 'utf8'));
+    try {
+      imports = readImports(readFileSync(path, 'utf8'));
+    } catch (error) {
+      throw new Error(`${relative(REPO, path)} ${(error as Error).message}`);
+    }
     read.set(path, imports);
   }
   return imports.filter((i) => !(runtime && i.erased)).map((i) => i.specifier);
