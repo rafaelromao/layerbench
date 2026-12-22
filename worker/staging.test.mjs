@@ -79,18 +79,22 @@ test('a setting production gains is refused by name until staging has a rule for
   }
 });
 
-test("the app's Worker serves the built site alone, with the app's 404 page", () => {
+test("the app's Worker serves the built site, with the app's 404 page and no binding but it", () => {
   const site = siteConfig(production, { directory: '/handed/site' });
 
   assert.equal(site.name, SITE_NAME);
   assert.equal(site.compatibility_date, production.compatibility_date);
   assert.deepEqual(site.assets, {
     directory: '/handed/site',
+    binding: 'ASSETS',
     not_found_handling: '404-page',
     html_handling: 'auto-trailing-slash',
+    run_worker_first: ['/layout/*', '/compare/*'],
   });
-  for (const code of ['main', 'vars', 'd1_databases', 'ratelimits', 'triggers']) {
-    assert.ok(!(code in site), code);
+  // The script is main's, never the revision's.
+  assert.equal(site.main, join(import.meta.dirname, 'staging-site.mjs'));
+  for (const theirs of ['vars', 'd1_databases', 'ratelimits', 'triggers']) {
+    assert.ok(!(theirs in site), theirs);
   }
 });
 

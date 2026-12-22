@@ -93,17 +93,24 @@ export function authConfig(production, { databaseId, main, migrations, clientId 
   };
 }
 
-/** The app's Worker: static files and no code, answered as GitHub Pages answers production's. */
+/**
+ * The app's Worker: the built site's files, answered as GitHub Pages answers production's. The one
+ * script, for the public pages of layouts, keeps their addresses as they are (`staging-site.mjs`).
+ */
 export function siteConfig(production, { directory }) {
   return {
     name: SITE_NAME,
+    main: resolve(import.meta.dirname, 'staging-site.mjs'),
+    no_bundle: true,
     compatibility_date: production.compatibility_date,
     workers_dev: true,
     preview_urls: false,
     assets: {
       directory,
+      binding: 'ASSETS',
       not_found_handling: '404-page',
       html_handling: 'auto-trailing-slash',
+      run_worker_first: ['/layout/*', '/compare/*'],
     },
   };
 }
