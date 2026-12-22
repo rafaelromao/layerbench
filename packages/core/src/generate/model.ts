@@ -231,7 +231,8 @@ export function randomDesign(
   return d;
 }
 
-export interface Score {
+/** How a design scores, as the generator counts it: not the rule engine's `Score`. */
+export interface DesignScore {
   /** Effort, as the Library shows it. */
   effort: number;
   /**
@@ -265,7 +266,7 @@ export function lastPos(d: Design, symbol: number): number {
 }
 
 /** Types the sample the way the simulator does and counts what the two rules count. */
-export function scoreExact(sample: Sample, d: Design): Score {
+export function scoreExact(sample: Sample, d: Design): DesignScore {
   const S = sample.symbols.length;
   const finger = d.board.keys.map((k) => k.finger);
   const keyCost = d.board.keys.map((k) => k.cost);
@@ -526,7 +527,8 @@ export class FastScorer {
     return out;
   }
 
-  private partOf(a: number, b: number): { e: number; f: number; t: number } {
+  /** What the symbols `a` and `b` (-1 for none) add to the totals, a pair between them once. */
+  private shareOf(a: number, b: number): { e: number; f: number; t: number } {
     let e = 0;
     let f = 0;
     let t = 0;
@@ -579,7 +581,7 @@ export class FastScorer {
     const d = this.design;
     const a = d.occupant[i];
     const b = d.occupant[j];
-    const before = this.partOf(a, b);
+    const before = this.shareOf(a, b);
     d.occupant[i] = b;
     d.occupant[j] = a;
     if (a >= 0) {
@@ -590,7 +592,7 @@ export class FastScorer {
       d.slotOf[b] = i;
       this.refresh(b);
     }
-    const after = this.partOf(a, b);
+    const after = this.shareOf(a, b);
     const delta = { dE: after.e - before.e, dF: after.f - before.f, dT: after.t - before.t };
     this.effortSum += delta.dE;
     this.sfbPairs += delta.dF;
