@@ -505,22 +505,24 @@ it('logs why it answers unavailable, without the request’s ID, address or long
 
 const warnings = async () => (await runtime.dispatchFetch(`${worker}/_test/warnings`)).json();
 
-/** The budget row as a test found it, put back whatever the test did to it. */
+/**
+ * Runs a test that sets the budget row, then counts the row again from the links stored, as the
+ * triggers keep it, and clears any block: whatever the test set, and the links it made, counted.
+ */
 async function keepBudget(test: () => Promise<void>) {
   const db = await runtime.getD1Database('SHARES');
-  const original = await db
-    .prepare('SELECT create_day, creates, active FROM snapshot_budget')
-    .first<{ create_day: number; creates: number; active: number }>();
   try {
     await test();
   } finally {
-    if (original)
-      await db
-        .prepare(
-          'UPDATE snapshot_budget SET create_day = ?, creates = ?, active = ?, blocked_at = NULL, block_reason = NULL',
-        )
-        .bind(original.create_day, original.creates, original.active)
-        .run();
+    await db
+      .prepare(
+        `UPDATE snapshot_budget SET create_day = unixepoch() / 86400,
+         creates = (SELECT count(*) FROM snapshots
+                    WHERE target IS NOT NULL AND created_day = unixepoch() / 86400),
+         active = (SELECT count(*) FROM snapshots WHERE target IS NOT NULL),
+         blocked_at = NULL, block_reason = NULL`,
+      )
+      .run();
   }
 }
 

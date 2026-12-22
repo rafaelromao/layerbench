@@ -415,7 +415,13 @@ authorized staging database name; the commands below use it without exposing an 
 The day's creation limit alerts through the same channel. To rehearse it instead, seed today's
 counter one short (`create_day = unixepoch() / 86400, creates = 99`), send one creation, and
 expect `201`, no block and one message; then a further creation answers `429 daily-limit` and
-sends none. Restore `create_day` and `creates` from the baseline the same way.
+sends none. It records no block, so restore the counter by itself (substitute the baseline):
+
+```sh
+pnpm dlx wrangler@4 d1 execute "$STAGING_DB" --remote \
+  -c worker/.wrangler/wrangler.block-alert.staging.jsonc \
+  --command "UPDATE snapshot_budget SET create_day = <baseline-create-day>, creates = <baseline-creates> WHERE singleton = 1 AND blocked_at IS NULL AND creates = 100"
+```
 
 Record the tested SHA, date, sanitized Free-plan confirmation, staging identities (names only),
 receipt count and block/recovery results. A provider log does not prove receipt.
