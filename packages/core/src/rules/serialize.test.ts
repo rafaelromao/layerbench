@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, expectTypeOf, it } from 'vitest';
+import { z } from 'zod';
 import { normalizeText } from '../corpus/normalize.js';
 import { FIXTURE_EN } from '../fixtures/index.js';
 import type { DistanceModel } from '../geometry/distance.js';
@@ -12,7 +13,7 @@ import { classifyBand } from './bands.js';
 import { evaluate } from './engine.js';
 import { compilePredicate } from './predicates.js';
 import { getPreset, PRESET_IDS } from './presets.js';
-import { parseRuleSet, ruleSetFromJson, ruleSetJsonSchema, safeParseRuleSet } from './serialize.js';
+import { parseRuleSet, RuleSetSchema, ruleSetFromJson, safeParseRuleSet } from './serialize.js';
 import {
   DEFAULT_GLOBALS,
   type Globals,
@@ -67,8 +68,12 @@ function objectsWith(schema: unknown, keys: string[]): Record<string, unknown>[]
 
 describe('the conditions a rule set can name', () => {
   it('are the ones the engine reads, no more and no fewer', () => {
-    // The schema's leaf, as its JSON Schema publishes it: the one object with `at` beside `hand`.
-    const leaves = objectsWith(ruleSetJsonSchema(), ['at', 'hand']);
+    // The schema's leaf, as a JSON Schema of it shows it: the one object with `at` beside `hand`.
+    const schema = z.toJSONSchema(RuleSetSchema, {
+      target: 'draft-2020-12',
+      unrepresentable: 'any',
+    });
+    const leaves = objectsWith(schema, ['at', 'hand']);
     expect(leaves).toHaveLength(1);
     const named = Object.keys(leaves[0]).filter((k) => k !== 'at');
     // What `leaf()` in predicates.ts has a case for; any other name throws there.

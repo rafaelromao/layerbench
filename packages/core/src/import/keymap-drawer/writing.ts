@@ -146,7 +146,7 @@ export function colsThumbsNotation(keys: GeometryKey[], family: GeometryFamily):
 }
 
 /** The keys of a board in keymap-drawer's order: row by row, left to right, thumbs last. */
-export function drawerOrder(keys: GeometryKey[]): GeometryKey[] {
+function drawerOrder(keys: GeometryKey[]): GeometryKey[] {
   return [...keys].sort(
     (a, b) => a.row - b.row || (a.hand === b.hand ? 0 : a.hand === 'L' ? -1 : 1) || a.x - b.x,
   );

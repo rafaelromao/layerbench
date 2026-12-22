@@ -1,4 +1,11 @@
-import { cloneDesign, type Design, FastScorer, rng, type Score, scoreExact } from './model.js';
+import {
+  cloneDesign,
+  type Design,
+  type DesignScore,
+  FastScorer,
+  rng,
+  scoreExact,
+} from './model.js';
 import type { Sample } from './tables.js';
 
 /**
@@ -47,7 +54,7 @@ export function feasible(t: Targets, effort: number, sfb: number): boolean {
 export interface AnnealResult {
   /** The best design under both caps by the weighted objective, or the best objective overall. */
   design: Design;
-  score: Score;
+  score: DesignScore;
   feasible: boolean;
   accepted: number;
 }
@@ -108,7 +115,7 @@ export function polish(
   sample: Sample,
   start: Design,
   t: Targets,
-): { design: Design; score: Score } {
+): { design: Design; score: DesignScore } {
   const design = cloneDesign(start);
   const n = design.slots.length;
   let score = scoreExact(sample, design);
