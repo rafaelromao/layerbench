@@ -1,0 +1,23 @@
+# Dependabot keeps the actions the workflows use up to date: their pins,
+# `uses: owner/action@<sha> # vX.Y.Z`, SHA and version comment both (CONTRIBUTING.md, Updating
+# GitHub Actions pins). Nothing else: other ecosystems are the owner's decision.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    # `/` reads .github/workflows; any other directory is read for its own YAML files, so the
+    # starting tree of the layerbench-data branch is named down to its workflows.
+    directories:
+      - /
+      - /data-branch/.github/workflows
+    schedule:
+      interval: weekly
+    # One pull request per action, changing its pins in both folders together, as
+    # workflow-pins.test.ts holds every GitHub-owned action to one version. Its title names no
+    # version (`bump actions/checkout across 2 directories`), so it stays within pr-title's limit.
+    groups:
+      actions:
+        patterns: ['*']
+        group-by: dependency-name
+    # Dependabot adds the colon and a space: `chore(deps): bump …`, a title `pnpm pr-title` accepts.
+    commit-message:
+      prefix: chore(deps)

@@ -43,3 +43,11 @@ jobs:
       - uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # The tools Claude may use: reading, its comment and the pull request's checks. The action
+          # adds its own scripts for git add, rm, commit and push. acceptEdits, the mode the action
+          # documents for a strict list (its docs/usage.md, Permission Mode), allows edits and file
+          # commands such as mkdir and mv inside the checkout, and read-only commands such as
+          # git diff, and denies every other call. claude-workflow.test.ts holds these words.
+          claude_args: |
+            --permission-mode acceptEdits
+            --allowedTools "Glob,Grep,LS,Read,mcp__github_comment__update_claude_comment,mcp__github_ci__get_ci_status,mcp__github_ci__get_workflow_run_details,mcp__github_ci__download_job_log"
