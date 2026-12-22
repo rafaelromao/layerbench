@@ -1,0 +1,9 @@
+{
+  "name": "layerbench-wrangler",
+  "private": true,
+  "description": "The Wrangler the staging workflow deploys with, and everything it installs, held by the lockfile beside it. No package of the workspace: README, Staging.",
+  "packageManager": "pnpm@11.11.0",
+  "dependencies": {
+    "wrangler": "4.173.1"
+  }
+}

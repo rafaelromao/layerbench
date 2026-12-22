@@ -384,9 +384,11 @@ gh workflow run staging.yml -f ref=my-branch
 
 The run builds the app and its catalog as `site.yml` does, deploys them with the revision's Worker,
 and then checks the live site and Worker (`worker/staging-smoke.mjs`). A revision has to be on a
-branch or a tag of this repository: a fork's is refused until it is pushed here. Read a change by
-someone else before staging it, as before merging it: its build runs with `main`'s Actions cache in
-reach, which production's build uses.
+branch or a tag of this repository: a fork's is refused until it is pushed here. Its build holds no
+secret, and neither reads nor writes the Actions cache (`cache-mode: none`), which production's build
+uses. Wrangler and everything it installs come from the lockfile in `worker/wrangler`. To update it,
+change the version in the `package.json` there and run
+`pnpm install --dir worker/wrangler --lockfile-only`.
 
 | Part | On staging |
 |---|---|
@@ -406,12 +408,17 @@ same daily quotas ([worker/README.md](worker/README.md#workers-free-release-gate
 **Set up once:**
 
 1. In Cloudflare, create an API token for this account alone, with write access ("Edit") to
-   **Workers Scripts** and **D1**. It can write production's Workers too, as Cloudflare scopes a token
-   to an account; that is why the workflow gives it to no step that runs a branch's code.
+   **Workers Scripts** and **D1**. The first run needs both, to create the Workers and the database.
 2. In this repository, **Settings** → **Environments**, create `staging`, limited to the `main`
    branch, with the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 3. Run the workflow. The first run creates the database, both Workers and the key sessions are sealed
    with.
+4. The token can write production's Workers too. Now that staging's exist, put one in its place that
+   cannot: an account API token whose Workers access has the scope **Specified Workers**, with
+   `layerbench-staging` and `layerbench-staging-auth`, and the role **Editor**
+   ([Cloudflare's note](https://developers.cloudflare.com/changelog/post/2026-09-15-granular-worker-permissions/)),
+   beside **D1** "Edit". That one still reaches every D1 database of the account, production's short
+   links included, which is why the workflow gives the token to no step that runs a branch's code.
 
 **To sign in on staging**, which creating a short link needs, give it a GitHub App of its own: as in
 [Setting up sign-in](#setting-up-sign-in), but with the callback URL
