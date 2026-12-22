@@ -13,59 +13,17 @@ import {
   type StorageMeta,
   stableStringify,
 } from '@layerbench/core';
-import { type Missing, type Unsynced, unsynced } from './unsynced.js';
+import {
+  type Audited,
+  type Conflict,
+  type CopiedUp,
+  type Removed,
+  SYNCING,
+  type Syncing,
+} from './syncing.js';
+import { type Unsynced, unsynced } from './unsynced.js';
 
-/**
- * A document changed here since the gists last held it, and in the gists since, or deleted from them
- * since: neither version is written over the other, nor this browser's deleted or sent back, until
- * the user says which to keep.
- */
-export interface Conflict {
-  collection: Collection;
-  id: string;
-  /** The document's name as it is saved here, which is the one shown. */
-  name: string;
-  /** This browser's version, and when it was saved. */
-  mine: { doc: JsonObject; updatedAt: string };
-  /**
-   * The gists' version, when it was saved, and its version for writing over it; null where the gists
-   * deleted the document since, as `deleted` says.
-   */
-  theirs: { name: string; doc: JsonObject; updatedAt: string; sha: string } | null;
-  /** Where the gists deleted it: when, as they recorded it. */
-  deleted?: { at: string };
-}
-
-/** A document deleted from this browser because it was deleted from the gists, by another browser. */
-export interface Removed {
-  collection: Collection;
-  id: string;
-  name: string;
-}
-
-/** A document that could not be sent, and why. */
-export interface Failure {
-  collection: Collection;
-  id: string;
-  name: string;
-  error: string;
-}
-
-/**
- * What copying up did: the documents sent to the gists, those that are the same in both, the
- * documents that differ and are not known to be an edit of the version the gists hold, which are
- * left as they are for the user to settle, the layouts left here because the gists have another of
- * the same name, the documents that could not be sent, each with why, and this browser's copies of
- * documents deleted from the gists, which went from here too.
- */
-export interface CopiedUp {
-  copied: number;
-  current: number;
-  conflicts: Conflict[];
-  taken: number;
-  failed: Failure[];
-  removed: Removed[];
-}
+export type { Audited, Conflict, CopiedUp, Failure, Removed } from './syncing.js';
 
 /** Copying up stopped partway; what it did before is in `result`, and what went up is in the gists. */
 export class CopyUpError extends Error {
@@ -80,20 +38,6 @@ export class CopyUpError extends Error {
   get copied(): number {
     return this.result.copied;
   }
-}
-
-/** What looking at every document this browser holds, against the gists', found. */
-export interface Audited {
-  /** The same in both. */
-  equal: number;
-  /** Not edited here, the gists' version having moved on: this browser's copy was brought up to it. */
-  adopted: number;
-  /** Differing, and not known to be an older copy: marked, for sending to weigh. */
-  marked: number;
-  /** In this browser and not in the gists, as `missing` lists them. */
-  lacking: number;
-  /** Those documents, by name. */
-  missing: Missing[];
 }
 
 /** Thrown when a copy up is told to stop. */
@@ -157,8 +101,13 @@ const FAILURES_IN_A_ROW = 3;
  * meanwhile, and the gists are the shared copy when someone is signed in. What is marked can be
  * sent later (`copyUp`), and until it is, it is what this browser shows, since it is the latest work.
  */
-export class CompositeStorage implements StorageAdapter {
+export class CompositeStorage implements StorageAdapter, Syncing {
   readonly id = 'composite';
+
+  /** This storage syncs: it is its own `Syncing`, the same object each time. */
+  get [SYNCING](): Syncing {
+    return this;
+  }
 
   constructor(
     private readonly local: StorageAdapter,
