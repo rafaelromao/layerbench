@@ -371,7 +371,9 @@ gh workflow run staging.yml -f ref=my-branch
 
 The run builds the app and its catalog as `site.yml` does, deploys them with the revision's Worker,
 and then checks the live site and Worker (`worker/staging-smoke.mjs`). A revision has to be on a
-branch or a tag of this repository: a fork's is refused until it is pushed here.
+branch or a tag of this repository: a fork's is refused until it is pushed here. Read a change by
+someone else before staging it, as before merging it: its build runs with `main`'s Actions cache in
+reach, which production's build uses.
 
 | Part | On staging |
 |---|---|

@@ -107,6 +107,8 @@ describe('the staging deployment', () => {
 
   it("runs main's scripts in the staging environment, from main alone", () => {
     expect(deploy).toMatch(/^ {4}environment:\n {6}name: staging$/m);
+    // Its address is main's word too, not the build's.
+    expect(deploy).toContain(`url: ${expression('steps.names.outputs.site')}`);
     expect(deploy).toContain('needs: build');
     expect(deploy).toMatch(/uses: actions\/checkout@.*\n {8}with:\n {10}ref: main\n/);
     expect(STAGING).toContain('refs/heads/main');
@@ -165,7 +167,8 @@ describe('the staging deployment', () => {
     const step = steps.find((s) => s.includes('SESSION_SECRET')) ?? '';
     // A list that fails, or is no list, stops the step at an assignment, before a key is made.
     expect(step).toMatch(/set -euo pipefail\n\s+secrets=\$\(pnpm dlx "\$WRANGLER" secret list/);
-    expect(step).toMatch(/has_key=\$\(jq -r .*SESSION_SECRET.*\)\n\s+if \[ "\$has_key" = false \]/);
+    expect(step).toMatch(/has_key=\$\(jq -n .*type == "array".*SESSION_SECRET.*error\(.*\)\n/);
+    expect(step).toContain('if [ "$has_key" = false ]');
     expect(step).toContain('openssl rand -base64 32');
     expect(step).toContain('if [ -n "$STAGING_CLIENT_SECRET" ]');
   });

@@ -10,6 +10,8 @@ export default {
     const { pathname, search } = new URL(request.url);
     if (spelled === pathname + search)
       return env.ASSETS.fetch(new Request(new URL(location, request.url), request));
-    return new Response(null, { status: response.status, headers: { Location: spelled } });
+    const headers = new Headers(response.headers);
+    headers.set('Location', spelled);
+    return new Response(null, { status: response.status, headers });
   },
 };

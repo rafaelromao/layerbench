@@ -65,6 +65,8 @@ export function authConfig(production, { databaseId, main, migrations, clientId 
     production.d1_databases.some(({ database_id }) => database_id === databaseId)
   )
     throw Error(`Not the id of a staging database: ${databaseId}`);
+  if (clientId && clientId === production.vars.GITHUB_CLIENT_ID)
+    throw Error("STAGING_CLIENT_ID is production's: give staging a GitHub App of its own");
   return {
     ...production,
     name: AUTH_NAME,

@@ -22,6 +22,7 @@ beforeAll(() => {
   page('layout/community:ada', 'ada');
   page('compare/qwerty/community:ada', 'qwerty and ada');
   writeFileSync(join(folder, '404.html'), 'not here');
+  writeFileSync(join(folder, '_headers'), '/*\n  X-Robots-Tag: noindex\n');
   runtime = new Miniflare({
     modules: true,
     script: readFileSync(join(root, 'worker/staging-site.mjs'), 'utf8'),
@@ -30,7 +31,10 @@ beforeAll(() => {
       directory: folder,
       binding: 'ASSETS',
       routerConfig: { has_user_worker: true, invoke_user_worker_ahead_of_assets: true },
-      assetConfig: { html_handling: 'auto-trailing-slash', not_found_handling: '404-page' },
+      assetConfig: {
+        html_handling: 'auto-trailing-slash',
+        not_found_handling: '404-page',
+      },
     },
   });
 });
@@ -60,6 +64,7 @@ describe("the script in front of staging's files", () => {
 
     expect(answer.status).toBe(307);
     expect(answer.headers.get('location')).toBe('/layout/community:ada/');
+    expect(answer.headers.get('x-robots-tag')).toBe('noindex');
   });
 
   it('answers what is not there with the 404 page', async () => {

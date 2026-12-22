@@ -54,6 +54,11 @@ test("neither production's database nor something that is no id is taken for sta
   }
 });
 
+test("production's GitHub App is not taken for staging's: it can push to this repository", () => {
+  const clientId = production.vars.GITHUB_CLIENT_ID;
+  assert.throws(() => authConfig(production, { ...given, clientId }), /GitHub App of its own/);
+});
+
 test('a setting production gains is refused by name until staging has a rule for it', () => {
   const [limiter] = production.ratelimits;
   const [database] = production.d1_databases;

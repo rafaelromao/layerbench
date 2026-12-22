@@ -34,7 +34,6 @@ jobs:
     timeout-minutes: 45
     outputs:
       app: ${{ steps.revisions.outputs.app }}
-      site: ${{ steps.names.outputs.site }}
     steps:
       # The revision is asked for in `ref`; the workflow itself, and the environment, are main's.
       - if: github.ref != 'refs/heads/main'
@@ -74,8 +73,10 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
-          # This run is main's, whose cache production's build restores: a staged revision's install
-          # saves nothing there. Off by name, as the action caches by itself when it is not.
+          # This run is main's, whose cache production's build restores, so a staged revision's
+          # install is not saved there. Off by name, as the action caches by itself when it is not.
+          # It is no wall: code that means harm could still reach that cache from this job, so
+          # stage a revision that would be trusted on main (README, Staging).
           package-manager-cache: false
       - id: names
         run: node main/worker/staging.mjs names >> "$GITHUB_OUTPUT"
@@ -119,7 +120,7 @@ jobs:
     timeout-minutes: 20
     environment:
       name: staging
-      url: ${{ needs.build.outputs.site }}
+      url: ${{ steps.names.outputs.site }}
     steps:
       - env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -186,7 +187,7 @@ jobs:
           pnpm dlx "$WRANGLER" deploy -c "$CONFIG/auth.json"
           set -euo pipefail
           secrets=$(pnpm dlx "$WRANGLER" secret list -c "$CONFIG/auth.json")
-          has_key=$(jq -r 'any(.[]; .name == "SESSION_SECRET")' <<< "$secrets")
+          has_key=$(jq -n 'input | if type == "array" then any(.[]; .name == "SESSION_SECRET") else error("not a list") end' <<< "$secrets")
           if [ "$has_key" = false ]; then
             openssl rand -base64 32 | pnpm dlx "$WRANGLER" secret put SESSION_SECRET -c "$CONFIG/auth.json"
           fi
@@ -200,7 +201,7 @@ jobs:
         run: pnpm dlx "$WRANGLER" deploy -c "$CONFIG/site.json"
       - env:
           REVISION: ${{ needs.build.outputs.app }}
-          SITE: ${{ needs.build.outputs.site }}
+          SITE: ${{ steps.names.outputs.site }}
         run: |
           set -euo pipefail
           node worker/staging-smoke.mjs "$REVISION" | tee -a "$GITHUB_STEP_SUMMARY"
