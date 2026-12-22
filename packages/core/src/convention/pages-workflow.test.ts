@@ -9,7 +9,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 // the landing page's links into the app, so it checks the value first. The workflow runs from main
 // and cannot be run here: its check is taken from the workflow and run with bash, as the runner runs
 // the step, on values it must accept and values it must refuse. Only the lines before the step's
-// first write are run, with no PATH, so nothing but bash's builtins can run.
+// first write are run, with an empty folder for PATH, so nothing but bash's builtins can run.
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const PAGES = readFileSync(`${ROOT}.github/workflows/pages.yml`, 'utf8');
 const BASH = '/bin/bash';

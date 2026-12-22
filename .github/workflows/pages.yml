@@ -35,7 +35,7 @@ jobs:
           test -n "$APP_ORIGIN" || { echo "Set the APP_ORIGIN repository variable first."; exit 1; }
           # The value becomes part of a sed program below, so the whole of it must be an https origin
           # and nothing more: a host of dot-separated labels of letters, digits and inner hyphens, and
-          # a port. The letters are spelled out so that no locale widens them. Pinned by
+          # an optional port. The letters are spelled out so that no locale widens them. Pinned by
           # packages/core/src/convention/pages-workflow.test.ts.
           alnum=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789
           label="[$alnum]([-$alnum]*[$alnum])?"
