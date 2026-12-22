@@ -3,8 +3,11 @@ import {
   compileLayout,
   declaredLanguages,
   GEOMETRY_PRESET_IDS,
+  getGeometryPreset,
   homeRowLetters,
   type IndexEntry,
+  LANGUAGE_PROFILES,
+  LAYOUT_CATEGORIES,
   type Layout,
   type LayoutCategory,
   languageProfile,
@@ -160,6 +163,15 @@ function boardOf(layout: Layout | undefined, preset?: string): string {
   return id && GEOMETRY_PRESET_IDS.includes(id) ? id : CUSTOM_BOARD;
 }
 
+function boardLabel(id: string): string {
+  if (id === CUSTOM_BOARD) return 'Other boards';
+  // Every columnar board is split; the prefix only lengthens a list of them.
+  return getGeometryPreset(id).name.replace(/^Split columnar /, '');
+}
+
+/** The languages the filter has a box for, in the order of their profiles. */
+const LANGUAGE_TAGS = Object.keys(LANGUAGE_PROFILES);
+
 /**
  * The languages a layout declares that the filter has a box for, by their profiles' tags (`pt-BR` is
  * `pt`), English when it declares none of them: a layout for a language the app has no profile for
@@ -267,4 +279,54 @@ export function poolOf(listed: readonly Listed[], hide: SourcesHidden): Listed[]
       !(hide.custom && item.custom) &&
       !(hide.community && item.community),
   );
+}
+
+export interface BoardChoice {
+  id: string;
+  label: string;
+  /** How many listed layouts are on it. */
+  count: number;
+}
+
+export interface CategoryChoice {
+  id: LayoutCategory;
+  /** How many listed layouts are in it. */
+  count: number;
+}
+
+export interface LanguageChoice {
+  /** A tag of `LANGUAGE_PROFILES`. */
+  tag: string;
+  /** How many listed layouts declare it. */
+  count: number;
+}
+
+/**
+ * Every board, with how many layouts of the pool are on it: the whole list stays selectable even
+ * when the sources chosen have no layout on a board. Layouts on a board of their own come last.
+ */
+export function boardChoices(pool: readonly Listed[]): BoardChoice[] {
+  const counts = new Map<string, number>();
+  for (const item of pool) counts.set(item.board, (counts.get(item.board) ?? 0) + 1);
+  return [...GEOMETRY_PRESET_IDS, CUSTOM_BOARD].map((id) => ({
+    id,
+    label: boardLabel(id),
+    count: counts.get(id) ?? 0,
+  }));
+}
+
+/** The categories, each with how many layouts of the pool it has, the same way. */
+export function categoryChoices(pool: readonly Listed[]): CategoryChoice[] {
+  return LAYOUT_CATEGORIES.map((id) => ({
+    id,
+    count: pool.filter((item) => item.category === id).length,
+  }));
+}
+
+/** The languages, each with how many layouts of the pool declare it; a layout for two counts in both. */
+export function languageChoices(pool: readonly Listed[]): LanguageChoice[] {
+  return LANGUAGE_TAGS.map((tag) => ({
+    tag,
+    count: pool.filter((item) => item.languages?.includes(tag)).length,
+  }));
 }

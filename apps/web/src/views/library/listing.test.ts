@@ -1,18 +1,25 @@
 import {
   type CompiledLayout,
   compileLayout,
+  GEOMETRY_PRESET_IDS,
+  getGeometryPreset,
   homeRowLetters,
   type IndexEntry,
+  LANGUAGE_PROFILES,
+  LAYOUT_CATEGORIES,
   type Layout,
 } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
 import { qwertyAsWritten } from '../../test/qwerty.js';
 import {
+  boardChoices,
   bundledSources,
   type CustomDocs,
+  categoryChoices,
   communitySources,
   compileCustom,
   type Listed,
+  languageChoices,
   listKey,
   listLayouts,
   poolOf,
@@ -349,5 +356,61 @@ describe('the layouts the sources chosen leave', () => {
     expect(poolOf(all, { ...NOTHING_HIDDEN, custom: true })).toEqual([bundled, community]);
     expect(poolOf(all, { ...NOTHING_HIDDEN, community: true })).toEqual([bundled, custom]);
     expect(poolOf(all, { bundled: true, custom: true, community: true })).toEqual([]);
+  });
+});
+
+describe('what each filter counts', () => {
+  it('counts every board, none left out for having no layout, and Other boards last', () => {
+    const pool = [
+      item('a', { board: '3x5+3' }),
+      item('b', { board: '3x5+3' }),
+      item('c', { board: 'custom' }),
+    ];
+    const boards = boardChoices(pool);
+
+    expect(boards.map((b) => b.id)).toEqual([...GEOMETRY_PRESET_IDS, 'custom']);
+    const count = (id: string) => boards.find((b) => b.id === id)?.count;
+    expect(count('3x5+3')).toBe(2);
+    expect(count('custom')).toBe(1);
+    expect(count('3x5+2')).toBe(0);
+    expect(boards.reduce((sum, b) => sum + b.count, 0)).toBe(3);
+  });
+
+  it('names each board as its preset does, without the split columnar every one of them is', () => {
+    const boards = boardChoices([]);
+    // The prefix is there to drop: some preset is named with it.
+    expect(
+      GEOMETRY_PRESET_IDS.some((id) => getGeometryPreset(id).name.startsWith('Split columnar ')),
+    ).toBe(true);
+    for (const { id, label } of boards.slice(0, -1)) {
+      expect(label).toBe(getGeometryPreset(id).name.replace(/^Split columnar /, ''));
+      expect(label).not.toMatch(/^Split columnar/);
+    }
+    expect(boards.at(-1)?.label).toBe('Other boards');
+  });
+
+  it('counts every category, one with no layout included', () => {
+    const categories = categoryChoices([
+      item('a', { category: 'special' }),
+      item('b', { category: 'special' }),
+      item('c', { category: undefined }),
+    ]);
+    expect(categories).toEqual(
+      LAYOUT_CATEGORIES.map((id) => ({ id, count: id === 'special' ? 2 : 0 })),
+    );
+  });
+
+  it('counts a layout under each language it is for, and one not read yet under none', () => {
+    const languages = languageChoices([
+      item('both', { languages: ['en', 'pt'] }),
+      item('english', { languages: ['en'] }),
+      item('unread', { languages: undefined }),
+    ]);
+    expect(languages).toEqual(
+      Object.keys(LANGUAGE_PROFILES).map((tag) => ({
+        tag,
+        count: tag === 'en' ? 2 : tag === 'pt' ? 1 : 0,
+      })),
+    );
   });
 });

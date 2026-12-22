@@ -11,7 +11,6 @@ import {
   getGeometryPreset,
   keptInLibrary,
   LANGUAGE_PROFILES,
-  LAYOUT_CATEGORIES,
   type Layout,
   languageCovered,
   languagesToJudge,
@@ -80,37 +79,25 @@ import { useHoldPlace } from './library/hold-place.js';
 import { ImportDialog } from './library/ImportDialog.js';
 import { LayerPreview } from './library/LayerPreview.js';
 import {
+  boardChoices,
   bundledSources,
+  categoryChoices,
   communitySources,
   compileCustom,
   type Listed,
+  languageChoices,
   listKey,
   listLayouts,
   poolOf,
   rankedLayouts,
   readFailure,
 } from './library/listing.js';
-import {
-  type BoardChoice,
-  type CategoryChoice,
-  type LanguageChoice,
-  RankFilters,
-  SORTS,
-} from './library/RankFilters.js';
+import { RankFilters, SORTS } from './library/RankFilters.js';
 import { type NewLayoutSpec, newLayout } from './new-layout.js';
 import { SettingsDialog } from './SettingsDialog.js';
 import { textLanguage, textName } from './text-of.js';
 import { useAnalysisSettings } from './useAnalysisSettings.js';
 import { useCorpora } from './useCorpora.js';
-
-/** Where a layout on a board of its own is filed among the boards. */
-const CUSTOM_BOARD = 'custom';
-
-function boardLabel(id: string): string {
-  if (id === CUSTOM_BOARD) return 'Other boards';
-  // Every columnar board is split; the prefix only lengthens a list of them.
-  return getGeometryPreset(id).name.replace(/^Split columnar /, '');
-}
 
 /** Characters named on a card before the list is cut short. */
 const MISSING_SHOWN = 5;
@@ -624,39 +611,17 @@ export function LibraryView() {
 
   // Keep the full board list selectable even when the chosen sources have no matching layouts.
   const hiddenBoards = useSession((s) => s.hiddenBoards);
-  const boards: BoardChoice[] = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const item of pool) counts.set(item.board, (counts.get(item.board) ?? 0) + 1);
-    return [...GEOMETRY_PRESET_IDS, CUSTOM_BOARD].map((id) => ({
-      id,
-      label: boardLabel(id),
-      count: counts.get(id) ?? 0,
-    }));
-  }, [pool]);
+  const boards = useMemo(() => boardChoices(pool), [pool]);
   // The categories, each with how many layouts it has, the same way.
   const hiddenCategories = useSession((s) => s.hiddenCategories);
-  const categories: CategoryChoice[] = useMemo(
-    () =>
-      LAYOUT_CATEGORIES.map((id) => ({
-        id,
-        count: pool.filter((item) => item.category === id).length,
-      })),
-    [pool],
-  );
+  const categories = useMemo(() => categoryChoices(pool), [pool]);
   const categoryShown = useCallback(
     (item: Listed) => item.category === undefined || !hiddenCategories.includes(item.category),
     [hiddenCategories],
   );
   // The languages, each with how many layouts declare it; a layout for two counts in both.
   const hiddenLanguages = useSession((s) => s.hiddenLanguages);
-  const languages: LanguageChoice[] = useMemo(
-    () =>
-      LANGUAGE_TAGS.map((tag) => ({
-        tag,
-        count: pool.filter((item) => item.languages?.includes(tag)).length,
-      })),
-    [pool],
-  );
+  const languages = useMemo(() => languageChoices(pool), [pool]);
   const noLanguage = LANGUAGE_TAGS.every((tag) => hiddenLanguages.includes(tag));
   // With no language ticked nothing is listed, not even a layout for a language without a box.
   const languageShown = useCallback(
