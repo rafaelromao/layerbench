@@ -1479,7 +1479,8 @@ export class Simulator {
     this.wordBoundary(false);
     // The last word is in; holds still down come up after it.
     this.accumulator.commit(this.releaseHolds(), false);
-    return { ...this.accumulator.finish(), producers: this.index };
+    const { tables, coverage, events } = this.accumulator.finish();
+    return { tables, coverage, events, producers: this.index };
   }
 }
 
