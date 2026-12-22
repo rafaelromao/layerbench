@@ -53,7 +53,8 @@ describe('renderPage', () => {
     expect(content(doc, 'meta[name="twitter:title"]')).toEqual([meta.title]);
     expect(content(doc, 'meta[name="twitter:description"]')).toEqual([meta.description]);
     expect(content(doc, 'meta[name="twitter:image:alt"]')).toEqual([meta.imageAlt]);
-    // As HTML has it: `esc` turns the `&` and `'` of the sequences into references, and nothing else.
+    // As HTML has it: `esc` turns the `&` and `'` of the sequences into references, and nothing
+    // else.
     expect(page).toContain('<title>Dollar $&amp; $` $&#39; $1 $$ — LayerBench</title>');
     expect(page).toContain(
       '<meta property="og:image:alt" content="Dollar $&amp; $` $&#39; $1 $$ base layer on a keyboard." />',
