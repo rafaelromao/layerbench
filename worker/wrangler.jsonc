@@ -1,5 +1,6 @@
 // The sign-in and sharing Worker (`auth.ts`). Deploy from the repository root with
-// `pnpm dlx wrangler@4 deploy -c worker/wrangler.jsonc`; README → Deploy → Setting up sign-in.
+// `pnpm dlx wrangler@4.173.1 deploy -c worker/wrangler.jsonc`;
+// README → Deploy → Setting up sign-in.
 //
 // The values below are public. GITHUB_CLIENT_SECRET and SESSION_SECRET, and the GitHub App's
 // LAYERBENCH_APP_ID and LAYERBENCH_APP_PRIVATE_KEY, are Worker secrets, set with

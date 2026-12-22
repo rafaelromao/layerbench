@@ -387,8 +387,9 @@ and then checks the live site and Worker (`worker/staging-smoke.mjs`). A revisio
 branch or a tag of this repository: a fork's is refused until it is pushed here. Its build holds no
 secret, and neither reads nor writes the Actions cache (`cache-mode: none`), which production's build
 uses. Wrangler and everything it installs come from the lockfile in `worker/wrangler`. To update it,
-change the version in the `package.json` there and run
-`pnpm install --dir worker/wrangler --lockfile-only`.
+change the version in the `package.json` there, run
+`pnpm install --dir worker/wrangler --lockfile-only`, and write the new version in the documents'
+`pnpm dlx` commands, which name the same one: `staging-workflow.test.ts` lists those left behind.
 
 | Part | On staging |
 |---|---|
@@ -433,9 +434,9 @@ same ones production reads: use a test account.
 and deploy again. **To remove staging**, delete the two Workers as well, then the token:
 
 ```bash
-pnpm dlx wrangler@4 d1 delete layerbench-staging-shares
-pnpm dlx wrangler@4 delete --name layerbench-staging
-pnpm dlx wrangler@4 delete --name layerbench-staging-auth
+pnpm dlx wrangler@4.173.1 d1 delete layerbench-staging-shares
+pnpm dlx wrangler@4.173.1 delete --name layerbench-staging
+pnpm dlx wrangler@4.173.1 delete --name layerbench-staging-auth
 ```
 
 ### Repository settings
@@ -518,12 +519,12 @@ openssl rand -base64 32
 Check that `ALLOWED_ORIGINS` there names the app's address. Then, with a Cloudflare account:
 
 ```bash
-pnpm dlx wrangler@4 login
-pnpm dlx wrangler@4 deploy -c worker/wrangler.jsonc
-pnpm dlx wrangler@4 secret put GITHUB_CLIENT_SECRET -c worker/wrangler.jsonc
-pnpm dlx wrangler@4 secret put SESSION_SECRET -c worker/wrangler.jsonc
-pnpm dlx wrangler@4 secret put LAYERBENCH_APP_ID -c worker/wrangler.jsonc
-pnpm dlx wrangler@4 secret put LAYERBENCH_APP_PRIVATE_KEY -c worker/wrangler.jsonc < path/to/the-app.private-key.pem
+pnpm dlx wrangler@4.173.1 login
+pnpm dlx wrangler@4.173.1 deploy -c worker/wrangler.jsonc
+pnpm dlx wrangler@4.173.1 secret put GITHUB_CLIENT_SECRET -c worker/wrangler.jsonc
+pnpm dlx wrangler@4.173.1 secret put SESSION_SECRET -c worker/wrangler.jsonc
+pnpm dlx wrangler@4.173.1 secret put LAYERBENCH_APP_ID -c worker/wrangler.jsonc
+pnpm dlx wrangler@4.173.1 secret put LAYERBENCH_APP_PRIVATE_KEY -c worker/wrangler.jsonc < path/to/the-app.private-key.pem
 ```
 
 `LAYERBENCH_APP_ID` is the App ID, and `LAYERBENCH_APP_PRIVATE_KEY` the private key file, as

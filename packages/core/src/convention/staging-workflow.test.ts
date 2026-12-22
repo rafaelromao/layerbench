@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -181,6 +182,36 @@ describe('the staging deployment', () => {
     expect(packages.match(/^ {4}resolution: \{integrity: sha512-[\w+/=]+\}$/gm)).toHaveLength(
       entries.length,
     );
+  });
+
+  it('uses the Wrangler the documents have a person run, which they name by its exact version', () => {
+    const { dependencies } = JSON.parse(
+      readFileSync(`${ROOT}worker/wrangler/package.json`, 'utf8'),
+    );
+    // Every document and configuration in the repository, but for what a release or a lockfile wrote.
+    const files = execFileSync(
+      'git',
+      [
+        ...['-c', 'core.fsmonitor=false', 'ls-files', '-z', '--'],
+        ...['*.md', '*.jsonc', '*.yml', '*.yaml', ':!CHANGELOG.md', ':!*pnpm-lock.yaml'],
+      ],
+      { cwd: ROOT, encoding: 'utf8' },
+    );
+    const named = files
+      .split('\0')
+      .filter(Boolean)
+      .flatMap((file) =>
+        readFileSync(`${ROOT}${file}`, 'utf8')
+          .split('\n')
+          .flatMap((line, i) =>
+            (
+              line.match(/\b(?:dlx|npx|pnpx) wrangler\b(?!@)|\bwrangler@[\w^~*-]*(?:\.[\w-]+)*/g) ??
+              []
+            ).map((text) => ({ at: `${file}:${i + 1}`, text })),
+          ),
+      );
+    expect(named.length).toBeGreaterThan(0);
+    expect(named.filter(({ text }) => text !== `wrangler@${dependencies.wrangler}`)).toEqual([]);
   });
 
   it('unpacks what the build made outside the checkout, in a folder that was not there', () => {
