@@ -45,7 +45,7 @@ export function documentMissing(layout: Pick<Layout, 'author'>): 'author'[] {
   return layout.author?.trim() ? [] : ['author'];
 }
 
-/** The bundled layouts added as documents (`documents.ts`), each checked as `documentLayout` does. */
+/** The bundled layouts added as documents (`documents.ts`), each checked by `documentLayout`. */
 export const DOCUMENT_LAYOUTS: Layout[] = Object.entries(DOCUMENTS).map(([file, doc]) =>
   documentLayout(file, doc),
 );

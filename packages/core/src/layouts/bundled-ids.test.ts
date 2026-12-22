@@ -1,9 +1,15 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const SRC = fileURLToPath(new URL('../', import.meta.url));
+
+/** `import … from` or `export … from`, not type-only; it stops at a quote or a semicolon. */
+const FROM = /^\s*(?:import|export)\s+(?!type\b)[^'";]*?\bfrom\s*['"]([^'"]+)['"]/gm;
+/** An import for its effect alone, and an `import()`. */
+const BARE = /^\s*import\s*['"]([^'"]+)['"]/gm;
+const DYNAMIC = /\bimport\s*\(\s*['"]([^'"]+)['"]/g;
 
 /**
  * What a module imports when it runs, by specifier: `import type` and `export type` are erased, so
@@ -11,12 +17,15 @@ const SRC = fileURLToPath(new URL('../', import.meta.url));
  */
 function runtimeImports(text: string): string[] {
   const code = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  const statements =
-    /^\s*(?:import|export)\s+(?!type\b)[^'";]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]/gm;
-  return [...code.matchAll(statements)].map((m) => m[1] ?? m[2]);
+  return [...code.matchAll(FROM), ...code.matchAll(BARE), ...code.matchAll(DYNAMIC)].map(
+    (m) => m[1],
+  );
 }
 
-/** The files of core a module loads, relative to `src`, and the packages it loads from outside. */
+/**
+ * The files of core a module loads, relative to `src`, and the packages it loads from outside. A
+ * path that names no file fails the test, so no import is passed over unread.
+ */
 function moduleGraph(entry: string): { files: string[]; packages: string[] } {
   const files = new Set<string>();
   const packages = new Set<string>();
@@ -31,8 +40,12 @@ function moduleGraph(entry: string): { files: string[]; packages: string[] } {
         continue;
       }
       const target = resolve(dirname(path), specifier);
-      const ts = target.replace(/\.js$/, '.ts');
-      visit(existsSync(ts) ? ts : target);
+      const file = [target, target.replace(/\.js$/, '.ts')].find(
+        (f) => existsSync(f) && statSync(f).isFile(),
+      );
+      if (!file)
+        throw new Error(`${relative(SRC, path)} imports ${specifier}, which names no file`);
+      visit(file);
     }
   };
   visit(resolve(SRC, entry));
@@ -40,8 +53,8 @@ function moduleGraph(entry: string): { files: string[]; packages: string[] } {
 }
 
 /**
- * The analytics Workers and the sign-in server read the bundled layouts' ids and nothing more, so
- * the ids load as the raw documents do: no layout schema, no package, no layout built.
+ * The analytics Workers read the bundled layouts' ids and nothing more of the Library, so the ids
+ * load as the raw documents do: no layout schema, no package, no layout built.
  */
 describe("the bundled layouts' ids", () => {
   const graph = moduleGraph('layouts/bundled-ids.ts');
