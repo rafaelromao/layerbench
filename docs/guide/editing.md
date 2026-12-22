@@ -379,7 +379,7 @@ with `ñ` `ç` `ä` `ö` `ü`.
 | Layout | Its author's layers | Reached by | Cannot type |
 |---|---|---|---|
 | Romak | Alpha 2, Ç extension, Numbers, Symbols | the right inner thumb, one-shot; `ç` on Alpha 2; space held, the Alpha 2 thumb held | £ § « » ı ¿ ¡ ß œ æ ñ ä ö ü |
-| Magic Romak | Numbers, Symbols | space held, the Alpha 2 thumb held | £ § « » ı ¿ ¡ ß œ æ |
+| Magic Romak | Alpha 2, Ç extension, Numbers, Symbols | the right inner thumb, one-shot; `ç` on Alpha 2; space held, the Alpha 2 thumb held | £ § « » ı ¿ ¡ ß œ æ |
 | Magic Sturdy | Symbols, Numbers | `t` or `a` held, `n` held | € £ § ª º ° `?` « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 | Enthium | Numbers, Symbols | L1 (Tab in its keymap) held, `r` held | `&` `(` `)` € £ § ª º ° « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 | Hands Down Gold, Promethium, Vibranium | Symbols, Numbers, Numpad | space held; L1 (Backspace in its keymap) or `,` (`f` on Promethium) held; `b` (`k`) held | `\` ª º « » ı ¿ ¡ ß |
@@ -387,7 +387,7 @@ with `ñ` `ç` `ä` `ö` `ü`.
 | T-34 | Swedish, Numbers, Symbols, Specials | `l ( )` toggles it; both inner thumbs, a num word; `t h` or `n a` held; R1, one-shot | € £ § ª º ° « » ı ¿ ¡ ß œ æ |
 | Finch | Symbols and numbers | `e` held | € £ § ª º ° `~` `^` `"` `?` « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 | Cem Aksoylar's Colemak-DH | Symbols | the right inner thumb held | `{` `}` `\|` € £ § ª º ° `~` `"` `<` `>` `:` `?` « » ı ¡ ß œ æ ñ ç ä ö ü |
-| Ben Vallack Piano | Symbols 1 and 2, Numbers, Alpha 2 shifted | middle fingers held, ring fingers held, pinkies held; R0, one-shot | € § ª º ° `_` « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
+| Ben Vallack Piano | Alpha 2, Symbols 1 and 2, Numbers, Alpha 2 shifted | R1, one-shot; middle fingers held, ring fingers held, pinkies held; R0, one-shot | € § ª º ° `_` « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 
 Their authors' combos type more. Magic Sturdy's type `\` and `;`. Hands Down's type the marks with
 no key and the dead keys `´` `` ` `` `^` `¨` `~` on the base layer, each held for a second mark or
@@ -407,7 +407,7 @@ ones have the lowest SFB, since the left outer thumb would share a finger with `
 and Enter thumbs are transparent keys. Its number row, its outer columns and its keypad layer are
 past the 34 keys.
 
-The other layouts are their letters and marks alone, as their sources have them on 34 keys. Their
+The other layouts are their letters and marks alone, as their sources have them, each on the board LayerBench has it on. Their
 sources define only their letters, but for Hands Down Neu, whose author's firmware carries the
 Hands Down layers for a later Neu with other letters and thumbs, and Nordrassil, whose author
 publishes the rest of the keymap only outside its repository; Uno's keymap has its digits on a
