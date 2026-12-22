@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { tellIssues } from '../layout/issues.js';
 import { SHAPES } from '../presses/press-log.js';
 import { layoutsDoc } from './presets.js';
-import { DEFAULT_GLOBALS, type RuleSet } from './types.js';
+import { DEFAULT_GLOBALS, type RuleSet, STAT_KEYS } from './types.js';
 
 /**
  * Rule sets are stored as JSON with the same snake_case keys and enum values used in memory, so
@@ -179,7 +179,7 @@ const RuleFields = z.object({
   bands: BandsSchema.nullable().optional(),
   score: z.object({ weight: z.number() }).optional(),
   unit: z.enum(['percent', 'ratio', 'distance', 'length', 'per100', 'effort', 'count']).optional(),
-  // Any name: one the engine does not compute (`StatKey`) reads as no value.
+  // A stat rule's must be one the engine computes (`STAT_KEYS`): `misreportsOf` says so.
   stat: z.string().optional(),
   travel_mode: z.enum(['continuous', 'reset_at_word']).optional(),
   run: z
@@ -372,8 +372,58 @@ function faultsOf(rule: z.output<typeof RuleFields>): Fault[] {
   return faults;
 }
 
+/**
+ * What would make the engine report a rule wrongly without a word, where it is in the rule: bands
+ * whose bounds do not ascend (a value would fall in a band below its own), fewer labels than bands
+ * (the last would be named `beyond`), a stat the engine does not compute (no value). Unlike
+ * `faultsOf`, these hold for a rule whether it is enabled or not, as ticking it on would bring them.
+ */
+function misreportsOf(rule: z.output<typeof RuleFields>): Fault[] {
+  const faults: Fault[] = [];
+  const bounds = rule.bands?.bounds ?? [];
+  for (let i = 1; i < bounds.length; i++)
+    if (!(bounds[i] > bounds[i - 1]))
+      faults.push({
+        path: ['bands', 'bounds', i],
+        message: `bounds go up, each above the one before: ${bounds[i]} is not above ${bounds[i - 1]}`,
+      });
+  const labels = rule.bands?.labels;
+  if (labels && bounds.length > 0 && labels.length < bounds.length + 1)
+    faults.push({
+      path: ['bands', 'labels'],
+      message: `${bounds.length} bounds make ${bounds.length + 1} bands, and each needs a label: give ${bounds.length + 1}, not ${labels.length}`,
+    });
+  // The engine takes a ratio as one before it looks at the source: only another stat rule reads it.
+  const readsStat = rule.source === 'stat' && rule.aggregate !== 'ratio';
+  if (readsStat && !(STAT_KEYS as readonly string[]).includes(rule.stat ?? ''))
+    faults.push({
+      path: ['stat'],
+      message:
+        rule.stat === undefined
+          ? `a stat rule names the stat it reads: one of ${listed(STAT_KEYS)}`
+          : `"${rule.stat}" is not a stat the engine computes: name one of ${listed(STAT_KEYS)}`,
+    });
+  return faults;
+}
+
 const RuleSchema = RuleFields.superRefine((rule, ctx) => {
-  for (const { path, message } of faultsOf(rule)) ctx.addIssue({ code: 'custom', path, message });
+  for (const { path, message } of [...faultsOf(rule), ...misreportsOf(rule)])
+    ctx.addIssue({ code: 'custom', path, message });
+});
+
+/** A rule is named by its id, and a ratio reads only the last rule of one: no two may share one. */
+const RulesSchema = z.array(RuleSchema).superRefine((rules, ctx) => {
+  const first = new Map<string, number>();
+  for (const [i, { id }] of rules.entries()) {
+    const at = first.get(id);
+    if (at === undefined) first.set(id, i);
+    else
+      ctx.addIssue({
+        code: 'custom',
+        path: [i, 'id'],
+        message: `"${id}" is the id of rules[${at}] already: give each rule an id of its own`,
+      });
+  }
 });
 
 const GlobalsSchema = z.object({
@@ -393,22 +443,49 @@ const GlobalsSchema = z.object({
   untyped_in_keystrokes: z.boolean().optional(),
 });
 
-export const RuleSetSchema = z.object({
+/** A rule set as written: its shape alone, before what would make it fault or misreport is checked. */
+const RuleSetShape = z.object({
   id: z.string().optional(),
   name: z.string().optional(),
   description: z.string().optional(),
   globals: GlobalsSchema.default({}),
-  rules: z.array(RuleSchema),
+  rules: z.array(RuleFields),
   score_enabled: z.boolean().optional(),
 });
+
+/**
+ * A rule set the engine can analyze and report on as it says. The checks are refinements, so the
+ * shape, and the JSON Schema published from it, are `RuleSetShape`'s.
+ */
+export const RuleSetSchema = RuleSetShape.extend({ rules: RulesSchema });
 
 export function parseRuleSet(value: unknown): RuleSet {
   return RuleSetSchema.parse(value);
 }
 
-export function safeParseRuleSet(
-  value: unknown,
-): { ok: true; ruleSet: RuleSet } | { ok: false; error: string } {
+/** A fault of a rule set: where it is in the set, and what is wrong. */
+export interface RuleSetFault {
+  path: (string | number)[];
+  message: string;
+}
+
+/** A rule set read from a document, or why it was refused. */
+export type RuleSetRead =
+  | { ok: true; ruleSet: RuleSet }
+  | {
+      ok: false;
+      /** The shallowest faults, told in words. */
+      error: string;
+      /** Every fault, with where it is: what an editor lists. */
+      faults?: RuleSetFault[];
+      /**
+       * The set as written, where it was refused for what it says and not for its shape: one to open
+       * and fix, never to analyze.
+       */
+      written?: RuleSet;
+    };
+
+export function safeParseRuleSet(value: unknown): RuleSetRead {
   let r: ReturnType<typeof RuleSetSchema.safeParse>;
   try {
     r = RuleSetSchema.safeParse(value);
@@ -420,13 +497,22 @@ export function safeParseRuleSet(
     throw e;
   }
   if (r.success) return { ok: true, ruleSet: r.data };
-  return { ok: false, error: tellIssues(r.error.issues) };
+  const faults = r.error.issues.map(({ path, message }) => ({
+    path: path.filter((k) => typeof k !== 'symbol'),
+    message,
+  }));
+  // The shape is read as deep as the set was, so this parse has the stack the first one had.
+  const shape = RuleSetShape.safeParse(value);
+  return {
+    ok: false,
+    error: tellIssues(r.error.issues),
+    faults,
+    ...(shape.success && { written: shape.data }),
+  };
 }
 
 /** Parse rule-set JSON text, filling anything the document omits from the Layouts Doc set. */
-export function ruleSetFromJson(
-  json: string,
-): { ok: true; ruleSet: RuleSet } | { ok: false; error: string } {
+export function ruleSetFromJson(json: string): RuleSetRead {
   let value: unknown;
   try {
     value = JSON.parse(json);

@@ -8,11 +8,18 @@ import { compileLayout } from '../layout/compile.js';
 import { CLASSIC_LAYOUTS } from '../layouts/index.js';
 import { simulate } from '../sim/resolver.js';
 import type { Attrs } from './attrs.js';
+import { classifyBand } from './bands.js';
 import { evaluate } from './engine.js';
 import { compilePredicate } from './predicates.js';
 import { getPreset, PRESET_IDS } from './presets.js';
 import { parseRuleSet, ruleSetFromJson, ruleSetJsonSchema, safeParseRuleSet } from './serialize.js';
-import { DEFAULT_GLOBALS, type Globals, type PredicateLeaf, type Rule } from './types.js';
+import {
+  DEFAULT_GLOBALS,
+  type Globals,
+  type PredicateLeaf,
+  type Rule,
+  STAT_KEYS,
+} from './types.js';
 
 describe('what parsing a rule set gives', () => {
   it('gives each bundled preset back whole, from its JSON and from itself', () => {
@@ -177,6 +184,8 @@ describe('a rule set the engine cannot analyze', () => {
       ...['run', 'word', 'stat', 'travel'].map((source) => ({
         id: 'r',
         source,
+        // A stat rule names a stat the engine computes, or is refused for that (#376).
+        ...(source === 'stat' && { stat: 'keystrokes' }),
         ngram: { n: 2, skip: 4 },
       })),
     ];
@@ -267,6 +276,156 @@ describe('a rule set the engine cannot analyze', () => {
       expect(pattern.error).toContain('→ at rules[0].where.any[0].hand_pattern');
       expect(pattern.error).toContain('universe, cross_word or distance_model');
     }
+  });
+});
+
+describe('a rule set that would misreport', () => {
+  const OPTS = { caseMode: 'fold', crossWord: 'reset' } as const;
+  const qwerty = CLASSIC_LAYOUTS.find((l) => l.id === 'qwerty');
+  if (!qwerty) throw new Error('Qwerty is a bundled layout');
+  const compiled = compileLayout(qwerty);
+  const sim = simulate(compiled, normalizeText(FIXTURE_EN, OPTS), OPTS);
+  /** What the engine makes of a set of these rules, handed to it as written. */
+  const evaluated = (rules: object[]) =>
+    evaluate(sim.tables, compiled, { globals: {}, rules: rules as Rule[] }).results;
+  /** Why a set of these rules is refused, or '' if it is taken. */
+  const told = (rules: object[]) => {
+    const parsed = safeParseRuleSet({ rules });
+    return parsed.ok ? '' : parsed.error;
+  };
+  const sfb = getPreset('layouts_doc').rules.find((r) => r.id === 'sfb');
+  if (!sfb) throw new Error('the Layouts Doc set has SFB');
+
+  it('is refused for bounds that do not ascend, which grade a value in the wrong band', () => {
+    // 4 is past 3 and 1, and yet in the best band of these: the first bound it does not exceed.
+    expect(classifyBand(4, { bounds: [5, 3, 1] })).toMatchObject({ index: 0, quality: 'good' });
+
+    const error = told([{ id: 'r', bands: { bounds: [5, 3, 1] } }]);
+    expect(error).toContain('→ at rules[0].bands.bounds[1]');
+    expect(error).toContain('3 is not above 5');
+    // Equal bounds make a band nothing falls in.
+    expect(told([{ id: 'r', bands: { bounds: [1, 1, 2] } }])).toContain(
+      '→ at rules[0].bands.bounds[1]',
+    );
+    // A disabled rule too: ticked on, it would grade so.
+    expect(told([{ id: 'r', enabled: false, bands: { bounds: [2, 1] } }])).toContain(
+      '→ at rules[0].bands.bounds[1]',
+    );
+    for (const bands of [{ bounds: [1, 2, 3] }, { bounds: [] }, null])
+      expect(told([{ id: 'r', bands }]), JSON.stringify(bands)).toBe('');
+  });
+
+  it('is refused for fewer labels than bands, which names a band `beyond` them', () => {
+    // Two bounds make three bands, and the third has no label.
+    expect(classifyBand(9, { bounds: [1, 2], labels: ['even', 'leans'] }).label).toBe('beyond');
+
+    const error = told([{ id: 'r', bands: { bounds: [1, 2], labels: ['even', 'leans'] } }]);
+    expect(error).toContain('→ at rules[0].bands.labels');
+    expect(error).toContain('2 bounds make 3 bands');
+    expect(told([{ id: 'r', bands: { bounds: [1], labels: [] } }])).toContain(
+      '→ at rules[0].bands.labels',
+    );
+    // A label for each band, or more, as the bands field keeps when bounds are taken away; and no
+    // bounds, no bands to name.
+    for (const labels of [
+      ['even', 'leans', 'heavy'],
+      ['even', 'leans', 'heavy', 'more'],
+    ])
+      expect(told([{ id: 'r', bands: { bounds: [1, 2], labels } }])).toBe('');
+    expect(told([{ id: 'r', bands: { bounds: [], labels: ['x'] } }])).toBe('');
+  });
+
+  it('is refused for a stat the engine does not compute, which reads as no value', () => {
+    expect(evaluated([{ id: 'r', source: 'stat', stat: 'nope' }])[0].value).toBeNull();
+
+    const error = told([{ id: 'r', source: 'stat', stat: 'nope' }]);
+    expect(error).toContain('→ at rules[0].stat');
+    expect(error).toContain('"nope"');
+    expect(error).toContain('layer_taps_per_100');
+    // A stat rule with no stat reads as no value the same way.
+    expect(evaluated([{ id: 'r', source: 'stat' }])[0].value).toBeNull();
+    expect(told([{ id: 'r', source: 'stat' }])).toContain('→ at rules[0].stat');
+    expect(told([{ id: 'r', source: 'stat', enabled: false, stat: 'nope' }])).toContain(
+      '→ at rules[0].stat',
+    );
+    // Only a stat rule reads it, and not one that is a ratio, which the engine takes as a ratio.
+    expect(told([{ id: 'r', source: 'ngram', stat: 'nope' }])).toBe('');
+    expect(told([{ id: 'r', source: 'stat', aggregate: 'ratio', stat: 'nope' }])).toBe('');
+  });
+
+  it('knows every stat the engine computes, and no other', () => {
+    for (const stat of STAT_KEYS) {
+      expect(evaluated([{ id: 'r', source: 'stat', stat }])[0].value, stat).not.toBeNull();
+      expect(told([{ id: 'r', source: 'stat', stat }]), stat).toBe('');
+    }
+    // What `evalStat` in engine.ts has a case for; any other name reads as no value there.
+    const source = readFileSync(new URL('./engine.ts', import.meta.url), 'utf8');
+    const body = source.slice(source.indexOf('function evalStat('));
+    const computed = [...body.slice(0, body.indexOf('default:')).matchAll(/case '([a-z_0-9]+)':/g)];
+    expect(computed.map((m) => m[1]).sort()).toEqual([...STAT_KEYS].sort());
+  });
+
+  it('is refused for two rules of one id, which a ratio cannot tell apart', () => {
+    // A ratio of `x` takes the last rule of that id: here SFB over SFB, not the first `x` over it.
+    const [first, second, , q] = evaluated([
+      { ...sfb, id: 'x', where: { same_hand: true } },
+      { ...sfb, id: 'x' },
+      { ...sfb, id: 'd' },
+      { id: 'q', aggregate: 'ratio', aggregate_opts: { numerator: 'x', denominator: 'd' } },
+    ]);
+    expect(first.value).toBeGreaterThan(second.value as number);
+    expect(q.value).toBe(1);
+
+    const error = told([{ id: 'x' }, { id: 'y' }, { id: 'x' }]);
+    expect(error).toContain('→ at rules[2].id');
+    expect(error).toContain('rules[0]');
+    expect(told([{ id: 'x' }, { id: 'y' }])).toBe('');
+  });
+});
+
+describe('a rule set refused for what it says', () => {
+  it('keeps the set as written, and every fault with where it is, so it can be fixed', () => {
+    const sets = {
+      bounds: { rules: [{ id: 'r', bands: { bounds: [2, 1] } }] },
+      labels: { rules: [{ id: 'r', bands: { bounds: [1, 2], labels: ['a'] } }] },
+      stat: { rules: [{ id: 'r', source: 'stat', stat: 'nope' }] },
+      ids: { rules: [{ id: 'r' }, { id: 'r' }] },
+      // One the engine would throw on (#352).
+      skip: { rules: [{ id: 'r', ngram: { n: 2, skip: 4 } }] },
+    };
+    for (const [name, set] of Object.entries(sets)) {
+      const parsed = safeParseRuleSet(set);
+      expect(parsed.ok, name).toBe(false);
+      if (parsed.ok) continue;
+      expect(parsed.written, name).toStrictEqual({ globals: {}, ...set });
+      expect(parsed.faults, name).toHaveLength(1);
+    }
+    const refused = safeParseRuleSet(sets.bounds);
+    expect(!refused.ok && refused.faults).toEqual([
+      { path: ['rules', 0, 'bands', 'bounds', 1], message: expect.stringContaining('1 is not') },
+    ]);
+  });
+
+  it('names every fault for the editor, not only the few its message tells', () => {
+    const rules = Array.from({ length: 6 }, (_, i) => ({
+      id: `r${i}`,
+      bands: { bounds: [2, 1] },
+    }));
+    const parsed = safeParseRuleSet({ rules });
+    expect(parsed.ok).toBe(false);
+    if (parsed.ok) return;
+    expect(parsed.error).toMatch(/… and 3 more$/);
+    expect(parsed.faults?.map((f) => f.path)).toEqual(
+      rules.map((_, i) => ['rules', i, 'bands', 'bounds', 1]),
+    );
+  });
+
+  it('keeps nothing as written of a set whose shape is wrong', () => {
+    const parsed = safeParseRuleSet({ rules: [{ id: 3 }, { id: 'r', bands: { bounds: [2, 1] } }] });
+    expect(parsed.ok).toBe(false);
+    if (parsed.ok) return;
+    expect(parsed.written).toBeUndefined();
+    expect(parsed.faults?.map((f) => f.path)).toContainEqual(['rules', 0, 'id']);
   });
 });
 

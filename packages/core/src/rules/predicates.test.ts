@@ -50,6 +50,20 @@ describe('single-key predicates', () => {
     expect(holds({ includes_finger_name: 'pinky' }, a, b)).toBe(false);
   });
 
+  it('match a hand given as a list or `in`, as a finger given so', () => {
+    const r = key('RI');
+    // Every key selected must have one of the hands listed.
+    expect(holds({ hand: ['L'] }, a, b)).toBe(true);
+    expect(holds({ hand: { in: ['L'] } }, a, b)).toBe(true);
+    expect(holds({ hand: ['L', 'R'] }, a, r)).toBe(true);
+    expect(holds({ hand: ['L'] }, a, r)).toBe(false);
+    expect(holds({ hand: { in: ['R'] } }, a, b)).toBe(false);
+    expect(holds({ hand: [] }, a, b)).toBe(false);
+    // As the same sets of fingers do.
+    expect(holds({ finger: ['LM', 'LI'] }, a, b)).toBe(true);
+    expect(holds({ finger: ['LM'] }, a, r)).toBe(false);
+  });
+
   it('never matches a finger name for a key pressed by several fingers', () => {
     const chord = key(null);
     expect(holds({ finger_name: 'index' }, chord)).toBe(false);

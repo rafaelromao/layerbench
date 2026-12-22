@@ -170,6 +170,50 @@ describe('Rules', () => {
     await toastShown(/^Rule my-rule added$/);
   });
 
+  it('does not add a composed rule whose id the set has, and says which rule has it', async () => {
+    const user = userEvent.setup();
+    renderRoute('/rules', { storage: freshStorage() });
+    await screen.findByText('Same finger bigrams');
+    const rows = document.querySelectorAll('tbody tr').length;
+
+    const form = document.getElementById('composer-form') as HTMLElement;
+    await user.type(within(form).getByLabelText('Rule id'), 'sfb');
+    await user.click(within(form).getByRole('button', { name: 'Add rule to set' }));
+
+    expect(
+      within(form).getByText(
+        'Not added: the set has a rule sfb already (Same finger bigrams). Give this one another id.',
+      ),
+    ).toBeInTheDocument();
+    expect(document.querySelectorAll('tbody tr')).toHaveLength(rows);
+    expect(screen.queryByText('unsaved changes')).not.toBeInTheDocument();
+    expect(within(form).getByLabelText('Rule id')).toHaveValue('sfb');
+  });
+
+  it('names bounds that do not ascend under their rule, and saves nothing until they do', async () => {
+    const user = userEvent.setup();
+    const storage = freshStorage();
+    renderRoute('/rules', { storage });
+    await screen.findByText('Same finger bigrams');
+
+    const bounds = screen.getByLabelText('Band bounds for Same finger bigrams');
+    await user.clear(bounds);
+    await user.type(bounds, '5, 3, 1');
+    await user.tab();
+    const problem =
+      'Same finger bigrams, bands.bounds[1]: bounds go up, each above the one before: 3 is not above 5';
+    const problems = screen.getByRole('alert', { name: 'Problems to fix' });
+    expect(problems).toHaveTextContent(
+      'This rule set has 2 problems to fix before it can be saved',
+    );
+    expect(within(problems).getAllByRole('listitem')[0]).toHaveTextContent(problem);
+    expect(within(rowOf('sfb')).getByText(problem)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await toastShown(/^Not saved: the set has 2 problems to fix, listed at the top of the page$/);
+    expect(await storage.get('rulesets', 'my-rules')).toBeNull();
+  });
+
   it('disables a rule and offers a removed one back', async () => {
     const user = userEvent.setup();
     renderRoute('/rules', { storage: freshStorage() });
