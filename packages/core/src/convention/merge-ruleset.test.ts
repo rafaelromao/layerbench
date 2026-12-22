@@ -129,6 +129,9 @@ describe('CONTRIBUTING.md on merging', () => {
     expect(unwrapped('AGENTS.md')).toContain(
       "`main`'s ruleset (`.github/rulesets/main.json`) merges nothing until it passes, with CI's build and tests, by a squash only,",
     );
+    expect(unwrapped('README.md')).toContain(
+      "merges only once it and CI's build and tests have passed, by a squash",
+    );
     expect(doc).not.toMatch(/nothing requires the check/i);
     expect(doc).toContain(
       `id=$(gh api repos/{owner}/{repo}/rulesets --jq '.[] | select(.name == "main") | .id') if [ -n "$id" ]; then gh api -X PUT "repos/{owner}/{repo}/rulesets/$id" --input .github/rulesets/main.json else gh api -X POST repos/{owner}/{repo}/rulesets --input .github/rulesets/main.json fi`,

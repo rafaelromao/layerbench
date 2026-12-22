@@ -262,7 +262,7 @@ and `coverage/` is git ignored.
 
 A pull request's title is checked too, by the `pr-title` workflow: a Conventional Commits header
 with a type and a scope from the lists in [CONTRIBUTING.md](CONTRIBUTING.md#pull-request-titles),
-and a pull request into `main` merges only once it passes, by a squash
+and a pull request into `main` merges only once it and CI's build and tests have passed, by a squash
 ([CONTRIBUTING.md](CONTRIBUTING.md#merging)).
 `PR_TITLE='fix(library): change enthium' pnpm pr-title` runs the same check on a title here, and fails without one.
 
