@@ -33,9 +33,9 @@
     "keymap": "esbuild scripts/keymap.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/keymap.mjs --log-level=warning && node dist/keymap.mjs",
     "languages": "esbuild scripts/languages.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/languages.mjs --log-level=warning && node dist/languages.mjs",
     "roll-bands": "ROLL_BANDS=1 vitest run src/rules/directional-roll-bands.test.ts",
-    "library-edit": "LIBRARY_EDIT=1 vitest run src/layouts/library-edit/write.test.ts",
-    "library-retitle": "vitest run src/layouts/library-edit/retitle-write.test.ts",
-    "community-cleanup": "vitest run src/layouts/library-edit/cleanup-write.test.ts",
+    "library-edit": "esbuild scripts/library-edit.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/library-edit.mjs --log-level=warning && node dist/library-edit.mjs",
+    "library-retitle": "esbuild scripts/library-retitle.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/library-retitle.mjs --log-level=warning && node dist/library-retitle.mjs",
+    "community-cleanup": "esbuild scripts/community-cleanup.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/community-cleanup.mjs --log-level=warning && node dist/community-cleanup.mjs",
     "pr-title": "vitest run src/convention/pr-title-check.test.ts"
   },
   "dependencies": {

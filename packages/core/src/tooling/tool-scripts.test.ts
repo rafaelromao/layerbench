@@ -12,7 +12,15 @@ const scriptsOf = (dir: string) =>
   JSON.parse(readFileSync(`${ROOT}${dir}/package.json`, 'utf8')).scripts as Record<string, string>;
 
 /** The scripts core's tools are: each writes or checks what a workflow or a guide says it does. */
-const CORE_TOOLS = ['goldens', 'keymap', 'languages', 'generate'];
+const CORE_TOOLS = [
+  'goldens',
+  'keymap',
+  'languages',
+  'generate',
+  'library-edit',
+  'library-retitle',
+  'community-cleanup',
+];
 
 /** `esbuild <source> <flags> --outfile=<bundle> <flags> && node <bundle>`. */
 const BUILD_THEN_NODE =
@@ -66,6 +74,28 @@ function bundleOf(tool: Tool): { status: number | null; code: string; warnings: 
   return { status: out.status, code: out.stdout, warnings: out.stderr };
 }
 
+const bundles = new Map<Tool, ReturnType<typeof bundleOf>>();
+const bundled = (tool: Tool) => {
+  if (!bundles.has(tool)) bundles.set(tool, bundleOf(tool));
+  return bundles.get(tool) as ReturnType<typeof bundleOf>;
+};
+
+/**
+ * The tool's bundle run by Node from its package's folder, as its script runs it, with `set` alone of
+ * the tools' inputs. The bundle reaches Node on its standard input, so nothing is written for it.
+ */
+function runTool(tool: Tool, set: Record<string, string> = {}) {
+  const { status, code } = bundled(tool);
+  if (status !== 0) throw new Error(`${tool.name} does not bundle`);
+  const out = spawnSync(process.execPath, ['--input-type=module'], {
+    cwd: `${ROOT}${tool.dir}`,
+    input: code,
+    encoding: 'utf8',
+    env: toolEnv(set),
+  });
+  return { status: out.status, stdout: out.stdout, stderr: out.stderr };
+}
+
 describe('the tool scripts', () => {
   it('include the writers and checks the workflows and the guides name', () => {
     const named = tools.filter((t) => t.dir === 'packages/core').map((t) => t.name);
@@ -88,16 +118,23 @@ describe('the tool scripts', () => {
   );
 
   describe('bundle on this Node, as each script bundles them, with no warning', () => {
-    const bundles = new Map<string, ReturnType<typeof bundleOf>>();
     beforeAll(() => {
-      for (const name of CORE_TOOLS) bundles.set(name, bundleOf(toolOf('packages/core', name)));
+      for (const name of CORE_TOOLS) bundled(toolOf('packages/core', name));
     }, 120_000);
 
     it.each(CORE_TOOLS)('%s', (name) => {
-      const bundle = bundles.get(name);
-      expect(bundle?.warnings).toBe('');
-      expect(bundle?.status).toBe(0);
-      expect(bundle?.code.length).toBeGreaterThan(0);
+      const bundle = bundled(toolOf('packages/core', name));
+      expect(bundle.warnings).toBe('');
+      expect(bundle.status).toBe(0);
+      expect(bundle.code.length).toBeGreaterThan(0);
     });
   });
+
+  // `library-edit` has no input: it applies the request a checkout carries, so no test runs it.
+  it.each(['library-retitle', 'community-cleanup'])(
+    '%s does nothing, and says nothing, without the input it works on',
+    (name) => {
+      expect(runTool(toolOf('packages/core', name))).toEqual({ status: 0, stdout: '', stderr: '' });
+    },
+  );
 });
