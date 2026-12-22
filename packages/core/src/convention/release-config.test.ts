@@ -34,16 +34,33 @@ const config = json('release-please-config.json') as {
 };
 const manifest = json('.release-please-manifest.json') as Record<string, string>;
 
-// The `package.json` of every package of the workspace in `tree`, as `extra-files` names one. A
-// directory that holds none is not a package: a tool's own folder or an empty one, which one machine
-// may have and CI not.
+// The entries of the `packages` list of `pnpm-workspace.yaml` in `tree`, and of no other list the
+// file has.
+const workspaceEntries = (tree: string) => {
+  const lines = readFileSync(join(tree, 'pnpm-workspace.yaml'), 'utf8').split('\n');
+  const start = lines.indexOf('packages:');
+  if (start < 0) throw new Error('pnpm-workspace.yaml has no packages list');
+  const entries: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    const entry = /^\s+-\s+['"]?([^'"\s]+)['"]?\s*$/.exec(line);
+    if (!entry) break;
+    entries.push(entry[1]);
+  }
+  return entries;
+};
+
+// The `package.json` of every package of the workspace in `tree`, as `extra-files` names one: each
+// directory the workspace names, `dir/*` naming those in `dir`. A directory that holds none is not
+// a package: a tool's own folder or an empty one, which one machine may have and CI not.
 const packageFiles = (tree: string) =>
-  ['packages', 'apps'].flatMap((dir) =>
-    readdirSync(join(tree, dir), { withFileTypes: true })
-      .filter((e) => e.isDirectory())
-      .map((e) => `${dir}/${e.name}/package.json`)
-      .filter((path) => existsSync(join(tree, path))),
-  );
+  workspaceEntries(tree).flatMap((entry) => {
+    const dirs = entry.endsWith('/*')
+      ? readdirSync(join(tree, entry.slice(0, -2)), { withFileTypes: true })
+          .filter((e) => e.isDirectory())
+          .map((e) => `${entry.slice(0, -2)}/${e.name}`)
+      : [entry];
+    return dirs.map((dir) => `${dir}/package.json`).filter((path) => existsSync(join(tree, path)));
+  });
 
 // The first column of the table headed `| <header> |`: each row's word, or the whole row where it
 // names none, so a row of another shape shows as itself.
@@ -58,20 +75,36 @@ const firstColumn = (doc: string, header: string) => {
 };
 
 describe('a package of the workspace', () => {
-  it('is a directory under packages or apps that holds a package.json', () => {
+  it('is a directory pnpm-workspace.yaml names that holds a package.json', () => {
     const tree = mkdtempSync(join(tmpdir(), 'release-config-'));
     try {
-      // Two packages, a tool's empty folder and a folder of notes: the last two are no packages.
-      // The packages have names the repository lacks, so it is this tree that is read.
-      for (const path of ['apps/site', 'apps/.claude', 'packages/lib', 'packages/notes']) {
+      // Three packages, two under a folder the workspace names with `/*` and one it names whole; a
+      // tool's empty folder and a folder of notes, which are no packages; and a folder that holds a
+      // package.json in a list of the file other than the workspace's, which is not one either. The
+      // names are ones the repository lacks, so it is this tree that is read.
+      for (const path of [
+        'apps/site',
+        'apps/.claude',
+        'packages/lib',
+        'packages/notes',
+        'tools',
+        'extras',
+      ]) {
         mkdirSync(join(tree, path), { recursive: true });
       }
+      writeFileSync(
+        join(tree, 'pnpm-workspace.yaml'),
+        "packages:\n  - packages/*\n  - apps/*\n  - tools\nallowBuilds:\n  esbuild: true\nminimumReleaseAgeExclude:\n  - 'extras'\n",
+      );
       writeFileSync(join(tree, 'apps/site/package.json'), '{}');
       writeFileSync(join(tree, 'packages/lib/package.json'), '{}');
       writeFileSync(join(tree, 'packages/notes/README.md'), '');
+      writeFileSync(join(tree, 'tools/package.json'), '{}');
+      writeFileSync(join(tree, 'extras/package.json'), '{}');
       expect(packageFiles(tree).sort()).toEqual([
         'apps/site/package.json',
         'packages/lib/package.json',
+        'tools/package.json',
       ]);
     } finally {
       rmSync(tree, { recursive: true, force: true });
