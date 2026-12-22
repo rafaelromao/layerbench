@@ -503,47 +503,218 @@ it('logs why it answers unavailable, without the request’s ID, address or long
   ]);
 });
 
-it('keeps the global capacity check atomic across different accounts', async () => {
-  const warnings = async () => (await runtime.dispatchFetch(`${worker}/_test/warnings`)).json();
+const warnings = async () => (await runtime.dispatchFetch(`${worker}/_test/warnings`)).json();
+
+/**
+ * Runs a test that sets the budget row, then counts the row again from the links stored, as the
+ * triggers keep it, and clears any block: whatever the test set, and the links it made, counted.
+ */
+async function keepBudget(test: () => Promise<void>) {
+  const db = await runtime.getD1Database('SHARES');
+  try {
+    await test();
+  } finally {
+    await db
+      .prepare(
+        `UPDATE snapshot_budget SET create_day = unixepoch() / 86400,
+         creates = (SELECT count(*) FROM snapshots
+                    WHERE target IS NOT NULL AND created_day = unixepoch() / 86400),
+         active = (SELECT count(*) FROM snapshots WHERE target IS NOT NULL),
+         blocked_at = NULL, block_reason = NULL`,
+      )
+      .run();
+  }
+}
+
+it('keeps the global daily check atomic across different accounts', async () => {
   await warnings();
   const db = await runtime.getD1Database('SHARES');
-  const original = await db.prepare('SELECT create_day, creates FROM snapshot_budget').first<{
-    create_day: number;
-    creates: number;
-  }>();
-  await db
-    .prepare('UPDATE snapshot_budget SET create_day = unixepoch() / 86400, creates = 99')
-    .run();
-  try {
+  await keepBudget(async () => {
+    await db
+      .prepare('UPDATE snapshot_budget SET create_day = unixepoch() / 86400, creates = 99')
+      .run();
     const sessions = await Promise.all([signIn('capacity-78'), signIn('capacity-79')]);
     const responses = await Promise.all(sessions.map((session) => create(session)));
-    expect(responses.map((response) => response.status).sort()).toEqual([201, 503]);
-    expect(await responses.find((response) => response.status === 503)?.json()).toEqual({
-      error: 'blocked',
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 429]);
+    expect(await responses.find((response) => response.status === 429)?.json()).toEqual({
+      error: 'daily-limit',
     });
     expect(await db.prepare('SELECT creates FROM snapshot_budget').first('creates')).toBe(100);
-    expect(await db.prepare('SELECT block_reason FROM snapshot_budget').first('block_reason')).toBe(
-      'daily-limit',
+    expect(await db.prepare('SELECT blocked_at FROM snapshot_budget').first('blocked_at')).toBe(
+      null,
     );
-    // Once blocked, no further creation is admitted.
-    const repeated = await Promise.all([
-      ...sessions.map((session) => create(session)),
-      resolve('ABCDEF'),
-    ]);
-    for (const response of repeated) {
-      expect(response.status).toBe(503);
-      expect(await response.json()).toEqual({ error: 'blocked' });
-    }
     expect(await warnings()).toEqual([['layerbench.snapshot.blocked']]);
-  } finally {
-    if (original)
+  });
+});
+
+it('refuses creation for the rest of the UTC day at the daily limit, alerts once, and keeps every link resolving', async () => {
+  const db = await runtime.getD1Database('SHARES');
+  await keepBudget(async () => {
+    // Links made on an earlier day, one opened today and one never opened. The insert trigger
+    // counts them, so the day's counter is set after.
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO snapshots (id, target, created_day, access_day)
+           VALUES ('open81', ?, unixepoch() / 86400 - 1, unixepoch() / 86400)`,
+        )
+        .bind(target),
+      db
+        .prepare(
+          `INSERT INTO snapshots (id, target, created_day) VALUES ('cold81', ?, unixepoch() / 86400 - 1)`,
+        )
+        .bind(target),
+    ]);
+    await db
+      .prepare('UPDATE snapshot_budget SET create_day = unixepoch() / 86400, creates = 98')
+      .run();
+    await warnings();
+
+    expect((await create(await signIn('limit-81'))).status).toBe(201);
+    expect(await warnings()).toEqual([]);
+    // The creation that reaches the day's limit is the one that tells the operator.
+    expect((await create(await signIn('limit-82'))).status).toBe(201);
+    expect(await warnings()).toEqual([['layerbench.snapshot.blocked']]);
+
+    // A key from yesterday, retried: the page keeps a key for 47 hours, the Worker for 48.
+    const late = `${Date.now() - 40 * 60 * 60_000}.${crypto.randomUUID()}`;
+    const waiting = await signIn('limit-83');
+    await collectMetrics();
+    const refused = await create(waiting, target, late);
+    expect(refused.status).toBe(429);
+    expect(await refused.json()).toEqual({ error: 'daily-limit' });
+    expect(await collectMetrics()).toMatchObject({ statements: 2, writes: 0 });
+    for (const code of ['limit-84', 'limit-85']) {
+      const again = await create(await signIn(code));
+      expect(again.status).toBe(429);
+      expect(await again.json()).toEqual({ error: 'daily-limit' });
+    }
+    expect(await warnings()).toEqual([]);
+
+    const opened = await resolve('open81', '192.0.2.81');
+    expect(opened.status).toBe(200);
+    expect(await opened.json()).toEqual({ target });
+    const cold = await resolve('cold81', '192.0.2.81');
+    expect(cold.status).toBe(200);
+    expect(await cold.json()).toEqual({ target });
+    expect((await resolve('ABCDEF', '192.0.2.81')).status).toBe(404);
+    expect(await db.prepare('SELECT blocked_at FROM snapshot_budget').first('blocked_at')).toBe(
+      null,
+    );
+    expect(await warnings()).toEqual([]);
+
+    // The next UTC day, by the clock the store reads: the day the counter filled is yesterday.
+    // Nothing else is touched: no block to clear, no job to run.
+    await db.prepare('UPDATE snapshot_budget SET create_day = create_day - 1').run();
+    const retried = await create(waiting, target, late);
+    expect(retried.status).toBe(201);
+    expect((await create(await signIn('limit-86'))).status).toBe(201);
+    expect(await db.prepare('SELECT creates FROM snapshot_budget').first('creates')).toBe(2);
+    expect(await db.prepare('SELECT blocked_at FROM snapshot_budget').first('blocked_at')).toBe(
+      null,
+    );
+    expect(await warnings()).toEqual([]);
+  });
+});
+
+it('stops creation and resolution at capacity, on a full day too, until the owner clears it', async () => {
+  const db = await runtime.getD1Database('SHARES');
+  await db
+    .prepare(
+      `INSERT INTO snapshots (id, target, created_day) VALUES ('full82', ?, unixepoch() / 86400 - 1)`,
+    )
+    .bind(target)
+    .run();
+  await keepBudget(async () => {
+    for (const [creates, accounts] of [
+      [0, ['full-87', 'full-88']],
+      [100, ['full-89', 'full-90']],
+    ] as const) {
       await db
         .prepare(
-          'UPDATE snapshot_budget SET create_day = ?, creates = ?, blocked_at = NULL, block_reason = NULL',
+          `UPDATE snapshot_budget SET active = 2500, create_day = unixepoch() / 86400, creates = ?,
+           blocked_at = NULL, block_reason = NULL`,
         )
-        .bind(original.create_day, original.creates + 1)
+        .bind(creates)
         .run();
-  }
+      await warnings();
+      const refused = await create(await signIn(accounts[0]));
+      expect(refused.status).toBe(503);
+      expect(await refused.json()).toEqual({ error: 'blocked' });
+      expect(
+        await db.prepare('SELECT block_reason FROM snapshot_budget').first('block_reason'),
+      ).toBe('capacity');
+      expect(await warnings()).toEqual([['layerbench.snapshot.blocked']]);
+      const opened = await resolve('full82', '192.0.2.82');
+      expect(opened.status).toBe(503);
+      expect(await opened.json()).toEqual({ error: 'blocked' });
+      expect((await create(await signIn(accounts[1]))).status).toBe(503);
+      expect(await warnings()).toEqual([]);
+    }
+  });
+  expect((await resolve('full82', '192.0.2.82')).status).toBe(200);
+});
+
+it('lets a daily-limit block left by an earlier version stop nothing, and records capacity over it', async () => {
+  const db = await runtime.getD1Database('SHARES');
+  await db
+    .prepare(
+      `INSERT INTO snapshots (id, target, created_day) VALUES ('left91', ?, unixepoch() / 86400 - 1)`,
+    )
+    .bind(target)
+    .run();
+  await keepBudget(async () => {
+    await db
+      .prepare(
+        `UPDATE snapshot_budget SET create_day = unixepoch() / 86400, creates = 0,
+         blocked_at = unixepoch() - 86400, block_reason = 'daily-limit'`,
+      )
+      .run();
+    await warnings();
+    expect((await resolve('left91', '192.0.2.91')).status).toBe(200);
+    expect((await create(await signIn('left-91'))).status).toBe(201);
+    expect(await warnings()).toEqual([]);
+
+    await db.prepare('UPDATE snapshot_budget SET active = 2500').run();
+    const refused = await create(await signIn('left-92'));
+    expect(refused.status).toBe(503);
+    expect(await refused.json()).toEqual({ error: 'blocked' });
+    expect(await db.prepare('SELECT block_reason FROM snapshot_budget').first('block_reason')).toBe(
+      'capacity',
+    );
+    expect(await warnings()).toEqual([['layerbench.snapshot.blocked']]);
+    expect((await resolve('left91', '192.0.2.91')).status).toBe(503);
+  });
+});
+
+it('keeps a block set by hand, with no reason or another one, a stop for creation and resolution', async () => {
+  const db = await runtime.getD1Database('SHARES');
+  await db
+    .prepare(
+      `INSERT INTO snapshots (id, target, created_day) VALUES ('hand93', ?, unixepoch() / 86400 - 1)`,
+    )
+    .bind(target)
+    .run();
+  await keepBudget(async () => {
+    for (const reason of [null, 'manual']) {
+      await db
+        .prepare('UPDATE snapshot_budget SET blocked_at = unixepoch(), block_reason = ?')
+        .bind(reason)
+        .run();
+      await warnings();
+      for (const response of [
+        await create(await signIn('hand-93')),
+        await resolve('hand93', '192.0.2.93'),
+      ]) {
+        expect(response.status).toBe(503);
+        expect(await response.json()).toEqual({ error: 'blocked' });
+      }
+      expect(
+        await db.prepare('SELECT block_reason FROM snapshot_budget').first('block_reason'),
+      ).toBe(reason);
+      expect(await warnings()).toEqual([]);
+    }
+  });
 });
 
 it('drains a full eligible population in five indexed, bounded cleanup batches', async () => {

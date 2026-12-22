@@ -102,12 +102,15 @@ result as in [Production check](#production-check-2026-12-13).
   across UTC midnight. Keys are valid for 48 hours, with five minutes' future
   clock tolerance. Success returns `{ "id": "Ab43Kd" }` (201; 200 on replay).
   Do not automatically generate a fresh key for a stale or conflicting retry.
+  `account-quota` and `daily-limit` prove the key made nothing: the Worker looks a key
+  up before it counts.
 - `GET /api/share/<id>` with `credentials: 'omit'` from Pages. Success returns
   `{ "target": "..." }`. IDs are case-sensitive. All responses use `no-store`.
 - Inspect `error` in application error responses: 400 `bad-request` or
   `invalid-target`, 401 `sign-in-required`, 403 `forbidden`,
   404 `not-found` (unknown or expired), 409 `key-conflict`,
-  429 `account-quota` or `rate-limited`, 503 `blocked` (see Hard block) or
+  429 `account-quota`, `daily-limit` (see Daily creation limit) or `rate-limited`,
+  503 `blocked` (see Hard block) or
   `unavailable`. Network failures and provider error responses that do not
   match the API are retryable unavailability, never expiry. A link requiring a
   first access write can temporarily fail even when warm links resolve.
@@ -177,7 +180,8 @@ Do not provision or enable on a paid account, upgrade, or add a paid fallback.
 ## Budgets and retention
 
 Each UTC day admits at most 10 successful creations per GitHub account and
-100 across the database. Active capacity is 2,500 records and 96 MiB of target
+100 across the database; past either, creation is refused until the next UTC day
+(see [Daily creation limit](#daily-creation-limit)). Active capacity is 2,500 records and 96 MiB of target
 bytes, with a lifetime limit of 1 million IDs. Markers retain only the six
 characters as a primary key, with no entries in the three partial indexes.
 Budget 64 MiB for markers at 64 bytes each and allow additional B-tree and
@@ -186,20 +190,76 @@ used by expired records, before release and during rollout. A cold resolution
 and its timestamp update must succeed together; only the first access that
 UTC day writes. Capacity for first-access writes is 4,000/day.
 
+### Daily creation limit
+
+A creation beyond the 100 per UTC day across all accounts is refused with
+`429 {"error":"daily-limit"}`, and no block is recorded: every link already made keeps
+resolving, and the page says the service has reached today's limit of new short links. The
+day is D1's (`unixepoch() / 86400`, the clock that dates links): the first creation of the
+next UTC day finds the counter on an earlier day and starts it again, with no job and no
+manual step. A refusal writes nothing, and the Worker looks a key up before it counts, so a
+refused key made nothing and may be sent again the next day while it is fresh.
+
+The block's other reasons do not need resolution to stop at this limit. The 100 creations a
+day bound creation's writes and storage growth with or without a block; a resolution's reads
+and the Worker's requests are counted per request, which a block never reduced; and a refusal
+costs the two statements a blocked creation cost, without its write. What the service stores
+and first-access writes keep their hard stop (see [Hard block](#hard-block)), and a request that
+meets both `capacity` and the daily limit records the `capacity` block.
+
+The creation that reaches the limit alerts the operator, once per UTC day, through the block's
+channel ([Email alert](#email-alert), [Native Cloudflare Monitor](#native-cloudflare-monitor-256));
+the refusals after it alert nothing. The monitor's line, `layerbench.snapshot.blocked`, is the
+same for both, so the existing monitor keeps firing. To tell them apart, read the budget row: a
+hard block has `blocked_at` set; the day's limit leaves it `NULL`, with `creates` at 100 on that
+day's `create_day`.
+
+```sh
+pnpm dlx wrangler@4 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
+  --command "SELECT create_day, creates, blocked_at, block_reason FROM snapshot_budget"
+```
+
+To find the accounts behind a burst, count that day's links by account. `<day>` is the alert's
+UTC date as days since 1970 (`unixepoch('<YYYY-MM-DD>') / 86400`), or `unixepoch() / 86400` for
+today; `create_day` moves on with the next day's first creation. The index on account and day
+keeps the reads to the active links. `account_id` is the GitHub account's numeric ID: look an
+account up by it, and do not record the IDs or accounts found.
+
+```sh
+pnpm dlx wrangler@4 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
+  --command "SELECT account_id, count(*) AS links FROM snapshots WHERE account_id IS NOT NULL AND created_day = <day> GROUP BY account_id ORDER BY links DESC"
+```
+
+If the investigation finds abuse, stop creation and resolution by hand until it is dealt with,
+with a reason other than `daily-limit`, and clear it as under Hard block:
+
+```sh
+pnpm dlx wrangler@4 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
+  --command "UPDATE snapshot_budget SET blocked_at = unixepoch(), block_reason = 'manual' WHERE singleton = 1 AND (blocked_at IS NULL OR block_reason = 'daily-limit')"
+```
+
+Earlier versions recorded a block with reason `daily-limit` here and stopped everything until it
+was cleared. This version reads such a row as no stop: links resolve, creation follows the day's
+counter, and a `capacity` or `access-limit` trip records over it. If the budget row still shows
+`daily-limit` once this version is deployed, look at it as above, then clear it with the command
+under Hard block, so the row shows only real stops.
+
 ### Hard block
 
-Sharing is expected to serve a couple of users a day, so reaching any limit shared by all
-accounts is treated as abuse or a fault, not as load to ride out. The Worker then records a
-block in `snapshot_budget` and refuses **every** creation and resolution with
-`503 {"error":"blocked"}` until the owner clears it. Triggers, recorded in `block_reason`:
+Sharing is expected to serve a couple of users a day, so reaching a limit on what the service
+stores, or on first accesses, is treated as abuse or a fault, not as load to ride out. The
+Worker then records a block in `snapshot_budget` and refuses **every** creation and resolution
+with `503 {"error":"blocked"}` until the owner clears it. Triggers, recorded in `block_reason`:
 
-- `daily-limit`: a creation beyond the 100 per UTC day across all accounts.
 - `capacity`: 2,500 active records, 96 MiB of target bytes, or 1 million issued IDs.
 - `access-limit`: a first access beyond 4,000 per UTC day.
 
-A single account's 10 creations per day (`429 account-quota`) and the per-location rate
-limits (`429 rate-limited`) are not triggers. Pages falls back to ordinary long links, and
-auth and the monthly cleanup keep running. To inspect and clear a block after investigating:
+A block set by hand, with any other reason or none, stops the same way. The day's 100
+creations across all accounts (`429 daily-limit`, see [Daily creation
+limit](#daily-creation-limit)), a single account's 10 creations per day (`429 account-quota`)
+and the per-location rate limits (`429 rate-limited`) are not triggers. Pages falls back to
+ordinary long links, and auth and the monthly cleanup keep running. To inspect and clear a block
+after investigating:
 
 ```sh
 pnpm dlx wrangler@4 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
@@ -210,12 +270,14 @@ pnpm dlx wrangler@4 d1 execute layerbench-shares --remote -c worker/wrangler.jso
 
 #### Email alert
 
-The Worker can email the owner once when the block trips. It is optional: with nothing
-configured the Worker behaves as without it. The one request whose `UPDATE ... WHERE blocked_at
-IS NULL RETURNING` records the block sends the message, after its response (`waitUntil`), so
-concurrent requests send at most one email per block, ordinary requests add no D1 writes or CPU,
-and a failed send changes neither the response nor the block. The message holds only the reason,
-the time and a link to this section.
+The Worker can email the owner once when the block trips, and once a UTC day when creation
+reaches the day's limit. It is optional: with nothing configured the Worker behaves as without
+it. The one request whose `UPDATE ... RETURNING` records the block sends the message, as does
+the one creation that leaves the day's count at 100 (a creation is one transaction, so only one
+can), after its response (`waitUntil`). So concurrent requests send at most one email per block
+or per day, ordinary requests add no D1 writes or CPU, and a failed send changes neither the
+response nor the block. The message holds only the reason, the time and a link to this section
+or to [Daily creation limit](#daily-creation-limit).
 
 Direct mail requires a `send_email` binding named `BLOCK_ALERT` restricted to `BLOCK_ALERT_TO`
 (a verified destination) and `BLOCK_ALERT_FROM` on a sending or routing domain. Production
@@ -234,14 +296,16 @@ for email delivery. `worker/wrangler.jsonc` sets `BLOCK_ALERT_MONITOR` to `"true
 }
 ```
 
-This replaces the direct send with one fixed warning on the transition. In **Observability →
+This replaces the direct send with one fixed warning on the transition, and on the creation
+that reaches the day's limit. In **Observability →
 Alerts → Monitors**, create an account-level threshold monitor on **Workers Logs**. Count rows
 where `scriptName` equals `layerbench-auth` and `message` equals
 `layerbench.snapshot.blocked`. Trigger above zero over 15 minutes, evaluate automatically,
 and set repeats to one hour. Select email and include the [hard-block runbook](#hard-block)
-in the description. Check D1 for the reason and UTC time. Recovery notifications only mean the
-event aged out of the window; the block persists. Nearby transitions may be grouped, and
-sampling or ingestion limits can miss events.
+in the description. Check D1 as under [Daily creation limit](#daily-creation-limit): a block
+has its reason and UTC time; the day's limit records no block and ends at 00:00 UTC. Recovery
+notifications only mean the event aged out of the window; a block persists. Nearby transitions
+may be grouped, and sampling or ingestion limits can miss events.
 
 #### Production rollout (2026-12-13)
 
@@ -305,29 +369,29 @@ authorized staging database name; the commands below use it without exposing an 
    ```sh
    pnpm dlx wrangler@4 d1 execute "$STAGING_DB" --remote \
      -c worker/.wrangler/wrangler.block-alert.staging.jsonc \
-     --command "SELECT create_day, creates, blocked_at, block_reason FROM snapshot_budget WHERE singleton = 1"
+     --command "SELECT active, create_day, creates, blocked_at, block_reason FROM snapshot_budget WHERE singleton = 1"
    ```
 
    Continue only when exactly one row is returned and `blocked_at` is `NULL`. Record the numeric
    baseline locally; do not record addresses, credentials, session tokens, or request payloads.
-3. On this disposable database only, seed today's global creation counter so a normal request
-   crosses the real admission gate. Never set `blocked_at` directly; that bypasses `tripBlock` and
-   cannot exercise notification delivery:
+3. On this disposable database only, seed the active-record count at its limit so a normal
+   request crosses the real capacity gate (the day's creation limit records no block). Never set
+   `blocked_at` directly; that bypasses `tripBlock` and cannot exercise notification delivery:
 
    ```sh
    pnpm dlx wrangler@4 d1 execute "$STAGING_DB" --remote \
      -c worker/.wrangler/wrangler.block-alert.staging.jsonc \
-     --command "UPDATE snapshot_budget SET create_day = unixepoch() / 86400, creates = 100 WHERE singleton = 1 AND blocked_at IS NULL"
+     --command "UPDATE snapshot_budget SET active = 2500 WHERE singleton = 1 AND blocked_at IS NULL"
    ```
 
-   Re-read the row and confirm today's counter is `100` and the block is still unset before sending
+   Re-read the row and confirm `active` is `2500` and the block is still unset before sending
    requests. Stop if the result is not exact.
 4. Send four concurrent authenticated, layout-only requests using the staging-only test account
    below its personal quota, the canonical target above, and four fresh idempotency keys. Stay
    within the staging rate limits. The request shape and bounded synthetic concurrency are covered
    locally by `signIn`/`create` in `apps/web/src/server/sharing.worker.test.ts`; those helpers stub
    GitHub. Use only an isolated staging secret for remote synthetic sessions. Confirm the Worker responses
-   and persisted row show `503 blocked` and `daily-limit`; then confirm further create and anonymous
+   and persisted row show `503 blocked` and `capacity`; then confirm further create and anonymous
    resolve requests (including the saved link) also return `503 blocked`. Never send production
    user data.
 5. The owner checks the approved mailbox, including spam, and confirms exactly one message for the
@@ -335,18 +399,29 @@ authorized staging database name; the commands below use it without exposing an 
    from recovery notices). Check the runbook link and compare the alert window with the D1 time;
    confirm no layout, user ID, IP, or token appears. Record only sanitized
    confirmation and time.
-6. Restore the saved day/count and clear the block on this disposable database only (substitute the
-   baseline values and the exact `blocked_at` timestamp from step 4):
+6. Restore the saved count and clear the block on this disposable database only (substitute the
+   baseline value and the exact `blocked_at` timestamp from step 4):
 
    ```sh
    pnpm dlx wrangler@4 d1 execute "$STAGING_DB" --remote \
      -c worker/.wrangler/wrangler.block-alert.staging.jsonc \
-     --command "UPDATE snapshot_budget SET create_day = <baseline-create-day>, creates = <baseline-creates>, blocked_at = NULL, block_reason = NULL WHERE singleton = 1 AND creates = 100 AND block_reason = 'daily-limit' AND blocked_at = <observed-blocked-at>"
+     --command "UPDATE snapshot_budget SET active = <baseline-active>, blocked_at = NULL, block_reason = NULL WHERE singleton = 1 AND active = 2500 AND block_reason = 'capacity' AND blocked_at = <observed-blocked-at>"
    ```
 
-   Re-read the row and verify both counters match the saved baseline and the block is clear. Verify
+   Re-read the row and verify the counters match the saved baseline and the block is clear. Verify
    a fresh synthetic create and anonymous resolution succeed again. Do not clear a production
    block.
+
+The day's creation limit alerts through the same channel. To rehearse it instead, seed today's
+counter one short (`create_day = unixepoch() / 86400, creates = 99`), send one creation, and
+expect `201`, no block and one message; then a further creation answers `429 daily-limit` and
+sends none. It records no block, so restore the counter by itself (substitute the baseline):
+
+```sh
+pnpm dlx wrangler@4 d1 execute "$STAGING_DB" --remote \
+  -c worker/.wrangler/wrangler.block-alert.staging.jsonc \
+  --command "UPDATE snapshot_budget SET create_day = <baseline-create-day>, creates = <baseline-creates> WHERE singleton = 1 AND blocked_at IS NULL AND creates = 100"
+```
 
 Record the tested SHA, date, sanitized Free-plan confirmation, staging identities (names only),
 receipt count and block/recovery results. A provider log does not prove receipt.
@@ -395,7 +470,8 @@ pnpm dlx wrangler@4 tail <staging Worker> --format json |
 
 Read only those fields: a tail event also carries the request. A tail stops reporting after
 a new deployment, so start it again after each one. For `blocked`, set `blocked_at` and
-`block_reason` in the staging `snapshot_budget`, then clear them. Finish with
+`block_reason` (`capacity`; a `daily-limit` row stops nothing) in the staging
+`snapshot_budget`, then clear them. Finish with
 `SHARING_ENABLED` `false`, which `disabled` checks.
 
 ### Workers Free staging run (2026-12-13)

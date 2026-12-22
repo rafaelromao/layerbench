@@ -108,13 +108,14 @@ export async function handleSharing(
     });
   }
 
-  // Only the request that records the block reaches this callback.
-  const onBlock = (reason: string, blockedAt: number) => {
+  // Only the request that records a block, or the creation that reaches the day's limit, reaches
+  // this callback. The monitor's line is one fixed text for both (README → Daily creation limit).
+  const onAlert = (reason: string, at: number) => {
     if (env.BLOCK_ALERT_MONITOR === 'true') {
       console.warn('layerbench.snapshot.blocked');
       return;
     }
-    const sent = sendBlockAlert(env, reason, blockedAt);
+    const sent = sendBlockAlert(env, reason, at);
     ctx?.waitUntil(sent);
   };
   // Cloudflare supplies this header at ingress. It is used only in an ephemeral edge limiter.
@@ -132,7 +133,7 @@ export async function handleSharing(
       if (!account) return reply({ error: 'sign-in-required' }, 401);
       if (typeof body.target !== 'string' || !validTarget(body.target))
         return reply({ error: 'invalid-target' }, 400);
-      const result = await createSnapshot(db, account, body.idempotencyKey, body.target, onBlock);
+      const result = await createSnapshot(db, account, body.idempotencyKey, body.target, onAlert);
       switch (result.status) {
         case 'created':
         case 'replay':
@@ -140,6 +141,7 @@ export async function handleSharing(
         case 'key-conflict':
           return reply({ error: result.status }, 409);
         case 'account-quota':
+        case 'daily-limit':
           return reply({ error: result.status }, 429);
         case 'blocked':
         case 'unavailable':
@@ -153,7 +155,7 @@ export async function handleSharing(
       !(await SHARE_LOOKUP_SITE.limit({ key: 'lookup' })).success
     )
       return reply({ error: 'rate-limited' }, 429);
-    const opened = await openSnapshot(db, id, onBlock);
+    const opened = await openSnapshot(db, id, onAlert);
     if ('target' in opened) return reply(opened, 200);
     return reply(opened, opened.error === 'not-found' ? 404 : 503);
   } catch (error) {
