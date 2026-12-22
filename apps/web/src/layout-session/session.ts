@@ -20,7 +20,7 @@ import {
 import { forgetProposal } from '../proposals/proposals.js';
 import { syncOf } from '../storage/syncing.js';
 import type { Drafts } from './drafts.js';
-import { forgetLocalDraft, keepLocalDraft } from './local-draft.js';
+import { forgetLocalDraft, isLocalDraft, keepLocalDraft } from './local-draft.js';
 import {
   carriedLayout,
   type LayoutSource,
@@ -527,7 +527,7 @@ export function createLayoutSession(
       if (disposed || state.status !== 'open' || state.opening !== expectedOpening) return null;
       const current = editor;
       const revision = editorRevision;
-      if (clean.ref.startsWith('local-draft:') && current) {
+      if (isLocalDraft(clean.ref) && current) {
         const { id: _own, ...rest } = current.layout;
         const snapshot = await layoutSnapshot(storedId === null ? rest : { ...rest, id: storedId });
         if (disposed || state.opening !== expectedOpening || state.status !== 'open') return null;
@@ -562,11 +562,7 @@ export function createLayoutSession(
       const checkpoint = checkpoints.at(-1);
       if (checkpoint?.edit === editorRevision && link.current() === checkpoint.ref)
         return checkpoint.ref;
-      if (
-        link.current().startsWith('local-draft:') &&
-        opened?.startsUnsaved &&
-        editor?.layout === opened.layout
-      )
+      if (isLocalDraft(link.current()) && opened?.startsUnsaved && editor?.layout === opened.layout)
         return link.current();
       return keepLocalDraft({
         layout: editor?.layout ?? state.layout,

@@ -1,5 +1,7 @@
+import { isInlineRef } from '../contract/share-contract.js';
 import { customId } from '../custom/ref.js';
 import { DEFAULT_PARAMS, parseParams, type RawSearch, toSearch } from '../url/params.js';
+import { isLocalDraft } from './local-draft.js';
 import type { DraftUpdate } from './session.js';
 
 export const LOCAL_ONLY_TOO_LONG_MESSAGE =
@@ -110,7 +112,7 @@ export function nextAnalyzeSearch(
   if (how === 'open') {
     return result(toSearch(parseParams(prev), { layoutRef: ref, layer: DEFAULT_PARAMS.layer }));
   }
-  if (!ref.startsWith('inline:') && !ref.startsWith('local-draft:')) {
+  if (!isInlineRef(ref) && !isLocalDraft(ref)) {
     const candidate = { ...prev, layout: ref };
     return tooLong(candidate) ? refused(DRAFT_TOO_LONG_MESSAGE) : result(candidate);
   }

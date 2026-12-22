@@ -4,6 +4,9 @@ import { documentedLayouts } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
 import {
   encodeShareTarget,
+  inlineBlob,
+  inlineRef,
+  isInlineRef,
   isPublicRef,
   MAX_SHARE_TARGET_CHARS,
   parseShareTarget,
@@ -24,6 +27,23 @@ function rejected(target: string): string {
   if (parsed.ok) throw new Error(`expected ${target} to be rejected`);
   return parsed.error;
 }
+
+describe('the reference to a layout carried whole', () => {
+  it('is the blob after `inline:`, as every link already made has it', () => {
+    expect(inlineRef(BLOB)).toBe(INLINE);
+    expect(isInlineRef(INLINE)).toBe(true);
+    expect(inlineBlob(INLINE)).toBe(BLOB);
+    // A link cut short still says what it is, and unpacks to nothing.
+    expect(inlineBlob('inline:')).toBe('');
+  });
+
+  it('is told from every other reference, which carries no blob', () => {
+    for (const ref of ['romak', 'community:romak', 'custom:mine', 'local-draft:1', 'inline', '']) {
+      expect(isInlineRef(ref), ref).toBe(false);
+      expect(inlineBlob(ref), ref).toBeNull();
+    }
+  });
+});
 
 describe('share target encoding', () => {
   it('writes an Analyze public layout as a bare route with the contract marker', () => {

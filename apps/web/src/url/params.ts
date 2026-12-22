@@ -9,7 +9,10 @@ import {
 } from '@layerbench/core';
 import { PRESET_IDS } from '@layerbench/core/rules';
 import { communityId } from '../community/ref.js';
+import { inlineBlob } from '../contract/share-contract.js';
 import { customId } from '../custom/ref.js';
+
+export { inlineRef } from '../contract/share-contract.js';
 
 /**
  * The analysis parameters carried in the query string. This is a contract, not an implementation
@@ -213,16 +216,18 @@ export interface LayoutRef {
   value: string;
 }
 
+/**
+ * What a reference names, of the kinds a link can carry. A draft only this tab has
+ * (`layout-session/local-draft.ts`) is not one of them: `openLayout` takes it before it asks, and
+ * here it reads as a bundled id no layout has.
+ */
 export function parseLayoutRef(ref: string): LayoutRef {
-  if (ref.startsWith('inline:')) return { kind: 'inline', value: ref.slice('inline:'.length) };
+  const blob = inlineBlob(ref);
+  if (blob !== null) return { kind: 'inline', value: blob };
   // A custom id is a word; anything else in a link is left to be "not found".
   const id = customId(ref);
   if (id !== null) return { kind: 'custom', value: id };
   const community = communityId(ref);
   if (community !== null) return { kind: 'community', value: community };
   return { kind: 'bundled', value: ref };
-}
-
-export function inlineRef(blob: string): string {
-  return `inline:${blob}`;
 }

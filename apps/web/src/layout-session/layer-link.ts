@@ -1,4 +1,5 @@
 import type { Layout } from '@layerbench/core';
+import { isInlineRef } from '../contract/share-contract.js';
 import type { DraftLayer, DraftUpdate } from './session.js';
 
 /**
@@ -288,11 +289,7 @@ export class LayerLink {
     this.seenHistory = layerHistory;
     const previousRef = this.addressRef;
     this.addressRef = address.layoutRef;
-    if (
-      view.dirty &&
-      previousRef.startsWith('inline:') &&
-      !address.layoutRef.startsWith('inline:')
-    ) {
+    if (view.dirty && isInlineRef(previousRef) && !isInlineRef(address.layoutRef)) {
       // A fallback names the saved document again. Its layer selection does not apply to the
       // draft on the board, and later selections stay local until a draft publishes.
       pairing.published = null;
