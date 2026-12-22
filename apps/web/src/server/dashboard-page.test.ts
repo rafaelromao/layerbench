@@ -1,6 +1,12 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { DashboardData } from '../../../../worker/analytics/dashboard.js';
 import { renderDashboardPage } from '../../../../worker/analytics/dashboard-page.js';
+import { markup, script, style } from '../../../../worker/analytics/dashboard-view.js';
 
 const data: DashboardData = {
   meta: {
@@ -75,6 +81,103 @@ function mount(page: DashboardData): Document {
   window.eval(app.textContent ?? '');
   return document;
 }
+
+/** The data element's text: the snapshot as JSON, with what could end the element as `\uXXXX`. */
+function embedded(page: DashboardData): string {
+  return JSON.stringify(page).replace(
+    /[<>&\u2028\u2029]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
+}
+
+// The document around the three parts, copied from the page as it was before they were split out.
+// Editing it changes every page, so this test names it; editing a part leaves the test alone.
+function served(nonce: string, json: string): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>LayerBench Analytics</title>
+<style nonce="${nonce}">
+${style}</style>
+</head>
+<body>
+${markup}<script type="application/json" id="snapshot">${json}</script>
+<script nonce="${nonce}">${script}</script>
+</body>
+</html>
+`;
+}
+
+const tsc = join(
+  dirname(createRequire(import.meta.url).resolve('typescript/package.json')),
+  'bin',
+  'tsc',
+);
+
+/** TypeScript's parse of a script: exit status 0 and no output when it parses. */
+function parse(source: string) {
+  const dir = mkdtempSync(join(tmpdir(), 'dashboard-script-'));
+  try {
+    writeFileSync(join(dir, 'dashboard-view.script.js'), source);
+    const { status, stdout, stderr } = spawnSync(
+      process.execPath,
+      [
+        tsc,
+        '--noEmit',
+        '--allowJs',
+        '--ignoreConfig',
+        '--pretty',
+        'false',
+        '--target',
+        'es2023',
+        '--types',
+        '',
+        'dashboard-view.script.js',
+      ],
+      { cwd: dir, encoding: 'utf8' },
+    );
+    return { status, stdout, stderr };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+describe('dashboard page parts', () => {
+  const hostile: DashboardData = {
+    ...data,
+    meta: { ...data.meta, note: '</script><!-- <script> & > \u2028 \u2029 NONCE "SNAPSHOT" $& $$' },
+  };
+
+  it('serves the style, markup and script in the document, adding only the nonce and the data', () => {
+    expect(renderDashboardPage(hostile, 'n0nce')).toBe(served('n0nce', embedded(hostile)));
+  });
+
+  it('gives the browser exactly the style, the data and the script', () => {
+    const html = renderDashboardPage(hostile, 'n0nce');
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    const styles = page.querySelectorAll('style');
+    const scripts = page.querySelectorAll('script');
+    expect(styles).toHaveLength(1);
+    // The shell starts the style element on a line of its own.
+    expect(styles[0].textContent).toBe(`\n${style}`);
+    expect(scripts).toHaveLength(2);
+    expect(scripts[0].textContent).toBe(embedded(hostile));
+    expect(scripts[1].textContent).toBe(script);
+  });
+
+  it('has a script that parses', () => {
+    // The check reports a syntax error, so a clean answer below means the script parsed.
+    expect(parse('const a = ;').stdout).toContain('dashboard-view.script.js(1,11): error TS1109');
+    expect(
+      parse(script),
+      'line 1 of dashboard-view.script.js is the line of `export const script` in dashboard-view.ts',
+    ).toEqual({ status: 0, stdout: '', stderr: '' });
+  });
+});
 
 describe('dashboard page', () => {
   it('renders interactive reports, tabs and the daily chart without script errors', () => {
