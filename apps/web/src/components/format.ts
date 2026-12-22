@@ -1,23 +1,8 @@
 import type { BandResult, CompiledLayout, RuleItem, Unit } from '@layerbench/core';
 import { legend, legendText } from '@layerbench/core';
 
-/** Numbers are read side by side down a column, so every unit has one fixed shape. */
-export function formatValue(value: number | null | undefined, unit: Unit): string {
-  if (value === null || value === undefined) return '–';
-  switch (unit) {
-    case 'percent':
-      return `${value.toFixed(2)}%`;
-    case 'distance':
-      return `${value.toFixed(2)}U`;
-    case 'effort':
-      // Two places, as cyanophage prints it, so the numbers read the same side by side.
-      return value.toFixed(2);
-    case 'count':
-      return value.toFixed(0);
-    default:
-      return value.toFixed(2);
-  }
-}
+// The engine writes numbers too (`measure-languages.ts`), so the shape they take lives there.
+export { formatValue } from '../engine/format-value.js';
 
 /** A key's part of a number runs small, so small parts keep an extra digit. */
 export function formatPart(value: number, unit: Unit): string {

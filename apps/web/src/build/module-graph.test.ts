@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /** From the working directory, as the other source-reading tests do: a jsdom module has an http URL. */
@@ -94,4 +94,29 @@ describe("the analytics Workers' modules", () => {
       expect(packages).toEqual([]);
     });
   }
+});
+
+/** The engine is below the components and the views: they use it, and it uses neither. */
+describe("the engine's imports", () => {
+  const engine = resolve(web, 'src/engine');
+  const modules = readdirSync(engine)
+    .filter((name) => /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name))
+    .map((name) => join(engine, name));
+  const above = ['components', 'views'].map((dir) => resolve(web, 'src', dir) + sep);
+
+  it('are read from every module of the engine', () => {
+    expect(modules.map((m) => relative(web, m))).toContain('src/engine/measure-languages.ts');
+  });
+
+  it('take nothing from the components or the views, types included', () => {
+    const taken = modules.flatMap((module) =>
+      importsOf(module, false).flatMap((specifier) => {
+        const target = resolved(module, specifier);
+        return 'file' in target && above.some((dir) => target.file.startsWith(dir))
+          ? [`${relative(web, module)} imports ${relative(web, target.file)}`]
+          : [];
+      }),
+    );
+    expect(taken).toEqual([]);
+  });
 });
