@@ -2,13 +2,8 @@ import { COLLECTIONS, type StorageAdapter } from '@layerbench/core';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { toast } from '../state/toasts.js';
-import {
-  CompositeStorage,
-  type Conflict,
-  type CopiedUp,
-  CopyUpError,
-  type Removed,
-} from './composite.js';
+import { CopyUpError } from './composite.js';
+import { type Conflict, type CopiedUp, type Removed, type Syncing, syncOf } from './syncing.js';
 import { type Missing, type Unsynced, unsynced } from './unsynced.js';
 
 /** Where sending this browser's documents to the gists stands. */
@@ -274,7 +269,7 @@ export function dropMissing(keys: readonly string[], marks: Unsynced = unsynced)
  * the account has it. Whether it left the list.
  */
 export async function sendMissing(
-  storage: CompositeStorage,
+  storage: Syncing,
   document: Missing,
   marks: Unsynced = unsynced,
 ): Promise<boolean> {
@@ -318,7 +313,7 @@ export async function sendMissing(
  * it was saved since it was listed, so that nothing was.
  */
 export async function deleteMissing(
-  storage: CompositeStorage,
+  storage: Syncing,
   document: Missing,
   marks: Unsynced = unsynced,
 ): Promise<string[] | null> {
@@ -350,7 +345,7 @@ export async function deleteMissing(
  * (secret gists are unlisted, not private) not to be done to a stranger's account unasked.
  */
 export function startAutoSync(
-  storage: CompositeStorage,
+  storage: Syncing,
   marks: Unsynced = unsynced,
   timing: {
     settleMs?: number;
@@ -671,12 +666,9 @@ export function AutoSync({
   login?: string | null;
   onRemoved?: (removed: Removed[]) => void;
 }): null {
-  useEffect(
-    () =>
-      storage instanceof CompositeStorage
-        ? startAutoSync(storage, unsynced, {}, login, onRemoved)
-        : undefined,
-    [storage, login, onRemoved],
-  );
+  useEffect(() => {
+    const sync = syncOf(storage);
+    return sync ? startAutoSync(sync, unsynced, {}, login, onRemoved) : undefined;
+  }, [storage, login, onRemoved]);
   return null;
 }

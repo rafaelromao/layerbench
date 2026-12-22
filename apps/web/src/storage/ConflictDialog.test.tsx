@@ -9,6 +9,7 @@ import { MemoryStorage } from '../test/memory-storage.js';
 import { forgetOffered, noteResult, review, startAutoSync, syncNow, useSync } from './auto-sync.js';
 import { ConflictDialog } from './ConflictDialog.js';
 import { CompositeStorage } from './composite.js';
+import type { Conflict } from './syncing.js';
 import { StorageProvider } from './use-storage.js';
 
 // Everything of auto-sync is real; only the call that asks for a send is counted.
@@ -359,6 +360,41 @@ describe('choosing between two versions', () => {
     remote.put = put;
     expect(await description(remote, 'gust')).toBe('Gust on the laptop');
     expect(screen.getByRole('dialog', { name: 'Two versions of Gust' })).toBeInTheDocument();
+  });
+
+  it('settles nothing over a store that does not sync, and stays to be chosen', async () => {
+    const user = userEvent.setup();
+    const storage = new MemoryStorage('local');
+    const mine = { name: 'Gust', description: 'Gust on the phone' };
+    await storage.put('layouts', 'gust', mine);
+    const conflict: Conflict = {
+      collection: 'layouts',
+      id: 'gust',
+      name: 'Gust',
+      mine: { doc: mine, updatedAt: '2026-12-01T10:00:00.000Z' },
+      theirs: {
+        name: 'Gust',
+        doc: { name: 'Gust', description: 'Gust on the laptop' },
+        updatedAt: '2026-12-01T11:00:00.000Z',
+        sha: 'laptop',
+      },
+    };
+    noteResult({ copied: 0, current: 0, conflicts: [conflict], taken: 0, failed: [], removed: [] });
+    vi.mocked(syncNow).mockClear();
+    render(
+      <StorageProvider adapter={storage}>
+        <ConflictDialog />
+      </StorageProvider>,
+    );
+    await screen.findByRole('dialog', { name: 'Two versions of Gust' });
+
+    await choose(user, 'Keep mine');
+    expect(screen.getByRole('dialog', { name: 'Two versions of Gust' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Keep mine' })).toBeEnabled();
+    expect(useToasts.getState().toasts).toEqual([]);
+    expect(syncNow).not.toHaveBeenCalled();
+    expect(useSync.getState().last?.conflicts).toEqual([conflict]);
+    expect(await description(storage, 'gust')).toBe('Gust on the phone');
   });
 
   it('is not there while there is nothing to choose', () => {

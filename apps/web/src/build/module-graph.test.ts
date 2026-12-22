@@ -111,6 +111,25 @@ describe("the analytics Workers' modules", () => {
   }
 });
 
+/**
+ * The layout session asks storage for its sync, and needs nothing of the storage that syncs: the
+ * module that says what a sync is loads nothing at run time, its types alone.
+ */
+describe("the layout session's modules", () => {
+  it('ask for a sync without loading the storage that syncs', () => {
+    const { files } = runtimeGraph('apps/web/src/layout-session/session.ts');
+    expect(files).toContain('apps/web/src/storage/syncing.ts');
+    expect(files).not.toContain('apps/web/src/storage/composite.ts');
+  });
+
+  it('include what a sync is, which loads nothing else', () => {
+    expect(runtimeGraph('apps/web/src/storage/syncing.ts')).toEqual({
+      files: ['apps/web/src/storage/syncing.ts'],
+      packages: [],
+    });
+  });
+});
+
 /** The engine is below the components and the views: they use it, and it uses neither. */
 describe("the engine's imports", () => {
   const engine = resolve(web, 'src/engine');
