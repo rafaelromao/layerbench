@@ -75,3 +75,21 @@ export function compileCustom(layouts: ReadonlyMap<string, Layout>): {
   }
   return { compiled, failed };
 }
+
+/**
+ * Each layout as it is ranked, by its key: typed without the features left out by `typed`, which the
+ * view gives a cache of its own, so that a layout typed once stays the same object while it and the
+ * features left out do.
+ */
+export function rankedLayouts(
+  bundled: readonly Source[],
+  community: readonly Source[],
+  custom: ReadonlyMap<string, CompiledLayout>,
+  typed: (compiled: CompiledLayout) => CompiledLayout,
+): Map<string, CompiledLayout> {
+  const out = new Map<string, CompiledLayout>();
+  for (const { id, compiled } of bundled) out.set(listKey('bundled', id), typed(compiled));
+  for (const { id, compiled } of community) out.set(listKey('community', id), typed(compiled));
+  for (const [id, compiled] of custom) out.set(listKey('custom', id), typed(compiled));
+  return out;
+}

@@ -1,4 +1,4 @@
-import { compileLayout, type Layout } from '@layerbench/core';
+import { type CompiledLayout, compileLayout, type Layout } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
 import { qwertyAsWritten } from '../../test/qwerty.js';
 import {
@@ -6,6 +6,7 @@ import {
   communitySources,
   compileCustom,
   listKey,
+  rankedLayouts,
   readFailure,
 } from './listing.js';
 
@@ -75,5 +76,28 @@ describe('the layouts the list starts from', () => {
       'It could not be loaded: offline',
     );
     expect(readFailure({ why: 'not a layout' })).toBe('It cannot be read: not a layout');
+  });
+});
+
+describe('the layouts as they are ranked', () => {
+  it('keys what `typed` gives for each layout, typing each once', () => {
+    const [bundled] = bundledSources([own('Mine', { id: 'same' })]);
+    const [community] = communitySources([own('Theirs', { id: 'same' })]);
+    const custom = compileCustom(new Map([['same', own('Saved')]])).compiled;
+    const typedFrom = new Map<CompiledLayout, CompiledLayout>();
+    const typed = (compiled: CompiledLayout) => {
+      expect(typedFrom.has(compiled)).toBe(false);
+      const fresh = { ...compiled };
+      typedFrom.set(compiled, fresh);
+      return fresh;
+    };
+
+    const ranked = rankedLayouts([bundled], [community], custom, typed);
+
+    expect([...ranked.keys()]).toEqual(['b:same', 'm:same', 'c:same']);
+    expect(ranked.get('b:same')).toBe(typedFrom.get(bundled.compiled));
+    expect(ranked.get('m:same')).toBe(typedFrom.get(community.compiled));
+    expect(ranked.get('c:same')).toBe(typedFrom.get(custom.get('same') as CompiledLayout));
+    expect(typedFrom.size).toBe(3);
   });
 });

@@ -89,6 +89,7 @@ import {
   communitySources,
   compileCustom,
   listKey,
+  rankedLayouts,
   readFailure,
 } from './library/listing.js';
 import {
@@ -644,11 +645,7 @@ export function LibraryView() {
       typedOnce.current.set(compiled, { off, typed: fresh });
       return fresh;
     };
-    const out = new Map<string, CompiledLayout>();
-    for (const { id, compiled } of bundled) out.set(listKey('bundled', id), typed(compiled));
-    for (const { id, compiled } of community) out.set(listKey('community', id), typed(compiled));
-    for (const [id, compiled] of customCompiled) out.set(listKey('custom', id), typed(compiled));
-    return out;
+    return rankedLayouts(bundled, community, customCompiled, typed);
   }, [bundled, community, customCompiled, without]);
 
   // Bundled, community and custom layouts are one list, ranked together: a layout of one's own means
