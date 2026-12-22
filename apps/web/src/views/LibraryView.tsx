@@ -85,6 +85,7 @@ import { HeatControls } from './library/HeatControls.js';
 import { useHoldPlace } from './library/hold-place.js';
 import { ImportDialog } from './library/ImportDialog.js';
 import { LayerPreview } from './library/LayerPreview.js';
+import { listKey } from './library/listing.js';
 import {
   type BoardChoice,
   type CategoryChoice,
@@ -236,10 +237,7 @@ function Ranking({
 
 /** A layout as the list shows it, whether it came with the app, from the community, or is custom. */
 interface Listed {
-  /**
-   * What its score is kept under: `b:<id>` for a bundled layout, `m:<id>` for a community one,
-   * `c:<id>` for a custom one.
-   */
+  /** What its score is kept under: see `listKey`. */
   key: string;
   name: string;
   custom: boolean;
@@ -676,9 +674,9 @@ export function LibraryView() {
       return fresh;
     };
     const out = new Map<string, CompiledLayout>();
-    for (const { id, compiled } of bundled) out.set(`b:${id}`, typed(compiled));
-    for (const { id, compiled } of community) out.set(`m:${id}`, typed(compiled));
-    for (const [id, compiled] of customCompiled) out.set(`c:${id}`, typed(compiled));
+    for (const { id, compiled } of bundled) out.set(listKey('bundled', id), typed(compiled));
+    for (const { id, compiled } of community) out.set(listKey('community', id), typed(compiled));
+    for (const [id, compiled] of customCompiled) out.set(listKey('custom', id), typed(compiled));
     return out;
   }, [bundled, community, customCompiled, without]);
 
@@ -688,7 +686,7 @@ export function LibraryView() {
   const listed: Listed[] = useMemo(
     () => [
       ...bundled.map(({ id, layout, compiled }) => ({
-        key: `b:${id}`,
+        key: listKey('bundled', id),
         name: layout.name,
         custom: false,
         community: false,
@@ -705,7 +703,7 @@ export function LibraryView() {
         homeRow: homeRowLetters(compiled),
       })),
       ...community.map(({ id, layout, compiled }) => ({
-        key: `m:${id}`,
+        key: listKey('community', id),
         name: layout.name,
         custom: false,
         community: true,
@@ -722,7 +720,7 @@ export function LibraryView() {
         homeRow: homeRowLetters(compiled),
       })),
       ...custom.entries.map((entry) => ({
-        key: `c:${entry.id}`,
+        key: listKey('custom', entry.id),
         name: entry.name,
         custom: true,
         community: false,
@@ -842,11 +840,11 @@ export function LibraryView() {
   const summaryEntries: SummaryEntry[] = useMemo(
     () =>
       [
-        ...bundled.map(({ id, layout }) => ({ key: `b:${id}`, layout })),
-        ...community.map(({ id, layout }) => ({ key: `m:${id}`, layout })),
+        ...bundled.map(({ id, layout }) => ({ key: listKey('bundled', id), layout })),
+        ...community.map(({ id, layout }) => ({ key: listKey('community', id), layout })),
         // One that will not compile is still sent, so it fails and shows as unscored.
         ...custom.entries.map((e) => ({
-          key: `c:${e.id}`,
+          key: listKey('custom', e.id),
           layout: customLayouts.get(e.id) ?? null,
         })),
       ].filter((entry) => shownKeys.has(entry.key)),
