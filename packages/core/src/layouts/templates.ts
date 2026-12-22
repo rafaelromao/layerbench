@@ -30,8 +30,8 @@ import { cyanophageKeyEffort } from '../rules/effort.js';
  * left hand gets Accents mirrored, so its accented vowels are under the hand its consonants are not.
  *
  * Every symbol is its own `kp`, never the `shifted` half of a pair. That is the authored policy of
- * these layers, not a limit of the analysis: in fold mode, the default, a symbol that needs Shift is
- * still typed, and the press of its Shift counted.
+ * these layers, not a limit of the analysis: in fold mode, the default, a symbol that needs Shift
+ * is still typed, and the press of its Shift counted.
  */
 
 const kp = (symbol: string): Binding => ({ kind: 'kp', symbol });
