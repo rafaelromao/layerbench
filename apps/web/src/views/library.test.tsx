@@ -1338,9 +1338,9 @@ describe('A saved layout that cannot be read', () => {
     expect(page.currentSearch()).toContain('sample=1000');
   });
 
-  it('opens one saved with imported keys, as Magic Breeze was, without them', async () => {
+  it('opens one saved with `raw` keys, as Magic Breeze was, without them', async () => {
     const storage = freshStorage();
-    // A FUN hold and an Escape on Numbers, kept as imported keys.
+    // A FUN hold and an Escape on Numbers, kept as `raw` keys.
     await saveAs(storage, 'breeze', 'Old Breeze', (doc) => {
       const funHeld = {
         kind: 'hold_tap',
