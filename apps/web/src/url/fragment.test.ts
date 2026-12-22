@@ -5,7 +5,7 @@ import { createAppRouter } from '../router.js';
 import { fromFragment, toFragment } from './fragment.js';
 import { encodeInline } from './inline.js';
 import { inlineRef } from './params.js';
-import { encodeShareTarget } from './share-contract.js';
+import { encodeShareTarget } from '../contract/share-contract.js';
 import { shareLink } from './share-link.js';
 
 const ORIGIN = 'https://app.example';

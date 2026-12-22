@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // The staging Worker, as the `staging` workflow deploys it: the real sign-in and sharing Worker, on
 // the configuration `worker/staging.mjs` makes from production's, in Cloudflare's local runtime.
-const root = fileURLToPath(new URL('../../../..', import.meta.url));
+const root = fileURLToPath(new URL('../..', import.meta.url));
 const SITE = 'https://layerbench-staging.rafaelromao.workers.dev';
 const AUTH = 'https://layerbench-staging-auth.rafaelromao.workers.dev';
 const DATABASE = '00000000-0000-4000-8000-000000000392';

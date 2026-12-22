@@ -1,10 +1,10 @@
 // By path rather than by package: Vite bundles the dev server's config with what it imports by
 // path, but leaves a package to Node, which cannot follow core's `.js` imports to its `.ts` files.
-import { libraryPull } from '../../../../packages/core/src/convention/library-title.js';
-import { compileLayout } from '../../../../packages/core/src/layout/compile.js';
-import { BUNDLED_IDS } from '../../../../packages/core/src/layouts/bundled-ids.js';
-import { documentLayout } from '../../../../packages/core/src/layouts/document-layouts.js';
-import { isDocumentId } from '../../../../packages/core/src/storage/ids.js';
+import { libraryPull } from '../../packages/core/src/convention/library-title.js';
+import { compileLayout } from '../../packages/core/src/layout/compile.js';
+import { BUNDLED_IDS } from '../../packages/core/src/layouts/bundled-ids.js';
+import { documentLayout } from '../../packages/core/src/layouts/document-layouts.js';
+import { isDocumentId } from '../../packages/core/src/storage/ids.js';
 import {
   client,
   codeSpan,

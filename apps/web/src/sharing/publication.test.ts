@@ -1,7 +1,7 @@
 import { BUNDLED_LAYOUTS } from '@layerbench/core';
 import { describe, expect, it, vi } from 'vitest';
 import * as analytics from '../analytics/client.js';
-import { encodeShareTarget, MAX_STORED_TARGET_CHARS } from '../url/share-contract.js';
+import { encodeShareTarget, MAX_STORED_TARGET_CHARS } from '../contract/share-contract.js';
 import type { PublishOutcome } from '../url/snapshot-api.js';
 import {
   createSharePublication,

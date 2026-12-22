@@ -1,6 +1,6 @@
-import { type AuthEnv, sharingAccount } from '../apps/web/src/server/github-auth.js';
-import { readBody } from '../apps/web/src/server/request-body.js';
-import { MAX_STORED_TARGET_CHARS, parseShareTarget } from '../apps/web/src/url/share-contract.js';
+import { type AuthEnv, sharingAccount } from './server/github-auth.js';
+import { readBody } from './server/request-body.js';
+import { MAX_STORED_TARGET_CHARS, parseShareTarget } from '../apps/web/src/contract/share-contract.js';
 import { type BlockAlertEnv, sendBlockAlert } from './block-alert.js';
 import {
   createSnapshot,

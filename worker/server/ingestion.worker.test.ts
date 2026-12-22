@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { type AnalyticsEnv, handleAnalytics } from '../../../../worker/analytics/index.js';
+import { type AnalyticsEnv, handleAnalytics } from '../analytics/index.js';
 
 const endpoint = 'https://analytics.example.workers.dev/api/analytics';
 const allowed = 'https://layerbench.github.io';

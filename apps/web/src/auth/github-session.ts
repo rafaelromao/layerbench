@@ -1,8 +1,8 @@
 import type { Collection } from '@layerbench/core';
 import { create } from 'zustand';
 import { track } from '../analytics/client.js';
-import type { SessionAnswer } from '../server/github-auth.js';
-import type { SubmitAnswer } from '../server/submit.js';
+import type { SessionAnswer } from '../../../../worker/server/github-auth.js';
+import type { SubmitAnswer } from '../../../../worker/server/submit.js';
 import { toast } from '../state/toasts.js';
 import type { GistIds } from '../storage/gist.js';
 import { type GitHubAccess, timeoutSignal } from '../storage/github-api.js';

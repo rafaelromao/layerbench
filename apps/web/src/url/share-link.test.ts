@@ -2,7 +2,7 @@ import { deflateSync } from 'node:zlib';
 import { bundledLayout, toCanonicalJson } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
 import { encodeInline } from './inline.js';
-import { encodeShareTarget, type ShareTarget } from './share-contract.js';
+import { encodeShareTarget, type ShareTarget } from '../contract/share-contract.js';
 import {
   openedSearch,
   openShareAddress,

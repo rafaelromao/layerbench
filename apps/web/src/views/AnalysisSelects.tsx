@@ -1,7 +1,7 @@
 import { type CorpusManifest, getPreset, PRESET_IDS, type TextClass } from '@layerbench/core';
 import type { ReactNode } from 'react';
 import { track } from '../analytics/client.js';
-import { languageBucket } from '../analytics/events.js';
+import { languageBucket } from '../contract/events.js';
 import { FeatureSwitches, Switch } from '../components/FeatureSwitches.js';
 import { HelpLink } from '../components/HelpLink.js';
 import { customId, customRef } from '../custom/ref.js';

@@ -6,7 +6,7 @@ import { type Connect, defineConfig, loadEnv, type Plugin } from 'vite';
 import { BEACON_REPORT, BEACON_SCRIPT } from './src/analytics/beacon.js';
 import { assertSafeBuildOutput, CHUNK_WARNING_LIMIT_KB } from './src/build/output.js';
 import { RAW_ORIGIN } from './src/import/keymap-url.js';
-import { type AuthEnv, handleAuth } from './src/server/github-auth.js';
+import { type AuthEnv, handleAuth } from '../../worker/server/github-auth.js';
 import staticRoutes from './static-routes.json' with { type: 'json' };
 
 /**

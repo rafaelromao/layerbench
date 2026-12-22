@@ -10,7 +10,7 @@ import {
 } from '@layerbench/core';
 import { useState } from 'react';
 import { track } from '../../analytics/client.js';
-import { durationBucket } from '../../analytics/events.js';
+import { durationBucket } from '../../contract/events.js';
 import { Switch, SwitchGroup } from '../../components/FeatureSwitches.js';
 import { addedText, verdictText } from '../../engine/measure-languages.js';
 import { ProposedBadge } from '../../proposals/ProposedBadge.js';

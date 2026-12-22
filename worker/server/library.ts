@@ -1,16 +1,16 @@
 // By path rather than by package, as in `submit.ts`: the dev server's config bundles what it
 // imports by path.
-import { libraryPull } from '../../../../packages/core/src/convention/library-title.js';
-import { compileLayout } from '../../../../packages/core/src/layout/compile.js';
-import { BUNDLED_IDS } from '../../../../packages/core/src/layouts/bundled-ids.js';
-import { documentLayout } from '../../../../packages/core/src/layouts/document-layouts.js';
+import { libraryPull } from '../../packages/core/src/convention/library-title.js';
+import { compileLayout } from '../../packages/core/src/layout/compile.js';
+import { BUNDLED_IDS } from '../../packages/core/src/layouts/bundled-ids.js';
+import { documentLayout } from '../../packages/core/src/layouts/document-layouts.js';
 import {
   keptInLibrary,
   LIBRARY_REQUEST,
   type LibraryRequest,
   requestText,
-} from '../../../../packages/core/src/layouts/library-edit/request.js';
-import { isDocumentId } from '../../../../packages/core/src/storage/ids.js';
+} from '../../packages/core/src/layouts/library-edit/request.js';
+import { isDocumentId } from '../../packages/core/src/storage/ids.js';
 import {
   codeSpan,
   exists,

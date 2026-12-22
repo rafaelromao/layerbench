@@ -9,7 +9,7 @@ import {
   type ShareSide,
   type ShareTarget,
   type ShareTargetResult,
-} from './share-contract.js';
+} from '../contract/share-contract.js';
 
 /**
  * The browser's half of the share contract: the long link on this site, the check of what a share

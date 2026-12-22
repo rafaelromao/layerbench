@@ -1,6 +1,6 @@
 import { createdLink } from '../analytics/sharing.js';
 import { sharingSession } from '../auth/github-session.js';
-import { MAX_STORED_TARGET_CHARS, parseShareTarget } from '../url/share-contract.js';
+import { MAX_STORED_TARGET_CHARS, parseShareTarget } from '../contract/share-contract.js';
 import { verifyShareTarget } from '../url/share-link.js';
 import { type PublishOutcome, publishSnapshot } from '../url/snapshot-api.js';
 
