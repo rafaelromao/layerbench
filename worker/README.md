@@ -192,6 +192,24 @@ used by expired records, before release and during rollout. A cold resolution
 and its timestamp update must succeed together; only the first access that
 UTC day writes. Capacity for first-access writes is 4,000/day.
 
+Each `snapshots` row holds, besides its `id`: `target`, the share target described under
+[API](#api) (the layouts and the layer each shows); `account_id`, the creator's numeric GitHub
+account ID, read from the session (no login or token is stored); `request_key`, the idempotency key
+the browser made when the user pressed the button (`<milliseconds>.<UUID>`); and `created_day` and
+`access_day`, UTC days since 1970. `account_id` with `created_day` counts an account's 10 creations a
+day, and is what the burst query under [Daily creation limit](#daily-creation-limit) reads.
+`account_id` with `request_key` answers a retried request with the link it already made, until the
+key is 48 hours old. `access_day` is the day of the link's latest successful resolution, by any
+reader, written at most once per link per UTC day; it, or `created_day` for a link never resolved,
+dates the row for cleanup. So the Worker needs a row's `request_key` only until its key is 48 hours
+old, and its `account_id` only for its creation day and that time, but keeps both until the monthly
+cleanup sets all five columns to `NULL` together, by the rule at the end of [Workers Free staging
+run (2026-12-03)](#workers-free-staging-run-2026-12-03): a link that keeps being opened keeps its
+creator's account ID for as long as it does. Only `id` remains, so that it is never issued again.
+`GET /api/share/<id>` returns `target` alone, so no reader receives the account ID. A Worker
+deployed with `SHARING_ENABLED: "false"` runs no cleanup (release gate, step 5), so these columns
+stay past the cutoff until sharing is enabled again; a hard block does not stop the cleanup.
+
 ### Daily creation limit
 
 A creation beyond the 100 per UTC day across all accounts is refused with
