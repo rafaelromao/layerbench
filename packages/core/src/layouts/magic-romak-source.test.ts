@@ -1,74 +1,20 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import {
-  boardFromPreset,
-  type ImportReport,
-  importKeymapDrawer,
-  readKeymapDrawer,
-} from '../import/keymap-drawer.js';
-import { applyEdit } from '../layout/edit.js';
 import type { Binding, ComboDef, Layout } from '../layout/types.js';
 import { bundledLayout } from './index.js';
 import type { KeymapSource } from './keymap-source.js';
+import { importMagicRomakSource, MAGIC_ROMAK_ORIGIN } from './magic-romak-source.js';
 
-/*
- * Magic Romak's letters, layers and combos are what the importer reads from the keymap-drawer file
- * its author keeps for his keymap, `packages/core/fixtures/romak-keymap-drawer.yaml`, copied from
- * github.com/rafaelromao/keyboards. `keymaps/magic-romak.json` is that reading, written by
- * `pnpm keymap`; this test keeps it what the importer makes of the file.
- */
+// What `importMagicRomakSource` makes of the keymap-drawer file (`magic-romak-source.ts`), and
+// Magic Romak built on it.
 
 const FIXTURE = new URL('../../fixtures/romak-keymap-drawer.yaml', import.meta.url);
 const SOURCE = new URL('./keymaps/magic-romak.json', import.meta.url);
-const WRITE = process.env.KEYMAP === '1';
-
-const ORIGIN = {
-  repository: 'rafaelromao/keyboards',
-  path: 'docs/img/diagrams/keymap-drawer/keymap-drawer.yaml',
-  commit: 'b5fd65d45fae51d6d52aca13e1391b7c6aba1178',
-};
-
-/** The layers Magic Romak takes, by their name in the file, with the name and id each has here. */
-const LAYERS = [
-  { source: 'alpha1', name: 'Alpha 1', id: 'alpha1' },
-  { source: 'alpha2', name: 'Alpha 2', id: 'alpha2' },
-  { source: 'ç-extension', name: 'Ç extension', id: 'ccedil' },
-  { source: 'numbers', name: 'Numbers', id: 'num' },
-  { source: 'symbols', name: 'Symbols', id: 'sym' },
-] as const;
 
 /** The file imported as the Import dialog does, onto the 24-key board, its layers' ids set. */
-function importFixture(): { layout: Layout; report: ImportReport; source: KeymapSource } {
-  const doc = readKeymapDrawer(readFileSync(FIXTURE, 'utf8'));
-  const { layout, report } = importKeymapDrawer(doc, {
-    name: 'Magic Romak',
-    layers: LAYERS.map(({ source, name }) => ({ source, name })),
-    board: boardFromPreset('1333+2', 24),
-  });
-  let renamed = layout;
-  LAYERS.forEach(({ id }, i) => {
-    const outcome = applyEdit(renamed, { kind: 'setLayerId', layer: renamed.layers[i].id, id });
-    if (outcome.status === 'refused') throw new Error(outcome.message);
-    if (outcome.status === 'landed') renamed = outcome.layout;
-  });
-  return {
-    layout: renamed,
-    report,
-    source: {
-      source: ORIGIN,
-      layers: renamed.layers.map(({ id, name, bindings }) => ({ id, name: name ?? id, bindings })),
-      combos: renamed.combos ?? [],
-    },
-  };
-}
+const importFixture = () => importMagicRomakSource(readFileSync(FIXTURE, 'utf8'));
 
-describe.skipIf(!WRITE)('Magic Romak keymap source (KEYMAP=1)', () => {
-  it('writes keymaps/magic-romak.json', () => {
-    writeFileSync(SOURCE, `${JSON.stringify(importFixture().source, null, 2)}\n`);
-  });
-});
-
-describe.skipIf(WRITE)('Magic Romak keymap source', () => {
+describe('Magic Romak keymap source', () => {
   it('is what the importer makes of the file, as `pnpm keymap` writes it', () => {
     const written = JSON.parse(readFileSync(SOURCE, 'utf8'));
     expect(written, 'run `pnpm keymap` to write what the importer makes of the fixture').toEqual(
@@ -77,7 +23,7 @@ describe.skipIf(WRITE)('Magic Romak keymap source', () => {
   });
 
   it('is a copy of the file as the keyboards repository has it at that commit', () => {
-    expect(readFileSync(FIXTURE, 'utf8')).toContain(`commit ${ORIGIN.commit}`);
+    expect(readFileSync(FIXTURE, 'utf8')).toContain(`commit ${MAGIC_ROMAK_ORIGIN.commit}`);
   });
 });
 
@@ -119,7 +65,7 @@ const TYPING = [
   ['RTI RTM RTR sym', 'euro'],
 ];
 
-describe.skipIf(WRITE)('Magic Romak, built on that source', () => {
+describe('Magic Romak, built on that source', () => {
   const magicRomak = bundledLayout('magic-romak') as Layout;
   const source = JSON.parse(readFileSync(SOURCE, 'utf8')) as KeymapSource;
   const same = (a: Binding | undefined, b: Binding | undefined) =>
@@ -172,7 +118,7 @@ describe.skipIf(WRITE)('Magic Romak, built on that source', () => {
   });
 });
 
-describe.skipIf(WRITE)('the importer on the keymap file', () => {
+describe('the importer on the keymap file', () => {
   const { layout, report } = importFixture();
   const layer = (id: string) => layout.layers.find((l) => l.id === id)?.bindings ?? {};
 

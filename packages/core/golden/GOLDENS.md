@@ -13,12 +13,12 @@ pnpm goldens
 On a clean tree this must produce **no change**. A dirty tree means the engine's output moved —
 review the diff and decide whether that was intended before committing it.
 
-The dump runs through vitest (`src/golden/dump.test.ts`, gated on `GOLDENS=1`) because that is the
-repository's only TypeScript runner, and because it must resolve `golden/` and `fixtures/` exactly
-the way the parity suite does. `src/golden/report.ts` holds the matrix and the payload builder, and
-both the dump and the suite use it, so the two cannot drift apart. The dump writes the layout
-documents first, since the reports are read against them, then the reports, and removes any report
-file the matrix does not name.
+The dump is a script, `scripts/goldens.ts`, which `pnpm goldens` bundles into `dist/` with esbuild
+and runs with Node. It resolves `golden/` and `fixtures/` exactly the way the parity suite does,
+from the package's own folder (`src/golden/paths.ts`), wherever the bundle is.
+`src/golden/report.ts` holds the matrix and the payload builder, and both the dump and the suite use
+it, so the two cannot drift apart. The dump writes the layout documents first, since the reports are
+read against them, then the reports, and removes any report file the matrix does not name.
 
 ## What is covered
 
