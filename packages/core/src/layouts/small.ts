@@ -761,7 +761,8 @@ export const SMALL_DEFS: ClassicDef[] = [
    * author's keymap (`KEYMAP`): the home block mods and the dead-key combos with them. What
    * keymap-drawer has no field for is added here: the adaptive keys (`h`/`v` and the alt repeat), a
    * sentence space and a sentence morph on the thumbs, caps word on the shift key, the accents as
-   * macros that tag the press, `qu`, `ª` held on `º`, and the keymap's combo timeout.
+   * macros that tag the press, `qu`, and the keymap's combo timeout. So is `ª` held on `º`, which
+   * the file draws and the importer does not read (`HELD_SYMBOLS`).
    *
    * The firmware needs extra layers for these — pre-shifted copies of the alphas for caps word and
    * shifted Alpha 2, and a one-shot layer armed by every accent macro so the repeat key can offer
