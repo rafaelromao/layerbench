@@ -12,7 +12,7 @@ const scriptsOf = (dir: string) =>
   JSON.parse(readFileSync(`${ROOT}${dir}/package.json`, 'utf8')).scripts as Record<string, string>;
 
 /** The scripts core's tools are: each writes or checks what a workflow or a guide says it does. */
-const CORE_TOOLS = ['goldens', 'keymap', 'languages'];
+const CORE_TOOLS = ['goldens', 'keymap', 'languages', 'generate'];
 
 /** `esbuild <source> <flags> --outfile=<bundle> <flags> && node <bundle>`. */
 const BUILD_THEN_NODE =

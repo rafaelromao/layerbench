@@ -29,7 +29,7 @@
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
     "goldens": "esbuild scripts/goldens.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/goldens.mjs --log-level=warning && node dist/goldens.mjs",
-    "generate": "GENERATE=1 vitest run src/generate/run.test.ts",
+    "generate": "esbuild scripts/generate.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/generate.mjs --log-level=warning && node dist/generate.mjs",
     "keymap": "esbuild scripts/keymap.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/keymap.mjs --log-level=warning && node dist/keymap.mjs",
     "languages": "esbuild scripts/languages.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/languages.mjs --log-level=warning && node dist/languages.mjs",
     "roll-bands": "ROLL_BANDS=1 vitest run src/rules/directional-roll-bands.test.ts",
