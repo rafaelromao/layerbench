@@ -4,7 +4,6 @@ import {
   CATEGORY_NAMES,
   type CompiledLayout,
   classifyBand,
-  compileLayout,
   declaredLanguages,
   forRanking,
   freeName,
@@ -85,7 +84,13 @@ import { HeatControls } from './library/HeatControls.js';
 import { useHoldPlace } from './library/hold-place.js';
 import { ImportDialog } from './library/ImportDialog.js';
 import { LayerPreview } from './library/LayerPreview.js';
-import { listKey } from './library/listing.js';
+import {
+  bundledSources,
+  communitySources,
+  compileCustom,
+  listKey,
+  readFailure,
+} from './library/listing.js';
 import {
   type BoardChoice,
   type CategoryChoice,
@@ -518,15 +523,7 @@ export function LibraryView() {
   const navigate = useNavigate();
   const custom = useCollection('layouts');
 
-  const bundled = useMemo(
-    () =>
-      BUNDLED_LAYOUTS.map((layout) => ({
-        id: layout.id ?? layout.name,
-        layout,
-        compiled: compileLayout(layout),
-      })),
-    [],
-  );
+  const bundled = useMemo(() => bundledSources(BUNDLED_LAYOUTS), []);
 
   // Community layouts: those kept in this browser at once, then read afresh each time the Library
   // opens, so one accepted since appears without a deploy.
@@ -536,18 +533,7 @@ export function LibraryView() {
   useEffect(() => {
     refreshCommunity();
   }, []);
-  const community = useMemo(
-    () =>
-      communityLayouts.flatMap((layout) => {
-        try {
-          return [{ id: layout.id as string, layout, compiled: compileLayout(layout) }];
-        } catch {
-          // Each was compiled once when it was read; this only keeps the list safe if one is not.
-          return [];
-        }
-      }),
-    [communityLayouts],
-  );
+  const community = useMemo(() => communitySources(communityLayouts), [communityLayouts]);
 
   // Ranking is on the analysis settings in the link, so it agrees with what Analyze would show; the
   // sample is capped, as twenty-odd layouts are typed one after another, and the status line names
@@ -627,13 +613,7 @@ export function LibraryView() {
       const unreadable = new Map<string, string>();
       for (const [id, got] of read) {
         if (got.status === 'read') layouts.set(id, got.doc);
-        else if (got.status === 'unreadable')
-          unreadable.set(
-            id,
-            got.unreachable
-              ? `It could not be loaded: ${got.why}`
-              : `It cannot be read: ${got.why}`,
-          );
+        else if (got.status === 'unreadable') unreadable.set(id, readFailure(got));
       }
       setCustomLayouts(layouts);
       setCustomUnreadable(unreadable);
@@ -643,19 +623,10 @@ export function LibraryView() {
     };
   }, [custom.entries, storage]);
 
-  const [customCompiled, customUncompiled] = useMemo(() => {
-    const out = new Map<string, CompiledLayout>();
-    const failed = new Map<string, string>();
-    for (const [id, layout] of customLayouts) {
-      try {
-        out.set(id, compileLayout(layout));
-      } catch (e) {
-        // A document that parses but will not compile is listed without its board, saying why.
-        failed.set(id, `It cannot be read: ${e instanceof Error ? e.message : String(e)}`);
-      }
-    }
-    return [out, failed] as const;
-  }, [customLayouts]);
+  const { compiled: customCompiled, failed: customUncompiled } = useMemo(
+    () => compileCustom(customLayouts),
+    [customLayouts],
+  );
 
   // Each layout as it is ranked: typed without the features left out, as the engine types it. The
   // cards draw the layout's keys as written and its combos as typed, as Analyze does.
