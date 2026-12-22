@@ -30,7 +30,7 @@ export interface PredicateContext {
 export type Ngram = Attrs[];
 export type CompiledPredicate = (ngram: Ngram) => boolean;
 
-/** What a rule's own table is read over: the standard one, and the thumb, which it lacks, lowest. */
+/** What a rule's own table is read over: the standard one, with the thumb, which it lacks, last. */
 const DEFAULT_HEIGHT: Record<FingerName, number> = { ...HEIGHT_PREFERENCE, thumb: -1 };
 
 /** `"$global.name"` resolves against the rule set's globals; anything else is a literal. */

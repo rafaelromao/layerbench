@@ -47,7 +47,7 @@ const VERSION = '1';
 const MAX_LAYER = 31;
 
 const INLINE = 'inline:';
-/** How a reference names a community layout. `community/ref.ts` makes and reads such references. */
+/** How a reference names a community layout: this and its id. `community/ref.ts` makes them. */
 export const COMMUNITY_PREFIX = 'community:';
 const PUBLIC_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const INLINE_BLOB = /^[A-Za-z0-9_-]+$/;

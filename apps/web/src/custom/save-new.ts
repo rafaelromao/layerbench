@@ -78,8 +78,8 @@ function stable(value: unknown): string {
 /**
  * Whether two documents say the same, whichever order their keys came in: how a save tried again
  * knows the layout it wrote. A field that is `undefined` is one the document does not have, as JSON
- * has it; the sync's `sameStored` (`storage/same-stored.ts`) takes it for `null`. Where two keys sort
- * as one in a language, their order counts here, which it does not there.
+ * has it; the sync's `sameStored` (`storage/same-stored.ts`) takes it for `null`. Where two keys
+ * sort as one in a language, their order counts here, which it does not there.
  */
 export function sameDocument(a: JsonObject, b: JsonObject): boolean {
   return stable(a) === stable(b);

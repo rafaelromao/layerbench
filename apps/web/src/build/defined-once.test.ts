@@ -5,10 +5,14 @@ import { REPO, sourceFiles } from '../test/module-graph.js';
 
 /**
  * What links people hold, stored documents and the Workers' configuration depend on is spelled in
- * one module of the app and the Workers, which the rest import, and so is what a thrown value reads
- * as. Core imports nothing from outside itself, so what it needs of them it spells again: those
- * modules are listed here, and `contract/deployment.test.ts` holds the addresses among them to the
- * app's. Tests, their helpers and the rehearsals (`*.mjs`) write the values out, as they pin them.
+ * one module of the app and the Workers, which the rest import. Core imports nothing from outside
+ * itself, so what it needs of them it spells again: those modules are listed here, and
+ * `contract/deployment.test.ts` holds the addresses among them to the app's. What a thrown value
+ * reads as is core's, which the app and the Workers import. Tests, their helpers and the rehearsals
+ * (`*.mjs`) write the values out, as they pin them.
+ *
+ * A spelling is looked for in a string, a template and a regular expression, where `/` and `.` are
+ * escaped, and across a line's end, where the formatter breaks it.
  */
 const PLACES = [
   'apps/web/src',
@@ -19,43 +23,43 @@ const PLACES = [
 ];
 
 const SPELLED: [what: string, spelling: RegExp, where: string[]][] = [
-  ['the reference to a custom document', /['"`]custom:/, ['apps/web/src/custom/ref.ts']],
+  ['the reference to a custom document', /['"`/^]custom:/, ['apps/web/src/custom/ref.ts']],
   [
     'the reference to a community layout',
-    /['"`]community:/,
+    /['"`/^]community:/,
     // `community/ref.ts` makes references with the contract's; core's is of a public address.
     ['apps/web/src/contract/share-contract.ts', 'packages/core/src/convention/public-path.ts'],
   ],
   [
     'the reference to a layout carried whole',
-    /['"`]inline:/,
+    /['"`/^]inline:/,
     // Core's is a link the generator prints.
     ['apps/web/src/contract/share-contract.ts', 'packages/core/scripts/generate.ts'],
   ],
   [
     'the reference to a draft of this tab',
-    /['"`]local-draft:/,
+    /['"`/^]local-draft:/,
     ['apps/web/src/layout-session/local-draft.ts'],
   ],
   [
     "the app's address",
-    /layerbench\.github\.io/,
+    /layerbench\\?\.github\\?\.io/,
     ['apps/web/src/contract/deployment.ts', 'packages/core/scripts/generate.ts'],
   ],
   [
     "the landing page's address",
     // The same host has a page of Romak's author, which core's layouts link to.
-    /rafaelromao\.github\.io(?!\/romak)/,
+    /rafaelromao\\?\.github\\?\.io(?!\/romak)/,
     ['apps/web/src/contract/deployment.ts'],
   ],
   [
     'the repository',
-    /rafaelromao\/layerbench/,
+    /rafaelromao\\?\/layerbench/,
     ['apps/web/src/contract/deployment.ts', 'packages/core/src/rules/references.ts'],
   ],
   [
     'what a thrown value reads as',
-    /\b(\w+) instanceof Error \? \1\.message : (?:String\(\1\)|\1\b)/,
+    /\b(\w+) instanceof Error\s+\? \1\.message\s+: (?:String\(\1\)|\1\b)/,
     ['packages/core/src/layout/compile.ts'],
   ],
 ];

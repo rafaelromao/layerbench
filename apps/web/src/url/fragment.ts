@@ -12,6 +12,7 @@ import { isInlineRef } from '../contract/share-contract.js';
  * edge, in both directions: `toFragment` on every address it writes or renders as a link,
  * `fromFragment` on every address it reads, a reload and Back included.
  */
+
 /** The router's address to the browser's: inline layouts leave the query for the fragment. */
 export function toFragment(url: URL): URL {
   // An address with an anchor of its own is the guide's, which carries no layouts.
