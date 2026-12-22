@@ -1,3 +1,4 @@
+import { libraryAction } from '../layouts/library-edit/request.js';
 import { isDocumentId } from '../storage/ids.js';
 import { MAX_TITLE_LENGTH, type PullType, pullTitleProblems } from './pr-title.js';
 
@@ -14,10 +15,11 @@ import { MAX_TITLE_LENGTH, type PullType, pullTitleProblems } from './pr-title.j
  *   delete        fix(library|community): delete <id>
  */
 export type LibraryArea = 'library' | 'community';
-export type LibraryPullAction = 'add' | 'change' | 'delete' | 'promote' | 'update';
+export type LibraryPullAction = 'add' | 'bundle' | 'change' | 'delete' | 'promote' | 'update';
 
 const TYPE_OF: Readonly<Record<LibraryPullAction, PullType>> = {
   add: 'feat',
+  bundle: 'feat',
   promote: 'feat',
   change: 'fix',
   delete: 'fix',
@@ -62,8 +64,9 @@ export function libraryRetitle(
   current: string,
 ): string | null {
   if (current.trim() === '' || pullTitleProblems(current).length === 0) return null;
-  const { action, id } = request;
-  if (action !== 'change' && action !== 'delete' && action !== 'promote') return null;
+  const { id } = request;
+  const action = libraryAction(request.action);
+  if (action === null) return null;
   if (typeof id !== 'string' || !isDocumentId(id)) return null;
   return libraryPull('library', action, id).title;
 }

@@ -74,9 +74,10 @@ describe('libraryRetitle', () => {
     expect(libraryRetitle({ action: 'change', id: 'enthium' }, 'Library: change enthium')).toBe(
       'fix(library): change enthium',
     );
+    // Bundling was called promote then, and until #402.
     expect(
       libraryRetitle({ action: 'promote', id: 'my-layout' }, 'Library: promote my-layout'),
-    ).toBe('feat(library): promote my-layout');
+    ).toBe('feat(library): bundle my-layout');
     expect(libraryRetitle({ action: 'delete', id: 'bird' }, 'Library: delete bird')).toBe(
       'fix(library): delete bird',
     );
@@ -104,7 +105,7 @@ describe('libraryRetitle', () => {
   });
 
   it('is a title the convention accepts, for every action a request has', () => {
-    for (const action of ['change', 'delete', 'promote']) {
+    for (const action of ['change', 'delete', 'bundle', 'promote']) {
       const title = libraryRetitle({ action, id: 'a_b-C-2' }, 'Library: something');
       expect(pullTitleProblems(title as string)).toEqual([]);
     }
