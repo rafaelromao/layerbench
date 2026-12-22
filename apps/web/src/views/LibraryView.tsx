@@ -4,23 +4,13 @@ import {
   CATEGORY_NAMES,
   type CompiledLayout,
   classifyBand,
-  compileLayout,
   declaredLanguages,
   forRanking,
   freeName,
   GEOMETRY_PRESET_IDS,
   getGeometryPreset,
-  homeRowLetters,
   keptInLibrary,
-  LANGUAGE_PROFILES,
-  LAYOUT_CATEGORIES,
   type Layout,
-  type LayoutCategory,
-  languageCovered,
-  languageProfile,
-  languagesToJudge,
-  layoutCategory,
-  layoutLanguageCoverage,
   layoutLanguages,
   NameTakenError,
   nameTaken,
@@ -38,7 +28,6 @@ import {
   useGitHubSession,
 } from '../auth/github-session.js';
 import { refreshCommunity, useCommunity } from '../community/community.js';
-import { communityRef } from '../community/ref.js';
 import { featureList } from '../components/FeatureSwitches.js';
 import { formatValue, qualityBorder } from '../components/format.js';
 import { HeatLegend } from '../components/HeatLegend.js';
@@ -51,12 +40,7 @@ import { customRef } from '../custom/ref.js';
 import { retryingSaver, type SaveOptions } from '../custom/save-new.js';
 import { effectiveHeat, type HeatSource } from '../engine/heat.js';
 import { rankingKey } from '../engine/ranking-memory.js';
-import {
-  compareBy,
-  type LayoutSummary,
-  type SummaryEntry,
-  useSummaries,
-} from '../engine/use-summaries.js';
+import { compareBy, type LayoutSummary, useSummaries } from '../engine/use-summaries.js';
 import { HELP, type HelpTopic, rulerHelp } from '../guide/help.js';
 import { ProposedBadge } from '../proposals/ProposedBadge.js';
 import { forgetProposal, proposalOf } from '../proposals/proposals.js';
@@ -86,46 +70,33 @@ import { useHoldPlace } from './library/hold-place.js';
 import { ImportDialog } from './library/ImportDialog.js';
 import { LayerPreview } from './library/LayerPreview.js';
 import {
-  type BoardChoice,
-  type CategoryChoice,
-  type LanguageChoice,
-  RankFilters,
-  SORTS,
-} from './library/RankFilters.js';
+  boardChoices,
+  bundledSources,
+  categoryChoices,
+  communitySources,
+  compileCustom,
+  type Lacking,
+  type Listed,
+  lackingOf,
+  languageChoices,
+  leftOutOf,
+  listLayouts,
+  noLanguageTicked,
+  poolOf,
+  rankedLayouts,
+  readFailure,
+  shownOf,
+  summaryEntriesOf,
+} from './library/listing.js';
+import { RankFilters, SORTS } from './library/RankFilters.js';
 import { type NewLayoutSpec, newLayout } from './new-layout.js';
 import { SettingsDialog } from './SettingsDialog.js';
 import { textLanguage, textName } from './text-of.js';
 import { useAnalysisSettings } from './useAnalysisSettings.js';
 import { useCorpora } from './useCorpora.js';
 
-/** Where a layout on a board of its own is filed among the boards. */
-const CUSTOM_BOARD = 'custom';
-
-function boardOf(layout: Layout | undefined, preset?: string): string {
-  const id = preset ?? (layout && 'preset' in layout.geometry ? layout.geometry.preset : undefined);
-  return id && GEOMETRY_PRESET_IDS.includes(id) ? id : CUSTOM_BOARD;
-}
-
-function boardLabel(id: string): string {
-  if (id === CUSTOM_BOARD) return 'Other boards';
-  // Every columnar board is split; the prefix only lengthens a list of them.
-  return getGeometryPreset(id).name.replace(/^Split columnar /, '');
-}
-
 /** Characters named on a card before the list is cut short. */
 const MISSING_SHOWN = 5;
-
-/**
- * A language the layout cannot write: the text's, whose letters it skips, or one it says it is for,
- * which is only flagged because on this text it skipped nothing for it. Neither changes its place in
- * the list: that is the sort's alone.
- */
-interface Lacking {
-  language: string;
-  letters: string[];
-  /** Whether the language is the text's, so that the layout skips letters of it. */
-  fromText: boolean;
-}
 
 /**
  * The bands of the two numbers a card shows, as the rule set ranked on gives them, and the part of
@@ -232,65 +203,6 @@ function Ranking({
       )}
     </>
   );
-}
-
-/** A layout as the list shows it, whether it came with the app, from the community, or is custom. */
-interface Listed {
-  /**
-   * What its score is kept under: `b:<id>` for a bundled layout, `m:<id>` for a community one,
-   * `c:<id>` for a custom one.
-   */
-  key: string;
-  name: string;
-  custom: boolean;
-  /** Accepted into the Library from someone else, read from the `layerbench-data` branch. */
-  community: boolean;
-  /** The bundled or community id, or the id it is kept under. */
-  id: string;
-  /** How a link names it: the bundled id, `community:<id>` or `custom:<id>`. */
-  ref: string;
-  /** Missing while a custom document is still being read, or if it will not parse. */
-  layout: Layout | undefined;
-  /** Why a custom document will not open or compile, once it has been read and would not. */
-  unreadable?: string;
-  /** Missing as `layout` is, or if it will not compile. */
-  compiled: CompiledLayout | undefined;
-  /** Author, board and layers, and when a custom one last changed. */
-  meta: string;
-  /** The board's preset id, or `custom`: what the board filter goes by. */
-  board: string;
-  /** Worked out from its keys; missing while a custom document is still being read. */
-  category: LayoutCategory | undefined;
-  /**
-   * The languages it declares, by their profiles' tags, English when it declares none: what the
-   * language filter goes by. Missing while a custom document is still being read.
-   */
-  languages: string[] | undefined;
-  /** The letters on its base layer's home row, what Home row sorts by; missing as `compiled` is. */
-  homeRow: string | undefined;
-}
-
-/** A bundled layout is one that came with the app: neither the user's own nor a community one. */
-const isBundled = (item: Listed) => !item.custom && !item.community;
-
-/** The languages the filter has a box for, in the order of their profiles. */
-const LANGUAGE_TAGS = Object.keys(LANGUAGE_PROFILES);
-
-/**
- * The languages a layout declares that the filter has a box for, by their profiles' tags (`pt-BR` is
- * `pt`), English when it declares none of them: a layout for a language the app has no profile for
- * is counted and filtered as one for English, rather than listed whatever is ticked.
- */
-function filterLanguages(layout: Layout | undefined): string[] | undefined {
-  if (!layout) return undefined;
-  const known = declaredLanguages(layout.languages)
-    .map((tag) => languageProfile(tag)?.tag)
-    .filter((tag): tag is string => tag !== undefined);
-  return declaredLanguages([...new Set(known)]);
-}
-
-function layerCount(n: number): string {
-  return `${n} layer${n === 1 ? '' : 's'}`;
 }
 
 /** One card, the same for every layout; a custom or community one says so. */
@@ -520,15 +432,7 @@ export function LibraryView() {
   const navigate = useNavigate();
   const custom = useCollection('layouts');
 
-  const bundled = useMemo(
-    () =>
-      BUNDLED_LAYOUTS.map((layout) => ({
-        id: layout.id ?? layout.name,
-        layout,
-        compiled: compileLayout(layout),
-      })),
-    [],
-  );
+  const bundled = useMemo(() => bundledSources(BUNDLED_LAYOUTS), []);
 
   // Community layouts: those kept in this browser at once, then read afresh each time the Library
   // opens, so one accepted since appears without a deploy.
@@ -538,18 +442,7 @@ export function LibraryView() {
   useEffect(() => {
     refreshCommunity();
   }, []);
-  const community = useMemo(
-    () =>
-      communityLayouts.flatMap((layout) => {
-        try {
-          return [{ id: layout.id as string, layout, compiled: compileLayout(layout) }];
-        } catch {
-          // Each was compiled once when it was read; this only keeps the list safe if one is not.
-          return [];
-        }
-      }),
-    [communityLayouts],
-  );
+  const community = useMemo(() => communitySources(communityLayouts), [communityLayouts]);
 
   // Ranking is on the analysis settings in the link, so it agrees with what Analyze would show; the
   // sample is capped, as twenty-odd layouts are typed one after another, and the status line names
@@ -629,13 +522,7 @@ export function LibraryView() {
       const unreadable = new Map<string, string>();
       for (const [id, got] of read) {
         if (got.status === 'read') layouts.set(id, got.doc);
-        else if (got.status === 'unreadable')
-          unreadable.set(
-            id,
-            got.unreachable
-              ? `It could not be loaded: ${got.why}`
-              : `It cannot be read: ${got.why}`,
-          );
+        else if (got.status === 'unreadable') unreadable.set(id, readFailure(got));
       }
       setCustomLayouts(layouts);
       setCustomUnreadable(unreadable);
@@ -645,19 +532,10 @@ export function LibraryView() {
     };
   }, [custom.entries, storage]);
 
-  const [customCompiled, customUncompiled] = useMemo(() => {
-    const out = new Map<string, CompiledLayout>();
-    const failed = new Map<string, string>();
-    for (const [id, layout] of customLayouts) {
-      try {
-        out.set(id, compileLayout(layout));
-      } catch (e) {
-        // A document that parses but will not compile is listed without its board, saying why.
-        failed.set(id, `It cannot be read: ${e instanceof Error ? e.message : String(e)}`);
-      }
-    }
-    return [out, failed] as const;
-  }, [customLayouts]);
+  const { compiled: customCompiled, failed: customUncompiled } = useMemo(
+    () => compileCustom(customLayouts),
+    [customLayouts],
+  );
 
   // Each layout as it is ranked: typed without the features left out, as the engine types it. The
   // cards draw the layout's keys as written and its combos as typed, as Analyze does.
@@ -675,81 +553,19 @@ export function LibraryView() {
       typedOnce.current.set(compiled, { off, typed: fresh });
       return fresh;
     };
-    const out = new Map<string, CompiledLayout>();
-    for (const { id, compiled } of bundled) out.set(`b:${id}`, typed(compiled));
-    for (const { id, compiled } of community) out.set(`m:${id}`, typed(compiled));
-    for (const [id, compiled] of customCompiled) out.set(`c:${id}`, typed(compiled));
-    return out;
+    return rankedLayouts(bundled, community, customCompiled, typed);
   }, [bundled, community, customCompiled, without]);
 
-  // Bundled, community and custom layouts are one list, ranked together: a layout of one's own means
-  // something next to the ones it would replace. A community layout is in the category its keys
-  // give it, as one submitted is never standardized.
-  const listed: Listed[] = useMemo(
-    () => [
-      ...bundled.map(({ id, layout, compiled }) => ({
-        key: `b:${id}`,
-        name: layout.name,
-        custom: false,
-        community: false,
-        id,
-        ref: id,
-        layout,
-        compiled,
-        meta: [layout.author, compiled.geometry.id, layerCount(compiled.layers.length)]
-          .filter(Boolean)
-          .join(' · '),
-        board: boardOf(layout),
-        category: layoutCategory(layout),
-        languages: filterLanguages(layout),
-        homeRow: homeRowLetters(compiled),
-      })),
-      ...community.map(({ id, layout, compiled }) => ({
-        key: `m:${id}`,
-        name: layout.name,
-        custom: false,
-        community: true,
-        id,
-        ref: communityRef(id),
-        layout,
-        compiled,
-        meta: [layout.author, compiled.geometry.id, layerCount(compiled.layers.length)]
-          .filter(Boolean)
-          .join(' · '),
-        board: boardOf(layout),
-        category: layoutCategory(layout),
-        languages: filterLanguages(layout),
-        homeRow: homeRowLetters(compiled),
-      })),
-      ...custom.entries.map((entry) => ({
-        key: `c:${entry.id}`,
-        name: entry.name,
-        custom: true,
-        community: false,
-        id: entry.id,
-        ref: customRef(entry.id),
-        layout: customLayouts.get(entry.id),
-        unreadable: customUnreadable.get(entry.id) ?? customUncompiled.get(entry.id),
-        compiled: customCompiled.get(entry.id),
-        meta: [
-          entry.author,
-          entry.geometry,
-          entry.layers ? layerCount(entry.layers) : null,
-          entry.updatedAt ? `updated ${entry.updatedAt.slice(0, 10)}` : null,
-        ]
-          .filter(Boolean)
-          .join(' · '),
-        board: boardOf(customLayouts.get(entry.id), entry.geometry),
-        // One not read yet, or that will not compile, is in no category.
-        category: customCompiled.has(entry.id)
-          ? layoutCategory(customLayouts.get(entry.id) as Layout)
-          : undefined,
-        languages: filterLanguages(customLayouts.get(entry.id)),
-        homeRow: customCompiled.has(entry.id)
-          ? homeRowLetters(customCompiled.get(entry.id) as CompiledLayout)
-          : undefined,
-      })),
-    ],
+  // Bundled, community and custom layouts are one list, ranked together.
+  const listed = useMemo(
+    () =>
+      listLayouts(bundled, community, {
+        entries: custom.entries,
+        layouts: customLayouts,
+        unreadable: customUnreadable,
+        compiled: customCompiled,
+        uncompiled: customUncompiled,
+      }),
     [
       bundled,
       community,
@@ -767,91 +583,38 @@ export function LibraryView() {
   const hideCustom = useSession((s) => s.hideCustom);
   const hideCommunity = useSession((s) => s.hideCommunity);
   const pool = useMemo(
-    () =>
-      listed.filter(
-        (item) =>
-          !(hideBundled && isBundled(item)) &&
-          !(hideCustom && item.custom) &&
-          !(hideCommunity && item.community),
-      ),
+    () => poolOf(listed, { bundled: hideBundled, custom: hideCustom, community: hideCommunity }),
     [listed, hideBundled, hideCustom, hideCommunity],
   );
 
   // Keep the full board list selectable even when the chosen sources have no matching layouts.
   const hiddenBoards = useSession((s) => s.hiddenBoards);
-  const boards: BoardChoice[] = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const item of pool) counts.set(item.board, (counts.get(item.board) ?? 0) + 1);
-    return [...GEOMETRY_PRESET_IDS, CUSTOM_BOARD].map((id) => ({
-      id,
-      label: boardLabel(id),
-      count: counts.get(id) ?? 0,
-    }));
-  }, [pool]);
+  const boards = useMemo(() => boardChoices(pool), [pool]);
   // The categories, each with how many layouts it has, the same way.
   const hiddenCategories = useSession((s) => s.hiddenCategories);
-  const categories: CategoryChoice[] = useMemo(
-    () =>
-      LAYOUT_CATEGORIES.map((id) => ({
-        id,
-        count: pool.filter((item) => item.category === id).length,
-      })),
-    [pool],
-  );
-  const categoryShown = useCallback(
-    (item: Listed) => item.category === undefined || !hiddenCategories.includes(item.category),
-    [hiddenCategories],
-  );
+  const categories = useMemo(() => categoryChoices(pool), [pool]);
   // The languages, each with how many layouts declare it; a layout for two counts in both.
   const hiddenLanguages = useSession((s) => s.hiddenLanguages);
-  const languages: LanguageChoice[] = useMemo(
-    () =>
-      LANGUAGE_TAGS.map((tag) => ({
-        tag,
-        count: pool.filter((item) => item.languages?.includes(tag)).length,
-      })),
-    [pool],
-  );
-  const noLanguage = LANGUAGE_TAGS.every((tag) => hiddenLanguages.includes(tag));
-  // With no language ticked nothing is listed, not even a layout for a language without a box.
-  const languageShown = useCallback(
-    (item: Listed) =>
-      !noLanguage &&
-      (item.languages === undefined ||
-        item.languages.some((tag) => !hiddenLanguages.includes(tag))),
-    [hiddenLanguages, noLanguage],
-  );
+  const languages = useMemo(() => languageChoices(pool), [pool]);
+  const noLanguage = noLanguageTicked(hiddenLanguages);
   const shownListed = useMemo(
     () =>
-      pool.filter(
-        (item) => !hiddenBoards.includes(item.board) && categoryShown(item) && languageShown(item),
-      ),
-    [pool, hiddenBoards, categoryShown, languageShown],
+      shownOf(pool, {
+        boards: hiddenBoards,
+        categories: hiddenCategories,
+        languages: hiddenLanguages,
+      }),
+    [pool, hiddenBoards, hiddenCategories, hiddenLanguages],
   );
   /** Why fewer layouts are listed than there are, for the line under the sort. */
-  const leftOut = [
-    hideBundled && listed.some(isBundled) ? 'without the bundled ones' : '',
-    hideCustom && listed.some((item) => item.custom) ? 'without the custom ones' : '',
-    hideCommunity && listed.some((item) => item.community) ? 'without the community ones' : '',
-    pool.some((item) => !categoryShown(item)) ? 'in the categories chosen' : '',
-    pool.some((item) => !languageShown(item)) ? 'in the languages chosen' : '',
-    pool.some((item) => hiddenBoards.includes(item.board)) ? 'on the boards chosen' : '',
-  ].filter(Boolean);
-  const shownKeys = useMemo(() => new Set(shownListed.map((item) => item.key)), [shownListed]);
-
-  const summaryEntries: SummaryEntry[] = useMemo(
-    () =>
-      [
-        ...bundled.map(({ id, layout }) => ({ key: `b:${id}`, layout })),
-        ...community.map(({ id, layout }) => ({ key: `m:${id}`, layout })),
-        // One that will not compile is still sent, so it fails and shows as unscored.
-        ...custom.entries.map((e) => ({
-          key: `c:${e.id}`,
-          layout: customLayouts.get(e.id) ?? null,
-        })),
-      ].filter((entry) => shownKeys.has(entry.key)),
-    [bundled, community, custom.entries, customLayouts, shownKeys],
+  const leftOut = leftOutOf(
+    listed,
+    pool,
+    { bundled: hideBundled, custom: hideCustom, community: hideCommunity },
+    { boards: hiddenBoards, categories: hiddenCategories, languages: hiddenLanguages },
   );
+
+  const summaryEntries = useMemo(() => summaryEntriesOf(shownListed), [shownListed]);
   // The last ranking on the same settings is what the list opens with.
   const rankingContext = rankingKey(ranking);
   // Nothing is scored until the rule set is read, and a rule set that will not open scores nothing.
@@ -878,29 +641,8 @@ export function LibraryView() {
     [settings.settings, settings.linked.rules],
   );
 
-  // A layout that cannot type letters the corpus's language needs skips them, and says so on its card;
-  // it is not held back for it, the list being in the order of the sort alone. A layout is held to
-  // the languages it says it is for as well, but only flagged for those: one for Spanish without an
-  // ñ is not what it claims, yet on this text it skipped nothing for it.
-  const lacking = useMemo(() => {
-    const out = new Map<string, Lacking>();
-    const fromText = new Set(languagesToJudge(corpusLanguage));
-    const check = (key: string, compiled: CompiledLayout) => {
-      for (const tag of languagesToJudge(corpusLanguage, compiled.layout.languages)) {
-        const coverage = layoutLanguageCoverage(compiled, tag);
-        if (coverage && !languageCovered(coverage)) {
-          out.set(key, {
-            language: coverage.name,
-            letters: coverage.missingRequired,
-            fromText: fromText.has(tag),
-          });
-          return;
-        }
-      }
-    };
-    for (const [key, compiled] of ranked) check(key, compiled);
-    return out;
-  }, [corpusLanguage, ranked]);
+  // What each layout cannot write of the text's language, or of one it says it is for.
+  const lacking = useMemo(() => lackingOf(ranked, corpusLanguage), [corpusLanguage, ranked]);
   // Every layout failing at once means the corpus or rule set is at fault, not the layouts.
   const unscored =
     summaries.size > 0 && [...summaries.values()].every((s) => s.effort === null && s.sfb === null);

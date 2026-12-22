@@ -1,14 +1,10 @@
-import {
-  CATEGORY_NAMES,
-  type CorpusManifest,
-  LANGUAGE_PROFILES,
-  type LayoutCategory,
-} from '@layerbench/core';
+import { CATEGORY_NAMES, type CorpusManifest, LANGUAGE_PROFILES } from '@layerbench/core';
 import { Switch, SwitchGroup } from '../../components/FeatureSwitches.js';
 import type { SortKey } from '../../engine/use-summaries.js';
 import { useSession } from '../../state/session.js';
 import type { Params } from '../../url/params.js';
 import { SettingsFields } from '../AnalysisSelects.js';
+import type { BoardChoice, CategoryChoice, LanguageChoice } from './listing.js';
 
 export const SORTS: [SortKey, string][] = [
   ['effort', 'Effort'],
@@ -16,26 +12,6 @@ export const SORTS: [SortKey, string][] = [
   ['name', 'Name'],
   ['home_row', 'Home row'],
 ];
-
-export interface BoardChoice {
-  id: string;
-  label: string;
-  /** How many listed layouts are on it. */
-  count: number;
-}
-
-export interface CategoryChoice {
-  id: LayoutCategory;
-  /** How many listed layouts are in it. */
-  count: number;
-}
-
-export interface LanguageChoice {
-  /** A tag of `LANGUAGE_PROFILES`. */
-  tag: string;
-  /** How many listed layouts declare it. */
-  count: number;
-}
 
 /**
  * Whether the bundled layouts, the custom ones and the community ones are listed, with how many
