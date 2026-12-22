@@ -1671,8 +1671,9 @@ describe('Renaming a saved layout, signed in', () => {
 
 describe("Renaming a saved layout, as the storage's sync says", () => {
   /**
-   * A layout saved in a store that works, whose sync says the renamed copy is not in the account yet
-   * (`unsent`) or that it is: its answer about the new id alone decides what happens to the old copy.
+   * A layout saved in a store that works, whose sync says the renamed copy is not in the account
+   * yet (`unsent`) or that it is: its answer about the new id alone decides what happens to the old
+   * copy.
    */
   async function renaming(unsent: boolean) {
     const unsentToAccount = vi.fn<Syncing['unsentToAccount']>(

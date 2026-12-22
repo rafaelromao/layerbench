@@ -28,9 +28,6 @@ export function fakeSync(answers: Partial<Syncing> = {}): Syncing {
  * A store in memory that says it syncs, as `sync` does: what a test passes where the app has a
  * composite storage.
  */
-export function syncingStorage(
-  sync: Syncing,
-  id = 'syncing',
-): MemoryStorage & { readonly [SYNCING]: Syncing } {
-  return Object.assign(new MemoryStorage(id), { [SYNCING]: sync });
+export function syncingStorage(sync: Syncing): MemoryStorage & { readonly [SYNCING]: Syncing } {
+  return Object.assign(new MemoryStorage('syncing'), { [SYNCING]: sync });
 }

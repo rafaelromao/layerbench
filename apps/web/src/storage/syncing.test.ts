@@ -44,6 +44,11 @@ describe("a storage's sync", () => {
     expect(syncOf(proxied(new MemoryStorage()))).toBeUndefined();
   });
 
+  it("is nothing for a copy of a composite storage's own members, which is not one", () => {
+    const composite = new CompositeStorage(new MemoryStorage('local'), null);
+    expect(syncOf(Object.assign({}, composite))).toBeUndefined();
+  });
+
   it('is the storage itself for a kind of composite storage', () => {
     class Watched extends CompositeStorage {}
     const watched = new Watched(new MemoryStorage('local'), null);
@@ -72,7 +77,10 @@ describe('where a save goes, as a save says', () => {
   });
 });
 
-/** From the working directory, as the other source-reading tests do: a jsdom module has an http URL. */
+/**
+ * From the working directory, as the other source-reading tests do: a jsdom module has an http
+ * URL.
+ */
 const src = resolve(process.cwd(), 'src');
 
 /** The app's source files, tests left out, relative to `src`. */
