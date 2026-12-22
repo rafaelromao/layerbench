@@ -466,6 +466,16 @@ while every short link already made keeps opening. Inactive short links are remo
 after a year; the regular link remains available if the service is unavailable or the layouts are
 too large for a short link.
 
+Besides its layouts, a short link is stored with your GitHub account's id, the key of the request
+that made it (the one **Retry** sends again), and the days it was made and last opened. Your id and
+the day it was made count your ten links a day; your id and the key let **Retry** get back the link
+already made instead of making a second one; and your id lets whoever runs the service count a day's
+links by account, to look into a burst of them. Whoever opens the link gets its layouts and nothing
+else, never your id. All of it is kept for as long as the link keeps being opened, by anyone: the
+first monthly sweep after the link has gone more than a year without being opened (or, if it never
+was, more than a year since it was made) clears it from the service's database, layouts and id
+together.
+
 JavaScript opens a short link's shared view. Its social preview is the generic LayerBench card, not
 a layout-specific card, and the homepage does not send a server redirect to the shared view.
 
