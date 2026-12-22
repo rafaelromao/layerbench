@@ -6,11 +6,8 @@ import {
   THROTTLE_MARKER,
 } from '../../apps/web/src/contract/events.js';
 import { BUNDLED_IDS } from '../../packages/core/src/layouts/bundled-ids.js';
+import type { RateLimit } from '../rate-limit.js';
 import { type Budget, reserve } from './budget.js';
-
-interface RateLimit {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
-}
 
 export interface AnalyticsEnv {
   BUDGET?: Budget;
