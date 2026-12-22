@@ -27,6 +27,24 @@ const coreModules = sourceFiles(CORE);
 const named = (path: string) => relative(REPO, path);
 const within = (dir: string, path: string) => path.startsWith(dir + sep);
 
+type Edge = [importer: string, imported: string];
+
+/**
+ * The edges found that a list of exceptions lacks, and those it lists that are gone, each named as
+ * a failure names it.
+ */
+function unlisted(found: Edge[], listed: Edge[], list: string): string[] {
+  const say = ([importer, imported]: Edge) => `${importer} imports ${imported}`;
+  const have = new Set(found.map(say));
+  const allowed = new Set(listed.map(say));
+  return [
+    ...[...have].filter((edge) => !allowed.has(edge)).map((edge) => `${edge}, which ${list} lacks`),
+    ...[...allowed]
+      .filter((edge) => !have.has(edge))
+      .map((edge) => `${list} says ${edge}, which it no longer does`),
+  ];
+}
+
 /** The files a module imports; with `runtime`, the ones it loads when it runs. */
 function importedFiles(module: string, runtime: boolean): string[] {
   return importsOf(module, runtime).flatMap((specifier) => {
@@ -100,14 +118,14 @@ const workerEntries = sourceFiles(WORKERS, /^wrangler.*\.jsonc?$/).flatMap((conf
  * What core's index, the page and each Worker load when they run, by entry. The page's graph
  * follows the worker it starts from a URL, the analysis worker.
  */
-describe('what core’s index, the page and the Workers load', () => {
-  const loads = new Map(
-    ['packages/core/src/index.ts', ...pageEntries, ...workerEntries].map((entry) => [
-      entry,
-      runtimeGraph(entry).files,
-    ]),
-  );
+const loads = new Map(
+  ['packages/core/src/index.ts', ...pageEntries, ...workerEntries].map((entry) => [
+    entry,
+    runtimeGraph(entry).files,
+  ]),
+);
 
+describe('what core’s index, the page and the Workers load', () => {
   it('is read from each entry and through what each loads', () => {
     expect([...loads.keys()]).toEqual(
       expect.arrayContaining([
@@ -141,5 +159,49 @@ describe('what core’s index, the page and the Workers load', () => {
         ),
     );
     expect(node).toEqual([]);
+  });
+});
+
+/**
+ * The web app's modules, beside its contract, that the Workers' code imports, by importer: a test
+ * of short links makes its links as the page does.
+ */
+const WORKERS_TAKE: Record<string, string[]> = {
+  'worker/server/sharing.worker.test.ts': [
+    'apps/web/src/url/inline.ts',
+    'apps/web/src/url/snapshot-api.ts',
+  ],
+};
+
+/**
+ * The page and the Workers meet in the web app's contract (`apps/web/src/contract/`), which imports
+ * nothing. The dev server's configuration and a script of the web app run Worker code, but neither
+ * is the page.
+ */
+describe('the page and the Workers', () => {
+  it('meet only in the contract: the page loads no module of the Workers', () => {
+    const taken = pageEntries.flatMap((entry) =>
+      (loads.get(entry) ?? [])
+        .filter((file) => SCRIPT.test(file))
+        .flatMap((file) =>
+          importedFiles(resolve(REPO, file), true)
+            .filter((imported) => within(WORKERS, imported))
+            .map((imported) => `${file} imports ${named(imported)}`),
+        ),
+    );
+    expect(taken).toEqual([]);
+  });
+
+  it('meet only in the contract: the Workers import from the web app only it, types included', () => {
+    const contract = resolve(WEB, 'src/contract');
+    const found = sourceFiles(WORKERS).flatMap((module) =>
+      importedFiles(module, false)
+        .filter((file) => within(WEB, file) && !within(contract, file))
+        .map((file): Edge => [named(module), named(file)]),
+    );
+    const listed = Object.entries(WORKERS_TAKE).flatMap(([importer, modules]) =>
+      modules.map((module): Edge => [importer, module]),
+    );
+    expect(unlisted(found, listed, 'WORKERS_TAKE')).toEqual([]);
   });
 });
