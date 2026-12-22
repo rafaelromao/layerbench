@@ -4,6 +4,7 @@ import { structureHash } from '../analysis/hash.js';
 import { analysisRun, DEFAULT_SETTINGS, loadText } from '../analysis/settings.js';
 import { nodeCorpusLoader } from '../corpus/node-loader.js';
 import { normalizeText } from '../corpus/normalize.js';
+import { oneShotThumb } from '../fixtures/boards.js';
 import { FIXTURE_EN, FIXTURE_PT } from '../fixtures/index.js';
 import { corporaRoot } from '../golden/paths.js';
 import { compileLayout } from '../layout/compile.js';
@@ -597,7 +598,7 @@ describe('rules engine', () => {
   });
 
   it('leaves a trigram with a thumb press out of rolls, alternation and what they are a share of', () => {
-    const piano = compileLayout(bundledLayout('ben-vallack-piano')!);
+    const oneShot = compileLayout(oneShotThumb());
     const ids = ['alternation', 'rolls', 'roll_in'];
     const asFingers: RuleSet = {
       ...layoutsDoc(),
@@ -610,15 +611,15 @@ describe('rules engine', () => {
       ],
     };
     const typed = (word: string) => {
-      const tables = simulate(piano, normalizeText(word, OPTS), OPTS).tables;
+      const tables = simulate(oneShot, normalizeText(word, OPTS), OPTS).tables;
       const ruleSet: RuleSet = {
         ...layoutsDoc(),
         rules: catalogRules().filter((r) => ids.includes(r.id)),
       };
       return {
         trigrams: tables.presses.ngrams('no_space', 'trigram').total,
-        values: evaluate(tables, piano, ruleSet).results.map((r) => r.value),
-        asFingers: evaluate(tables, piano, asFingers).results[0].value,
+        values: evaluate(tables, oneShot, ruleSet).results.map((r) => r.value),
+        asFingers: evaluate(tables, oneShot, asFingers).results[0].value,
       };
     };
     // s, e, t: left, right, left.
@@ -638,10 +639,10 @@ describe('rules engine', () => {
   });
 
   it('counts the finger keys alone in hand balance, not a thumb’s presses', () => {
-    const piano = compileLayout(bundledLayout('ben-vallack-piano')!);
-    const tables = simulate(piano, normalizeText('ev', OPTS), OPTS).tables;
+    const oneShot = compileLayout(oneShotThumb());
+    const tables = simulate(oneShot, normalizeText('ev', OPTS), OPTS).tables;
     for (const preset of [layoutsDoc(), cyanophage()]) {
-      const { results } = evaluate(tables, piano, preset);
+      const { results } = evaluate(tables, oneShot, preset);
       const fingers = results.find((r) => r.id === 'hand_balance')!;
       const all = results.find((r) => r.id === 'total_hand_balance')!;
       // e on the right hand, v on the left, and the right thumb's tap between them.
@@ -724,9 +725,10 @@ describe('rules engine', () => {
       const result = evaluate(tables, qwerty, usage).results.find((r) => r.id === id);
       expect(result?.value, `${id} on ${word}`).toBe(100);
     }
+  });
 
-    // A one-shot tap is a thumb's press too.
-    const piano = compileLayout(bundledLayout('ben-vallack-piano')!);
+  it('leaves a one-shot tap out of home row: it is a thumb’s press too', () => {
+    const oneShot = compileLayout(oneShotThumb());
     const ruleSet: RuleSet = {
       ...layoutsDoc(),
       rules: catalogRules().filter((r) => r.id === 'home_row'),
@@ -734,9 +736,9 @@ describe('rules engine', () => {
     // `ex` is e on the home row, the right thumb's tap onto Alpha 2, and x on the home row there:
     // three presses, two of them a finger's, both on the home row. Counting the tap would read
     // two thirds.
-    const tables = simulate(piano, normalizeText('ex', OPTS), OPTS).tables;
+    const tables = simulate(oneShot, normalizeText('ex', OPTS), OPTS).tables;
     expect(tables.presses.ngrams('no_space', 'unigram').total).toBe(3);
-    expect(evaluate(tables, piano, ruleSet).results[0].value).toBe(100);
+    expect(evaluate(tables, oneShot, ruleSet).results[0].value).toBe(100);
   });
 
   it('divides a rule that names the n-grams it counts over by those alone', () => {

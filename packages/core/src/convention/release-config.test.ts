@@ -45,6 +45,18 @@ const packageFiles = (tree: string) =>
       .filter((path) => existsSync(join(tree, path))),
   );
 
+// The first column of the table headed `| <header> |`: each row's word, or the whole row where it
+// names none, so a row of another shape shows as itself.
+const firstColumn = (doc: string, header: string) => {
+  const lines = doc.split('\n');
+  const at = lines.findIndex((l) => l.startsWith(`| ${header} |`));
+  const words: string[] = [];
+  for (let i = at + 2; at >= 0 && i < lines.length && lines[i].startsWith('|'); i++) {
+    words.push(/^\| `([^`]+)` \|/.exec(lines[i])?.[1] ?? lines[i]);
+  }
+  return words;
+};
+
 describe('a package of the workspace', () => {
   it('is a directory under packages or apps that holds a package.json', () => {
     const tree = mkdtempSync(join(tmpdir(), 'release-config-'));
@@ -102,6 +114,12 @@ describe('the convention and Release Please', () => {
     for (const word of [...PULL_TYPES, ...PULL_SCOPES]) {
       expect(doc, `CONTRIBUTING.md has no table row for \`${word}\``).toContain(`| \`${word}\` |`);
     }
+  });
+
+  it('has a row in those tables for no type or scope a title may not have', () => {
+    const doc = read('CONTRIBUTING.md');
+    expect(firstColumn(doc, 'Type').sort()).toEqual([...PULL_TYPES].sort());
+    expect(firstColumn(doc, 'Scope').sort()).toEqual([...PULL_SCOPES].sort());
   });
 
   it('sets the version of every package, and each is at the manifest', () => {

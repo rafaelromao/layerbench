@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeText } from '../corpus/normalize.js';
+import { oneShotThumb } from '../fixtures/boards.js';
 import type { CompiledLayout } from '../layout/compile.js';
 import { compileLayout } from '../layout/compile.js';
 import { bundledLayout, tapOf } from '../layouts/index.js';
-import { simulate } from '../sim/resolver.js';
+import { explain, simulate } from '../sim/resolver.js';
 import { catalogRule } from './catalog.js';
 import {
   CHORD_EXTRA_SHARE,
@@ -19,7 +20,7 @@ import type { Globals, RuleSet } from './types.js';
 
 const OPTS = { caseMode: 'fold', crossWord: 'reset' } as const;
 const qwerty = compileLayout(bundledLayout('qwerty')!);
-const piano = compileLayout(bundledLayout('ben-vallack-piano')!);
+const oneShot = compileLayout(oneShotThumb());
 
 function effortOf(text: string, globals: Partial<Globals> = {}, layout = qwerty): number {
   const sim = simulate(layout, normalizeText(text, { ...OPTS, textClass: 'letters+digits' }), OPTS);
@@ -74,11 +75,13 @@ describe('effort', () => {
     }
   });
 
-  it('charges the thumb tapped for a layer: Piano types v with its one-shot, then the key', () => {
-    const effort = defaultEffort(piano);
+  it('charges the thumb tapped for a layer: v is a one-shot on a thumb, then the key', () => {
+    const effort = defaultEffort(oneShot);
     expect(effort.R1).toBe(THUMB_EFFORT);
     // One character, two presses: R1 taps Alpha 2, LTR types v there.
-    expect(effortOf('v', {}, piano)).toBeCloseTo(577 * (effort.R1 + effort.LTR), 6);
+    const steps = explain(oneShot, 'v', OPTS).steps.filter((s) => s.kind !== 'hold_release');
+    expect(steps.map((s) => s.key)).toEqual(['R1', 'LTR']);
+    expect(effortOf('v', {}, oneShot)).toBeCloseTo(577 * (effort.R1 + effort.LTR), 6);
   });
 
   it('never charges a space, though a thumb types it', () => {
