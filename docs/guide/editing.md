@@ -407,7 +407,8 @@ ones have the lowest SFB, since the left outer thumb would share a finger with `
 and Enter thumbs are transparent keys. Its number row, its outer columns and its keypad layer are
 past the 34 keys.
 
-The other layouts are their letters and marks alone, as their sources have them, each on the board LayerBench has it on. Their
+The other layouts are their letters and marks alone, as their sources have them, each on the board
+LayerBench has it on. Their
 sources define only their letters, but for Hands Down Neu, whose author's firmware carries the
 Hands Down layers for a later Neu with other letters and thumbs, and Nordrassil, whose author
 publishes the rest of the keymap only outside its repository; Uno's keymap has its digits on a

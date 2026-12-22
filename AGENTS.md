@@ -6,7 +6,8 @@ The title of a pull request into `main` is a Conventional Commits header, `type(
 (`!` before the colon for a breaking change), with a type and a scope from the lists in
 [CONTRIBUTING.md](CONTRIBUTING.md#pull-request-titles); the `pr-title` check fails any other, and
 `main`'s ruleset (`.github/rulesets/main.json`) merges nothing until it passes, by a squash only,
-and a setting of the repository ([CONTRIBUTING.md](CONTRIBUTING.md#merging)) makes the squash take the title alone. Release Please reads the next version and the changelog from it. Name the pull request that way when
+and a setting of the repository ([CONTRIBUTING.md](CONTRIBUTING.md#merging)) makes the squash take
+the title alone. Release Please reads the next version and the changelog from it. Name the pull request that way when
 you open it, with a scope from the list, none if none fits. The pull requests the sign-in server
 opens have their titles written by `libraryPull` (`packages/core/src/convention/library-title.ts`):
 no dialog takes one, and `createPull` refuses a title the rule does not accept. A new part of the
@@ -29,9 +30,9 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   Numbers and Symbols are both held: both inner thumbs, in either order, Symbols' left inner thumb
   holding Numbers there too. Each layer spans at most 34 keys.
 - **A bundled layout is its author's design.** Its definition (`ClassicDef`, in `classic.ts` and
-  `small.ts`, or a document in `documents/`, listed in `documents.ts`, once a change from the app
-  has made it one: see below) writes what its source (its `link`, its author's keymap or firmware)
-  publishes, but
+  `small.ts`, or, for a layout added or changed from the app, a document in `documents/`, listed
+  in `documents.ts`: see below) writes what its source (its `link`, its author's keymap or
+  firmware) publishes, but
   for Romak, whose Numbers and Symbols come from its author's Magic Romak keymap (below): the
   letters and marks of the base layer, the thumbs (a space key on the outer left thumb where the
   source leaves them to a space bar), the combos, and the layers the author's keymap defines past
@@ -57,7 +58,8 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   (`hasDefaultLayers` in `templates.ts`): Hands Down's three are Special by the `z` and `q` on their
   Symbols, a second alpha layer, and their `œu` combo, a macro, and Enthium by the letters on its
   Numbers and its Symbols' macro. Every other layout is its letters and marks alone, as its source
-  has them, on the board LayerBench has it on: Bird's source defines no layer; Uno's keymap has its digits on a number row
+  has them, on the board LayerBench has it on: Bird's source defines no layer; Uno's keymap has its
+  digits on a number row
   and a layer of function keys, which type nothing the analysis counts; Hands Down Neu's author's
   firmware carries the layers of another set of letters; Nordrassil's author publishes the rest of
   the keymap outside its repository. RSTHD's Symbols is its keymap's Special layer; its number row
