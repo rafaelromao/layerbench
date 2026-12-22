@@ -19,7 +19,7 @@ import {
   saveNewLayout,
 } from '../custom/save-new.js';
 import { forgetProposal } from '../proposals/proposals.js';
-import { CompositeStorage } from '../storage/composite.js';
+import { syncOf } from '../storage/syncing.js';
 import type { Drafts } from './drafts.js';
 import { forgetLocalDraft, keepLocalDraft } from './local-draft.js';
 import {
@@ -246,10 +246,7 @@ async function store(
     // The old copy goes only once the new one is safely stored: signed in, a save that was only
     // kept here (the account could not be reached, or held something at that id or name to ask
     // about) leaves the old copy where it is, in the account and here, until the user has dealt with it.
-    if (
-      (storage instanceof CompositeStorage && storage.unsentToAccount('layouts', id)) ||
-      (canRetire && !(await canRetire()))
-    ) {
+    if (syncOf(storage)?.unsentToAccount('layouts', id) || (canRetire && !(await canRetire()))) {
       leftBehind = true;
     } else {
       try {

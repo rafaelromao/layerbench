@@ -9,7 +9,9 @@ import * as analytics from '../analytics/client.js';
 import { setCommunitySource } from '../community/community.js';
 import { proposalOf, recordProposal } from '../proposals/proposals.js';
 import { CompositeStorage } from '../storage/composite.js';
+import type { Syncing } from '../storage/syncing.js';
 import { branchWith, communityDoc } from '../test/community.js';
+import { fakeSync, syncingStorage } from '../test/fake-sync.js';
 import { MemoryLink } from '../test/memory-link.js';
 import { memoryMarks } from '../test/memory-marks.js';
 import { MemoryStorage } from '../test/memory-storage.js';
@@ -1664,6 +1666,46 @@ describe('Renaming a saved layout, signed in', () => {
       leftBehind: false,
     });
     expect(await local.get('layouts', 'mine')).toBeNull();
+  });
+});
+
+describe("Renaming a saved layout, as the storage's sync says", () => {
+  /**
+   * A layout saved in a store that works, whose sync says the renamed copy is not in the account yet
+   * (`unsent`) or that it is: its answer about the new id alone decides what happens to the old copy.
+   */
+  async function renaming(unsent: boolean) {
+    const unsentToAccount = vi.fn<Syncing['unsentToAccount']>(
+      (collection, id) => unsent && collection === 'layouts' && id === 'mine-renamed',
+    );
+    const storage = syncingStorage(fakeSync({ unsentToAccount }));
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    const deleted = vi.spyOn(storage, 'delete');
+    const { s } = session('custom:mine', { storage });
+    return { s, storage, unsentToAccount, deleted, state: await opened(s) };
+  }
+
+  it('keeps the old copy while the sync says the new one is not in the account', async () => {
+    const { s, state, storage, unsentToAccount, deleted } = await renaming(true);
+    expect(await s.save({ ...state.layout, name: 'Mine renamed' })).toMatchObject({
+      ok: true,
+      id: 'mine-renamed',
+      leftBehind: true,
+    });
+    expect(unsentToAccount).toHaveBeenCalledWith('layouts', 'mine-renamed');
+    expect(deleted).not.toHaveBeenCalled();
+    expect(await storage.get('layouts', 'mine')).not.toBeNull();
+  });
+
+  it('deletes the old copy once the sync says the new one is in the account', async () => {
+    const { s, state, storage, unsentToAccount } = await renaming(false);
+    expect(await s.save({ ...state.layout, name: 'Mine renamed' })).toMatchObject({
+      ok: true,
+      id: 'mine-renamed',
+      leftBehind: false,
+    });
+    expect(unsentToAccount).toHaveBeenCalledWith('layouts', 'mine-renamed');
+    expect(await storage.get('layouts', 'mine')).toBeNull();
   });
 });
 
