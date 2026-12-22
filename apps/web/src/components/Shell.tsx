@@ -1,6 +1,7 @@
 import { Link, useLocation, useMatchRoute } from '@tanstack/react-router';
 import { type ReactNode, useCallback, useEffect, useRef } from 'react';
 import { recordRoute } from '../analytics/client.js';
+import { LANDING_URL } from '../contract/deployment.js';
 import { useEngineBusy } from '../engine/client-context.js';
 import { useCarried } from '../state/selection.js';
 import { useSession } from '../state/session.js';
@@ -37,13 +38,6 @@ function useNavSearch(): (to: string) => true | Record<string, string | undefine
     return ANALYZING.has(to) ? carried() : undefined;
   };
 }
-
-/**
- * The landing page: what LayerBench is for, how far to trust it and how it compares. It is a
- * static page published on its own (`docs/site`) rather than a view of the app, so it is an
- * ordinary link.
- */
-const ABOUT = 'https://rafaelromao.github.io/layerbench/';
 
 const THEMES: { value: ThemeChoice; label: string; icon: string }[] = [
   { value: 'system', label: 'Follow the system theme', icon: '◐' },
@@ -161,7 +155,7 @@ function MobileMenu() {
             </li>
           ))}
           <li>
-            <a href={ABOUT} onClick={close}>
+            <a href={LANDING_URL} onClick={close}>
               About
             </a>
           </li>
@@ -223,7 +217,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </li>
             ))}
             <li>
-              <a href={ABOUT}>About</a>
+              <a href={LANDING_URL}>About</a>
             </li>
           </ul>
         </nav>

@@ -7,6 +7,7 @@ import {
   toCanonicalJson,
 } from '@layerbench/core';
 import { create } from 'zustand';
+import { REPOSITORY } from '../contract/deployment.js';
 import { RAW_ORIGIN } from '../import/keymap-url.js';
 
 /**
@@ -21,7 +22,7 @@ import { RAW_ORIGIN } from '../import/keymap-url.js';
  * from, which Import's addresses use too.
  */
 export const COMMUNITY_ORIGIN = RAW_ORIGIN;
-const COMMUNITY_BASE = `${COMMUNITY_ORIGIN}/rafaelromao/layerbench/layerbench-data/community/`;
+const COMMUNITY_BASE = `${COMMUNITY_ORIGIN}/${REPOSITORY}/layerbench-data/community/`;
 
 /** Where community files are read from: a file's name in, its JSON out. */
 export type CommunitySource = (file: string) => Promise<unknown>;

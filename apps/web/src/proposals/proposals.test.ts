@@ -43,6 +43,24 @@ describe('a proposed change, as the browser keeps it', () => {
     );
     expect(pullApi('https://github.com/someone/else/pull/1')).toBeNull();
   });
+
+  it('takes nothing else for the address of one of its pull requests', () => {
+    const pulls = 'https://github.com/rafaelromao/layerbench/pull/';
+    for (const url of [
+      pulls,
+      `${pulls}12/files`,
+      `${pulls}12#discussion`,
+      `${pulls}12\n`,
+      `${pulls}one`,
+      ` ${pulls}12`,
+      'http://github.com/rafaelromao/layerbench/pull/12',
+      'https://githubxcom/rafaelromao/layerbench/pull/12',
+      'https://github.com/rafaelromao/layerbench/issues/12',
+    ]) {
+      expect(pullApi(url), url).toBeNull();
+      expect(readProposal({ ...COLEMAK, url }), url).toBeNull();
+    }
+  });
 });
 
 describe('settling the proposals whose pull requests are done', () => {

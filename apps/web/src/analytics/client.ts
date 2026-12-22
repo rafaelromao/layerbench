@@ -1,3 +1,4 @@
+import { APP_ORIGIN, LANDING_ORIGIN } from '../contract/deployment.js';
 import {
   type AnalyticsEvent,
   type AnalyticsTier,
@@ -120,7 +121,7 @@ export function startAnalytics(publicIds: ReadonlySet<string>): void {
           ? 'unknown'
           : host === 'github.com'
             ? 'github'
-            : ['layerbench.github.io', 'rafaelromao.github.io'].includes(host)
+            : [APP_ORIGIN, LANDING_ORIGIN].some((origin) => new URL(origin).hostname === host)
               ? 'layerbench'
               : 'external';
         track('page_loaded', {

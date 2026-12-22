@@ -1,3 +1,4 @@
+import { APP_ORIGIN, LANDING_ORIGIN } from '../../apps/web/src/contract/deployment.js';
 import {
   EVENT_TIERS,
   MAX_BATCH_BYTES,
@@ -20,8 +21,8 @@ export interface AnalyticsEnv {
 
 const PUBLIC_IDS = new Set(BUNDLED_IDS);
 const SITES = new Map([
-  ['https://layerbench.github.io', 'app'],
-  ['https://rafaelromao.github.io', 'landing'],
+  [APP_ORIGIN, 'app'],
+  [LANDING_ORIGIN, 'landing'],
 ]);
 
 async function readBody(request: Request): Promise<string | null> {

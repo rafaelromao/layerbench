@@ -1,3 +1,4 @@
+import { REPOSITORY } from '../../apps/web/src/contract/deployment.js';
 import { pullTitleProblems } from '../../packages/core/src/convention/pr-title.js';
 
 /**
@@ -8,7 +9,7 @@ import { pullTitleProblems } from '../../packages/core/src/convention/pr-title.j
  */
 
 /** The repository the App is installed on. */
-export const LIBRARY_REPO = 'rafaelromao/layerbench';
+export const LIBRARY_REPO = REPOSITORY;
 
 const API = 'https://api.github.com';
 const USER_AGENT = 'LayerBench';
