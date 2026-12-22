@@ -36,7 +36,7 @@
     "library-edit": "esbuild scripts/library-edit.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/library-edit.mjs --log-level=warning && node dist/library-edit.mjs",
     "library-retitle": "esbuild scripts/library-retitle.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/library-retitle.mjs --log-level=warning && node dist/library-retitle.mjs",
     "community-cleanup": "esbuild scripts/community-cleanup.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/community-cleanup.mjs --log-level=warning && node dist/community-cleanup.mjs",
-    "pr-title": "vitest run src/convention/pr-title-check.test.ts"
+    "pr-title": "esbuild scripts/pr-title.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/pr-title.mjs --log-level=warning && node dist/pr-title.mjs"
   },
   "dependencies": {
     "zod": "^4.6.7"

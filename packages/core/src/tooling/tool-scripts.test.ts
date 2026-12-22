@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { pullTitleFailure } from '../convention/pr-title.js';
 
 // The tool scripts (`pnpm goldens`, `pnpm catalog`, …) are TypeScript files bundled with esbuild and
 // run with Node, as the corpora package's are; none is a test file, so no test writes when the suite
@@ -20,6 +21,7 @@ const CORE_TOOLS = [
   'library-edit',
   'library-retitle',
   'community-cleanup',
+  'pr-title',
 ];
 
 /** `esbuild <source> <flags> --outfile=<bundle> <flags> && node <bundle>`. */
@@ -127,6 +129,29 @@ describe('the tool scripts', () => {
       expect(bundle.warnings).toBe('');
       expect(bundle.status).toBe(0);
       expect(bundle.code.length).toBeGreaterThan(0);
+    });
+  });
+
+  // `.github/workflows/pr-title.yml` reads the exit code; a person reads what it says on stderr.
+  describe('pr-title checks the title in PR_TITLE', () => {
+    const check = (set: Record<string, string> = {}) =>
+      runTool(toolOf('packages/core', 'pr-title'), set);
+
+    it('passes a conventional title, and checks nothing without one', () => {
+      expect(check({ PR_TITLE: 'fix(library): change enthium' })).toEqual({
+        status: 0,
+        stdout: '',
+        stderr: '',
+      });
+      expect(check()).toEqual({ status: 0, stdout: '', stderr: '' });
+    });
+
+    it('fails any other, an empty one included, saying why', () => {
+      const bad = check({ PR_TITLE: 'Fix stuff' });
+      expect(bad.status).toBe(1);
+      expect(bad.stdout).toBe('');
+      expect(bad.stderr).toBe(`${pullTitleFailure('Fix stuff')}\n`);
+      expect(check({ PR_TITLE: '' })).toMatchObject({ status: 1, stdout: '' });
     });
   });
 
