@@ -71,6 +71,14 @@ function errorsShown(): () => string[] {
   return () => error.mock.calls.map(([text]) => text);
 }
 
+/**
+ * Once every tick queued so far, and the timers due now, have run: a navigation a refusal set off,
+ * at once or on a later tick, has reached the router by then.
+ */
+function settled(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 /** Exactly `text`, as a pattern for `toastShown`. */
 function exactly(text: string): RegExp {
   return new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
@@ -149,6 +157,7 @@ describe.each(VIEWS)('A setting changed in $view', ({ route, search, settings, r
     await userEvent.click(space);
     await toastShown(exactly(refusal));
     expect(errors().filter((text) => text === refusal)).toHaveLength(1);
+    await settled();
     expect(page.currentSearch()).toBe(before);
 
     page.back();
@@ -197,6 +206,7 @@ describe('A layout made in the Library, opened in Analyze', () => {
     await create();
     await toastShown(exactly(REFUSAL));
     expect(errors().filter((text) => text === REFUSAL)).toHaveLength(1);
+    await settled();
     expect(page.currentPath()).toBe('/library');
     expect(page.currentSearch()).toBe(new URL(path, window.location.origin).search);
   }, 60_000);

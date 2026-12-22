@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -168,7 +168,8 @@ describe('Updating a search', () => {
       return wrote;
     });
 
-    await Promise.resolve();
+    // Every tick queued so far, and the timers due now, have run: the navigation has not settled.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(answered).toBe(false);
     settle();
     await expect(answer).resolves.toBe(true);
@@ -182,11 +183,12 @@ describe('The cast of a search for the router', () => {
     for (const name of readdirSync(src, { recursive: true, encoding: 'utf8' })) {
       if (!/\.tsx?$/.test(name) || /\.test\.tsx?$/.test(name) || name.startsWith('test/')) continue;
       const count = readFileSync(join(src, name), 'utf8').match(/\bas never\b/g)?.length ?? 0;
-      if (count > 0) casts.set(relative(src, join(src, name)), count);
+      if (count > 0) casts.set(name, count);
     }
-    // Anywhere else a search goes through `writeSearch` or `updateSearch`, or to a call that names
-    // its route, which the router types with no cast. A new cast here is one of those to use.
-    expect(Object.fromEntries(casts)).toEqual({
+    expect(
+      Object.fromEntries(casts),
+      'A search goes through writeSearch or updateSearch (url/navigate.ts), or to a call that names its route, which the router types with no cast',
+    ).toEqual({
       'url/navigate.ts': 1,
       // The link port's own writes of the address (`restore`, `openSaved`, `commitRename`, `write`),
       // left to the link port.

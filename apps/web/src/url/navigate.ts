@@ -25,10 +25,10 @@ function fits(route: BudgetedRoute, search: RawSearch): boolean {
 }
 
 /**
- * The one place a search is handed to the router. Every route reads its search as a `RawSearch`
- * (`router.tsx`), and where a call names its route the router types the search with no cast; here
- * the route is a parameter, which ties the search to no one route, so it is cast. Only the options
- * given are passed on.
+ * Hand a search to the router for a route given as a parameter. Every route reads its search as a
+ * `RawSearch` (`router.tsx`), and where a call names its route the router types the search with no
+ * cast; here the route ties the search to no one route, so it is cast: the app's one cast of a
+ * search outside the link port. Only the options given are passed on.
  */
 function go(
   navigate: Navigate,
