@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { pullTitleFailure } from '../convention/pr-title.js';
@@ -171,4 +171,72 @@ describe('the tool scripts', () => {
       expect(runTool(toolOf('packages/core', name))).toEqual({ status: 0, stdout: '', stderr: '' });
     },
   );
+});
+
+/** The workflows' lines that run something, their comments left out. */
+const WORKFLOW_LINES = readdirSync(`${ROOT}.github/workflows`)
+  .filter((file) => file.endsWith('.yml'))
+  .flatMap((file) => readFileSync(`${ROOT}.github/workflows/${file}`, 'utf8').split('\n'))
+  .filter((line) => !line.trim().startsWith('#'));
+const ROOT_SCRIPTS = JSON.parse(readFileSync(`${ROOT}package.json`, 'utf8')).scripts as Record<
+  string,
+  string
+>;
+
+describe('the workflows', () => {
+  // `pnpm <name>` runs the root's script: a tool's forwards to core's script of the same name.
+  const forwarded = (name: string) =>
+    ROOT_SCRIPTS[name]?.endsWith(`pnpm --filter @layerbench/core run ${name}`) ?? false;
+  const called = [
+    ...new Set(
+      WORKFLOW_LINES.flatMap((line) =>
+        [...line.matchAll(/(?:^|[\s;&|(])pnpm ([a-z][\w:-]*)/g)].map((m) => m[1]),
+      ),
+    ),
+  ];
+
+  it("call core's tools through the root's scripts, which forward to core's", () => {
+    const tools = called.filter(forwarded);
+    expect(tools).toEqual(
+      expect.arrayContaining([
+        'community-cleanup',
+        'goldens',
+        'languages',
+        'library-edit',
+        'library-retitle',
+        'pr-title',
+      ]),
+    );
+    for (const name of tools) expect(toolOf('packages/core', name).name).toBe(name);
+  });
+
+  it("call the web app's scripts by names it has, the catalog its tool", () => {
+    const names = WORKFLOW_LINES.flatMap((line) =>
+      [...line.matchAll(/pnpm --filter @layerbench\/web run ([\w:-]+)/g)].map((m) => m[1]),
+    );
+    expect(names).toContain('catalog');
+    for (const name of names) expect(scriptsOf('apps/web')[name], name).toBeDefined();
+    expect(toolOf('apps/web', 'catalog').name).toBe('catalog');
+  });
+});
+
+describe('the suites', () => {
+  /** The variables the tools ran on, or were gated on, when they were test files. */
+  const GATE =
+    /process\.env(?:\.|\[['"])(?:GOLDENS|KEYMAP|LANGUAGES|GENERATE|LIBRARY_EDIT|CATALOG|ROLL_BANDS|RETITLE_OUT|COMMUNITY_CLEANUP|PR_TITLE)(?!\w)/;
+  const testFiles = (dir: string) =>
+    readdirSync(`${ROOT}${dir}`, { recursive: true, encoding: 'utf8' })
+      .filter((file) => /\.test\.tsx?$/.test(file))
+      .map((file) => `${dir}/${file}`);
+
+  it('run no tool: no script is a test file, and no test reads what a tool ran on', () => {
+    for (const dir of MANIFESTS) {
+      for (const [name, command] of Object.entries(scriptsOf(dir))) {
+        expect(command, `${dir} ${name}`).not.toMatch(/vitest run \S+\.test\.tsx?/);
+      }
+    }
+    const files = [...testFiles('packages/core/src'), ...testFiles('apps/web/src')];
+    expect(files.length).toBeGreaterThan(100);
+    expect(files.filter((file) => GATE.test(readFileSync(`${ROOT}${file}`, 'utf8')))).toEqual([]);
+  });
 });
