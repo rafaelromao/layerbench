@@ -54,7 +54,7 @@ const brokenWhy = (() => {
 /** A custom layout's entry in the index, as storage lists it. */
 const entry = (id: string, extra: Partial<IndexEntry> = {}): IndexEntry => ({
   id,
-  name: `Saved ${id}`,
+  name: `Custom ${id}`,
   updatedAt: '2026-12-01T10:00:00.000Z',
   ...extra,
 });
@@ -148,7 +148,7 @@ describe('the layouts as they are ranked', () => {
   it('keys what `typed` gives for each layout, typing each once', () => {
     const [bundled] = bundledSources([own('Mine', { id: 'same' })]);
     const [community] = communitySources([own('Theirs', { id: 'same' })]);
-    const custom = compileCustom(new Map([['same', own('Saved')]])).compiled;
+    const custom = compileCustom(new Map([['same', own('Custom')]])).compiled;
     const typedFrom = new Map<CompiledLayout, CompiledLayout>();
     const typed = (compiled: CompiledLayout) => {
       expect(typedFrom.has(compiled)).toBe(false);
@@ -289,7 +289,7 @@ describe('the layouts listed', () => {
   describe('a custom layout that cannot be shown whole', () => {
     it('is listed by its entry alone while it is being read', () => {
       const [item] = listLayouts([], [], customDocs([entry('later', { geometry: '3x5+3' })]));
-      expect(item).toMatchObject({ key: 'c:later', name: 'Saved later', board: '3x5+3' });
+      expect(item).toMatchObject({ key: 'c:later', name: 'Custom later', board: '3x5+3' });
       expect(item.layout).toBeUndefined();
       expect(item.compiled).toBeUndefined();
       expect(item.unreadable).toBeUndefined();

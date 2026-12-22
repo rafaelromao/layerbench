@@ -10,10 +10,11 @@ import { LIBRARY, renderRoute } from '../../test/render.js';
 
 /**
  * Each layout the Library lists is typed once, without the features left out of the ranking, and
- * stays the same object while it and those features do: a filter, the sort, a community list that
- * arrives or a custom layout read neither types the others again nor closes the combos dialog on
- * their cards. Scoring types a layout of its own, through `@layerbench/core/analysis`, which this
- * spy does not see; with every board hidden nothing is drawn or scored either.
+ * stays the same object while it and those features do, so that the combos dialog on its card stays
+ * open. These tests count the typings: a filter, the sort, a community list that arrives or a custom
+ * layout read types no other layout again. Scoring types a layout of its own, through
+ * `@layerbench/core/analysis`, which this spy does not see; with every board hidden nothing is drawn
+ * or scored either.
  */
 vi.mock('@layerbench/core', async (importOriginal) => {
   const original = await importOriginal<typeof core>();
@@ -32,7 +33,10 @@ const BUNDLED = core.BUNDLED_LAYOUTS.length;
 /** Every board the filter has a box for, none left to list a layout on. */
 const EVERY_BOARD = [...core.GEOMETRY_PRESET_IDS, 'custom'];
 
-/** Let what was started finish: reads, and the renders they cause. */
+/**
+ * Let one task pass inside `act`: the reads and renders a change sets off at once finish in it, so a
+ * count taken after includes them. Work set off later than that would not be counted.
+ */
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
 /** A small layout of the test's own, under an id. */
