@@ -11,9 +11,6 @@ import {
   getGeometryPreset,
   keptInLibrary,
   type Layout,
-  languageCovered,
-  languagesToJudge,
-  layoutLanguageCoverage,
   layoutLanguages,
   NameTakenError,
   nameTaken,
@@ -78,7 +75,9 @@ import {
   categoryChoices,
   communitySources,
   compileCustom,
+  type Lacking,
   type Listed,
+  lackingOf,
   languageChoices,
   leftOutOf,
   listLayouts,
@@ -98,18 +97,6 @@ import { useCorpora } from './useCorpora.js';
 
 /** Characters named on a card before the list is cut short. */
 const MISSING_SHOWN = 5;
-
-/**
- * A language the layout cannot write: the text's, whose letters it skips, or one it says it is for,
- * which is only flagged because on this text it skipped nothing for it. Neither changes its place in
- * the list: that is the sort's alone.
- */
-interface Lacking {
-  language: string;
-  letters: string[];
-  /** Whether the language is the text's, so that the layout skips letters of it. */
-  fromText: boolean;
-}
 
 /**
  * The bands of the two numbers a card shows, as the rule set ranked on gives them, and the part of
@@ -654,29 +641,8 @@ export function LibraryView() {
     [settings.settings, settings.linked.rules],
   );
 
-  // A layout that cannot type letters the corpus's language needs skips them, and says so on its card;
-  // it is not held back for it, the list being in the order of the sort alone. A layout is held to
-  // the languages it says it is for as well, but only flagged for those: one for Spanish without an
-  // ñ is not what it claims, yet on this text it skipped nothing for it.
-  const lacking = useMemo(() => {
-    const out = new Map<string, Lacking>();
-    const fromText = new Set(languagesToJudge(corpusLanguage));
-    const check = (key: string, compiled: CompiledLayout) => {
-      for (const tag of languagesToJudge(corpusLanguage, compiled.layout.languages)) {
-        const coverage = layoutLanguageCoverage(compiled, tag);
-        if (coverage && !languageCovered(coverage)) {
-          out.set(key, {
-            language: coverage.name,
-            letters: coverage.missingRequired,
-            fromText: fromText.has(tag),
-          });
-          return;
-        }
-      }
-    };
-    for (const [key, compiled] of ranked) check(key, compiled);
-    return out;
-  }, [corpusLanguage, ranked]);
+  // What each layout cannot write of the text's language, or of one it says it is for.
+  const lacking = useMemo(() => lackingOf(ranked, corpusLanguage), [corpusLanguage, ranked]);
   // Every layout failing at once means the corpus or rule set is at fault, not the layouts.
   const unscored =
     summaries.size > 0 && [...summaries.values()].every((s) => s.effort === null && s.sfb === null);

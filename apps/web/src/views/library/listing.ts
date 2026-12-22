@@ -10,8 +10,11 @@ import {
   LAYOUT_CATEGORIES,
   type Layout,
   type LayoutCategory,
+  languageCovered,
   languageProfile,
+  languagesToJudge,
   layoutCategory,
+  layoutLanguageCoverage,
 } from '@layerbench/core';
 import { communityRef } from '../../community/ref.js';
 import { customRef } from '../../custom/ref.js';
@@ -399,4 +402,45 @@ export function leftOutOf(
  */
 export function summaryEntriesOf(shown: readonly Listed[]): SummaryEntry[] {
   return shown.map((item) => ({ key: item.key, layout: item.layout ?? null }));
+}
+
+/**
+ * A language the layout cannot write: the text's, whose letters it skips, or one it says it is for,
+ * which is only flagged because on this text it skipped nothing for it. Neither changes its place in
+ * the list: that is the sort's alone.
+ */
+export interface Lacking {
+  language: string;
+  letters: string[];
+  /** Whether the language is the text's, so that the layout skips letters of it. */
+  fromText: boolean;
+}
+
+/**
+ * The first language each layout, as ranked, cannot write, by its key. A layout that cannot type
+ * letters the corpus's language needs skips them, and says so on its card; it is not held back for
+ * it, the list being in the order of the sort alone. A layout is held to the languages it says it is
+ * for as well, but only flagged for those: one for Spanish without an ñ is not what it claims, yet on
+ * this text it skipped nothing for it.
+ */
+export function lackingOf(
+  ranked: ReadonlyMap<string, CompiledLayout>,
+  corpusLanguage: string | undefined,
+): Map<string, Lacking> {
+  const out = new Map<string, Lacking>();
+  const fromText = new Set(languagesToJudge(corpusLanguage));
+  for (const [key, compiled] of ranked) {
+    for (const tag of languagesToJudge(corpusLanguage, compiled.layout.languages)) {
+      const coverage = layoutLanguageCoverage(compiled, tag);
+      if (coverage && !languageCovered(coverage)) {
+        out.set(key, {
+          language: coverage.name,
+          letters: coverage.missingRequired,
+          fromText: fromText.has(tag),
+        });
+        break;
+      }
+    }
+  }
+  return out;
 }

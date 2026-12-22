@@ -19,6 +19,7 @@ import {
   communitySources,
   compileCustom,
   type Listed,
+  lackingOf,
   languageChoices,
   leftOutOf,
   listKey,
@@ -565,5 +566,37 @@ describe('what is sent to be scored', () => {
       { key: 'c:later', layout: null },
       { key: 'c:bad', layout },
     ]);
+  });
+});
+
+describe('a language a layout cannot write', () => {
+  /** Qwerty's letters, for the languages given: it types no accent, so every one but English fails. */
+  const lackingFor = (corpusLanguage: string | undefined, languages?: string[]) =>
+    lackingOf(new Map([['b:mine', compileLayout(own('Mine', { languages }))]]), corpusLanguage).get(
+      'b:mine',
+    );
+
+  it('is none for a layout that types every letter the text and its own languages need', () => {
+    expect(lackingFor('en')).toBeUndefined();
+    expect(lackingFor('en', ['en'])).toBeUndefined();
+  });
+
+  it('is the text’s language first, its letters said, and that it is the text’s', () => {
+    const lacking = lackingFor('pt', ['es']);
+    expect(lacking).toMatchObject({ language: 'Português', fromText: true });
+    expect(lacking?.letters).toContain('ç');
+    expect(lacking?.letters).not.toContain('ñ');
+  });
+
+  it('is one of a mixed text’s languages that it cannot write', () => {
+    expect(lackingFor('en+pt')).toMatchObject({ language: 'Português', fromText: true });
+  });
+
+  it('is then a language it says it is for, not the text’s, and only the first that fails', () => {
+    expect(lackingFor('en', ['pt'])).toMatchObject({ language: 'Português', fromText: false });
+    expect(lackingFor(undefined, ['es', 'pt'])).toMatchObject({
+      language: 'Español',
+      fromText: false,
+    });
   });
 });
