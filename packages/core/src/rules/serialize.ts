@@ -533,8 +533,3 @@ export function ruleSetFromJson(json: string): RuleSetRead {
 export function ruleSetToJson(ruleSet: RuleSet): string {
   return JSON.stringify(ruleSet);
 }
-
-/** JSON Schema for editors and validation tooling. */
-export function ruleSetJsonSchema(): unknown {
-  return z.toJSONSchema(RuleSetSchema, { target: 'draft-2020-12', unrepresentable: 'any' });
-}
