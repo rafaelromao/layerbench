@@ -9,7 +9,7 @@ import { type AnnealResult, anneal, polish, type Targets } from './anneal.js';
 import { layoutText, toLayout } from './emit.js';
 import { bundledScores, type EngineScore, placeAmong, scoreLayout } from './engine.js';
 import { searchMagic } from './magic.js';
-import { board3x5, CONFIGS, type Design, randomDesign, rng, type Score } from './model.js';
+import { board3x5, CONFIGS, type Design, type DesignScore, randomDesign, rng } from './model.js';
 import { LETTERS, loadSample, type Sample, SYMBOLS } from './tables.js';
 
 /**
@@ -94,7 +94,7 @@ interface Candidate {
   seed: number;
   cap: number;
   design: Design;
-  exact: Score;
+  exact: DesignScore;
   layout: Layout;
   engine: EngineScore;
   magic?: string;
