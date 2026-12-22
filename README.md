@@ -150,7 +150,7 @@ live on the `layerbench-data` branch, kept apart from main:
 
 - `community/<id>.json`: one layout, exactly as LayerBench saves it, named by its id, with an author
   and, optionally, a `link` to where it comes from: what `documentLayout` in
-  `packages/core/src/layouts/documents.ts` checks a bundled document for.
+  `packages/core/src/layouts/document-layouts.ts` checks a bundled document for.
 - `community/index.json`: `{ "layouts": [<id>, …] }`, which
   `.github/workflows/community-index.yml` on that branch writes on every push that changes
   `community/`. It reads only the

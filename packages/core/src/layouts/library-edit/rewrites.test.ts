@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { DOCUMENT_IDS } from '../documents.js';
 import { LibraryRequestRefused } from './request.js';
 import {
   landingAdd,
@@ -180,5 +181,46 @@ describe('the documents module', () => {
       after.indexOf(`./documents/${id}.json`),
     );
     expect(unregisterDocument(unregisterDocument(after, 'zed'), id)).toBe(text);
+  });
+});
+
+/** A documents module that imports its documents and nothing else, as `documents.ts` is. */
+const ONLY_DOCUMENTS = [
+  "import sample from './documents/sample.json' with { type: 'json' };",
+  '',
+  '/** The documents. */',
+  'const DOCUMENTS: Record<string, unknown> = {',
+  '  sample,',
+  '};',
+  '',
+].join('\n');
+
+describe('the documents module, importing nothing but its documents', () => {
+  it('gives up its last document as Biome writes the module, and takes one again', () => {
+    const none = unregisterDocument(ONLY_DOCUMENTS, 'sample');
+    expect(none).toBe(
+      ['/** The documents. */', 'const DOCUMENTS: Record<string, unknown> = {};', ''].join('\n'),
+    );
+    expect(registerDocument(none, 'sample')).toBe(ONLY_DOCUMENTS);
+    expect(registerDocument(none, 'zed')).toBe(
+      [
+        "import zed from './documents/zed.json' with { type: 'json' };",
+        '',
+        '/** The documents. */',
+        'const DOCUMENTS: Record<string, unknown> = {',
+        '  zed,',
+        '};',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('as it is in the repository, takes back every document it gives up', () => {
+    const live = read('documents.ts');
+    const none = DOCUMENT_IDS.reduce((text, id) => unregisterDocument(text, id), live);
+    expect(none).not.toMatch(/^import /m);
+    expect(none).toContain('const DOCUMENTS: Record<string, unknown> = {};');
+    expect(none.startsWith('\n')).toBe(false);
+    expect(DOCUMENT_IDS.reduce((text, id) => registerDocument(text, id), none)).toBe(live);
   });
 });
