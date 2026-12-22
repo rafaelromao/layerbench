@@ -51,7 +51,9 @@ _Avoid_: sync, push, upload
 **Custom document**:
 A layout, rule set or text the user keeps, saved in this browser and, once they sign in, on GitHub
 too, under an id that follows its name. A link names it by `custom:<id>`; where it is not saved it
-does not open, and nothing opens in its place. A link with `saved:<id>` does not open either. What is
+does not open, and nothing opens in its place. A link with `saved:<id>` does not open either. A rule
+set saved with a problem, something it says that would be reported wrongly or could not be counted,
+opens only in Rules, with the problem named, to be fixed; nothing is analyzed on it until it is. What is
 kept beside a custom layout for a proposed change is stored the same way, but is not a custom
 document of its own: nothing opens it.
 _Avoid_: saved document, stored document, saved item

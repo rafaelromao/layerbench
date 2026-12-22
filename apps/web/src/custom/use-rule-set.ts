@@ -1,7 +1,7 @@
 import { getPreset, type RuleSet, type StorageAdapter, stableStringify } from '@layerbench/core';
 import { useEffect, useMemo, useState } from 'react';
 import { useSettled, useStorage } from '../storage/use-storage.js';
-import { type CustomFailure, type CustomRead, customError, readCustom } from './read.js';
+import { type CustomRead, customError, readCustom } from './read.js';
 import { customId } from './ref.js';
 
 /**
@@ -17,7 +17,8 @@ export type RuleSetState = {
   | { status: 'read'; ruleSet: RuleSet }
   | {
       status: 'failed';
-      failure: CustomFailure | { status: 'unreadable'; why: string };
+      /** A faulty set comes `written`, for Rules to open and fix; nothing analyzes it. */
+      failure: Exclude<CustomRead<RuleSet>, { status: 'read' }>;
       error: string;
     }
 );

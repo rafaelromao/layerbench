@@ -151,13 +151,21 @@ export function predicateLeaf(p: ComposerPredicate): Predicate | null {
   }
 }
 
-let customCounter = 0;
+/** The first `custom_<n>` none of `ids` is. */
+function freeId(ids: readonly string[]): string {
+  let n = 1;
+  while (ids.includes(`custom_${n}`)) n++;
+  return `custom_${n}`;
+}
 
-/** Turn the composer form into a rule ready to append to the set. */
-export function buildRule(c: ComposerState): Rule {
+/**
+ * Turn the composer form into a rule ready to append to a set whose rules have `ids`. Without an id
+ * of its own it takes one none of them has.
+ */
+export function buildRule(c: ComposerState, ids: readonly string[] = []): Rule {
   const leaves = c.predicates.map(predicateLeaf).filter((p): p is Predicate => p !== null);
   const where = { [c.combinator]: leaves } as Predicate;
-  const id = c.id.trim() === '' ? `custom_${++customCounter}` : slug(c.id);
+  const id = c.id.trim() === '' ? freeId(ids) : slug(c.id);
   const skip = c.skip === '1-3' ? [1, 2, 3] : Number.parseInt(c.skip, 10);
 
   return {

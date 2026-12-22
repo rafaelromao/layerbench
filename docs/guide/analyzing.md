@@ -622,4 +622,24 @@ of cyanophage's playground, so that the two give comparable numbers. The
 
 The **Composer**, near the bottom of **Rules**, above **JSON**, builds a rule from conditions on a sequence of
 presses (same finger, rows apart, a thumb among them) and a way to count them. The whole vocabulary
-is in the [glossary](../METRICS.md#rule-vocabulary).
+is in the [glossary](../METRICS.md#rule-vocabulary). It does not add a rule with an id the set has
+already, and says which rule has it; a rule given no id takes one the set does not have.
+
+### A rule set with a problem
+
+A rule set that says something LayerBench would report wrongly, or could not count, is refused:
+bounds that do not go up, fewer band names than bands, a stat rule naming a stat LayerBench does not
+compute, two rules with one id, and, in a rule that is on, a skip other than 1, 2 or 3, a key past the
+rule's sequences, or a global of the wrong kind. The [glossary](../METRICS.md#what-a-rule-set-is-refused-for)
+lists them. **Import (replace current)** does not take such a set, and says what is wrong and where.
+**Rules** lists the problems of the set it shows at the top of the page and under each rule, by the
+rule and the field, and **Save** does not save it until they are fixed, so a rule turned on that
+LayerBench could not count, or bounds typed out of order, never reach what is saved.
+
+A rule set saved with one of these problems before they were refused opens in **Rules** as it was
+saved, with its problems listed, and nothing is saved over it. **Analyze**, **Compare** and the
+**Library** say that it needs fixing in **Rules**, and give no numbers for it until it is saved fixed.
+To fix a problem: correct the bounds under **Bands (upper bounds)**, which also drops band names that
+no longer reach every band; remove either of two rules with one id; turn off or remove a rule
+LayerBench could not count; remove a stat rule whose stat LayerBench does not compute; or
+**Export current**, correct the JSON and **Import (replace current)**. Then **Save** it.
