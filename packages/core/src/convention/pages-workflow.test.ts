@@ -69,7 +69,7 @@ const REFUSED: [string, string][] = [
   ['a trailing slash', 'https://layerbench.github.io/'],
   ['a path', 'https://layerbench.github.io/app'],
   ['a #', 'https://layerbench.github.io#top'],
-  ['a query', 'https://layerbench.github.io?a=b'],
+  ['a query', 'https://layerbench.github.io?app'],
   ['a space', 'https://layerbench.github.io x'],
   ['a double quote', 'https://layerbench.github.io"'],
   ['a single quote', "https://layerbench.github.io'"],
