@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import type { StorageAdapter } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
 import { fakeSync, syncingStorage } from '../test/fake-sync.js';
@@ -67,5 +69,40 @@ describe('where a save goes, as a save says', () => {
   it("is where a storage's sync reaches, for a fake too", () => {
     expect(saveDestination(syncingStorage(fakeSync({ reachesRemote: true })))).toBe('github');
     expect(saveDestination(syncingStorage(fakeSync({ reachesRemote: false })))).toBe('local');
+  });
+});
+
+/** From the working directory, as the other source-reading tests do: a jsdom module has an http URL. */
+const src = resolve(process.cwd(), 'src');
+
+/** The app's source files, tests left out, relative to `src`. */
+function sources(dir = src): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return sources(path);
+    return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [relative(src, path)] : [];
+  });
+}
+
+/** A source's code without its comments: prose that names a check is not one. */
+const code = (path: string) =>
+  readFileSync(join(src, path), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '');
+
+/**
+ * What a storage can do past storing is asked of its sync, which a fake can give: no code outside
+ * the composite storage's own module asks whether a storage is one.
+ */
+describe('asking whether a storage syncs', () => {
+  it("is asking for its sync, outside the composite storage's own module", () => {
+    const read = sources();
+    expect(read).toContain('layout-session/session.ts');
+    expect(read).toContain('storage/use-storage.tsx');
+    const asking = read.filter(
+      (path) =>
+        path !== 'storage/composite.ts' && /\binstanceof\s+CompositeStorage\b/.test(code(path)),
+    );
+    expect(asking).toEqual([]);
   });
 });
