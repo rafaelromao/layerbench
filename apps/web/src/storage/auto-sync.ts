@@ -2,8 +2,8 @@ import { COLLECTIONS, type StorageAdapter } from '@layerbench/core';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { toast } from '../state/toasts.js';
-import { CompositeStorage, CopyUpError } from './composite.js';
-import type { Conflict, CopiedUp, Removed, Syncing } from './syncing.js';
+import { CopyUpError } from './composite.js';
+import { type Conflict, type CopiedUp, type Removed, type Syncing, syncOf } from './syncing.js';
 import { type Missing, type Unsynced, unsynced } from './unsynced.js';
 
 /** Where sending this browser's documents to the gists stands. */
@@ -666,12 +666,9 @@ export function AutoSync({
   login?: string | null;
   onRemoved?: (removed: Removed[]) => void;
 }): null {
-  useEffect(
-    () =>
-      storage instanceof CompositeStorage
-        ? startAutoSync(storage, unsynced, {}, login, onRemoved)
-        : undefined,
-    [storage, login, onRemoved],
-  );
+  useEffect(() => {
+    const sync = syncOf(storage);
+    return sync ? startAutoSync(sync, unsynced, {}, login, onRemoved) : undefined;
+  }, [storage, login, onRemoved]);
   return null;
 }
