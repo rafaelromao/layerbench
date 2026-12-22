@@ -27,8 +27,6 @@ export {
   boardFromKeys,
   boardFromPreset,
   letterWeights,
-  type Placement,
-  placeKeys,
   presetOrder,
   presetsWithKeys,
   type ResolvedBoard,
@@ -42,4 +40,4 @@ export {
   type KdOrtho,
   KeymapDrawerError,
 } from './keymap-drawer/types.js';
-export { colsThumbsNotation, drawerOrder, exportKeymapDrawer } from './keymap-drawer/writing.js';
+export { colsThumbsNotation, exportKeymapDrawer } from './keymap-drawer/writing.js';

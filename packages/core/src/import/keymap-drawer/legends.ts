@@ -152,7 +152,7 @@ const GLYPH_LEGENDS: Record<string, string> = {
 
 function glyphLegend(legend: string): string {
   const name = /^\$\$(.+)\$\$$/.exec(legend.trim())?.[1];
-  return (name && GLYPH_LEGENDS[name]) || legend;
+  return (name && lookUp(GLYPH_LEGENDS, name)) || legend;
 }
 
 /** The accent each character a drawing names a dead key by stands for: `dead "` is a diaeresis. */

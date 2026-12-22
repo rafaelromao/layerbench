@@ -12,7 +12,7 @@ import type { KdDocument } from './types.js';
 
 // ------------------------------------------------------------------ placing keys on the model
 
-export interface Placement {
+interface Placement {
   hand: Hand;
   row: Row;
   col: number;
@@ -69,7 +69,7 @@ function columnsByX(idx: number[], keys: PhysicalKey[]): number[][] {
  * On other boards, weights favor the three rows with the most letters.
  * Positions that do not fit come back as null.
  */
-export function placeKeys(
+function placeKeys(
   keys: PhysicalKey[],
   weights: number[] = [],
 ): {
