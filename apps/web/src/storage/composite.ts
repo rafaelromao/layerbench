@@ -20,6 +20,7 @@ import {
   type Removed,
   SYNCING,
   type Syncing,
+  syncOf,
 } from './syncing.js';
 import { type Unsynced, unsynced } from './unsynced.js';
 
@@ -1198,5 +1199,5 @@ export class CompositeStorage implements StorageAdapter, Syncing {
 
 /** Configured save destination, not confirmation that remote synchronization completed. */
 export function saveDestination(storage: StorageAdapter): 'github' | 'local' {
-  return storage instanceof CompositeStorage && storage.reachesRemote ? 'github' : 'local';
+  return syncOf(storage)?.reachesRemote ? 'github' : 'local';
 }

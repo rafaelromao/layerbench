@@ -2,7 +2,7 @@ import type { StorageAdapter } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
 import { fakeSync, syncingStorage } from '../test/fake-sync.js';
 import { MemoryStorage } from '../test/memory-storage.js';
-import { CompositeStorage } from './composite.js';
+import { CompositeStorage, saveDestination } from './composite.js';
 import { GistAdapter } from './gist.js';
 import { IndexedDbAdapter } from './indexeddb.js';
 import { syncOf } from './syncing.js';
@@ -51,5 +51,21 @@ describe("a storage's sync", () => {
   it('is what a store says it is, so a fake can stand in', () => {
     const sync = fakeSync();
     expect(syncOf(syncingStorage(sync))).toBe(sync);
+  });
+});
+
+describe('where a save goes, as a save says', () => {
+  it('is the account for a composite storage signed in, and this browser otherwise', () => {
+    const local = new MemoryStorage('local');
+    expect(saveDestination(new CompositeStorage(local, new MemoryStorage('github')))).toBe(
+      'github',
+    );
+    expect(saveDestination(new CompositeStorage(local, null))).toBe('local');
+    expect(saveDestination(new MemoryStorage())).toBe('local');
+  });
+
+  it("is where a storage's sync reaches, for a fake too", () => {
+    expect(saveDestination(syncingStorage(fakeSync({ reachesRemote: true })))).toBe('github');
+    expect(saveDestination(syncingStorage(fakeSync({ reachesRemote: false })))).toBe('local');
   });
 });
