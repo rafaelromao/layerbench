@@ -1,5 +1,12 @@
 import { CYANOPHAGE_EFFORT_SCALE, THUMB_EFFORT } from './effort.js';
-import type { Bands, Direction, Family, Predicate, Rule } from './types.js';
+import {
+  type Bands,
+  type Direction,
+  type Family,
+  HEIGHT_PREFERENCE,
+  type Predicate,
+  type Rule,
+} from './types.js';
 
 /**
  * Where the colour of cyanophage's per-finger SFB bar saturates: `red = 128 + 6000 * share`, clamped
@@ -163,7 +170,6 @@ export const FINGER_PRESSES: Predicate = {
   all: [NO_THUMBS, { none: [{ any_key_kind: 'space' }] }],
 };
 const NO_CHORDS: Predicate = { is_chord: false };
-const HEIGHT_PREF = { middle: 3, ring: 2, pinky: 1, index: 0 } as const;
 const SCISSOR_WEIGHT = { adjacent_fingers: 1.0, non_adjacent_fingers: 0.5 };
 
 function rule(id: string, label: string, family: Family, attrs: Partial<Rule>): Rule {
@@ -307,7 +313,7 @@ export function bigramRules(): Rule[] {
       description:
         'Two rows apart with the finger that prefers being higher below the other (adjacent fingers weigh 1, others 0.5).',
       ngram: { n: 2, skip: 0 },
-      params: { finger_height_preference: HEIGHT_PREF },
+      params: { finger_height_preference: HEIGHT_PREFERENCE },
       where: scissorWhere(2),
       weight: SCISSOR_WEIGHT,
       aggregate: 'percent_of_ngrams',
@@ -317,7 +323,7 @@ export function bigramRules(): Rule[] {
     rule('hsb', 'Half scissor bigrams', 'bigram', {
       description: 'One row apart with the finger that prefers being higher below the other.',
       ngram: { n: 2, skip: 0 },
-      params: { finger_height_preference: HEIGHT_PREF },
+      params: { finger_height_preference: HEIGHT_PREFERENCE },
       where: scissorWhere(1),
       weight: SCISSOR_WEIGHT,
       aggregate: 'percent_of_ngrams',
@@ -374,14 +380,14 @@ export function skipgramRules(): Rule[] {
     }),
     rule('fss', 'Full scissor skipgrams', 'skipgram', {
       ngram: { n: 2, skip: 1 },
-      params: { finger_height_preference: HEIGHT_PREF },
+      params: { finger_height_preference: HEIGHT_PREFERENCE },
       where: scissorWhere(2),
       weight: SCISSOR_WEIGHT,
       aggregate: 'percent_of_ngrams',
     }),
     rule('hss', 'Half scissor skipgrams', 'skipgram', {
       ngram: { n: 2, skip: 1 },
-      params: { finger_height_preference: HEIGHT_PREF },
+      params: { finger_height_preference: HEIGHT_PREFERENCE },
       where: scissorWhere(1),
       weight: SCISSOR_WEIGHT,
       aggregate: 'percent_of_ngrams',

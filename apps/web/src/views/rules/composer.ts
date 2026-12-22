@@ -1,5 +1,5 @@
 import type { Aggregate, Family, FingerName, Globals, Predicate, Rule } from '@layerbench/core';
-import { slug } from '@layerbench/core';
+import { HEIGHT_PREFERENCE, slug } from '@layerbench/core';
 
 /** How a predicate's value is entered. */
 export type WidgetKind =
@@ -166,7 +166,7 @@ export function buildRule(c: ComposerState, ids: readonly string[] = []): Rule {
     source: 'ngram',
     ngram: { n: Number.parseInt(c.n, 10) as 1 | 2 | 3, skip },
     // Scissor-style predicates read this table, so a composed rule gets the standard one.
-    params: { finger_height_preference: { middle: 3, ring: 2, pinky: 1, index: 0 } },
+    params: { finger_height_preference: { ...HEIGHT_PREFERENCE } },
     where,
     aggregate: c.aggregate,
     score: { weight: parseNumber(c.weight, 0) },

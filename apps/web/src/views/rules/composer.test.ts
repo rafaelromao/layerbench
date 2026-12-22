@@ -102,6 +102,19 @@ describe('composing a rule', () => {
     expect(buildRule({ ...composer, skip: '2' }).ngram?.skip).toBe(2);
   });
 
+  it('writes how high each finger prefers to be, as the scissors that come with the app do', () => {
+    const rule = buildRule(composer);
+    // The thumb is left to the engine, and the order is how the set's JSON shows it.
+    expect(JSON.stringify(rule.params)).toBe(
+      '{"finger_height_preference":{"middle":3,"ring":2,"pinky":1,"index":0}}',
+    );
+    const scissor = getPreset('layouts_doc').rules.find((r) => r.id === 'fsb');
+    expect(JSON.stringify(scissor?.params)).toBe(JSON.stringify(rule.params));
+    expect(rule.params?.finger_height_preference).not.toBe(
+      buildRule(composer).params?.finger_height_preference,
+    );
+  });
+
   it('produces a rule the engine can actually evaluate', () => {
     const compiled = compileLayout(bundledLayout('qwerty')!);
     const text = 'the quick brown fox jumps over the lazy dog '.repeat(40);

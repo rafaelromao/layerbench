@@ -81,6 +81,13 @@ export interface BandResult {
   goodness?: number;
 }
 
+/**
+ * How high each finger prefers to sit, the middle finger highest: the table a scissor rule carries.
+ * It has no thumb, so a rule set's document says nothing of one; the engine takes a thumb as lowest
+ * (`predicates.ts`).
+ */
+export const HEIGHT_PREFERENCE = { middle: 3, ring: 2, pinky: 1, index: 0 } as const;
+
 export const DEFAULT_GLOBALS: Globals = {
   universe: 'no_space',
   cross_word: 'reset',
