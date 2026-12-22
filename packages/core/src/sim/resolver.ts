@@ -1,5 +1,4 @@
-import { keyDistance } from '../geometry/distance.js';
-import { FINGERS, type Finger } from '../geometry/types.js';
+import type { Finger } from '../geometry/types.js';
 import type { CompiledLayout } from '../layout/compile.js';
 import { shiftKeysOffered } from '../layout/keys.js';
 import {
@@ -13,15 +12,9 @@ import {
   modsMet,
   type TypingPathEntry,
 } from '../layout/types.js';
-import { recordPresses } from '../presses/press-log.js';
 import { chordEffort, cyanophageEffort } from '../rules/effort.js';
-import type {
-  FingerTravel,
-  RunStats,
-  SimulationStats,
-  SimulationTables,
-  WordTrace,
-} from '../tables/tables.js';
+import type { SimulationTables } from '../tables/tables.js';
+import { Accumulator, type Coverage } from './accumulator.js';
 import { type ActivatorCandidate, discoverActivators, standInPeers } from './activators.js';
 import {
   type Choosable,
@@ -102,39 +95,14 @@ interface WordSlot extends Choosable {
   options: KeyEvent[];
 }
 
-export interface Coverage {
-  unproducible: Map<string, number>;
-  softDropped: Map<string, number>;
-  excludedByCase: string[];
-}
+export { findHomeKeys } from './accumulator.js';
+export type { Coverage };
 
 export interface SimulationResult {
   tables: SimulationTables;
   coverage: Coverage;
   events?: KeyEvent[];
   producers: ProducerIndex;
-}
-
-export function findHomeKeys(compiled: CompiledLayout): Record<Finger, number> {
-  const home = {} as Record<Finger, number>;
-  for (const f of FINGERS) {
-    let best = -1;
-    let bestScore = Infinity;
-    compiled.keys.forEach((k, i) => {
-      if (k.finger !== f) return;
-      let score: number;
-      if (k.thumb)
-        score = k.col; // innermost thumb is the resting thumb key
-      else score = (k.home ? 0 : 10) + Math.abs(k.row - 1);
-      if (score < bestScore) {
-        bestScore = score;
-        best = i;
-      }
-    });
-    if (best < 0 && f.endsWith('T')) best = compiled.spaceKey;
-    home[f] = best;
-  }
-  return home;
 }
 
 /**
@@ -220,30 +188,13 @@ export class Simulator {
    */
   private readonly doubledWays: readonly DoubledWay[] | null;
 
-  // accumulation
-  private readonly presses = recordPresses();
-  private readonly runs: RunStats = {
-    handRuns: [],
-    handStrings: new Map(),
-    fingerRuns: [],
-    layerRuns: [],
-  };
-  private readonly words = new Map<string, WordTrace>();
-  private readonly travel: FingerTravel;
-  private readonly homeKeys: Record<Finger, number>;
-  private readonly lastFingerPos: Record<Finger, number>;
-  private readonly lastFingerPosWord: Record<Finger, number>;
-  private readonly stats: SimulationStats;
-  private runHand: 'L' | 'R' | 'both' | null = null;
-  private runLen = 0;
-  private runLabels: string[] = [];
-  private runFinger: Finger | null = null;
-  private runFingerLen = 0;
-  private runLayer = -1;
-  private runLayerLen = 0;
-  private curWord: string[] = [];
-  private curWordKeys: number[] = [];
-  private curWordPresses = 0;
+  /**
+   * Where the presses go once their keys are chosen: the press log and the other tables, gathered
+   * as the text is typed. It is told where each word ends, and chooses nothing.
+   */
+  private readonly accumulator: Accumulator;
+
+  // the word waiting
   /**
    * The word being typed, kept until it ends: its presses enter the tables then, in the order they
    * were made, once each key a choice was left to is chosen (`commitWord`).
@@ -253,10 +204,6 @@ export class Simulator {
   private readonly wordKeys: number[] = [];
   /** The word's presses that another key could make. */
   private readonly slots: WordSlot[] = [];
-  readonly events: KeyEvent[] = [];
-  private readonly collectEvents: boolean;
-  private readonly softSymbols: Set<string>;
-  readonly coverage: Coverage;
 
   constructor(
     readonly compiled: CompiledLayout,
@@ -277,13 +224,11 @@ export class Simulator {
       options.repeatPolicy ??
       (compiled.layout.repeatPolicy?.doubledLetters === 'tapTwice' ? 'tap_twice' : 'repeat_key');
     this.doubledWays = options.repeatPolicy ? null : compiled.doubledWays;
-    this.collectEvents = options.collectEvents ?? false;
-    this.softSymbols = new Set(options.softSymbols ?? ['?', '!']);
-    this.coverage = {
-      unproducible: new Map(),
-      softDropped: new Map(),
-      excludedByCase: this.index.excludedByCase.map((p) => p.id),
-    };
+    this.accumulator = new Accumulator(
+      compiled,
+      options,
+      this.index.excludedByCase.map((p) => p.id),
+    );
     for (const [sym, entries] of Object.entries(
       options.typingPaths ?? compiled.layout.typingPaths ?? {},
     )) {
@@ -303,34 +248,6 @@ export class Simulator {
       chordEffort(p.members.map((m) => effort[compiled.keys[m].id] ?? 1)),
     );
     this.measure = pressMeasure(compiled, pressEffort);
-    this.homeKeys = findHomeKeys(compiled);
-    this.lastFingerPos = { ...this.homeKeys };
-    this.lastFingerPosWord = { ...this.homeKeys };
-    const zero = () => Object.fromEntries(FINGERS.map((f) => [f, 0])) as Record<Finger, number>;
-    this.travel = {
-      continuous: zero(),
-      resetAtWord: zero(),
-      usage: zero(),
-      byKey: { continuous: [], resetAtWord: [] },
-    };
-    this.stats = {
-      symbols: 0,
-      words: 0,
-      keystrokes: 0,
-      space_presses: 0,
-      layer_taps: 0,
-      one_shot_activations: 0,
-      wasted_one_shots: 0,
-      hold_presses: 0,
-      chords: 0,
-      macro_presses: 0,
-      adaptive_presses: 0,
-      adaptive_trigger_hits: 0,
-      repeat_presses: 0,
-      per_layer: compiled.layers.map(() => 0),
-      unproducible: this.coverage.unproducible,
-      soft_dropped: this.coverage.softDropped,
-    };
   }
 
   // ---------------------------------------------------------------- planning
@@ -1078,112 +995,7 @@ export class Simulator {
     return out;
   }
 
-  // ------------------------------------------------------------ accumulation
-
-  private commit(events: KeyEvent[], isSpace: boolean): void {
-    const c = this.compiled;
-    for (const ev of events) {
-      if (this.collectEvents) this.events.push(ev);
-      if (ev.kind === 'hold_release') continue;
-      const st = this.stats;
-      st.keystrokes++;
-      st.per_layer[ev.layer] = (st.per_layer[ev.layer] ?? 0) + 1;
-      if (ev.kind === 'hold_press') st.hold_presses++;
-      if (ev.kind === 'chord') st.chords++;
-      if (ev.keyKind === 'layer_tap') st.layer_taps++;
-      if (ev.leafKind === 'sl') st.one_shot_activations++;
-      if (ev.wastedOneShot) st.wasted_one_shots++;
-      if (ev.leafKind === 'macro') st.macro_presses++;
-      // A chord counts as the kind of key its binding acted as, for adaptive keys and repeats. Layer
-      // taps stay the keys' own: that statistic counts a combo as a combo (see presses/layer-taps).
-      const acts = ev.actsAs ?? ev.keyKind;
-      if (acts === 'adaptive') {
-        st.adaptive_presses++;
-        if (ev.producerKind === 'adaptive') st.adaptive_trigger_hits++;
-      }
-      if (acts === 'repeat') st.repeat_presses++;
-      if (ev.keyKind === 'space') st.space_presses++;
-      const id = this.presses.press(ev, ev.keyKind === 'space' || isSpace ? 'with_space' : 'both');
-      const pos = c.positions[ev.pos];
-      // finger travel & usage, by finger and by the key the finger went to
-      const byKey = this.travel.byKey;
-      byKey.continuous[id] ??= pos.members.map(() => 0);
-      byKey.resetAtWord[id] ??= pos.members.map(() => 0);
-      pos.members.forEach((member, slot) => {
-        const key = c.keys[member];
-        const f = key.finger;
-        this.travel.usage[f]++;
-        const prev = this.lastFingerPos[f];
-        if (prev >= 0) {
-          const d = keyDistance(c.keys[prev], key, 'euclid') ?? 0;
-          this.travel.continuous[f] += d;
-          byKey.continuous[id][slot] += d;
-        }
-        this.lastFingerPos[f] = member;
-        const prevW = this.lastFingerPosWord[f];
-        if (prevW >= 0) {
-          const d = keyDistance(c.keys[prevW], key, 'euclid') ?? 0;
-          this.travel.resetAtWord[f] += d;
-          byKey.resetAtWord[id][slot] += d;
-        }
-        this.lastFingerPosWord[f] = member;
-      });
-      if (ev.keyKind === 'space' || isSpace) continue;
-      this.curWordKeys.push(id);
-      this.curWordPresses++;
-      // same-hand runs
-      const hand = pos.hand;
-      if (hand === this.runHand && hand !== 'both') {
-        this.runLen++;
-        this.runLabels.push(ev.label);
-      } else {
-        this.flushHandRun();
-        this.runHand = hand;
-        this.runLen = hand === 'both' ? 0 : 1;
-        this.runLabels = [ev.label];
-      }
-      const finger = pos.fingers.length === 1 ? pos.fingers[0] : null;
-      if (finger !== null && finger === this.runFinger) this.runFingerLen++;
-      else {
-        this.flushFingerRun();
-        this.runFinger = finger;
-        this.runFingerLen = finger === null ? 0 : 1;
-      }
-      if (ev.layer === this.runLayer) this.runLayerLen++;
-      else {
-        this.flushLayerRun();
-        this.runLayer = ev.layer;
-        this.runLayerLen = 1;
-      }
-    }
-  }
-
-  private flushHandRun(): void {
-    if (this.runLen > 0) {
-      this.runs.handRuns[this.runLen] = (this.runs.handRuns[this.runLen] ?? 0) + 1;
-      if (this.runLen >= 4) {
-        const s = this.runLabels.join('');
-        this.runs.handStrings.set(s, (this.runs.handStrings.get(s) ?? 0) + 1);
-      }
-    }
-    this.runLen = 0;
-    this.runLabels = [];
-    this.runHand = null;
-  }
-
-  private flushFingerRun(): void {
-    if (this.runFingerLen > 0)
-      this.runs.fingerRuns[this.runFingerLen] = (this.runs.fingerRuns[this.runFingerLen] ?? 0) + 1;
-    this.runFingerLen = 0;
-    this.runFinger = null;
-  }
-
-  private flushLayerRun(): void {
-    if (this.runLayerLen > 0 && this.runLayer > 0)
-      this.runs.layerRuns[this.runLayerLen] = (this.runs.layerRuns[this.runLayerLen] ?? 0) + 1;
-    this.runLayerLen = 0;
-    this.runLayer = -1;
-  }
+  // -------------------------------------------------------- the word waiting
 
   /** Keep a token's presses with the word they belong to, noting the ones another key could make. */
   private addToWord(events: KeyEvent[]): void {
@@ -1220,41 +1032,17 @@ export class Simulator {
         this.word[slot.event] = slot.options[pick[j]];
       });
     }
-    this.commit(this.word, false);
+    this.accumulator.commit(this.word, false);
     this.word.length = 0;
     this.wordKeys.length = 0;
     this.slots.length = 0;
   }
 
+  /** The word ends, at a space or, `hard`, where a symbol nothing types breaks the text. */
   private wordBoundary(hard: boolean): void {
     // Before anything else: the word's own presses are what it ends on.
     this.commitWord();
-    if (this.curWord.length) {
-      const w = this.curWord.join('');
-      const t = this.words.get(w);
-      if (t) t.count++;
-      else
-        this.words.set(w, {
-          word: w,
-          count: 1,
-          presses: this.curWordPresses,
-          keys: this.curWordKeys.slice(),
-        });
-      this.stats.words++;
-    }
-    this.curWord = [];
-    this.curWordKeys = [];
-    this.curWordPresses = 0;
-    if (this.options.crossWord === 'reset' || hard) {
-      this.presses.boundary('no_space');
-      this.flushHandRun();
-      this.flushFingerRun();
-      this.flushLayerRun();
-    }
-    if (hard) {
-      this.presses.boundary('with_space');
-    }
-    for (const f of FINGERS) this.lastFingerPosWord[f] = this.homeKeys[f];
+    this.accumulator.boundary(hard);
   }
 
   // ------------------------------------------------------------------ driver
@@ -1617,7 +1405,7 @@ export class Simulator {
       m.recomputeMask();
       // Try releasing planner holds first, then fall back to a raw press (counts as space anyway).
       const rel = this.releaseHolds();
-      this.commit(rel, false);
+      this.accumulator.commit(rel, false);
       events = m.perform({ type: 'tap', pos: spaceKey });
       for (const e of events) {
         if (e.symbols === ' ') continue;
@@ -1627,7 +1415,7 @@ export class Simulator {
       }
     }
     for (const e of events) if (e.symbols === ' ') e.keyKind = 'space';
-    this.commit(events, true);
+    this.accumulator.commit(events, true);
   }
 
   run(stream: string): SimulationResult {
@@ -1657,7 +1445,7 @@ export class Simulator {
       if (g === ' ') {
         this.wordBoundary(false);
         this.typeSpace();
-        this.presses.symbol('with_space');
+        this.accumulator.space();
         i += 1;
         continue;
       }
@@ -1668,11 +1456,7 @@ export class Simulator {
         if (spaced && !this.together(token)) continue;
         if (this.typeToken(token)) {
           const n = spaced ? len - 1 : len;
-          this.curWord.push(spaced ? token.slice(0, -1) : token);
-          for (let k = 0; k < n; k++) {
-            this.presses.symbol('both');
-          }
-          this.stats.symbols += n;
+          this.accumulator.typed(spaced ? token.slice(0, -1) : token, n);
           symbols += n;
           i = next;
           typed = true;
@@ -1680,15 +1464,13 @@ export class Simulator {
           // is counted with space only, as every space is.
           if (spaced) {
             this.wordBoundary(false);
-            this.presses.symbol('with_space');
+            this.accumulator.space();
           }
           break;
         }
       }
       if (!typed) {
-        const soft = this.softSymbols.has(g);
-        const map = soft ? this.coverage.softDropped : this.coverage.unproducible;
-        map.set(g, (map.get(g) ?? 0) + 1);
+        this.accumulator.untyped(g);
         this.wordBoundary(true);
         symbols += 1;
         i += g.length;
@@ -1696,20 +1478,8 @@ export class Simulator {
     }
     this.wordBoundary(false);
     // The last word is in; holds still down come up after it.
-    this.commit(this.releaseHolds(), false);
-    const tables: SimulationTables = {
-      presses: this.presses.seal(),
-      runs: this.runs,
-      words: this.words,
-      travel: this.travel,
-      stats: this.stats,
-    };
-    return {
-      tables,
-      coverage: this.coverage,
-      events: this.collectEvents ? this.events : undefined,
-      producers: this.index,
-    };
+    this.accumulator.commit(this.releaseHolds(), false);
+    return { ...this.accumulator.finish(), producers: this.index };
   }
 }
 
