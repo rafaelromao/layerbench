@@ -1,9 +1,11 @@
 # Snapshot sharing Worker
 
 The sign-in Worker also serves LayerBench's share API: it stores the layouts of an Analyze view or
-a Compare pair, never the analysis settings, so a six-character link can stand for them. The public
-link is always `https://layerbench.github.io/?share=<id>`; Pages opens it in the browser. Static
-aliases, previews, ordinary Pages routes and regular long links do not use D1.
+a Compare pair, never the analysis settings, so a six-character link can stand for them. In
+production the public link is always `https://layerbench.github.io/?share=<id>`; Pages opens it in
+the browser. Static aliases, previews, ordinary Pages routes and regular long links do not use D1.
+On [staging](../README.md#staging) the Worker is another one, with a database of its own, and its
+links open there.
 
 The browser's snapshot sharing feature is separately disabled by default. Set
 `VITE_SNAPSHOT_SHARING_ENABLED=true` only in a Pages build after the production Worker has been
@@ -455,6 +457,10 @@ D1/Worker failures fail closed. Do not widen these envelopes without rerunning
 the measurements and checking account usage.
 
 ### Staging check
+
+The checks here, and the rehearsal above, run on Workers made by hand for them, not on the
+[staging environment](../README.md#staging), whose Worker is `layerbench-staging-auth`: they block
+sharing, fill quotas and seed rows, which would be in the way of a branch being tried there.
 
 [`staging-check.mjs`](staging-check.mjs) runs the behaviour checks against an isolated
 Worker; its header says how to call it. Give that Worker its own name, D1 database,

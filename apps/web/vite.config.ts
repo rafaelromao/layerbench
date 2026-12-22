@@ -10,13 +10,11 @@ import { type AuthEnv, handleAuth } from './src/server/github-auth.js';
 import staticRoutes from './static-routes.json' with { type: 'json' };
 
 /**
- * Where the sign-in server is when it is not the page's own origin: the Worker on its own domain
- * (`worker/`). Read from the same place Vite reads the page's `import.meta.env`, so the policy and
- * the page cannot disagree. It becomes part of the policy, so it must be an https origin and nothing
- * more; unset (or empty, as an unset CI variable is) on the dev server, whose middleware below
- * answers on the page's own origin.
+ * An origin the build is given, read from the same place Vite reads the page's `import.meta.env`, so
+ * the configuration and the page cannot disagree. It must be an https origin and nothing more; unset,
+ * or empty as an unset CI variable is, it is none.
  */
-function authOriginFrom(value: string | undefined): string {
+function originFrom(name: string, value: string | undefined): string {
   if (!value) return '';
   let origin: string | null = null;
   try {
@@ -26,7 +24,7 @@ function authOriginFrom(value: string | undefined): string {
   }
   if (origin !== value || !value.startsWith('https://')) {
     throw new Error(
-      `VITE_AUTH_ORIGIN must be an https origin such as https://auth.example.com, not "${value}"`,
+      `${name} must be an https origin such as https://auth.example.com, not "${value}"`,
     );
   }
   return value;
@@ -213,7 +211,12 @@ function githubAuth(): Plugin {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, import.meta.dirname, 'VITE_');
-  const authOrigin = authOriginFrom(env.VITE_AUTH_ORIGIN);
+  // Where the sign-in server is when it is not the page's own origin: the Worker on its own domain
+  // (`worker/`). It becomes part of the policy. Unset on the dev server, whose middleware above
+  // answers on the page's own origin.
+  const authOrigin = originFrom('VITE_AUTH_ORIGIN', env.VITE_AUTH_ORIGIN);
+  // Only the page reads this one (`share-decision.ts`); it is checked here, before it is built in.
+  originFrom('VITE_PUBLIC_ORIGIN', env.VITE_PUBLIC_ORIGIN);
   const collector =
     mode === 'production' && env.VITE_ANALYTICS_ENABLED === 'true' ? env.VITE_ANALYTICS_ORIGIN : '';
   if (mode === 'production' && env.VITE_ANALYTICS_ENABLED === 'true' && !collector)

@@ -1,0 +1,208 @@
+name: staging
+
+# Puts one revision of this repository on staging, on request: the app with its catalog, at
+# https://layerbench-staging.rafaelromao.workers.dev, and the sign-in and sharing Worker beside it
+# (README → Staging). There is one staging, and it has whatever was deployed last. Nothing of
+# production waits for it or is written by it.
+#
+# Cloudflare's token covers the whole account, production's Workers included. So the revision is
+# built in a job that holds no secret, and deployed by one that runs main's scripts and none of the
+# revision's code. Staging's names, database and origin come from main too (`worker/staging.mjs`).
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The branch, tag or full commit of this repository to put on staging.
+        type: string
+        required: true
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+env:
+  WRANGLER: wrangler@4.173.1
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      app: ${{ steps.revisions.outputs.app }}
+    steps:
+      # The revision is asked for in `ref`; the workflow itself, and the environment, are main's.
+      - if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run this workflow from main, and name the revision to stage in ref."
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          # The history says which branches and tags have the revision.
+          fetch-depth: 0
+          persist-credentials: false
+      # GitHub gives a fork's commit by its hash too, and a pull request's by its ref, which the
+      # checkout keeps under refs/remotes/pull: only branches and tags of this repository count.
+      - env:
+          REF: ${{ inputs.ref }}
+        run: |
+          if [ -z "$(git for-each-ref --contains HEAD refs/remotes/origin refs/tags)" ]; then
+            echo "::error::No branch or tag of this repository has $REF. Push it to a branch here first."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: main
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: layerbench-data
+          path: data
+          persist-credentials: false
+      - id: revisions
+        run: |
+          echo "app=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "data=$(git -C data rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          # This run is main's, whose cache production's build restores, so a staged revision's
+          # install is not saved there. Off by name, as the action caches by itself when it is not.
+          # It is no wall: code that means harm could still reach that cache from this job, so
+          # stage a revision that would be trusted on main (README, Staging).
+          package-manager-cache: false
+      - id: names
+        run: node main/worker/staging.mjs names >> "$GITHUB_OUTPUT"
+      - run: pnpm install --frozen-lockfile
+      # The cards are drawn with DejaVu Sans, as in site.yml.
+      - run: sudo apt-get install -y --no-install-recommends fonts-dejavu-core fontconfig
+      - run: pnpm build
+        env:
+          VITE_AUTH_ORIGIN: ${{ steps.names.outputs.auth }}
+          VITE_PUBLIC_ORIGIN: ${{ steps.names.outputs.site }}
+          VITE_SNAPSHOT_SHARING_ENABLED: 'true'
+          VITE_BUILD_COMMIT: ${{ steps.revisions.outputs.app }}
+      - env:
+          SITE: ${{ steps.names.outputs.site }}
+        run: |
+          grep -rqF "$SITE" apps/web/dist/assets ||
+            echo "::warning::This revision does not know staging's address: Share gives production's public links. Merge main into it to change that."
+      - run: pnpm --filter @layerbench/web run catalog
+        env:
+          PREVIEW_DIST: ${{ github.workspace }}/apps/web/dist
+          PREVIEW_OUT: ${{ runner.temp }}/handed/site
+          PREVIEW_DATA: ${{ github.workspace }}/data
+          PREVIEW_URL: ${{ steps.names.outputs.site }}
+          PREVIEW_APP_REVISION: ${{ steps.revisions.outputs.app }}
+          PREVIEW_DATA_REVISION: ${{ steps.revisions.outputs.data }}
+      # A dry run bundles the Worker and uploads nothing; the migrations go with it. In one file, as
+      # an artifact takes no name with a colon, which the community layouts' pages have.
+      - run: |
+          pnpm dlx "$WRANGLER" deploy --dry-run --outdir "$RUNNER_TEMP/handed/worker" -c worker/wrangler.jsonc
+          cp -R worker/migrations "$RUNNER_TEMP/handed/migrations"
+          tar -czf "$RUNNER_TEMP/staging.tgz" -C "$RUNNER_TEMP/handed" site worker migrations
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staging
+          path: ${{ runner.temp }}/staging.tgz
+          retention-days: 1
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: staging
+      url: ${{ steps.names.outputs.site }}
+    steps:
+      - env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID" || {
+            echo "::error::Give the staging environment the secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID first: README, Staging."
+            exit 1
+          }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: staging
+          path: ${{ runner.temp }}/artifact
+      # The revision made this: it is unpacked where it can replace no script of main's, and
+      # `staging.mjs render` refuses anything in it but files and folders.
+      - run: |
+          mkdir "$RUNNER_TEMP/handed"
+          tar -xzf "$RUNNER_TEMP/artifact/staging.tgz" -C "$RUNNER_TEMP/handed"
+      # Fetched before any step has the token; the steps below run this copy.
+      - run: pnpm dlx "$WRANGLER" --version
+      - id: names
+        run: node worker/staging.mjs names >> "$GITHUB_OUTPUT"
+      - id: database
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DATABASE: ${{ steps.names.outputs.database }}
+        run: |
+          set -euo pipefail
+          look_up() { pnpm dlx "$WRANGLER" d1 list --json | node worker/staging.mjs database-id; }
+          id=$(look_up)
+          if [ -z "$id" ]; then
+            pnpm dlx "$WRANGLER" d1 create "$DATABASE"
+            id=$(look_up)
+          fi
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - env:
+          DATABASE_ID: ${{ steps.database.outputs.id }}
+          STAGING_CLIENT_ID: ${{ vars.STAGING_CLIENT_ID }}
+        run: |
+          node worker/staging.mjs render "$DATABASE_ID" "$RUNNER_TEMP/handed" "$RUNNER_TEMP/config"
+          echo "CONFIG=$RUNNER_TEMP/config" >> "$GITHUB_ENV"
+      - env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          DATABASE: ${{ steps.names.outputs.database }}
+        run: pnpm dlx "$WRANGLER" d1 migrations apply "$DATABASE" --remote -c "$CONFIG/auth.json"
+      # The Worker keeps its secrets from one deployment to the next. Nobody needs to know the key
+      # sessions are sealed with, so it is made here, once.
+      - env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          STAGING_CLIENT_SECRET: ${{ secrets.STAGING_CLIENT_SECRET }}
+        run: |
+          pnpm dlx "$WRANGLER" deploy -c "$CONFIG/auth.json"
+          set -euo pipefail
+          secrets=$(pnpm dlx "$WRANGLER" secret list -c "$CONFIG/auth.json")
+          has_key=$(jq -n 'input | if type == "array" then any(.[]; .name == "SESSION_SECRET") else error("not a list") end' <<< "$secrets")
+          if [ "$has_key" = false ]; then
+            openssl rand -base64 32 | pnpm dlx "$WRANGLER" secret put SESSION_SECRET -c "$CONFIG/auth.json"
+          fi
+          if [ -n "$STAGING_CLIENT_SECRET" ]; then
+            printf '%s' "$STAGING_CLIENT_SECRET" |
+              pnpm dlx "$WRANGLER" secret put GITHUB_CLIENT_SECRET -c "$CONFIG/auth.json"
+          fi
+      - env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm dlx "$WRANGLER" deploy -c "$CONFIG/site.json"
+      - env:
+          REVISION: ${{ needs.build.outputs.app }}
+          SITE: ${{ steps.names.outputs.site }}
+        run: |
+          set -euo pipefail
+          node worker/staging-smoke.mjs "$REVISION" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "$SITE" >> "$GITHUB_STEP_SUMMARY"

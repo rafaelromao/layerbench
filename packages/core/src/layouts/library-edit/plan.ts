@@ -1,7 +1,7 @@
 import { GOLDEN_LAYOUTS } from '../../golden/set.js';
 import { compileLayout } from '../../layout/compile.js';
 import { isDocumentId } from '../../storage/ids.js';
-import { documentLayout } from '../documents.js';
+import { documentLayout } from '../document-layouts.js';
 import { pruneUnused, removeDef } from './code.js';
 import { keptInLibrary, type LibraryRequest, LibraryRequestRefused } from './request.js';
 import {

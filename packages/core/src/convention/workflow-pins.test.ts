@@ -16,6 +16,7 @@ const EXPECTED_WORKFLOWS = [
   'pr-title.yml',
   'release-please.yml',
   'site.yml',
+  'staging.yml',
 ];
 
 function actionsIn(workflow: string) {

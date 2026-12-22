@@ -193,9 +193,13 @@ export function registerDocument(text: string, id: string): string {
   const path = (line: string) => /from '([^']+)'/.exec(line)?.[1] ?? '';
   const documents = imports.filter((i) => path(lines[i]).startsWith('./documents/'));
   const last = documents.at(-1) ?? imports.at(-1);
-  if (last === undefined) throw new LibraryRequestRefused('documents.ts imports nothing');
-  const after = documents.find((i) => path(lines[i]) > `./documents/${id}.json`);
-  lines.splice(after ?? importEnd(lines, last) + 1, 0, ...importLines(name, id));
+  if (last === undefined) {
+    // Its last document gone, the module imports nothing: the import opens it, set apart.
+    lines.splice(0, 0, ...importLines(name, id), '');
+  } else {
+    const after = documents.find((i) => path(lines[i]) > `./documents/${id}.json`);
+    lines.splice(after ?? importEnd(lines, last) + 1, 0, ...importLines(name, id));
+  }
   const [, end] = block(lines, DOCUMENTS_OPEN, '};', 'DOCUMENTS');
   lines.splice(end, 0, entryLine(name, id));
   return lines.join('\n');
@@ -213,6 +217,8 @@ export function unregisterDocument(text: string, id: string): string {
     `the import of ${id}`,
   );
   lines.splice(open, importEnd(lines, open) - open + 1);
+  // The module's only import gone, so is the blank line that set it apart, as Biome would.
+  if (open === 0 && lines[0] === '') lines.splice(0, 1);
   const [start, end] = block(lines, DOCUMENTS_OPEN, '};', 'DOCUMENTS');
   lines.splice(onlyLine(lines, entryLine(name, id), start, end, `the entry of ${id}`), 1);
   // The last one gone, the object is written empty, as Biome would.

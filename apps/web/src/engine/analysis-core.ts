@@ -1,25 +1,12 @@
+// By its parts, not the root entry: that one builds every bundled layout when it loads.
 import {
   type AnalysisSettings,
   analysisKey,
   analysisPlan,
   analysisRun,
   analyzeSteps,
-  type CompiledLayout,
-  type Corpus,
-  type CorpusLoader,
-  type CorpusManifest,
-  compileLayout,
-  corpusFromDoc,
-  corpusSampleFacts,
-  corpusToDoc,
-  customCorpus,
-  enumerateProducers,
-  explain,
-  type FeatureKind,
   keyStats,
-  type LayoutJson,
   loadText,
-  parseLayout,
   type Report,
   ReportCache,
   reevaluate,
@@ -27,7 +14,24 @@ import {
   relabelSwap,
   structureHash,
   typedLayout,
-} from '@layerbench/core';
+} from '@layerbench/core/analysis';
+import {
+  type Corpus,
+  type CorpusLoader,
+  type CorpusManifest,
+  corpusFromDoc,
+  corpusSampleFacts,
+  corpusToDoc,
+  customCorpus,
+} from '@layerbench/core/corpus';
+import {
+  type CompiledLayout,
+  compileLayout,
+  type FeatureKind,
+  type LayoutJson,
+  parseLayout,
+} from '@layerbench/core/layout';
+import { enumerateProducers, explain } from '@layerbench/core/sim';
 import type {
   AnalyzeRequest,
   CorpusFactsDTO,
