@@ -2087,7 +2087,7 @@ const MetricFamilies = memo(function MetricFamilies({
   return (
     <Collapsible id="analyze.numbers" title="Numbers" className="lb-edit-results">
       <div className="space-y-4 min-w-0">
-        <FamilyFilter />
+        <FamilyFilter numbers={report.results} />
         {METRIC_FAMILIES.map(([family, title]) => {
           const results = report.results.filter((r) => r.family === family);
           if (results.length === 0 || !shown(family)) return null;
