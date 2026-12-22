@@ -198,13 +198,18 @@ export function runtimeGraph(entry: string): { files: string[]; packages: string
 /** Folders of no source of the repository's own: installed packages, builds, test output, assets. */
 const NOT_SOURCE = new Set(['node_modules', 'dist', 'public', 'test-results', 'playwright-report']);
 
-/** Every module under a folder, by its full path; hidden folders and those above are passed over. */
-export function sourceFiles(dir: string): string[] {
+/**
+ * Every module under a folder, or every file whose name `pattern` matches, by its full path;
+ * hidden folders and those above are passed over.
+ */
+export function sourceFiles(dir: string, pattern = SCRIPT): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
     if (entry.isDirectory())
-      return entry.name.startsWith('.') || NOT_SOURCE.has(entry.name) ? [] : sourceFiles(path);
-    return entry.isFile() && SCRIPT.test(entry.name) ? [path] : [];
+      return entry.name.startsWith('.') || NOT_SOURCE.has(entry.name)
+        ? []
+        : sourceFiles(path, pattern);
+    return entry.isFile() && pattern.test(entry.name) ? [path] : [];
   });
 }
 

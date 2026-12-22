@@ -1,7 +1,15 @@
 import { readFileSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { cyclesOf, importsOf, REPO, resolved, sourceFiles } from '../test/module-graph.js';
+import {
+  cyclesOf,
+  importsOf,
+  REPO,
+  resolved,
+  runtimeGraph,
+  SCRIPT,
+  sourceFiles,
+} from '../test/module-graph.js';
 
 /**
  * The boundaries between the repository's parts, read from the imports their modules hold. Each
@@ -10,6 +18,8 @@ import { cyclesOf, importsOf, REPO, resolved, sourceFiles } from '../test/module
  */
 
 const CORE = resolve(REPO, 'packages/core');
+const WEB = resolve(REPO, 'apps/web');
+const WORKERS = resolve(REPO, 'worker');
 /** Every module of core, its tests included. */
 const coreModules = sourceFiles(CORE);
 
@@ -48,7 +58,9 @@ describe("core's modules", () => {
       importsOf(module, false).flatMap((specifier) => {
         const target = resolved(module, specifier);
         if ('file' in target)
-          return within(CORE, target.file) ? [] : [`${named(module)} imports ${named(target.file)}`];
+          return within(CORE, target.file)
+            ? []
+            : [`${named(module)} imports ${named(target.file)}`];
         const name = target.package
           .split('/')
           .slice(0, target.package.startsWith('@') ? 2 : 1)
@@ -71,5 +83,63 @@ describe("core's modules", () => {
       ]),
     );
     expect(cyclesOf(edges).map((cycle) => cycle.join(' → '))).toEqual([]);
+  });
+});
+
+/** The page's entries: the module scripts its HTML loads. */
+const pageEntries = [
+  ...readFileSync(join(WEB, 'index.html'), 'utf8').matchAll(/<script\b[^>]*\bsrc="\/([^"]+)"/g),
+].map((m) => named(join(WEB, m[1])));
+/** Each Worker's entry: the `main` of a Wrangler configuration. */
+const workerEntries = sourceFiles(WORKERS, /^wrangler.*\.jsonc?$/).flatMap((config) => {
+  const main = /"main"\s*:\s*"([^"]+)"/.exec(readFileSync(config, 'utf8'));
+  return main ? [named(resolve(dirname(config), main[1]))] : [];
+});
+
+/**
+ * What core's index, the page and each Worker load when they run, by entry. The page's graph
+ * follows the worker it starts from a URL, the analysis worker.
+ */
+describe('what core’s index, the page and the Workers load', () => {
+  const loads = new Map(
+    ['packages/core/src/index.ts', ...pageEntries, ...workerEntries].map((entry) => [
+      entry,
+      runtimeGraph(entry).files,
+    ]),
+  );
+
+  it('is read from each entry and through what each loads', () => {
+    expect([...loads.keys()]).toEqual(
+      expect.arrayContaining([
+        'apps/web/src/main.tsx',
+        'worker/auth.ts',
+        'worker/analytics/index.ts',
+      ]),
+    );
+    expect(loads.get('apps/web/src/main.tsx')).toEqual(
+      expect.arrayContaining([
+        'apps/web/src/engine/analysis.worker.ts',
+        'packages/core/src/index.ts',
+      ]),
+    );
+    expect(loads.get('worker/auth.ts')).toEqual(
+      expect.arrayContaining([
+        'packages/core/src/layouts/library-edit/request.ts',
+        'packages/core/src/golden/set.ts',
+      ]),
+    );
+  });
+
+  it('holds no module of core that imports Node', () => {
+    const node = [...loads].flatMap(([entry, files]) =>
+      files
+        .filter((file) => file.startsWith('packages/core/') && SCRIPT.test(file))
+        .flatMap((file) =>
+          importsOf(resolve(REPO, file), true)
+            .filter((specifier) => specifier.startsWith('node:'))
+            .map((specifier) => `${file} imports ${specifier}, and ${entry} loads it`),
+        ),
+    );
+    expect(node).toEqual([]);
   });
 });
