@@ -14,9 +14,10 @@ const coreExports: Record<string, string> = JSON.parse(
 
 /** `import … from` or `export … from`, type-only ones marked: it stops at a quote or a `;`. */
 const FROM = /^\s*(?:import|export)\s+(type\s+)?[^'";]*?\bfrom\s*['"]([^'"]+)['"]/gm;
-/** An import for its effect alone, and an `import()`. */
+/** An import for its effect alone. */
 const BARE = /^\s*import\s*['"]([^'"]+)['"]/gm;
-const DYNAMIC = /\bimport\s*\(\s*['"]([^'"]+)['"]/g;
+/** An `import()`, marked when it stands for a type alone, as `typeof import('…')` does. */
+const DYNAMIC = /(\btypeof\s+)?\bimport\s*\(\s*['"]([^'"]+)['"]/g;
 /** A worker started from a module beside this one, which a bundler builds and the page loads. */
 const WORKER =
   /\bnew\s+(?:Shared)?Worker\s*\(\s*new\s+URL\s*\(\s*['"]([^'"]+)['"]\s*,\s*import\.meta\.url\s*\)/g;
@@ -27,23 +28,27 @@ const BEFORE_PATTERN = new Set(
 );
 
 /**
- * A module's source with its comments and its template literals blanked, each of their characters
- * a space but a line's end: what one of them holds is not an import, and every line keeps its place.
- * Strings and regular expressions are passed over whole, so a `/*`, a quote or a backtick in one (a
- * glob, a pattern) starts nothing. A scanner, not a parser, as TypeScript 7 has no JavaScript API to
- * parse with: a quote or a backtick in JSX text can still mislead it.
+ * A module's source as its imports are read: its comments, its template literals and every string
+ * but a specifier blanked, each of their characters a space but a line's end, so that what one of
+ * them holds is not read as an import and every line keeps its place. A specifier is a string after
+ * `from` or `import`, or first in `import(` or `URL(`. Regular expressions are passed over whole, so
+ * a `/*`, a quote or a backtick in one starts nothing. A scanner, not a parser, as TypeScript 7 has
+ * no JavaScript API to parse with: a source that ends inside a template literal or a comment, as
+ * one it misread would, fails.
  */
 export function codeOf(text: string): string {
   const out = text.split('');
   let at = 0;
-  const blank = (from: number) => {
-    for (let i = from; i < Math.min(at, text.length); i++) if (out[i] !== '\n') out[i] = ' ';
+  const blank = (from: number, to = at) => {
+    for (let i = from; i < to; i++) if (out[i] !== '\n') out[i] = ' ';
   };
-  /** Past a string, which ends at its quote or, left open, at the line's end. */
+  /** Past a string, which ends at its quote or, left open, at the line's end; whether it closed. */
   const string = (quote: string) => {
     for (at++; at < text.length && text[at] !== quote && text[at] !== '\n'; at++)
       if (text[at] === '\\') at++;
-    if (text[at] === quote) at++;
+    if (text[at] !== quote) return false;
+    at++;
+    return true;
   };
   /** Past a regular expression and its flags: a `/` in a class does not end it. */
   const pattern = () => {
@@ -61,7 +66,8 @@ export function codeOf(text: string): string {
   };
   /** Past a template literal, the code of its substitutions included. */
   const template = () => {
-    for (at++; at < text.length && text[at] !== '`'; at++) {
+    for (at++; text[at] !== '`'; at++) {
+      if (at >= text.length) throw new Error('ends inside a template literal');
       if (text[at] === '\\') at++;
       else if (text[at] === '$' && text[at + 1] === '{') {
         at += 2;
@@ -73,8 +79,16 @@ export function codeOf(text: string): string {
   /** Code, to its end or, in a substitution, to the brace that closes it. */
   const code = (substitution: boolean) => {
     let depth = 0;
-    /** The last word or sign, which tells a regular expression from a division. */
+    /**
+     * The last word or sign, and the one before: they tell a regular expression from a division,
+     * and a specifier from another string.
+     */
     let last = '';
+    let before = '';
+    const saw = (token: string) => {
+      before = last;
+      last = token;
+    };
     while (at < text.length) {
       const from = at;
       const c = text[at];
@@ -84,25 +98,35 @@ export function codeOf(text: string): string {
         blank(from);
       } else if (c === '/' && text[at + 1] === '*') {
         const end = text.indexOf('*/', at + 2);
-        at = end < 0 ? text.length : end + 2;
+        if (end < 0) throw new Error('ends inside a comment');
+        at = end + 2;
         blank(from);
       } else if (c === "'" || c === '"') {
-        string(c);
-        last = c;
+        const closed = string(c);
+        const specifier =
+          last === 'from' ||
+          last === 'import' ||
+          (last === '(' && (before === 'import' || before === 'URL'));
+        if (!specifier) blank(from + 1, closed ? at - 1 : at);
+        saw(c);
       } else if (c === '`') {
         template();
         blank(from);
-        last = c;
-      } else if (c === '/' && (BEFORE_PATTERN.has(last) || !/[\w$)\]}'"`]$/.test(last))) {
+        saw(c);
+      } else if (
+        c === '/' &&
+        last !== '<' &&
+        (BEFORE_PATTERN.has(last) || !/[\w$)\]}'"`]$/.test(last))
+      ) {
         pattern();
-        last = c;
+        saw(c);
       } else if (/[\w$]/.test(c)) {
         while (at < text.length && /[\w$]/.test(text[at])) at++;
-        last = text.slice(from, at);
+        saw(text.slice(from, at));
       } else {
         if (c === '{') depth++;
         else if (c === '}' && depth-- === 0 && substitution) return;
-        if (!/\s/.test(c)) last = c;
+        if (!/\s/.test(c)) saw(c);
         at++;
       }
     }
@@ -117,8 +141,11 @@ type Import = { specifier: string; erased: boolean };
 function readImports(text: string): Import[] {
   const code = codeOf(text);
   return [
-    ...[...code.matchAll(FROM)].map((m) => ({ specifier: m[2], erased: m[1] !== undefined })),
-    ...[...code.matchAll(BARE), ...code.matchAll(DYNAMIC), ...code.matchAll(WORKER)].map((m) => ({
+    ...[...code.matchAll(FROM), ...code.matchAll(DYNAMIC)].map((m) => ({
+      specifier: m[2],
+      erased: m[1] !== undefined,
+    })),
+    ...[...code.matchAll(BARE), ...code.matchAll(WORKER)].map((m) => ({
       specifier: m[1],
       erased: false,
     })),

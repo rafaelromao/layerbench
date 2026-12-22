@@ -8,7 +8,7 @@ describe('the imports read from a module', () => {
     expect(importsIn(code.join('\n'), true)).toEqual(['./a.js']);
   });
 
-  it('leave out what a comment or a template literal holds', () => {
+  it('leave out what a comment, a string or a template literal holds', () => {
     const code = [
       "// import x from './line.js';",
       "/* import y from './block.js'; */",
@@ -17,6 +17,7 @@ describe('the imports read from a module', () => {
       // biome-ignore lint/suspicious/noTemplateCurlyInString: a substitution, in the source read
       "  ${`await import('./nested.js')`}",
       '`;',
+      'const example = "await import(\'./string.js\')";',
       "const s = 1; // import('./trailing.js')",
       "export { w } from './w.js';",
     ];
@@ -31,9 +32,31 @@ describe('the imports read from a module', () => {
       "import { a } from './a.js';",
       "const ratio = width / height; const tick = '/`';",
       "import { b } from './b.js';",
-      '/** c */',
+      "const m = /^import (type )?\\{([^}]*)\\} from ('[^']+');$/.exec(statement);",
+      "import { c } from './c.js';",
+      '/** d */',
     ];
-    expect(importsIn(code.join('\n'), true)).toEqual(['./a.js', './b.js']);
+    expect(importsIn(code.join('\n'), true)).toEqual(['./a.js', './b.js', './c.js']);
+  });
+
+  it('include one after JSX and a template nested in another across lines', () => {
+    const code = [
+      'const label = `x ${',
+      "  ready ? `y` : 'z'",
+      '} w`;',
+      "const view = <p>Don't</p>;",
+      "const tag = <b>a</b>; const slash = '/'; const source = `",
+      "import x from './inside.js';",
+      '`;',
+      "await import('./after.js');",
+    ];
+    expect(importsIn(code.join('\n'), true)).toEqual(['./after.js']);
+  });
+
+  it('fail for a source that ends inside a template literal or a comment', () => {
+    expect(() => importsIn('const a = `open', true)).toThrow('ends inside a template literal');
+    expect(() => importsIn('const a = `${b', true)).toThrow('ends inside a template literal');
+    expect(() => importsIn('/* open', true)).toThrow('ends inside a comment');
   });
 
   it('leave type-only imports out of what runs, and keep them in the rest', () => {
@@ -52,10 +75,18 @@ describe('the imports read from a module', () => {
     ]);
   });
 
-  it('include a worker started from a URL beside the module', () => {
-    const code =
-      "new Worker(new URL('./analysis.worker.ts', import.meta.url), { type: 'module' });";
-    expect(importsIn(code, true)).toEqual(['./analysis.worker.ts']);
+  it('leave the type of an import() out of what runs', () => {
+    const code = "type Card = typeof import('./share-card.js');";
+    expect(importsIn(code, true)).toEqual([]);
+    expect(importsIn(code, false)).toEqual(['./share-card.js']);
+  });
+
+  it('include a worker started from a URL beside the module, and no other URL', () => {
+    const code = [
+      "new Worker(new URL('./analysis.worker.ts', import.meta.url), { type: 'module' });",
+      "const text = new URL('../golden/text.txt', import.meta.url);",
+    ];
+    expect(importsIn(code.join('\n'), true)).toEqual(['./analysis.worker.ts']);
   });
 });
 
