@@ -731,7 +731,7 @@ describe('changing the Library', () => {
     });
   });
 
-  it("sends a maintainer's delete or promote, and says why one was refused", async () => {
+  it("sends a maintainer's delete or bundle, and says why one was refused", async () => {
     await signedIn();
     answer = (call) =>
       call.url.endsWith('/maintain') ? reply({ error: 'not a maintainer' }, 403) : reply(SIGNED_IN);
@@ -746,12 +746,18 @@ describe('changing the Library', () => {
     });
     answer = (call) =>
       call.url.endsWith('/maintain') ? reply({ url: PULL }, 201) : reply(SIGNED_IN);
-    expect(
-      await maintainLibrary('promote', { kind: 'custom', id: 'gust' }, { id: 'gust' }),
-    ).toEqual({
-      kind: 'sent',
-      url: PULL,
-      reused: false,
+    expect(await maintainLibrary('bundle', { kind: 'custom', id: 'gust' }, { id: 'gust' })).toEqual(
+      {
+        kind: 'sent',
+        url: PULL,
+        reused: false,
+      },
+    );
+    expect(calls.findLast((c) => c.url === '/api/auth/maintain')?.body).toEqual({
+      session: 'sealed',
+      action: 'bundle',
+      target: { kind: 'custom', id: 'gust' },
+      layout: { id: 'gust' },
     });
   });
 });
