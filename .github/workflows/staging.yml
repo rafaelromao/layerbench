@@ -5,9 +5,10 @@ name: staging
 # (README → Staging). There is one staging, and it has whatever was deployed last. Nothing of
 # production waits for it or is written by it.
 #
-# Cloudflare's token covers the whole account, production's Workers included. So the revision is
-# built in a job that holds no secret, and deployed by one that runs main's scripts and none of the
-# revision's code. Staging's names, database and origin come from main too (`worker/staging.mjs`).
+# Cloudflare's token can reach production's database, and production's Workers unless it is limited to
+# staging's. So the revision is built in a job that holds no secret, and deployed by one that runs
+# main's scripts and none of the revision's code. Staging's names, database and origin come from main
+# too (`worker/staging.mjs`), and so does Wrangler, with all it installs (`worker/wrangler`).
 on:
   workflow_dispatch:
     inputs:
@@ -24,14 +25,19 @@ concurrency:
   group: staging
   cancel-in-progress: false
 
+# A run is main's, whatever revision it builds, and main's cache is what production's build restores.
+# GitHub gives these jobs a cache token that neither reads nor writes, so nothing they run gets there.
+cache-mode: none
+
 env:
-  WRANGLER: wrangler@4.173.1
   WRANGLER_SEND_METRICS: 'false'
 
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      WRANGLER: ${{ github.workspace }}/main/worker/wrangler/node_modules/.bin/wrangler
     outputs:
       app: ${{ steps.revisions.outputs.app }}
     steps:
@@ -73,10 +79,7 @@ jobs:
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
-          # This run is main's, whose cache production's build restores, so a staged revision's
-          # install is not saved there. Off by name, as the action caches by itself when it is not.
-          # It is no wall: code that means harm could still reach that cache from this job, so
-          # stage a revision that would be trusted on main (README, Staging).
+          # Off by name, as the action caches by itself when it is not.
           package-manager-cache: false
       - id: names
         run: node main/worker/staging.mjs names >> "$GITHUB_OUTPUT"
@@ -102,10 +105,11 @@ jobs:
           PREVIEW_URL: ${{ steps.names.outputs.site }}
           PREVIEW_APP_REVISION: ${{ steps.revisions.outputs.app }}
           PREVIEW_DATA_REVISION: ${{ steps.revisions.outputs.data }}
+      - run: pnpm install --dir main/worker/wrangler --frozen-lockfile --ignore-scripts
       # A dry run bundles the Worker and uploads nothing; the migrations go with it. In one file, as
       # an artifact takes no name with a colon, which the community layouts' pages have.
       - run: |
-          pnpm dlx "$WRANGLER" deploy --dry-run --outdir "$RUNNER_TEMP/handed/worker" -c worker/wrangler.jsonc
+          "$WRANGLER" deploy --dry-run --outdir "$RUNNER_TEMP/handed/worker" -c worker/wrangler.jsonc
           cp -R worker/migrations "$RUNNER_TEMP/handed/migrations"
           tar -czf "$RUNNER_TEMP/staging.tgz" -C "$RUNNER_TEMP/handed" site worker migrations
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -118,6 +122,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      WRANGLER: ${{ github.workspace }}/worker/wrangler/node_modules/.bin/wrangler
     environment:
       name: staging
       url: ${{ steps.names.outputs.site }}
@@ -148,8 +154,9 @@ jobs:
       - run: |
           mkdir "$RUNNER_TEMP/handed"
           tar -xzf "$RUNNER_TEMP/artifact/staging.tgz" -C "$RUNNER_TEMP/handed"
-      # Fetched before any step has the token; the steps below run this copy.
-      - run: pnpm dlx "$WRANGLER" --version
+      # Wrangler alone, each file by the hash in main's lockfile, and before any step has the token.
+      # The steps below run this copy.
+      - run: pnpm install --dir worker/wrangler --frozen-lockfile --ignore-scripts
       - id: names
         run: node worker/staging.mjs names >> "$GITHUB_OUTPUT"
       - id: database
@@ -159,10 +166,10 @@ jobs:
           DATABASE: ${{ steps.names.outputs.database }}
         run: |
           set -euo pipefail
-          look_up() { pnpm dlx "$WRANGLER" d1 list --json | node worker/staging.mjs database-id; }
+          look_up() { "$WRANGLER" d1 list --json | node worker/staging.mjs database-id; }
           id=$(look_up)
           if [ -z "$id" ]; then
-            pnpm dlx "$WRANGLER" d1 create "$DATABASE"
+            "$WRANGLER" d1 create "$DATABASE"
             id=$(look_up)
           fi
           echo "id=$id" >> "$GITHUB_OUTPUT"
@@ -176,7 +183,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DATABASE: ${{ steps.names.outputs.database }}
-        run: pnpm dlx "$WRANGLER" d1 migrations apply "$DATABASE" --remote -c "$CONFIG/auth.json"
+        run: |
+          "$WRANGLER" d1 migrations apply "$DATABASE" --remote -c "$CONFIG/auth.json"
       # The Worker keeps its secrets from one deployment to the next. Nobody needs to know the key
       # sessions are sealed with, so it is made here, once.
       - env:
@@ -184,21 +192,22 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           STAGING_CLIENT_SECRET: ${{ secrets.STAGING_CLIENT_SECRET }}
         run: |
-          pnpm dlx "$WRANGLER" deploy -c "$CONFIG/auth.json"
+          "$WRANGLER" deploy -c "$CONFIG/auth.json"
           set -euo pipefail
-          secrets=$(pnpm dlx "$WRANGLER" secret list -c "$CONFIG/auth.json")
+          secrets=$("$WRANGLER" secret list -c "$CONFIG/auth.json")
           has_key=$(jq -n 'input | if type == "array" then any(.[]; .name == "SESSION_SECRET") else error("not a list") end' <<< "$secrets")
           if [ "$has_key" = false ]; then
-            openssl rand -base64 32 | pnpm dlx "$WRANGLER" secret put SESSION_SECRET -c "$CONFIG/auth.json"
+            openssl rand -base64 32 | "$WRANGLER" secret put SESSION_SECRET -c "$CONFIG/auth.json"
           fi
           if [ -n "$STAGING_CLIENT_SECRET" ]; then
             printf '%s' "$STAGING_CLIENT_SECRET" |
-              pnpm dlx "$WRANGLER" secret put GITHUB_CLIENT_SECRET -c "$CONFIG/auth.json"
+              "$WRANGLER" secret put GITHUB_CLIENT_SECRET -c "$CONFIG/auth.json"
           fi
       - env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: pnpm dlx "$WRANGLER" deploy -c "$CONFIG/site.json"
+        run: |
+          "$WRANGLER" deploy -c "$CONFIG/site.json"
       - env:
           REVISION: ${{ needs.build.outputs.app }}
           SITE: ${{ steps.names.outputs.site }}
