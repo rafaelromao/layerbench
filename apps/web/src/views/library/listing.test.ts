@@ -20,6 +20,7 @@ import {
   compileCustom,
   type Listed,
   languageChoices,
+  leftOutOf,
   listKey,
   listLayouts,
   noLanguageTicked,
@@ -475,5 +476,57 @@ describe('the layouts the filters list', () => {
       'unknown',
       'both',
     ]);
+  });
+});
+
+describe('why fewer layouts are listed than there are', () => {
+  it('says each reason, the sources first, in the order the line reads them', () => {
+    const listed = [
+      item('bundled'),
+      item('custom', { custom: true }),
+      item('community', { community: true }),
+    ];
+    // The pool is given as it is: what the filters read, whatever the sources left in it.
+    const pool = [
+      item('special', { category: 'special' }),
+      item('portuguese', { languages: ['pt'] }),
+      item('wider', { board: '3x5+3' }),
+    ];
+    const hidden = { boards: ['3x5+3'], categories: ['special'], languages: ['pt'] };
+    expect(
+      leftOutOf(listed, pool, { bundled: true, custom: true, community: true }, hidden),
+    ).toEqual([
+      'without the bundled ones',
+      'without the custom ones',
+      'without the community ones',
+      'in the categories chosen',
+      'in the languages chosen',
+      'on the boards chosen',
+    ]);
+  });
+
+  it('reads the filters from what the sources leave, so a layout left out by its source counts once', () => {
+    const listed = [
+      item('hidden', { category: 'special', languages: ['pt'], board: '3x5+3' }),
+      item('custom', { custom: true }),
+    ];
+    const hide = { ...NOTHING_HIDDEN, bundled: true };
+    const hidden = { boards: ['3x5+3'], categories: ['special'], languages: ['pt'] };
+    expect(leftOutOf(listed, poolOf(listed, hide), hide, hidden)).toEqual([
+      'without the bundled ones',
+    ]);
+  });
+
+  it('says nothing of a source switched off that the list has no layout from', () => {
+    const says = (listed: Listed[], hide: typeof NOTHING_HIDDEN) =>
+      leftOutOf(listed, poolOf(listed, hide), hide, NO_FILTER);
+    const custom = item('custom', { custom: true });
+    expect(says([custom], { bundled: true, custom: false, community: true })).toEqual([]);
+    expect(says([item('bundled')], { ...NOTHING_HIDDEN, custom: true })).toEqual([]);
+  });
+
+  it('says nothing when nothing is left out', () => {
+    const listed = [item('bundled'), item('community', { community: true })];
+    expect(leftOutOf(listed, listed, NOTHING_HIDDEN, NO_FILTER)).toEqual([]);
   });
 });

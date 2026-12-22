@@ -371,3 +371,23 @@ export function shownOf(pool: readonly Listed[], hidden: Hidden): Listed[] {
       boardShown(item, hidden) && categoryShown(item, hidden) && languageShown(item, hidden),
   );
 }
+
+/**
+ * Why fewer layouts are listed than there are, for the line under the sort: each source switched
+ * off, said only if the list has a layout from it, then what the filters leave out of the pool.
+ */
+export function leftOutOf(
+  listed: readonly Listed[],
+  pool: readonly Listed[],
+  hide: SourcesHidden,
+  hidden: Hidden,
+): string[] {
+  return [
+    hide.bundled && listed.some(isBundled) ? 'without the bundled ones' : '',
+    hide.custom && listed.some((item) => item.custom) ? 'without the custom ones' : '',
+    hide.community && listed.some((item) => item.community) ? 'without the community ones' : '',
+    pool.some((item) => !categoryShown(item, hidden)) ? 'in the categories chosen' : '',
+    pool.some((item) => !languageShown(item, hidden)) ? 'in the languages chosen' : '',
+    pool.some((item) => !boardShown(item, hidden)) ? 'on the boards chosen' : '',
+  ].filter(Boolean);
+}

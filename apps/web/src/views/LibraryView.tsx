@@ -85,6 +85,7 @@ import {
   compileCustom,
   type Listed,
   languageChoices,
+  leftOutOf,
   listKey,
   listLayouts,
   noLanguageTicked,
@@ -221,9 +222,6 @@ function Ranking({
     </>
   );
 }
-
-/** A bundled layout is one that came with the app: neither the user's own nor a community one. */
-const isBundled = (item: Listed) => !item.custom && !item.community;
 
 /** One card, the same for every layout; a custom or community one says so. */
 function LayoutCard({
@@ -613,22 +611,10 @@ export function LibraryView() {
   // The categories, each with how many layouts it has, the same way.
   const hiddenCategories = useSession((s) => s.hiddenCategories);
   const categories = useMemo(() => categoryChoices(pool), [pool]);
-  const categoryShown = useCallback(
-    (item: Listed) => item.category === undefined || !hiddenCategories.includes(item.category),
-    [hiddenCategories],
-  );
   // The languages, each with how many layouts declare it; a layout for two counts in both.
   const hiddenLanguages = useSession((s) => s.hiddenLanguages);
   const languages = useMemo(() => languageChoices(pool), [pool]);
   const noLanguage = noLanguageTicked(hiddenLanguages);
-  // With no language ticked nothing is listed, not even a layout for a language without a box.
-  const languageShown = useCallback(
-    (item: Listed) =>
-      !noLanguage &&
-      (item.languages === undefined ||
-        item.languages.some((tag) => !hiddenLanguages.includes(tag))),
-    [hiddenLanguages, noLanguage],
-  );
   const shownListed = useMemo(
     () =>
       shownOf(pool, {
@@ -639,14 +625,12 @@ export function LibraryView() {
     [pool, hiddenBoards, hiddenCategories, hiddenLanguages],
   );
   /** Why fewer layouts are listed than there are, for the line under the sort. */
-  const leftOut = [
-    hideBundled && listed.some(isBundled) ? 'without the bundled ones' : '',
-    hideCustom && listed.some((item) => item.custom) ? 'without the custom ones' : '',
-    hideCommunity && listed.some((item) => item.community) ? 'without the community ones' : '',
-    pool.some((item) => !categoryShown(item)) ? 'in the categories chosen' : '',
-    pool.some((item) => !languageShown(item)) ? 'in the languages chosen' : '',
-    pool.some((item) => hiddenBoards.includes(item.board)) ? 'on the boards chosen' : '',
-  ].filter(Boolean);
+  const leftOut = leftOutOf(
+    listed,
+    pool,
+    { bundled: hideBundled, custom: hideCustom, community: hideCommunity },
+    { boards: hiddenBoards, categories: hiddenCategories, languages: hiddenLanguages },
+  );
   const shownKeys = useMemo(() => new Set(shownListed.map((item) => item.key)), [shownListed]);
 
   const summaryEntries: SummaryEntry[] = useMemo(
