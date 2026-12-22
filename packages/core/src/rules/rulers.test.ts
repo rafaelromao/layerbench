@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { analyze } from '../analysis/analyze.js';
 import { normalizeText } from '../corpus/normalize.js';
@@ -264,5 +266,216 @@ describe.each(PRESETS)('Layer taps in the %s rule set', (_name, preset) => {
     expect(rated(set, 'layer_taps_per_100', 3.73)).toEqual({ label: 'mid', quality: 'ok' });
     expect(rated(set, 'layer_taps_per_100', 5.62)).toEqual({ label: 'mid_high', quality: 'ok' });
     expect(rated(set, 'layer_taps_per_100', 16.57)).toEqual({ label: 'max', quality: 'bad' });
+  });
+});
+
+/** docs/METRICS.md, whose table of bands prints every ruler a reader looks up. */
+const METRICS = fileURLToPath(new URL('../../../../docs/METRICS.md', import.meta.url));
+
+/**
+ * Every ruler of the built-in rules, once: the rule, the name of its row in docs/METRICS.md's table
+ * of bands (none for the two layer rules the table leaves out), and the ruler. The cyanophage-like
+ * set takes the same but where it has its own, for SFB and full scissors.
+ */
+const RULERS: {
+  id: string;
+  row: string | null;
+  direction: Bands['direction'];
+  bounds: number[];
+  labels?: string[];
+  cyanophage?: number[];
+}[] = [
+  {
+    id: 'alternation',
+    row: 'Alternation',
+    direction: 'higher_is_better',
+    bounds: [23.9, 26.8, 29.7, 32.6, 35.4, 38.3, 41.2, 44.1, 47.0],
+  },
+  {
+    id: 'rolls',
+    row: 'Rolls',
+    direction: 'higher_is_better',
+    bounds: [37.8, 39.7, 41.5, 43.3, 45.2, 47.0, 48.8, 50.6, 52.5],
+  },
+  {
+    id: 'roll_in',
+    row: 'Inward',
+    direction: 'higher_is_better',
+    bounds: [21.05, 23.3, 24.7, 25.65, 26.15, 28.05, 30.05, 33.2],
+  },
+  {
+    id: 'roll_out',
+    row: 'Outward',
+    direction: 'higher_is_better',
+    bounds: [13.95, 15.2, 16.5, 19.85, 21.5, 22.9, 24.25, 25.0],
+  },
+  {
+    id: 'in_out_ratio',
+    row: 'In:out roll ratio',
+    direction: 'higher_is_better',
+    bounds: [0.8, 1.2, 1.7, 2.1, 2.6, 3.0, 3.5, 3.9, 4.4],
+  },
+  {
+    id: 'sfb',
+    row: 'SFB',
+    direction: 'lower_is_better',
+    bounds: [0.525, 0.625, 0.735, 0.875, 1.075, 1.825, 2.485, 3.425],
+    cyanophage: [0.235, 0.47, 0.706, 0.941, 1.176, 1.411, 1.646, 1.881],
+  },
+  { id: 'sfs', row: 'SFS', direction: 'lower_is_better', bounds: [5.3, 5.7, 6.1, 6.5, 6.9, 7.3] },
+  {
+    id: 'fsb',
+    row: 'Full scissors',
+    direction: 'lower_is_better',
+    bounds: [0.043, 0.086, 0.153, 0.223, 0.296, 0.355, 0.443],
+    cyanophage: [0.097, 0.168, 0.29, 0.436, 0.587, 0.696, 0.876],
+  },
+  {
+    id: 'redirect',
+    row: 'Redirects',
+    direction: 'lower_is_better',
+    bounds: [2.8, 3.6, 4.5, 5.4, 6.2, 7.0, 9.0],
+  },
+  {
+    id: 'pinky_off',
+    row: 'Pinky off home',
+    direction: 'lower_is_better',
+    bounds: [1.8, 2.7, 3.5, 4.3, 5.2, 5.9, 6.8],
+  },
+  {
+    id: 'lsb',
+    row: 'LSB',
+    direction: 'lower_is_better',
+    bounds: [0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0],
+  },
+  {
+    id: 'hsb',
+    row: 'HSB',
+    direction: 'lower_is_better',
+    bounds: [2.03, 2.51, 2.9, 3.82, 4.65, 4.98, 5.5],
+  },
+  {
+    id: 'onehand',
+    row: 'Onehand',
+    direction: 'higher_is_better',
+    bounds: [0.86, 1.71, 2.57, 3.42, 4.28, 5.13, 5.99, 6.84],
+  },
+  {
+    id: 'hand_balance',
+    row: 'Hand balance',
+    direction: 'lower_is_better',
+    bounds: [5, 11],
+    labels: ['even', 'leans', 'heavy'],
+  },
+  {
+    id: 'total_hand_balance',
+    row: 'Total Hand Balance',
+    direction: 'lower_is_better',
+    bounds: [10, 20],
+    labels: ['even', 'leans', 'heavy'],
+  },
+  {
+    id: 'effort',
+    row: 'Effort',
+    direction: 'lower_is_better',
+    bounds: [400, 426, 454, 489, 540, 617, 732, 900],
+  },
+  {
+    id: 'layer_taps_per_100',
+    row: 'Layer taps',
+    direction: 'lower_is_better',
+    bounds: [1, 1.7, 2.5, 3.5, 4.9, 7.1, 10.3, 15],
+  },
+  {
+    id: 'wasted_one_shots',
+    row: null,
+    direction: 'lower_is_better',
+    bounds: [1.0, 2.0, 5.0, 10.0, 20.0],
+  },
+  {
+    id: 'extra_keystrokes',
+    row: null,
+    direction: 'lower_is_better',
+    bounds: [0.02, 0.04, 0.06, 0.08, 0.1, 0.15],
+  },
+];
+
+/** The cells of a Markdown table row: a `\|` is a pipe inside a cell. */
+function cells(row: string): string[] {
+  return row
+    .trim()
+    .replace(/^\||\|$/g, '')
+    .split(/(?<!\\)\|/)
+    .map((c) => c.trim().replaceAll('\\|', '|'));
+}
+
+const NUMBERS = String.raw`\d+(?:\.\d+)?(?: · \d+(?:\.\d+)?)*`;
+const numbers = (s: string | undefined) => s?.split(' · ').map(Number);
+
+/** A row of METRICS.md's table of bands, read as a ruler: what it prints, and nothing else. */
+interface BandRow {
+  row: string;
+  direction: string;
+  bounds?: number[];
+  labels?: string[];
+  cyanophage?: number[];
+}
+
+/** The rows of METRICS.md's table of bands. */
+function bandRows(doc: string): BandRow[] {
+  const lines = doc.split('\n');
+  const header = lines.indexOf('| Metric | Direction | Upper bounds (%) |');
+  const rows: BandRow[] = [];
+  for (let i = header + 2; header >= 0 && i < lines.length && lines[i].startsWith('|'); i++) {
+    const [row = '', direction = '', ruler = ''] = cells(lines[i]);
+    rows.push({
+      row,
+      direction: direction.replaceAll(' ', '_'),
+      bounds: numbers(new RegExp(`^(${NUMBERS})`).exec(ruler)?.[1]),
+      labels: /→ ([a-z]+(?: · [a-z]+)*)/.exec(ruler)?.[1].split(' · '),
+      cyanophage: numbers(new RegExp(`cyanophage-like: (${NUMBERS})`).exec(ruler)?.[1]),
+    });
+  }
+  return rows;
+}
+
+describe('every ruler, held to one table', () => {
+  it.each(PRESETS)(
+    'is in the %s rule set as the table has it, and none is not in it',
+    (name, preset) => {
+      const banded = Object.fromEntries(
+        preset()
+          .rules.filter((r) => r.bands)
+          .map((r) => [r.id, r.bands]),
+      );
+      const held = Object.fromEntries(
+        RULERS.map(({ id, direction, bounds, labels, cyanophage }) => [
+          id,
+          {
+            direction,
+            bounds: name === 'cyanophage-like' ? (cyanophage ?? bounds) : bounds,
+            ...(labels ? { labels } : {}),
+          },
+        ]),
+      );
+      expect(banded).toEqual(held);
+    },
+  );
+
+  it("is printed in docs/METRICS.md's table of bands as the table has it, row for row", () => {
+    const rows = bandRows(readFileSync(METRICS, 'utf8'));
+    expect(rows.map((r) => r.row).sort()).toEqual(
+      RULERS.flatMap((r) => (r.row ? [r.row] : [])).sort(),
+    );
+    for (const { row, direction, bounds, labels, cyanophage } of RULERS) {
+      if (!row) continue;
+      expect(rows.find((r) => r.row === row)).toEqual({
+        row,
+        direction,
+        bounds,
+        labels,
+        cyanophage,
+      });
+    }
   });
 });
