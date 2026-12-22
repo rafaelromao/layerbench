@@ -1,7 +1,7 @@
 # Social previews: measurements and platform checks
 
-The catalog is described in README → Deploy → Social previews. This file records what was measured
-and what has not been checked.
+The catalog is described in README → Deploy → Social previews and public pages. This file records
+what was measured and what has not been checked.
 
 ## Measured
 
