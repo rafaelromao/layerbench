@@ -16,7 +16,8 @@
     "./prepare": "./src/corpus/prepare/index.ts",
     "./analysis": "./src/analysis/index.ts",
     "./node": "./src/corpus/node-loader.ts",
-    "./lang": "./src/lang/index.ts"
+    "./lang": "./src/lang/index.ts",
+    "./tooling": "./src/tooling/time-limit.ts"
   },
   "files": [
     "src",

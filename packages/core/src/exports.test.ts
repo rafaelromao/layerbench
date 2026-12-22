@@ -7,8 +7,11 @@ const entries: Record<string, string> = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
 ).exports;
 
-/** The entries the root leaves out: corpus preparation and the corpus loader run in Node alone. */
-const NODE_ONLY = ['./prepare', './node'];
+/**
+ * The entries the root leaves out: corpus preparation, the corpus loader and the tool scripts' time
+ * limit run in Node alone.
+ */
+const NODE_ONLY = ['./prepare', './node', './tooling'];
 
 /**
  * Every other entry is a part of the root, for a reader that needs that part alone, such as the

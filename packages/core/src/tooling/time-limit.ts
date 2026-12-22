@@ -3,7 +3,8 @@
  * code 1 and a line naming the limit when its work is still running at the limit, which ends it then,
  * or when the work took longer once done (synchronous work cannot be stopped midway, and a test that
  * overran so failed after it). Errors the work throws are left to Node, which prints them and exits
- * with 1. Node only; not exported from the package.
+ * with 1. Node only: the package's `./tooling` entry, which its root leaves out, gives it to the web
+ * app's catalog script.
  */
 export interface TimeLimitHost {
   now(): number;

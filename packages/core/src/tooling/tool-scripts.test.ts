@@ -105,6 +105,14 @@ describe('the tool scripts', () => {
     expect(named).toEqual(expect.arrayContaining(CORE_TOOLS));
   });
 
+  it("include the web app's catalog, bundled beside its script, never into the app's own dist/", () => {
+    const web = tools.filter((t) => t.dir === 'apps/web');
+    expect(web.map((t) => t.name)).toEqual(['catalog']);
+    // The catalog copies the built app, `apps/web/dist`, into the site it writes.
+    expect(toolOf('apps/web', 'catalog').bundle).toBe('scripts/dist/catalog.mjs');
+    expect(toolOf('apps/web', 'catalog').flags).toContain('--external:sharp');
+  });
+
   it.each(tools.map((t) => [`${t.dir} ${t.name}`, t] as const))(
     '%s bundles a source that exists and runs that bundle, from a dist/ folder git ignores',
     (_, tool) => {
