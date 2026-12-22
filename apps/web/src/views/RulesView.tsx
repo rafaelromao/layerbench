@@ -1,6 +1,7 @@
 import {
   DEFAULT_GLOBALS,
   layoutsDoc,
+  RULE_FAMILIES,
   type Rule,
   ruleSetFromJson,
   safeParseRuleSet,
@@ -11,6 +12,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { track } from '../analytics/client.js';
 import { ErrorAlert } from '../components/ErrorAlert.js';
+import { METRIC_FAMILIES } from '../components/FamilyFilter.js';
 import { HelpLink } from '../components/HelpLink.js';
 import { PresetSources, presetOf, RuleSources } from '../components/RuleSources.js';
 import { customRef } from '../custom/ref.js';
@@ -26,7 +28,6 @@ import {
   boundsText,
   COMPOSER_AGGREGATES,
   type ComposerState,
-  FAMILIES,
   FINGER_NAMES,
   KEY_KINDS,
   PREDICATE_TYPES,
@@ -39,16 +40,6 @@ import {
   describeWhere,
 } from './rules/describe.js';
 import { initialRulesState, removedBuiltIns, rulesReducer } from './rules/reducer.js';
-
-const FAMILY_TITLES: [string, string][] = [
-  ['bigram', 'Bigrams'],
-  ['skipgram', 'Skipgrams'],
-  ['trigram', 'Trigrams'],
-  ['usage', 'Usage'],
-  ['effort', 'Effort'],
-  ['layer', 'Layers'],
-  ['other', 'Other'],
-];
 
 /** The value widget a predicate row shows, chosen by the predicate's type. */
 function PredicateValue({
@@ -430,7 +421,7 @@ export function RulesView() {
         </div>
       </section>
 
-      {FAMILY_TITLES.map(([family, title]) => {
+      {METRIC_FAMILIES.map(([family, title]) => {
         // Each rule with its place in the set, which is what an edit names: two may share an id.
         const rules = ruleSet.rules
           .map((rule, index) => ({ rule, index }))
@@ -613,7 +604,7 @@ export function RulesView() {
                     setComposer({ family: e.target.value as ComposerState['family'] })
                   }
                 >
-                  {FAMILIES.map((f) => (
+                  {RULE_FAMILIES.map((f) => (
                     <option key={f} value={f}>
                       {f}
                     </option>

@@ -72,16 +72,6 @@ export const COMPOSER_AGGREGATES: Aggregate[] = [
   'per_hand',
 ];
 
-export const FAMILIES: Family[] = [
-  'bigram',
-  'skipgram',
-  'trigram',
-  'usage',
-  'effort',
-  'layer',
-  'other',
-];
-
 export interface ComposerPredicate {
   type: string;
   value: string;
