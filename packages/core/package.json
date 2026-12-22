@@ -28,7 +28,7 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
-    "goldens": "GOLDENS=1 vitest run src/golden/dump.test.ts",
+    "goldens": "esbuild scripts/goldens.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/goldens.mjs --log-level=warning && node dist/goldens.mjs",
     "generate": "GENERATE=1 vitest run src/generate/run.test.ts",
     "keymap": "KEYMAP=1 vitest run src/layouts/magic-romak-source.test.ts",
     "languages": "LANGUAGES=1 vitest run src/lang/write.test.ts",
@@ -42,6 +42,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@vitest/coverage-v8": "5.1.0"
+    "@vitest/coverage-v8": "5.1.0",
+    "esbuild": "^0.28.2"
   }
 }
