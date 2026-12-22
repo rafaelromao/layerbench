@@ -2,7 +2,7 @@ import type { Collection } from '@layerbench/core';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from '../state/toasts.js';
 import { deleteMissing, sendMissing, useSync } from './auto-sync.js';
-import { CompositeStorage } from './composite.js';
+import { syncOf } from './syncing.js';
 import type { Missing } from './unsynced.js';
 import { useRefreshCollections, useStorage } from './use-storage.js';
 
@@ -147,10 +147,11 @@ export function MissingDocuments() {
 
   /** Whether the document was deleted. */
   const remove = async (document: Missing, at: number): Promise<boolean> => {
-    if (!(storage instanceof CompositeStorage)) return false;
+    const sync = syncOf(storage);
+    if (!sync) return false;
     setBusy(true);
     try {
-      const gone = await deleteMissing(storage, document);
+      const gone = await deleteMissing(sync, document);
       if (gone === null) {
         toast.info(
           `${document.name} was saved again since you were shown it, so it was not deleted.`,
@@ -173,10 +174,11 @@ export function MissingDocuments() {
 
   /** Whether the document was sent, and so is off the list. */
   const send = async (document: Missing, at: number): Promise<boolean> => {
-    if (!(storage instanceof CompositeStorage)) return false;
+    const sync = syncOf(storage);
+    if (!sync) return false;
     setBusy(true);
     try {
-      const sent = await sendMissing(storage, document);
+      const sent = await sendMissing(sync, document);
       if (sent) focusNear(at);
       return sent;
     } finally {
