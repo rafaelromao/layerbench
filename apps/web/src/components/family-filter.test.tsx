@@ -95,6 +95,7 @@ describe('which sections of numbers are shown', () => {
       expect(group).toHaveClass(
         `grid-cols-2 min-[360px]:grid-cols-3 sm:grid-cols-4 ${other ? 'lg:grid-cols-8' : 'lg:grid-cols-7'}`,
       );
+      expect(group).not.toHaveClass(other ? 'lg:grid-cols-7' : 'lg:grid-cols-8');
       expect(box('All').checked).toBe(all === 'ticked');
       expect(box('All').indeterminate).toBe(all === 'partly ticked');
 

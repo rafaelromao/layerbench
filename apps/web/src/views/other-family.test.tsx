@@ -130,7 +130,9 @@ const SEVEN = ['All', 'Bigrams', 'Skipgrams', 'Trigrams', 'Usage', 'Effort', 'La
 
 describe('A bundled rule set', () => {
   it('names a family other than Other for every rule', () => {
-    for (const set of allPresets()) {
+    const sets = allPresets();
+    expect(sets).not.toHaveLength(0);
+    for (const set of sets) {
       for (const rule of set.rules)
         expect(rule.family ?? 'other', `${set.id}.${rule.id}`).not.toBe('other');
     }
@@ -146,6 +148,7 @@ describe('A bundled rule set', () => {
     expect(showGroup()).toHaveClass(
       'grid-cols-2 min-[360px]:grid-cols-3 sm:grid-cols-4 lg:grid-cols-7',
     );
+    expect(showGroup()).not.toHaveClass('lg:grid-cols-8');
     const headings = familyHeadings();
     expect(headings).toEqual(['Bigrams', 'Skipgrams', 'Trigrams', 'Usage', 'Effort', 'Layers']);
     for (const card of document.querySelectorAll('section[id^="metric-"]')) {
