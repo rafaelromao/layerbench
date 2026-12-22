@@ -1,12 +1,9 @@
 import {
-  type AnalysisSettings,
   BUNDLED_LAYOUTS,
   type CompiledLayout,
   type CorpusManifest,
   coverLanguage,
-  documentMissing,
   type LanguageCoverage,
-  type Layout,
   languagesToJudge,
   layoutLanguageCoverage,
   nameTaken,
@@ -49,7 +46,6 @@ import { MetricCard, SummaryStrip } from '../../components/Metrics.js';
 import { NameDialog, type TakenLayout } from '../../components/NameDialog.js';
 import { PairBreakdown } from '../../components/PairBreakdown.js';
 import { Tabs, tabId, tabPanelId } from '../../components/Tabs.js';
-import { customRef } from '../../custom/ref.js';
 import { freeCopyName, type SaveOptions } from '../../custom/save-new.js';
 import type { useAnalysisClient } from '../../engine/client-context.js';
 import { expandPositions, heatMap, layerShare } from '../../engine/heat.js';
@@ -64,13 +60,14 @@ import { analyzeImage } from '../../export/share-image.js';
 import { HELP, type HelpTopic, rulerShown } from '../../guide/help.js';
 import { LayerLink } from '../../layout-session/layer-link.js';
 import type { LayoutSource } from '../../layout-session/open.js';
+import { duplicateLayout, followSave, saveLayout } from '../../layout-session/save-layout.js';
 import type { OpenSession } from '../../layout-session/use-layout-session.js';
 import {
-  followProposal,
-  forgetProposal,
-  proposalOf,
-  recordProposal,
-} from '../../proposals/proposals.js';
+  type CopyName,
+  type ProposeOutcome,
+  proposeCopy,
+  sendProposal,
+} from '../../proposals/propose-layout.js';
 import { libraryLayoutNamed } from '../../proposals/target.js';
 import { useProposalUrl } from '../../proposals/use-proposal.js';
 import { freezeLink } from '../../sharing/link-choice.js';
@@ -78,6 +75,7 @@ import { toast } from '../../state/toasts.js';
 import { saveDestination } from '../../storage/composite.js';
 import { useCollection, useStorage } from '../../storage/use-storage.js';
 import { addressTooLong } from '../../url/address-budget.js';
+import { openInCompare } from '../../url/open-in-compare.js';
 import {
   DEFAULT_PARAMS,
   type Params,
@@ -107,9 +105,10 @@ import { useTypedLayout } from '../useLayout.js';
 import { itemLayer } from './item-layer.js';
 import { LayoutBar } from './LayoutBar.js';
 import { MissingKeysTray } from './MissingKeysTray.js';
-import { type CopyName, ProposeDialog, type ProposeOutcome } from './ProposeDialog.js';
+import { ProposeDialog } from './ProposeDialog.js';
 import { playFrames } from './playback.js';
 import { SubmitDialog } from './SubmitDialog.js';
+import { useShownReport } from './use-shown-report.js';
 
 /** Built once: a reducer rebuilt on every render would reset the editor's history. */
 const undoableEditReducer = undoable(editReducer);
@@ -276,81 +275,33 @@ export function Workbench({
   const loading = analysis.loading || settings.status === 'reading';
   const analysisError = settings.error ?? analysis.error;
 
-  /** The last report that landed, and the layout and settings it was made on. */
-  const [landed, setLanded] = useState<{
-    report: ReportDTO;
-    layout: Layout;
-    settings: AnalysisSettings | null;
-  } | null>(null);
-  const readyNow = useRef(ready);
-  readyNow.current = ready;
-  const layoutNow = useRef(state.layout);
-  layoutNow.current = state.layout;
-  useEffect(() => {
-    // A report lands only for the request still standing, so it is of the layout now on screen.
-    if (report && !report.provisional) {
-      setLanded({ report, layout: layoutNow.current, settings: readyNow.current });
-    }
-  }, [report]);
-
-  // A swap changes which key types which symbol, nothing else, so the tables already typed can be
-  // re-scored in milliseconds — as long as they are of the layout the swap was made on.
-  const [estimate, setEstimate] = useState<{
-    report: ReportDTO;
-    layout: Layout;
-    settings: AnalysisSettings;
-  } | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new edit can ask for an estimate; a report landing later must not
-  useEffect(() => {
-    const last = state.lastEdit;
-    // Re-scoring exchanges two keys of one layer: a swap across layers waits for the analysis.
-    if (last?.status !== 'landed' || last.edit.kind !== 'swap' || last.edit.toLayer) return;
-    if (!landed || landed.layout !== last.before || landed.settings !== ready) return;
-    const swap = last.edit;
-    const layerIdx = state.compiled.layerIndex.get(swap.layer);
-    const posA = state.compiled.keyIndex.get(swap.from);
-    const posB = state.compiled.keyIndex.get(swap.to);
-    if (layerIdx === undefined || posA === undefined || posB === undefined || !ready) return;
-    let cancelled = false;
-    const layout = state.layout;
-    client
-      .relabel({
-        baseKey: landed.report.key,
-        layout: toCanonicalJson(layout),
-        layerIdx,
-        posA,
-        posB,
-        settings: ready,
-      })
-      .then((dto) => {
-        if (!cancelled && dto) setEstimate({ report: dto, layout, settings: ready });
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [state.lastEdit]);
-
-  // Of this layout, on these settings: one made on rules changed since is the last there was.
-  const current = landed !== null && landed.layout === state.layout && landed.settings === ready;
-  const provisional = !current && estimate !== null && estimate.layout === state.layout;
   /**
-   * What the numbers show: the analysis of this layout, an estimate of it, or the last there was.
-   * None while a custom rule set is read, or when it will not open: the set before's would stand in.
+   * What the numbers show: the analysis of this layout, an estimate of it after a swap, or the last
+   * there was (`useShownReport`). None while a custom rule set is read, or when it will not open:
+   * the set before's would stand in. Its two effects, a report landing and an edit asking for an
+   * estimate, run here, before the link's below, as they did when they were written in this
+   * component.
    */
-  const shown =
-    settings.status !== 'read'
-      ? null
-      : provisional && estimate
-        ? estimate.report
-        : (landed?.report ?? report);
-  const stale = shown !== null && !current && !provisional;
+  const {
+    shown,
+    current,
+    provisional,
+    stale,
+    rules: shownRules,
+  } = useShownReport({
+    read: settings.status === 'read',
+    layout: state.layout,
+    compiled: state.compiled,
+    lastEdit: state.lastEdit,
+    settings: ready,
+    report,
+    client,
+  });
   /**
    * Where the badges of Effort and SFB lead. Not while the numbers shown, the last analysis or an
    * estimate made from it, were rated on other rules than the link now names: they are on a ruler
    * the link no longer names. An edit of the layout leaves the rules, and so the link, alone.
    */
-  const shownRules = provisional && estimate ? estimate.settings.rules : landed?.settings?.rules;
   const ruler = rulerShown(settings.linked.rules, shownRules, ready?.rules);
 
   // ------------------------------------------------------------------ the link
@@ -497,27 +448,25 @@ export function Workbench({
     // `storedAs`: the custom layout this is, where Save has just found it is one the session did not
     // know of, and `session.storedId` has not caught up with yet.
     async (name?: string, opts: SaveOptions = {}, storedAs: string | null = session.storedId) => {
-      const from = state.layout;
-      // The same name again is the layout as it is, so once saved it is clean.
-      const layout = name === undefined || name === from.name ? from : { ...from, name };
-      const saved = await session.save(layout, opts);
-      if (!saved.ok) {
-        if (saved.reason === 'name-taken') {
-          setCopyNamed(layout.name);
-          // An overwrite refused is of a name kept twice, in the gists and in this browser: only
-          // another name gets past it.
-          setNaming({ taken: saved.taken, overwrite: opts.overwrite === undefined });
+      // Each step is told as it is done, in this order: the save, then the proposal followed over
+      // the network (`analyze-action-order.test.tsx` pins it).
+      const saved = await saveLayout({ save: session.save }, { layout: state.layout, name, opts });
+      if (saved.kind !== 'saved') {
+        if (saved.kind === 'name-taken') {
+          setCopyNamed(saved.layout.name);
+          setNaming({ taken: saved.taken, overwrite: saved.overwrite });
           void customLayouts.refresh();
           return;
         }
         track('operation_failed', { operation: 'save', category: 'other' });
         toast.error(
-          saved.reason === 'conflict'
+          saved.kind === 'conflict'
             ? 'Someone else changed this layout; reload and try again'
             : `Save failed: ${saved.error}`,
         );
         return;
       }
+      const { from, layout } = saved;
       track('layout_saved', {
         destination: saveDestination(storage),
       });
@@ -532,23 +481,10 @@ export function Workbench({
           `Saved ${layout.name}; its copy under the old name was not removed and is still in the Library`,
         );
       } else toast.info(`Saved ${layout.name}`);
-      // Saved under another id than it was stored by, as a new custom layout or over another one: a
-      // proposal kept under that id is not this layout's, and goes.
-      if (saved.id !== storedAs && (await forgetProposal(storage, saved.id).catch(() => false)))
-        refreshProposals();
-      // A change proposed from this layout follows it: its pull request, while open, gets this
-      // version, under the name proposed.
-      const followed =
-        storedAs === null
-          ? null
-          : await followProposal(storage, storedAs, saved.id, (proposal) =>
-              proposeChange(
-                proposal.target,
-                toCanonicalJson({ ...layout, id: proposal.target.id, name: proposal.name }),
-              ),
-            ).catch(() => null);
-      // The proposal moved with a rename, or was sent again, settled or refused: the tag reads it.
-      if (followed && followed.kind !== 'none') refreshProposals();
+      const followed = await followSave(
+        { storage, proposeChange, proposalsChanged: refreshProposals },
+        { id: saved.id, storedAs, layout },
+      );
       if (followed?.kind === 'sent') {
         const to = followed.proposal.name;
         if (followed.outcome.kind === 'sent')
@@ -584,59 +520,30 @@ export function Workbench({
   const [choosing, setChoosing] = useState<{ source: LayoutSource; own: boolean } | null>(null);
   const propose = useCallback(
     async (copy?: CopyName): Promise<ProposeOutcome> => {
-      const source = choosing?.source;
       const layout = state.layout;
-      if (!source) return { kind: 'failed', error: 'this layout is not one of the Library' };
-      // The Library never lists two layouts under one name, so CI would refuse it.
-      if (
-        source.kind === 'bundled' &&
-        BUNDLED_LAYOUTS.some((l) => l.id !== source.id && l.name === layout.name)
-      ) {
-        return {
-          kind: 'refused',
-          reason: `another layout that comes with the app is called ${layout.name}`,
-        };
-      }
-      // What the Library has is signed: the sign-in server refuses a layout that names no author.
-      if (documentMissing(layout).includes('author')) {
-        return { kind: 'refused', reason: 'it names no author; give it one in Settings first' };
-      }
-      // The copy goes by the layout's name, or by another where a custom layout has that one; the
-      // pull request proposes the layout's.
-      const named = copy && copy.name !== layout.name ? { ...layout, name: copy.name } : layout;
-      const saved = await session.save(named, copy?.overwrite ? { overwrite: copy.overwrite } : {});
-      if (!saved.ok) {
-        return saved.reason === 'name-taken'
-          ? { kind: 'name-taken', taken: saved.taken }
-          : { kind: 'unsaved', error: saved.error };
-      }
+      // The copy is saved, and the editor marked saved, before the proposal is kept and sent
+      // (`analyze-action-order.test.tsx` pins the order).
+      const saved = await proposeCopy(
+        { save: session.save },
+        { source: choosing?.source, layout, copy },
+      );
+      if (saved.kind !== 'saved') return saved;
+      const { named } = saved;
       send(
         named === layout
           ? { type: 'saved', layout }
           : { type: 'savedAs', from: layout, layout: named },
       );
       void customLayouts.refresh();
-      // Kept before it is sent, so a send that fails is tried again by the copy's next save. The
-      // pull request already open for this layout stays its own until the server answers, as a
-      // layout proposed again from Submit holds one.
-      const open = await proposalOf(storage, saved.id).catch(() => null);
-      const sameTarget = open?.target.kind === source.kind && open.target.id === source.id;
-      const proposed = { name: layout.name, target: source, url: sameTarget ? open.url : null };
-      await recordProposal(storage, saved.id, proposed);
-      const sent = await proposeChange(source, toCanonicalJson({ ...layout, id: source.id }));
-      if (sent.kind === 'refused') {
-        // What the sign-in server refuses it would refuse again, with no pull request open: the copy
-        // is a layout of one's own. One that is open stays followed.
-        if (proposed.url === null) await forgetProposal(storage, saved.id).catch(() => false);
-        refreshProposals();
-        return { kind: 'refused', reason: `${sent.reason}. Your copy is saved among your layouts` };
-      }
-      if (sent.kind === 'sent') {
-        await recordProposal(storage, saved.id, { ...proposed, url: sent.url });
-        void customLayouts.refresh();
-      }
-      refreshProposals();
-      return sent;
+      return sendProposal(
+        {
+          storage,
+          proposeChange,
+          layoutsChanged: () => void customLayouts.refresh(),
+          proposalsChanged: refreshProposals,
+        },
+        { id: saved.id, source: saved.source, layout },
+      );
     },
     [choosing, session.save, state.layout, storage, customLayouts.refresh, refreshProposals, send],
   );
@@ -696,9 +603,12 @@ export function Workbench({
   const [duplicateNamed, setDuplicateNamed] = useState<string | null>(null);
   const duplicate = useCallback(
     async (name: string) => {
-      const result = await session.duplicate({ ...state.layout, name });
-      if (!result.ok) {
-        if (result.reason === 'name-taken') {
+      const result = await duplicateLayout(
+        { duplicate: session.duplicate },
+        { layout: state.layout, name },
+      );
+      if (result.kind !== 'saved') {
+        if (result.kind === 'name-taken') {
           // Storage has a layout by the name that the list this page read did not: ask again.
           setDuplicating({ name, taken: result.taken });
           void customLayouts.refresh();
@@ -769,22 +679,23 @@ export function Workbench({
     if (!snapshot || !session.isCurrentOpening(opening) || historyRevision.current !== history)
       return;
     const { ref, tooLarge } = snapshot;
-    const layer = editorState.current.layer;
-    const next = toSearch(params, { layoutRef: ref, layer });
-    const { layer: _layer, ...compareSearch } = next;
-    const destination: RawSearch = {
-      ...compareSearch,
-      b: 'qwerty',
-      ...(layer > 0 && { layerA: String(layer) }),
-    };
-    if (tooLarge || addressTooLong('compare', destination, window.location.origin)) {
-      const localRef =
-        !editorState.current.dirty && session.storedId !== null
-          ? customRef(session.storedId)
-          : session.localSnapshot(opening);
-      if (localRef === null) {
+    // The layer and whether the layout is saved are read after the waits above, as before.
+    const handoff = openInCompare(
+      {
+        params,
+        ref,
+        tooLarge,
+        layer: editorState.current.layer,
+        dirty: editorState.current.dirty,
+        storedId: session.storedId,
+        origin: window.location.origin,
+      },
+      () => session.localSnapshot(opening),
+    );
+    if (handoff.kind !== 'open') {
+      if (handoff.kind === 'refused' && handoff.why !== 'local-too-long') {
         toast.error(
-          tooLarge
+          handoff.why === 'too-large'
             ? [
                 'This layout is too large to open in Compare (2 MB limit).',
                 'Shorten its description or remove content; Analyze is unchanged.',
@@ -796,8 +707,7 @@ export function Workbench({
         );
         return;
       }
-      const localOnly: RawSearch = { ...destination, layout: localRef };
-      if (addressTooLong('compare', localOnly, window.location.origin)) {
+      if (handoff.kind === 'refused') {
         toast.error(
           [
             'This comparison is too long to open, even with the saved layout reference.',
@@ -807,7 +717,7 @@ export function Workbench({
         return;
       }
       toast.info(
-        tooLarge
+        handoff.tooLarge
           ? [
               'Compare is open on this device only. The layout snapshot exceeds the 2 MB limit;',
               'shorten the layout to share it.',
@@ -817,12 +727,12 @@ export function Workbench({
               'URL too long. Shorten the layout to share it.',
             ].join(' '),
       );
-      navigate({ to: '/compare', search: localOnly as never });
+      navigate({ to: '/compare', search: handoff.search as never });
       return;
     }
     navigate({
       to: '/compare',
-      search: destination as never,
+      search: handoff.search as never,
     });
   };
 
@@ -1200,7 +1110,7 @@ export function Workbench({
   const measureLanguages = async () => {
     const measured = state.layout;
     const verdicts = await measureLanguagesOf(client, measured);
-    if (layoutNow.current !== measured) {
+    if (editorState.current.layout !== measured) {
       throw new Error('The layout changed while its languages were measured: measure them again.');
     }
     if (verdicts.some((v) => v.kind === 'added')) {
