@@ -6,8 +6,8 @@ This policy covers the code in this repository:
 
 - **The app** (`apps/web`, `packages/core`, `packages/corpora`), served at
   [layerbench.github.io](https://layerbench.github.io).
-- **The sign-in server** (`worker/`, the Cloudflare Worker, and
-  `apps/web/src/server/github-auth.ts`), which swaps GitHub's sign-in code for tokens and opens
+- **The sign-in server** (`worker/`, the Cloudflare Worker, and its handlers in
+  `worker/server/github-auth.ts`), which swaps GitHub's sign-in code for tokens and opens
   pull requests as the GitHub App.
 - **The workflows** (`.github/workflows`), which build, test and deploy the app and the landing
   page, and open pull requests as the GitHub App.

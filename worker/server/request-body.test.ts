@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { handleSharing, type SharingEnv } from '../../../../worker/sharing.js';
+import { handleSharing, type SharingEnv } from '../sharing.js';
 import { readBody } from './request-body.js';
 
 /**
@@ -138,8 +138,8 @@ describe('the sharing routes', () => {
   });
 });
 
-/** From the working directory, `apps/web`, as the other source-reading tests do. */
-const web = process.cwd();
+/** From the working directory, `worker`, as the other source-reading tests do. */
+const worker = process.cwd();
 
 /** The code under `dir`: not its tests, nor what tools leave beside it (`.wrangler/`). */
 function sources(dir: string): string[] {
@@ -153,8 +153,8 @@ function sources(dir: string): string[] {
 
 describe('the one reader', () => {
   it('is how the sign-in and the sharing routes read a request', () => {
-    for (const route of ['../../worker/sharing.ts', 'src/server/github-auth.ts']) {
-      const source = readFileSync(resolve(web, route), 'utf8');
+    for (const route of ['sharing.ts', 'server/github-auth.ts']) {
+      const source = readFileSync(resolve(worker, route), 'utf8');
       expect(source, route).toMatch(/import \{ readBody \} from '[./a-z-]*\/request-body\.js';/);
       expect(source, route).toMatch(/readBody\(request, /);
     }
@@ -163,17 +163,14 @@ describe('the one reader', () => {
   it('is the only code of the routes that reads a request itself', () => {
     const readsARequest =
       /request\.body\??\.getReader\(|request\.(text|json|arrayBuffer|blob|formData)\(/;
-    const readers = [
-      ...sources(resolve(web, 'src/server')),
-      ...sources(resolve(web, '../../worker')),
-    ]
+    const readers = sources(worker)
       .filter((path) => readsARequest.test(readFileSync(path, 'utf8')))
-      .map((path) => relative(web, path))
+      .map((path) => relative(worker, path))
       .sort();
     expect(readers).toEqual([
       // The analytics collector, a Worker of its own, answers differently (413) and is left as it is.
-      '../../worker/analytics/index.ts',
-      'src/server/request-body.ts',
+      'analytics/index.ts',
+      'server/request-body.ts',
     ]);
   });
 });

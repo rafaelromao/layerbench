@@ -1,6 +1,4 @@
 import { bundledLayout } from '@layerbench/core';
-import { decodeInline, MAX_INLINE_BYTES } from './inline.js';
-import type { RawSearch } from './params.js';
 import {
   isInlineRef,
   MAX_SHARE_TARGET_CHARS,
@@ -9,7 +7,9 @@ import {
   type ShareSide,
   type ShareTarget,
   type ShareTargetResult,
-} from './share-contract.js';
+} from '../contract/share-contract.js';
+import { decodeInline, MAX_INLINE_BYTES } from './inline.js';
+import type { RawSearch } from './params.js';
 
 /**
  * The browser's half of the share contract: the long link on this site, the check of what a share

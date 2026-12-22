@@ -198,7 +198,7 @@ describe('share target validation', () => {
 
 describe('the contract shared with the sign-in Worker', () => {
   it('imports nothing, so the Worker bundles no layout registry, codec or router', () => {
-    const source = readFileSync(join(process.cwd(), 'src/url/share-contract.ts'), 'utf8');
+    const source = readFileSync(join(process.cwd(), 'src/contract/share-contract.ts'), 'utf8');
     expect(source).not.toMatch(/^\s*import\s/m);
     expect(source).not.toMatch(/import\.meta/);
     expect(source).not.toMatch(/localeCompare/);

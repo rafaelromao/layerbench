@@ -4,9 +4,9 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { DashboardData } from '../../../../worker/analytics/dashboard.js';
-import { renderDashboardPage } from '../../../../worker/analytics/dashboard-page.js';
-import { markup, script, style } from '../../../../worker/analytics/dashboard-view.js';
+import type { DashboardData } from '../analytics/dashboard.js';
+import { renderDashboardPage } from '../analytics/dashboard-page.js';
+import { markup, script, style } from '../analytics/dashboard-view.js';
 
 const data: DashboardData = {
   meta: {
