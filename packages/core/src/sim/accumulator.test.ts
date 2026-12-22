@@ -6,8 +6,8 @@ import { Machine } from './machine.js';
 import { explain } from './resolver.js';
 
 /**
- * Eighteen keys: `l` on LTR, `s` on LHR, `r` on LHM, `t` on LHI, `a` on RHR, space on L0, which holds
- * Numbers, where `1` is on LHI.
+ * Eighteen keys: `l` on LTR, `s` on LHR, `r` on LHM, `t` on LHI, `a` on RHR, space on L0, which
+ * holds Numbers, where `1` is on LHI.
  */
 const compiled = compileLayout(eighteenKeys());
 const OPTS = { caseMode: 'fold' as const, crossWord: 'reset' as const };
@@ -75,10 +75,13 @@ describe('the accumulator alone', () => {
   it('keeps the runs going across words under bridge, and breaks them under reset and where nothing types', () => {
     const runs = (crossWord: 'reset' | 'bridge', hard: boolean) => {
       const { accumulator, word } = gather({ crossWord });
-      // Four left-hand presses on two fingers, then a right-hand one: two words of two, and `a`.
+      // Five left-hand presses, then a right-hand one: `ls` on the ring finger, `rd`, then `t` on
+      // the index finger that typed `d`, a word each, and `a`.
       word('LTR', 'LHR');
       accumulator.boundary(hard);
-      word('LHM', 'LHI');
+      word('LHM', 'LTI');
+      accumulator.boundary(false);
+      word('LHI');
       accumulator.boundary(false);
       word('RHR');
       // No boundary after `a`: a run still open at the end is counted by nothing.
@@ -86,11 +89,53 @@ describe('the accumulator alone', () => {
       return {
         hand: Object.entries(tables.runs.handRuns),
         strings: [...tables.runs.handStrings],
+        finger: Object.entries(tables.runs.fingerRuns),
       };
     };
-    expect(runs('bridge', false)).toEqual({ hand: [['4', 1]], strings: [['lsrt', 1]] });
-    expect(runs('reset', false)).toEqual({ hand: [['2', 2]], strings: [] });
-    expect(runs('bridge', true)).toEqual({ hand: [['2', 2]], strings: [] });
+    expect(runs('bridge', false)).toEqual({
+      hand: [['5', 1]],
+      strings: [['lsrdt', 1]],
+      finger: [
+        ['1', 1],
+        ['2', 2],
+      ],
+    });
+    expect(runs('reset', false)).toEqual({
+      hand: [
+        ['1', 1],
+        ['2', 2],
+      ],
+      strings: [],
+      finger: [
+        ['1', 3],
+        ['2', 1],
+      ],
+    });
+    expect(runs('bridge', true)).toEqual({
+      hand: [
+        ['2', 1],
+        ['3', 1],
+      ],
+      strings: [],
+      finger: [
+        ['1', 1],
+        ['2', 2],
+      ],
+    });
+
+    const layerRuns = (crossWord: 'reset' | 'bridge', hard: boolean) => {
+      const { accumulator, tap, hold, release } = gather({ crossWord });
+      // `1` twice on Numbers, a word each, with space held throughout, then `a`.
+      accumulator.commit([...hold('L0'), ...tap('LHI')], false);
+      accumulator.boundary(hard);
+      accumulator.commit(tap('LHI'), false);
+      accumulator.boundary(false);
+      accumulator.commit([...release('L0'), ...tap('RHR')], false);
+      return Object.entries(accumulator.finish().tables.runs.layerRuns);
+    };
+    expect(layerRuns('bridge', false)).toEqual([['2', 1]]);
+    expect(layerRuns('reset', false)).toEqual([['1', 2]]);
+    expect(layerRuns('bridge', true)).toEqual([['1', 2]]);
   });
 
   it('breaks the n-grams with space only where nothing types', () => {
@@ -109,16 +154,18 @@ describe('the accumulator alone', () => {
 
   it('sends every finger home when a word ends, for the travel counted a word at a time only', () => {
     const { accumulator, word } = gather();
-    const finger = compiled.keys[compiled.keyIndex.get('LTR')!].finger;
-    // `l` twice, a word each: from home both times a word at a time, from `l` the second time
-    // otherwise.
-    word('LTR');
+    const top = ['LTR', 'LTM', 'LTI', 'RTI', 'RTM', 'RTR'];
+    const fingers = top.map((id) => compiled.keys[compiled.keyIndex.get(id)!].finger);
+    // The top row twice, a word each: every finger on it comes from home both times a word at a
+    // time, and from its top key the second time otherwise, which is no travel.
+    word(...top);
     accumulator.boundary(false);
-    word('LTR');
+    word(...top);
     accumulator.boundary(false);
     const { travel } = accumulator.finish().tables;
-    expect(travel.continuous[finger]).toBeGreaterThan(0);
-    expect(travel.resetAtWord[finger]).toBeCloseTo(2 * travel.continuous[finger], 12);
+    const ratio = (f: (typeof fingers)[number]) => travel.resetAtWord[f] / travel.continuous[f];
+    expect(new Set(fingers).size).toBe(6);
+    expect(fingers.map(ratio)).toEqual(fingers.map(() => 2));
   });
 
   it('counts what nothing types in the stats’ own maps, ? and ! softly unless told others', () => {

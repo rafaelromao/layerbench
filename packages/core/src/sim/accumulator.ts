@@ -268,7 +268,7 @@ export class Accumulator {
   /**
    * The tables, the press log sealed, with the coverage and the presses made when they were asked
    * for. Nothing is flushed here: a run still open at the end of a text typed under `bridge` is not
-   * counted, as it never has been.
+   * counted.
    */
   finish(): { tables: SimulationTables; coverage: Coverage; events: KeyEvent[] | undefined } {
     const tables: SimulationTables = {
