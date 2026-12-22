@@ -151,7 +151,15 @@ the release tag beside each pin as a comment (`uses: owner/action@<40-character-
 Use an exact release tag, not a moving major tag, and update every use of the same action to the same
 version and SHA. The `actions/*` actions must each have one version throughout the workflows.
 
-To resolve a release tag, inspect both its direct ref and its peeled ref:
+Dependabot looks for those updates every week, as [`.github/dependabot.yml`](.github/dependabot.yml)
+says: one pull request into `main` for each action with a newer release, changing its SHA and its
+version comment in every workflow, those of `data-branch/.github/workflows` included. Its title, for
+instance `chore(deps): bump actions/checkout across 2 directories`, is one `pr-title` accepts. Review
+and merge it like any other pull request, with its SHA checked against the release's tag, as below.
+The file covers the actions alone, not the npm packages or Wrangler.
+
+To update an action by hand, resolve its release tag, inspecting both its direct ref and its peeled
+ref:
 
 ```sh
 git ls-remote https://github.com/OWNER/REPOSITORY.git \
@@ -165,7 +173,7 @@ the starting tree copied to the `layerbench-data` branch. Keep that workflow's p
 itself so an update runs the community index check. The pin test reads this starting-tree workflow
 directly. Run `pnpm --filter @layerbench/core exec vitest run src/convention/workflow-pins.test.ts`
 to check the main workflow inventory, pin format, version comments and consistent GitHub-owned action
-versions.
+versions, and that Dependabot reads both folders and writes titles `pr-title` accepts.
 
 ## Releases
 

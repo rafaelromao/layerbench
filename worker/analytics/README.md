@@ -20,7 +20,7 @@ Before production, verify account-wide headroom, review the global ingestion bud
 and configure monitoring/alerts and rollback. Do not rely on CORS or these rate limits alone.
 The source address is used transiently by the Cloudflare rate limiter, not in event data or logs.
 
-Dry run: `pnpm dlx wrangler@4 deploy --dry-run -c worker/analytics/wrangler.jsonc`.
+Dry run: `pnpm dlx wrangler@4.173.1 deploy --dry-run -c worker/analytics/wrangler.jsonc`.
 No deployment is performed by this change. The kill switch is ANALYTICS_ENABLED=false; do not turn
 it on until the privacy and production checklist in #277 passes. The app needs matching
 VITE_ANALYTICS_ENABLED and VITE_ANALYTICS_ORIGIN variables and a narrowly scoped connect-src;

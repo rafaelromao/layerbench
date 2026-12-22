@@ -20,23 +20,23 @@ the Workers Free release gate below has passed.
 
 1. From an up-to-date checkout of `main` at the repository root, verify the Cloudflare
    account and plan in the dashboard. Authenticate Wrangler if necessary
-   (`pnpm dlx wrangler@4 login`) and check `pnpm dlx wrangler@4 whoami`.
+   (`pnpm dlx wrangler@4.173.1 login`) and check `pnpm dlx wrangler@4.173.1 whoami`.
    Verify the D1 binding in `worker/wrangler.jsonc` points at the intended
    dedicated database. For a new database, follow the provisioning steps below.
    For an existing database, check and apply migrations:
 
    ```sh
-   pnpm dlx wrangler@4 d1 migrations list layerbench-shares --remote -c worker/wrangler.jsonc
-   pnpm dlx wrangler@4 d1 migrations apply layerbench-shares --local -c worker/wrangler.jsonc
+   pnpm dlx wrangler@4.173.1 d1 migrations list layerbench-shares --remote -c worker/wrangler.jsonc
+   pnpm dlx wrangler@4.173.1 d1 migrations apply layerbench-shares --local -c worker/wrangler.jsonc
    pnpm --filter @layerbench/worker test server/sharing.worker.test.ts
-   pnpm dlx wrangler@4 d1 migrations apply layerbench-shares --remote -c worker/wrangler.jsonc
+   pnpm dlx wrangler@4.173.1 d1 migrations apply layerbench-shares --remote -c worker/wrangler.jsonc
    ```
 
 2. With the Free release gate satisfied and `SHARING_ENABLED: "true"` in the
    Worker configuration, deploy it:
 
    ```sh
-   pnpm dlx wrangler@4 deploy -c worker/wrangler.jsonc
+   pnpm dlx wrangler@4.173.1 deploy -c worker/wrangler.jsonc
    ```
 
    Confirm the output shows the expected Worker, database, sharing flag and
@@ -138,7 +138,7 @@ apply in [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/),
 [Workers limits](https://developers.cloudflare.com/workers/platform/limits/).
 Do not provision or enable on a paid account, upgrade, or add a paid fallback.
 
-1. Create `layerbench-shares` with `pnpm dlx wrangler@4 d1 create layerbench-shares`.
+1. Create `layerbench-shares` with `pnpm dlx wrangler@4.173.1 d1 create layerbench-shares`.
    In `worker/wrangler.jsonc` set a top-level binding with
    the new database ID (not a secret):
 
@@ -151,7 +151,8 @@ Do not provision or enable on a paid account, upgrade, or add a paid fallback.
    }]
    ```
 
-2. Apply `pnpm dlx wrangler@4 d1 migrations apply layerbench-shares --local -c worker/wrangler.jsonc`,
+2. Apply
+   `pnpm dlx wrangler@4.173.1 d1 migrations apply layerbench-shares --local -c worker/wrangler.jsonc`,
    then run the workerd test below. Verify the account and database again
    before applying the same migrations with `--remote` to the dedicated database.
 3. Deploy the Worker with `SHARING_ENABLED` still `false`. Verify auth and
@@ -237,7 +238,7 @@ hard block has `blocked_at` set; the day's limit leaves it `NULL`, with `creates
 day's `create_day`.
 
 ```sh
-pnpm dlx wrangler@4 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
+pnpm dlx wrangler@4.173.1 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
   --command "SELECT create_day, creates, blocked_at, block_reason FROM snapshot_budget"
 ```
 
@@ -248,7 +249,7 @@ keeps the reads to the active links. `account_id` is the GitHub account's numeri
 account up by it, and do not record the IDs or accounts found.
 
 ```sh
-pnpm dlx wrangler@4 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
+pnpm dlx wrangler@4.173.1 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
   --command "SELECT account_id, count(*) AS links FROM snapshots WHERE account_id IS NOT NULL AND created_day = <day> GROUP BY account_id ORDER BY links DESC"
 ```
 
@@ -256,7 +257,7 @@ If the investigation finds abuse, stop creation and resolution by hand until it 
 with a reason other than `daily-limit`, and clear it as under Hard block:
 
 ```sh
-pnpm dlx wrangler@4 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
+pnpm dlx wrangler@4.173.1 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
   --command "UPDATE snapshot_budget SET blocked_at = unixepoch(), block_reason = 'manual' WHERE singleton = 1 AND (blocked_at IS NULL OR block_reason = 'daily-limit')"
 ```
 
@@ -284,9 +285,9 @@ ordinary long links, and auth and the monthly cleanup keep running. To inspect a
 after investigating:
 
 ```sh
-pnpm dlx wrangler@4 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
+pnpm dlx wrangler@4.173.1 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
   --command "SELECT blocked_at, block_reason FROM snapshot_budget"
-pnpm dlx wrangler@4 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
+pnpm dlx wrangler@4.173.1 d1 execute layerbench-shares --remote -c worker/wrangler.jsonc \
   --command "UPDATE snapshot_budget SET blocked_at = NULL, block_reason = NULL"
 ```
 
@@ -360,7 +361,7 @@ authorized staging database name; the commands below use it without exposing an 
    a separate disposable database, create one only after owner approval:
 
    ```sh
-   pnpm dlx wrangler@4 d1 create "$STAGING_DB"
+   pnpm dlx wrangler@4.173.1 d1 create "$STAGING_DB"
    ```
 
    Put the returned database ID only in the ignored staging config. Verify that config points to
@@ -368,10 +369,10 @@ authorized staging database name; the commands below use it without exposing an 
    binding before applying migrations remotely:
 
    ```sh
-   pnpm dlx wrangler@4 d1 migrations apply "$STAGING_DB" --local \
+   pnpm dlx wrangler@4.173.1 d1 migrations apply "$STAGING_DB" --local \
      -c worker/.wrangler/wrangler.block-alert.staging.jsonc
    pnpm --filter @layerbench/worker test server/sharing.worker.test.ts server/block-alert.test.ts
-   pnpm dlx wrangler@4 d1 migrations apply "$STAGING_DB" --remote \
+   pnpm dlx wrangler@4.173.1 d1 migrations apply "$STAGING_DB" --remote \
      -c worker/.wrangler/wrangler.block-alert.staging.jsonc
    ```
 
@@ -379,7 +380,7 @@ authorized staging database name; the commands below use it without exposing an 
    config:
 
    ```sh
-   pnpm dlx wrangler@4 deploy -c worker/.wrangler/wrangler.block-alert.staging.jsonc
+   pnpm dlx wrangler@4.173.1 deploy -c worker/.wrangler/wrangler.block-alert.staging.jsonc
    ```
 
    Confirm the deployment output names the authorized staging Worker and database. Verify the
@@ -389,7 +390,7 @@ authorized staging database name; the commands below use it without exposing an 
    recovery resolution checks. Then save a sanitized baseline from the staging database:
 
    ```sh
-   pnpm dlx wrangler@4 d1 execute "$STAGING_DB" --remote \
+   pnpm dlx wrangler@4.173.1 d1 execute "$STAGING_DB" --remote \
      -c worker/.wrangler/wrangler.block-alert.staging.jsonc \
      --command "SELECT active, create_day, creates, blocked_at, block_reason FROM snapshot_budget WHERE singleton = 1"
    ```
@@ -401,7 +402,7 @@ authorized staging database name; the commands below use it without exposing an 
    `blocked_at` directly; that bypasses `tripBlock` and cannot exercise notification delivery:
 
    ```sh
-   pnpm dlx wrangler@4 d1 execute "$STAGING_DB" --remote \
+   pnpm dlx wrangler@4.173.1 d1 execute "$STAGING_DB" --remote \
      -c worker/.wrangler/wrangler.block-alert.staging.jsonc \
      --command "UPDATE snapshot_budget SET active = 2500 WHERE singleton = 1 AND blocked_at IS NULL"
    ```
@@ -425,7 +426,7 @@ authorized staging database name; the commands below use it without exposing an 
    baseline value and the exact `blocked_at` timestamp from step 4):
 
    ```sh
-   pnpm dlx wrangler@4 d1 execute "$STAGING_DB" --remote \
+   pnpm dlx wrangler@4.173.1 d1 execute "$STAGING_DB" --remote \
      -c worker/.wrangler/wrangler.block-alert.staging.jsonc \
      --command "UPDATE snapshot_budget SET active = <baseline-active>, blocked_at = NULL, block_reason = NULL WHERE singleton = 1 AND active = 2500 AND block_reason = 'capacity' AND blocked_at = <observed-blocked-at>"
    ```
@@ -440,7 +441,7 @@ expect `201`, no block and one message; then a further creation answers `429 dai
 sends none. It records no block, so restore the counter by itself (substitute the baseline):
 
 ```sh
-pnpm dlx wrangler@4 d1 execute "$STAGING_DB" --remote \
+pnpm dlx wrangler@4.173.1 d1 execute "$STAGING_DB" --remote \
   -c worker/.wrangler/wrangler.block-alert.staging.jsonc \
   --command "UPDATE snapshot_budget SET create_day = <baseline-create-day>, creates = <baseline-creates> WHERE singleton = 1 AND blocked_at IS NULL AND creates = 100"
 ```
@@ -490,7 +491,7 @@ directory. Apply the migrations, deploy with `--var SHARING_ENABLED:true`, and r
 while the checks run:
 
 ```sh
-pnpm dlx wrangler@4 tail <staging Worker> --format json |
+pnpm dlx wrangler@4.173.1 tail <staging Worker> --format json |
   jq -c '[.event.request.method, .event.response.status, .cpuTime]'
 ```
 

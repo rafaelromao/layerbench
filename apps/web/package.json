@@ -13,7 +13,7 @@
     "e2e": "playwright test",
     "e2e:chunks": "pnpm run build && E2E_PREVIEW=1 E2E_PORT=4022 playwright test e2e/chunk-loading.spec.ts",
     "shots": "playwright test -c playwright.shots.config.ts",
-    "catalog": "CATALOG=1 vitest run src/preview/write.test.ts"
+    "catalog": "esbuild scripts/catalog.ts --bundle --platform=node --format=esm --target=node22 --external:sharp --outfile=scripts/dist/catalog.mjs --log-level=warning && node scripts/dist/catalog.mjs"
   },
   "dependencies": {
     "@layerbench/core": "workspace:*",
