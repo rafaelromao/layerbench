@@ -44,16 +44,16 @@ function originFrom(name: string, value: string | undefined): string {
  * from being sent elsewhere is, first, that the page runs no code but its own and, with Web
  * Analytics on, Cloudflare's script, a decision `SECURITY.md` names. The policy is a second line,
  * limiting what code the page did not mean to run could load or reach. `connect-src` limits the
- * addresses scripts may connect to (`fetch`, `XMLHttpRequest`, WebSocket, EventSource,
- * `navigator.sendBeacon` and `<a ping>`) to the page's own origin, the GitHub API, the sign-in
- * server they came from, `RAW_ORIGIN` and the analytics addresses above. `script-src` limits where
- * scripts come from and blocks inline scripts, inline event handlers and `eval`; `object-src
- * 'none'` allows no `<object>` or `<embed>`; `img-src` allows images only from the page's own
- * origin and `data:` URLs; `base-uri 'self'` keeps a `<base>` element from pointing relative
- * addresses at another origin; `form-action 'none'` allows no form submission; and `default-src
- * 'self'` is the fallback for the kinds of load not listed, such as frames and media. Navigating
- * the page other than by a form, or opening a window, to another address is outside every
- * directive here.
+ * addresses scripts may connect to (`fetch`, `fetchLater`, `XMLHttpRequest`, WebSocket,
+ * EventSource, `navigator.sendBeacon` and `<a ping>`) to the page's own origin, the GitHub API,
+ * the sign-in server they came from, `RAW_ORIGIN` and the analytics addresses above. `script-src`
+ * limits where scripts come from and blocks inline scripts, inline event handlers and `eval`;
+ * `object-src 'none'` allows no `<object>` or `<embed>`; `img-src` allows images only from the
+ * page's own origin and `data:` URLs; `base-uri 'self'` keeps a `<base>` element from pointing
+ * relative addresses at another origin; `form-action 'none'` allows no form submission; and
+ * `default-src 'self'` is the fallback for the kinds of load not listed, such as frames and media.
+ * Navigating the page other than by a form, or opening a window, to another address is outside
+ * every directive here.
  *
  * `RAW_ORIGIN`, in `src/import/keymap-url.ts`, is GitHub's own file server, which only serves the
  * files GitHub gives an address: the community layouts are read from it, and so is a keymap-drawer
