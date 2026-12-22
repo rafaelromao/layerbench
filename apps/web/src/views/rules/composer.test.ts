@@ -204,6 +204,12 @@ describe('rule set editing', () => {
     expect(coerceGlobal('universe', 'with_space')).toEqual({ universe: 'with_space' });
   });
 
+  it('reads a number that will not parse as the global has it by default', () => {
+    expect(coerceGlobal('lsb_adjacent_u', '')).toEqual({ lsb_adjacent_u: 2 });
+    expect(coerceGlobal('lsb_semi_adjacent_u', '')).toEqual({ lsb_semi_adjacent_u: 3.5 });
+    expect(coerceGlobal('top_items', 'many')).toEqual({ top_items: 12 });
+  });
+
   it('turns the composite score on and off', () => {
     const state = rulesReducer(start(), { type: 'toggleScore' });
     expect(state.ruleSet.score_enabled).toBe(true);

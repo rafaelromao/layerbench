@@ -1,5 +1,5 @@
 import type { Aggregate, Family, FingerName, Globals, Predicate, Rule } from '@layerbench/core';
-import { HEIGHT_PREFERENCE, slug } from '@layerbench/core';
+import { DEFAULT_GLOBALS, HEIGHT_PREFERENCE, slug } from '@layerbench/core';
 
 /** How a predicate's value is entered. */
 export type WidgetKind =
@@ -186,17 +186,17 @@ export function boundsText(rule: Rule): string {
   return (rule.bands?.bounds ?? []).join(', ');
 }
 
-/** Globals are typed: each name says how its text is read. */
+/** Globals are typed: each name says how its text is read. A number that will not parse is its default. */
 export function coerceGlobal(name: string, value: string): Partial<Globals> {
   switch (name) {
     case 'skip_weights':
       return { skip_weights: parseBounds(value) };
     case 'lsb_adjacent_u':
-      return { lsb_adjacent_u: parseNumber(value, 2.0) };
+      return { lsb_adjacent_u: parseNumber(value, DEFAULT_GLOBALS.lsb_adjacent_u) };
     case 'lsb_semi_adjacent_u':
-      return { lsb_semi_adjacent_u: parseNumber(value, 3.5) };
+      return { lsb_semi_adjacent_u: parseNumber(value, DEFAULT_GLOBALS.lsb_semi_adjacent_u) };
     case 'top_items':
-      return { top_items: Math.trunc(parseNumber(value, 12)) };
+      return { top_items: Math.trunc(parseNumber(value, DEFAULT_GLOBALS.top_items)) };
     case 'space_per_word_in_keystrokes':
       return { space_per_word_in_keystrokes: value === 'true' };
     case 'untyped_in_keystrokes':
