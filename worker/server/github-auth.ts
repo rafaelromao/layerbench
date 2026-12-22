@@ -19,6 +19,11 @@
  * Built on Web APIs only (`fetch`, `crypto.subtle`), which both runtimes provide.
  */
 
+import {
+  MAX_LAYOUT_BYTES,
+  type SessionAnswer,
+  type SubmitAnswer,
+} from '../../apps/web/src/contract/sign-in.js';
 import { installationToken } from './github-app.js';
 import {
   checkLayout,
@@ -31,13 +36,7 @@ import {
 } from './library.js';
 import { client, LIBRARY_REPO } from './pull-request.js';
 import { readBody } from './request-body.js';
-import {
-  checkSubmission,
-  MAX_LAYOUT_BYTES,
-  SUBMIT_REPO,
-  type SubmitAnswer,
-  submit,
-} from './submit.js';
+import { checkSubmission, SUBMIT_REPO, submit } from './submit.js';
 
 export interface AuthEnv {
   GITHUB_CLIENT_ID?: string;
@@ -53,23 +52,6 @@ export interface AuthEnv {
   LAYERBENCH_APP_ID?: string;
   /** The GitHub App's private key, the PEM file GitHub downloads. */
   LAYERBENCH_APP_PRIVATE_KEY?: string;
-}
-
-/** What `session` and `token` answer. */
-export interface SessionAnswer {
-  available: boolean;
-  signedIn: boolean;
-  /** Public: the page names the app with it when it sends the browser to GitHub. */
-  clientId?: string;
-  login?: string;
-  accountId?: number;
-  token?: string;
-  /** Epoch milliseconds; null for a token that does not expire. */
-  expiresAt?: number | null;
-  /** A new sealed session, for the page to keep in place of the one it sent. */
-  session?: string;
-  /** Whether the user may change the Library: GitHub lets them push to its repository. */
-  maintainer?: boolean;
 }
 
 interface Session {

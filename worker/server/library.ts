@@ -1,5 +1,6 @@
 // By path rather than by package, as in `submit.ts`: the dev server's config bundles what it
 // imports by path.
+import { MAX_LAYOUT_BYTES, type SubmitAnswer } from '../../apps/web/src/contract/sign-in.js';
 import { libraryPull } from '../../packages/core/src/convention/library-title.js';
 import { compileLayout } from '../../packages/core/src/layout/compile.js';
 import { BUNDLED_IDS } from '../../packages/core/src/layouts/bundled-ids.js';
@@ -21,7 +22,7 @@ import {
   openPull,
   overLimit,
 } from './pull-request.js';
-import { MAX_LAYOUT_BYTES, SUBMIT_BASE, type SubmitAnswer, type SubmitResult } from './submit.js';
+import { SUBMIT_BASE, type SubmitResult } from './submit.js';
 
 /**
  * Changes to the Library, as pull requests the App opens: a change anyone signed in proposes to a

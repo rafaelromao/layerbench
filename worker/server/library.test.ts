@@ -8,11 +8,11 @@ import {
   toCanonicalJson,
 } from '@layerbench/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_LAYOUT_BYTES } from '../../apps/web/src/contract/sign-in.js';
 import { pullTitleProblems } from '../../packages/core/src/convention/pr-title.js';
 import { type AuthEnv, handleAuth } from './github-auth.js';
 import { type LibraryAnswer, targetOf } from './library.js';
 import { client, createPull, OPEN_AT_ONCE } from './pull-request.js';
-import { MAX_LAYOUT_BYTES } from './submit.js';
 
 const PAGE = 'https://app.example';
 const AUTH = 'https://auth.example';

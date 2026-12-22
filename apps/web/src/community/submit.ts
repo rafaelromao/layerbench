@@ -5,7 +5,7 @@ import {
   type Layout,
   toCanonicalJson,
 } from '@layerbench/core';
-import { MAX_LAYOUT_BYTES } from '../../../../worker/server/submit.js';
+import { MAX_LAYOUT_BYTES } from '../contract/sign-in.js';
 
 /**
  * What a custom layout needs before Submit sends it, each said as what to do: the checks the

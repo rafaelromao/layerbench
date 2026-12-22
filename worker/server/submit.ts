@@ -1,5 +1,6 @@
 // By path rather than by package: Vite bundles the dev server's config with what it imports by
 // path, but leaves a package to Node, which cannot follow core's `.js` imports to its `.ts` files.
+import { MAX_LAYOUT_BYTES, type SubmitAnswer } from '../../apps/web/src/contract/sign-in.js';
 import { libraryPull } from '../../packages/core/src/convention/library-title.js';
 import { compileLayout } from '../../packages/core/src/layout/compile.js';
 import { BUNDLED_IDS } from '../../packages/core/src/layouts/bundled-ids.js';
@@ -32,22 +33,6 @@ import {
 /** The repository the App is installed on, and the branch community layouts live on. */
 export const SUBMIT_REPO = LIBRARY_REPO;
 export const SUBMIT_BASE = 'layerbench-data';
-/** A layout as LayerBench saves it; the largest bundled one is about 10 KB. */
-export const MAX_LAYOUT_BYTES = 64 * 1024;
-
-/** What `submit` answers. */
-export interface SubmitAnswer {
-  /** The pull request. */
-  url?: string;
-  /** The submitter's open pull request for this layout was updated rather than a new one opened. */
-  reused?: boolean;
-  /** An open pull request asks for this already, and was left as it is. */
-  unchanged?: boolean;
-  error?: string;
-  /** Why the layout was refused, for the page to show. */
-  reason?: string;
-}
-
 export interface SubmitResult {
   status: number;
   answer: SubmitAnswer;
