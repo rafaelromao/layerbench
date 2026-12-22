@@ -9,6 +9,7 @@ import {
   parseOptions,
   queries,
 } from '../../../../worker/analytics/dashboard.js';
+import { renderDashboardPage } from '../../../../worker/analytics/dashboard-page.js';
 
 const now = Date.parse('2026-12-16T12:00:00Z');
 const token = 't'.repeat(32);
@@ -259,6 +260,7 @@ describe('dashboard worker', () => {
   });
 
   it('serves a nonce-constrained, no-store HTML dashboard with escaped embedded data', async () => {
+    const address = `${origin}/?from=2026-12-15&to=2026-12-15`;
     const hostile = '=cmd|</script><img src=x onerror=alert(1)>';
     const { env: live } = env({
       ...healthy,
@@ -272,11 +274,7 @@ describe('dashboard worker', () => {
         },
       ],
     });
-    const response = await handleDashboard(
-      new Request(`${origin}/?from=2026-12-15&to=2026-12-15`, { headers: auth() }),
-      live,
-      now,
-    );
+    const response = await handleDashboard(new Request(address, { headers: auth() }), live, now);
     expect(response.status).toBe(200);
     expect(response.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
     expect(response.headers.get('Cache-Control')).toBe('no-store');
@@ -289,6 +287,9 @@ describe('dashboard worker', () => {
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain("form-action 'self'");
     const body = await response.text();
+    // The Worker sends the page as rendered, its nonce the one the policy names.
+    const data = await loadData(live.AGGREGATES, parseOptions(new URL(address), now));
+    expect(body).toBe(renderDashboardPage(data, nonce ?? ''));
     expect(body).toContain(`<style nonce="${nonce}">`);
     expect(body).toContain(`<script nonce="${nonce}">`);
     expect(body).not.toMatch(/\sstyle="/);
