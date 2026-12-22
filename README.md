@@ -45,6 +45,11 @@ Global Privacy Control keeps them off.
   analytics events, the sign-in server's answers), imported by both and importing nothing.
 - `docs/guide`: the user guide, shown in the app under **Guide**. `docs/site`: the landing page.
 
+`apps/web/src/build/boundaries.test.ts` holds these parts to their places, from the imports: core
+imports nothing outside itself and loads no cycle, no module of core the page or a Worker loads
+imports Node, the page and the Workers meet only in the contract, and a path into core's folder
+from outside it is one the test lists.
+
 ## Routes
 
 | Route | View |
