@@ -2,9 +2,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// The `staging` workflow deploys whatever revision it is asked for, with a Cloudflare token that
-// covers the whole account, production's Workers included. It cannot be run here, so what keeps the
-// two apart is held to its text.
+// The `staging` workflow deploys whatever revision it is asked for, with a Cloudflare token that can
+// reach production's database, and its Workers unless it is limited to staging's. It cannot be run
+// here, so what keeps the two apart is held to its text.
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const WORKFLOWS = `${ROOT}.github/workflows/`;
 const read = (name: string) =>
@@ -30,6 +30,11 @@ const at = (text: string, part: string | RegExp) => {
 };
 
 describe('the staging workflow', () => {
+  it('writes a script that starts with a quote in a block, as YAML ends an inline one there', () => {
+    expect(STAGING).not.toMatch(/^\s+(?:- )?run: ["']/m);
+    expect(STAGING).toMatch(/run: \|\n\s+"\$WRANGLER"/);
+  });
+
   it('starts by hand only, one run at a time, each left to finish', () => {
     expect(STAGING).toMatch(/^on:\n {2}workflow_dispatch:\n {4}inputs:\n {6}ref:\n/m);
     expect(STAGING.match(/^ {2}[a-z_]+:$/gm)?.[0]).toBe('  workflow_dispatch:');
@@ -69,15 +74,25 @@ describe('the staging build', () => {
     expect(build).toContain('fetch-depth: 0');
   });
 
-  it('holds no secret and no environment, and leaves nothing in the cache of main', () => {
+  it('holds no secret and no environment', () => {
     expect(build).not.toMatch(/\bsecrets\b|github\.token|^ {4}environment:/m);
     expect(build).not.toMatch(/persist-credentials: true/);
     expect(build.match(/uses: actions\/checkout@/g)?.length).toBe(
       build.match(/persist-credentials: false/g)?.length,
     );
-    // The action caches by itself for a package.json that names its package manager.
-    expect(build).toContain('package-manager-cache: false');
-    expect(build).not.toMatch(/^\s+cache:|actions\/cache/m);
+  });
+
+  it("can neither read nor write main's cache, which production's build restores", () => {
+    // GitHub gives the jobs a cache token that opens nothing, so this holds whatever the revision
+    // runs. A job's own value would override it.
+    expect(STAGING).toMatch(/^cache-mode: none$/m);
+    expect(STAGING.match(/cache-mode:/g)).toHaveLength(1);
+    // Nor does the setup action try, as it does by itself for a package.json that names its
+    // package manager.
+    expect(STAGING.match(/uses: actions\/setup-node@/g)?.length).toBe(
+      STAGING.match(/package-manager-cache: false/g)?.length,
+    );
+    expect(STAGING).not.toMatch(/^\s+cache:|actions\/cache/m);
   });
 
   it("is made for staging's addresses, with sharing on and no analytics", () => {
@@ -124,19 +139,48 @@ describe('the staging deployment', () => {
   it("gives Cloudflare's token to its own steps, where no code of the revision runs", () => {
     expect(STAGING.replace(deploy, '')).not.toMatch(/\bsecrets\b/);
     expect(deploy.slice(0, deploy.indexOf('\n    steps:'))).not.toMatch(/\bsecrets\b/);
-    expect(deploy).not.toMatch(/pnpm (?:install|build|run|--filter)|\bnpm\b|\bgit\b/);
+    expect(deploy).not.toMatch(/pnpm (?:build|run|exec|dlx|--filter)|\bnp[mx]\b|\bgit\b/);
     for (const step of holders) {
-      expect(step).not.toMatch(/node (?!worker\/staging\.mjs)/);
+      expect(step).not.toMatch(/node (?!worker\/staging\.mjs)|\bpnpm\b/);
       expect(step).not.toMatch(/^ {8}uses:|^uses:/m);
     }
-    // Wrangler is fetched without the token, and is one exact version.
-    const fetched = steps.findIndex((step) => step.includes('pnpm dlx "$WRANGLER" --version'));
-    expect(fetched).toBeGreaterThan(-1);
-    expect(holders).not.toContain(steps[fetched]);
+  });
+
+  it("installs Wrangler alone, by main's lockfile, before any step has the token", () => {
+    const install = 'pnpm install --dir worker/wrangler --frozen-lockfile --ignore-scripts';
+    expect(deploy.match(/pnpm install.*/g)).toEqual([install]);
+    const installed = steps.findIndex((step) => step.includes(install));
+    expect(holders).not.toContain(steps[installed]);
+    // The first step holds it to see that it is there, and runs nothing.
     const used = steps.findIndex((step, i) => i > 0 && holders.includes(step));
-    expect(fetched).toBeLessThan(used);
-    expect(STAGING).toMatch(/^ {2}WRANGLER: wrangler@\d+\.\d+\.\d+$/m);
-    expect(STAGING).not.toMatch(/dlx wrangler/);
+    expect(installed).toBeLessThan(used);
+    // Both jobs run that copy, by its path: `dlx` would resolve its dependencies anew.
+    const copy = 'worker/wrangler/node_modules/.bin/wrangler';
+    expect(deploy).toContain(`WRANGLER: ${expression('github.workspace')}/${copy}`);
+    expect(build).toContain(`WRANGLER: ${expression('github.workspace')}/main/${copy}`);
+    expect(build).toContain(install.replace('--dir ', '--dir main/'));
+    expect(STAGING).not.toMatch(/\bdlx\b|wrangler@/);
+  });
+
+  it('has a lockfile that names one exact file for Wrangler and all it brings', () => {
+    const folder = `${ROOT}worker/wrangler/`;
+    const { dependencies, packageManager } = JSON.parse(
+      readFileSync(`${folder}package.json`, 'utf8'),
+    );
+    // The pnpm the workflow sets up, so none is fetched in its place.
+    expect(packageManager).toBe(
+      JSON.parse(readFileSync(`${ROOT}package.json`, 'utf8')).packageManager,
+    );
+    expect(Object.keys(dependencies)).toEqual(['wrangler']);
+    expect(dependencies.wrangler).toMatch(/^\d+\.\d+\.\d+$/);
+    const lock = readFileSync(`${folder}pnpm-lock.yaml`, 'utf8');
+    expect(lock).toContain(`\n  wrangler@${dependencies.wrangler}:\n`);
+    const packages = lock.slice(lock.indexOf('\npackages:\n'), lock.indexOf('\nsnapshots:\n'));
+    const entries = packages.match(/^ {2}\S.*:$/gm) ?? [];
+    expect(entries.length).toBeGreaterThan(50);
+    expect(packages.match(/^ {4}resolution: \{integrity: sha512-[\w+/=]+\}$/gm)).toHaveLength(
+      entries.length,
+    );
   });
 
   it('unpacks what the build made outside the checkout, in a folder that was not there', () => {
@@ -166,7 +210,7 @@ describe('the staging deployment', () => {
   it('makes a session key once, and never takes an unreadable list of secrets for none', () => {
     const step = steps.find((s) => s.includes('SESSION_SECRET')) ?? '';
     // A list that fails, or is no list, stops the step at an assignment, before a key is made.
-    expect(step).toMatch(/set -euo pipefail\n\s+secrets=\$\(pnpm dlx "\$WRANGLER" secret list/);
+    expect(step).toMatch(/set -euo pipefail\n\s+secrets=\$\("\$WRANGLER" secret list/);
     expect(step).toMatch(/has_key=\$\(jq -n .*type == "array".*SESSION_SECRET.*error\(.*\)\n/);
     expect(step).toContain('if [ "$has_key" = false ]');
     expect(step).toContain('openssl rand -base64 32');
