@@ -7,8 +7,11 @@ import {
 import { communityId } from '../community/ref.js';
 import { isInlineRef, type ShareTarget } from './share-contract.js';
 
-/** Where the static, specific-preview pages of public layouts and comparisons are served. */
-export const PUBLIC_ORIGIN = 'https://layerbench.github.io';
+/**
+ * Where the static, specific-preview pages of public layouts and comparisons are served: production,
+ * unless the build is of a site with a catalog of its own, as staging is (`vite.config.ts` checks it).
+ */
+export const PUBLIC_ORIGIN = import.meta.env.VITE_PUBLIC_ORIGIN || 'https://layerbench.github.io';
 
 /**
  * Why a share is a long link rather than a public address:

@@ -356,6 +356,68 @@ Set up once:
    runbook](worker/README.md#activate-short-links-on-the-production-site) to verify the Worker,
    set `VITE_SNAPSHOT_SHARING_ENABLED`, and force a configuration-only site rebuild.
 
+### Staging
+
+One copy of the app and its Worker, on Cloudflare, to try a branch on real hosting before it reaches
+`main`: `https://layerbench-staging.rafaelromao.workers.dev`. It has whatever was deployed to it
+last, and nothing of production waits for it.
+
+To deploy, open [Actions → staging](https://github.com/rafaelromao/layerbench/actions/workflows/staging.yml),
+**Run workflow** from `main`, and give the branch, tag or full commit in **ref**; or:
+
+```bash
+gh workflow run staging.yml -f ref=my-branch
+```
+
+The run builds the app and its catalog as `site.yml` does, deploys them with the revision's Worker,
+and then checks the live site and Worker (`worker/staging-smoke.mjs`). A revision has to be on a
+branch or a tag of this repository: a fork's is refused until it is pushed here. Read a change by
+someone else before staging it, as before merging it: its build runs with `main`'s Actions cache in
+reach, which production's build uses.
+
+| Part | On staging |
+|---|---|
+| App and catalog | Worker `layerbench-staging`, static files; search engines are told not to list it |
+| Sign-in and sharing | Worker `layerbench-staging-auth` |
+| Short links | D1 database `layerbench-staging-shares`, with the revision's migrations |
+| Community layouts | the accepted ones, read from `layerbench-data` as production reads them |
+| Submit and Library changes | not set up: they would open pull requests here |
+| Analytics, block alert | off |
+
+`worker/staging.mjs` makes the configuration from production's `worker/wrangler.jsonc`, and refuses a
+setting it has no rule for, so production's never gains one that staging shares unseen. It is read
+from `main`, whatever is deployed: a branch's own changes to `wrangler.jsonc` or `staging.mjs` are not
+on staging until they are merged. Staging uses the same Cloudflare account as production, and so the
+same daily quotas ([worker/README.md](worker/README.md#workers-free-release-gate)).
+
+**Set up once:**
+
+1. In Cloudflare, create an API token for this account alone, with write access ("Edit") to
+   **Workers Scripts** and **D1**. It can write production's Workers too, as Cloudflare scopes a token
+   to an account; that is why the workflow gives it to no step that runs a branch's code.
+2. In this repository, **Settings** → **Environments**, create `staging`, limited to the `main`
+   branch, with the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+3. Run the workflow. The first run creates the database, both Workers and the key sessions are sealed
+   with.
+
+**To sign in on staging**, which creating a short link needs, give it a GitHub App of its own: as in
+[Setting up sign-in](#setting-up-sign-in), but with the callback URL
+`https://layerbench-staging.rafaelromao.workers.dev/`, no repository permission, **Gists** as its only
+account permission, and installed nowhere. Production's App can write this repository's contents, so
+signing in through it on staging would hand a branch's code a token that can push. Give the `staging`
+environment the App's client ID as the variable `STAGING_CLIENT_ID` and a client secret as the secret
+`STAGING_CLIENT_SECRET`, and deploy again. Documents are kept in the gists of whoever signs in, the
+same ones production reads: use a test account.
+
+**To start its database afresh**, for instance after a branch whose migration was dropped, delete it
+and deploy again. **To remove staging**, delete the two Workers as well, then the token:
+
+```bash
+pnpm dlx wrangler@4 d1 delete layerbench-staging-shares
+pnpm dlx wrangler@4 delete --name layerbench-staging
+pnpm dlx wrangler@4 delete --name layerbench-staging-auth
+```
+
 ### Repository settings
 
 `.github/repository.json` is the source for this repository's description, homepage and topics. With
