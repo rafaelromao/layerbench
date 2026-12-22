@@ -455,7 +455,7 @@ const RuleSetShape = z.object({
 
 /**
  * A rule set the engine can analyze and report on as it says. The checks are refinements, so the
- * shape, and the JSON Schema published from it, are `RuleSetShape`'s.
+ * shape, and a JSON Schema made from it, are `RuleSetShape`'s.
  */
 export const RuleSetSchema = RuleSetShape.extend({ rules: RulesSchema });
 
@@ -532,9 +532,4 @@ export function ruleSetFromJson(json: string): RuleSetRead {
 
 export function ruleSetToJson(ruleSet: RuleSet): string {
   return JSON.stringify(ruleSet);
-}
-
-/** JSON Schema for editors and validation tooling. */
-export function ruleSetJsonSchema(): unknown {
-  return z.toJSONSchema(RuleSetSchema, { target: 'draft-2020-12', unrepresentable: 'any' });
 }

@@ -1,0 +1,6 @@
+# A project of its own, so its lockfile is the one here and the app's install brings none of it.
+# None of these builds is needed to deploy, and none runs.
+allowBuilds:
+  esbuild: false
+  sharp: false
+  workerd: false
