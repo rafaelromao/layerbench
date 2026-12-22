@@ -146,7 +146,7 @@ function leaf(
   switch (name) {
     // single-key attributes: every selected key must satisfy, unless the name says `any_`
     case 'hand':
-      return keys.every((k) => k.hand === value);
+      return keys.every((k) => inSet(k.hand, value));
     case 'finger':
       return keys.every((k) => inSet(k.finger, value));
     case 'includes_finger':

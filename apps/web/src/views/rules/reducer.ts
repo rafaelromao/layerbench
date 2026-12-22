@@ -16,16 +16,20 @@ export interface RulesState {
   composer: ComposerState;
   jsonText: string;
   jsonError: string | null;
+  /** Why the Composer's last rule was not added, until the form changes. */
+  composerError: string | null;
   notice: string | null;
 }
 
 export type RulesAction =
   | { type: 'load'; ruleSet: RuleSet; ref: string }
-  | { type: 'toggleRule'; id: string }
-  | { type: 'removeRule'; id: string }
+  // A rule is the one at `index` in the set: two may have one id, in a set saved before that was
+  // refused, and each is changed or removed alone.
+  | { type: 'toggleRule'; index: number }
+  | { type: 'removeRule'; index: number }
   | { type: 'restoreRule'; id: string }
-  | { type: 'setWeight'; id: string; value: string }
-  | { type: 'setBounds'; id: string; value: string }
+  | { type: 'setWeight'; index: number; value: string }
+  | { type: 'setBounds'; index: number; value: string }
   | { type: 'setGlobal'; name: string; value: string }
   | { type: 'toggleScore' }
   | { type: 'composerChange'; patch: Partial<ComposerState> }
@@ -48,17 +52,18 @@ export function initialRulesState(ruleSet: RuleSet, ref: string | null): RulesSt
     composer: NEW_COMPOSER,
     jsonText: '',
     jsonError: null,
+    composerError: null,
     notice: null,
   };
 }
 
-function mapRule(state: RulesState, id: string, fn: (rule: Rule) => Rule): RulesState {
+function mapRule(state: RulesState, index: number, fn: (rule: Rule) => Rule): RulesState {
   return {
     ...state,
     dirty: true,
     ruleSet: {
       ...state.ruleSet,
-      rules: state.ruleSet.rules.map((r) => (r.id === id ? fn(r) : r)),
+      rules: state.ruleSet.rules.map((r, i) => (i === index ? fn(r) : r)),
     },
   };
 }
@@ -69,7 +74,7 @@ export function rulesReducer(state: RulesState, action: RulesAction): RulesState
       return initialRulesState(action.ruleSet, action.ref);
 
     case 'toggleRule':
-      return mapRule(state, action.id, (r) => ({ ...r, enabled: r.enabled === false }));
+      return mapRule(state, action.index, (r) => ({ ...r, enabled: r.enabled === false }));
 
     case 'removeRule':
       return {
@@ -77,7 +82,7 @@ export function rulesReducer(state: RulesState, action: RulesAction): RulesState
         dirty: true,
         ruleSet: {
           ...state.ruleSet,
-          rules: state.ruleSet.rules.filter((r) => r.id !== action.id),
+          rules: state.ruleSet.rules.filter((_, i) => i !== action.index),
         },
       };
 
@@ -93,15 +98,17 @@ export function rulesReducer(state: RulesState, action: RulesAction): RulesState
 
     case 'setWeight': {
       const weight = Number.parseFloat(action.value);
-      return mapRule(state, action.id, (r) => ({
+      return mapRule(state, action.index, (r) => ({
         ...r,
         score: { weight: Number.isFinite(weight) ? weight : 0 },
       }));
     }
 
     case 'setBounds': {
+      // As typed, so the field and the set agree: bounds that do not ascend are a problem of the
+      // set, named on the page, and keep it from being saved until they do.
       const bounds = parseBounds(action.value);
-      return mapRule(state, action.id, (r) => {
+      return mapRule(state, action.index, (r) => {
         // An empty list means the metric has no bands at all, not bands with no bounds.
         if (bounds.length === 0) {
           const { bands: _bands, ...rest } = r;
@@ -140,7 +147,7 @@ export function rulesReducer(state: RulesState, action: RulesAction): RulesState
       };
 
     case 'composerChange':
-      return { ...state, composer: { ...state.composer, ...action.patch } };
+      return { ...state, composer: { ...state.composer, ...action.patch }, composerError: null };
 
     case 'composerSetPredicate':
       return {
@@ -172,12 +179,23 @@ export function rulesReducer(state: RulesState, action: RulesAction): RulesState
       };
 
     case 'composerAddRule': {
-      const rule = buildRule(state.composer);
+      const rule = buildRule(
+        state.composer,
+        state.ruleSet.rules.map((r) => r.id),
+      );
+      // Rules are told apart by their ids: one the set has already is not added.
+      const taken = state.ruleSet.rules.find((r) => r.id === rule.id);
+      if (taken)
+        return {
+          ...state,
+          composerError: `Not added: the set has a rule ${rule.id} already (${taken.label ?? taken.id}). Give this one another id.`,
+        };
       return {
         ...state,
         dirty: true,
         ruleSet: { ...state.ruleSet, rules: [...state.ruleSet.rules, rule] },
         composer: NEW_COMPOSER,
+        composerError: null,
         notice: `Rule ${rule.id} added`,
       };
     }
