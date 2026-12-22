@@ -1,79 +1,9 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { readdirSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { importsOf, REPO, resolved, runtimeGraph } from '../test/module-graph.js';
 
-/**
- * From the working directory, as the other source-reading tests do: a jsdom module has an http
- * URL.
- */
-const web = process.cwd();
-const repo = resolve(web, '../..');
-const core = resolve(repo, 'packages/core');
-/** Core's entries by subpath, read from its manifest rather than from an installed copy. */
-const coreExports: Record<string, string> = JSON.parse(
-  readFileSync(join(core, 'package.json'), 'utf8'),
-).exports;
-
-/** `import … from` or `export … from`, type-only ones marked: it stops at a quote or a `;`. */
-const FROM = /^\s*(?:import|export)\s+(type\s+)?[^'";]*?\bfrom\s*['"]([^'"]+)['"]/gm;
-/** An import for its effect alone, and an `import()`. */
-const BARE = /^\s*import\s*['"]([^'"]+)['"]/gm;
-const DYNAMIC = /\bimport\s*\(\s*['"]([^'"]+)['"]/g;
-
-/**
- * What a module imports, by specifier, re-exports included. With `runtime`, `import type` and
- * `export type` are left out, as they are erased; every other import counts, one of types alone
- * included, which `verbatimModuleSyntax` keeps.
- */
-function importsOf(path: string, runtime: boolean): string[] {
-  const code = readFileSync(path, 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^\s*\/\/.*$/gm, '');
-  return [
-    ...[...code.matchAll(FROM)].filter((m) => !(runtime && m[1])).map((m) => m[2]),
-    ...[...code.matchAll(BARE), ...code.matchAll(DYNAMIC)].map((m) => m[1]),
-  ];
-}
-
-/**
- * The file a specifier names, from the module at `from`; a package other than core by its name. A
- * path that names no file fails the test, so no import is passed over unread.
- */
-function resolved(from: string, specifier: string): { file: string } | { package: string } {
-  if (specifier === '@layerbench/core' || specifier.startsWith('@layerbench/core/')) {
-    const subpath = `.${specifier.slice('@layerbench/core'.length)}`;
-    return { file: resolve(core, coreExports[subpath]) };
-  }
-  if (!specifier.startsWith('.')) return { package: specifier };
-  const target = resolve(dirname(from), specifier);
-  for (const source of [target, target.replace(/\.js$/, '.ts'), target.replace(/\.js$/, '.tsx')])
-    if (existsSync(source) && statSync(source).isFile()) return { file: source };
-  throw new Error(`${relative(repo, from)} imports ${specifier}, which names no file`);
-}
-
-/**
- * Every file a module loads when it runs, itself included, relative to the repository; and the
- * packages it loads from outside.
- */
-function runtimeGraph(entry: string): { files: string[]; packages: string[] } {
-  const files = new Set<string>();
-  const packages = new Set<string>();
-  const visit = (path: string) => {
-    if (files.has(path)) return;
-    files.add(path);
-    if (!/\.tsx?$/.test(path)) return;
-    for (const specifier of importsOf(path, true)) {
-      const target = resolved(path, specifier);
-      if ('package' in target) packages.add(target.package);
-      else visit(target.file);
-    }
-  };
-  visit(resolve(repo, entry));
-  return {
-    files: [...files].map((f) => relative(repo, f)).sort(),
-    packages: [...packages].sort(),
-  };
-}
+const web = resolve(REPO, 'apps/web');
 
 /**
  * The analysis worker loads the engine and no more. Core's root entry brings every bundled layout,
