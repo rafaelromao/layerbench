@@ -33,11 +33,14 @@ jobs:
       # published on its own, the links must name the app's origin.
       - run: |
           test -n "$APP_ORIGIN" || { echo "Set the APP_ORIGIN repository variable first."; exit 1; }
-          # The value becomes part of a sed program below, so it must be an origin and nothing more.
-          case "$APP_ORIGIN" in
-            https://[A-Za-z0-9.-]*) ;;
-            *) echo "APP_ORIGIN must be an https origin such as https://app.example.com"; exit 1 ;;
-          esac
+          # The value becomes part of a sed program below, so the whole of it must be an https origin
+          # and nothing more: a host of dot-separated labels of letters, digits and inner hyphens, and
+          # a port. The letters are spelled out so that no locale widens them. Pinned by
+          # packages/core/src/convention/pages-workflow.test.ts.
+          alnum=abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789
+          label="[$alnum]([-$alnum]*[$alnum])?"
+          origin="^https://$label([.]$label)*(:[0123456789]{1,5})?\$"
+          [[ $APP_ORIGIN =~ $origin ]] || { echo "APP_ORIGIN must be an https origin such as https://app.example.com"; exit 1; }
           cp -R docs/site _site
           sed -E -i "s#href=\"/(library|analyze|compare|rules|corpus|guide)#href=\"$APP_ORIGIN/\1#g" _site/index.html
       - name: Configure the landing collector only after explicit activation
