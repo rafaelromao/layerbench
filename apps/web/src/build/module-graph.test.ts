@@ -1,0 +1,97 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+/** From the working directory, as the other source-reading tests do: a jsdom module has an http URL. */
+const web = process.cwd();
+const repo = resolve(web, '../..');
+const core = resolve(repo, 'packages/core');
+/** Core's entries by subpath, read from its manifest rather than from an installed copy. */
+const coreExports: Record<string, string> = JSON.parse(
+  readFileSync(join(core, 'package.json'), 'utf8'),
+).exports;
+
+/**
+ * What a module imports, by specifier, re-exports included. With `runtime`, `import type` and
+ * `export type` are left out, as they are erased; every other import counts, one of types alone
+ * included, which `verbatimModuleSyntax` keeps. A match stops at a quote or a semicolon, so it
+ * cannot run from one statement into the next.
+ */
+function importsOf(path: string, runtime: boolean): string[] {
+  const code = readFileSync(path, 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '');
+  const statements =
+    /^\s*(?:import|export)\s+(type\s+)?[^'";]*?\bfrom\s*['"]([^'"]+)['"]|^\s*import\s*['"]([^'"]+)['"]/gm;
+  return [...code.matchAll(statements)].filter((m) => !(runtime && m[1])).map((m) => m[2] ?? m[3]);
+}
+
+/** The file a specifier names, from the module at `from`; a package other than core by its name. */
+function resolved(from: string, specifier: string): { file: string } | { package: string } {
+  if (specifier === '@layerbench/core' || specifier.startsWith('@layerbench/core/')) {
+    const subpath = `.${specifier.slice('@layerbench/core'.length)}`;
+    return { file: resolve(core, coreExports[subpath]) };
+  }
+  if (!specifier.startsWith('.')) return { package: specifier };
+  const target = resolve(dirname(from), specifier);
+  for (const source of [target.replace(/\.js$/, '.ts'), target.replace(/\.js$/, '.tsx')])
+    if (source !== target && existsSync(source)) return { file: source };
+  return { file: target };
+}
+
+/** Every file a module loads when it runs, itself included and relative to the repository, and the packages. */
+function runtimeGraph(entry: string): { files: string[]; packages: string[] } {
+  const files = new Set<string>();
+  const packages = new Set<string>();
+  const visit = (path: string) => {
+    if (files.has(path)) return;
+    files.add(path);
+    if (!/\.tsx?$/.test(path)) return;
+    for (const specifier of importsOf(path, true)) {
+      const target = resolved(path, specifier);
+      if ('package' in target) packages.add(target.package);
+      else visit(target.file);
+    }
+  };
+  visit(resolve(repo, entry));
+  return {
+    files: [...files].map((f) => relative(repo, f)).sort(),
+    packages: [...packages].sort(),
+  };
+}
+
+/**
+ * The analysis worker loads the engine and no more. Core's root entry brings every bundled layout,
+ * built when it loads, and the worker is handed the layouts it analyzes; so it reads core by the
+ * parts it uses.
+ */
+describe("the analysis worker's modules", () => {
+  const { files } = runtimeGraph('apps/web/src/engine/analysis.worker.ts');
+
+  it('include the engine, read from core by its parts', () => {
+    expect(files).toContain('apps/web/src/engine/analysis-core.ts');
+    expect(files).toContain('packages/core/src/analysis/analyze.ts');
+  });
+
+  it("leave out core's root entry and the bundled layouts", () => {
+    expect(files).not.toContain('packages/core/src/index.ts');
+    expect(files).not.toContain('packages/core/src/layouts/index.ts');
+  });
+});
+
+/**
+ * The analytics Workers check a layout's id against the bundled ones and need nothing else of the
+ * Library: the ids load as the documents' files hold them, with no layout schema and no package.
+ */
+describe("the analytics Workers' modules", () => {
+  for (const entry of ['worker/analytics/index.ts', 'worker/analytics/aggregation-worker.ts']) {
+    const { files, packages } = runtimeGraph(entry);
+
+    it(`${entry} reads the bundled layouts' ids alone`, () => {
+      expect(files).toContain('packages/core/src/layouts/bundled-ids.ts');
+      expect(files).not.toContain('packages/core/src/layout/schema.ts');
+      expect(files).not.toContain('packages/core/src/layouts/index.ts');
+      expect(packages).toEqual([]);
+    });
+  }
+});
