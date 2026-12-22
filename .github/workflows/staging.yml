@@ -47,11 +47,12 @@ jobs:
           # The history says which branches and tags have the revision.
           fetch-depth: 0
           persist-credentials: false
-      # GitHub gives a fork's commit by its hash too, and a pull request's by its ref.
+      # GitHub gives a fork's commit by its hash too, and a pull request's by its ref, which the
+      # checkout keeps under refs/remotes/pull: only branches and tags of this repository count.
       - env:
           REF: ${{ inputs.ref }}
         run: |
-          if [ -z "$(git branch -r --contains HEAD)$(git tag --contains HEAD)" ]; then
+          if [ -z "$(git for-each-ref --contains HEAD refs/remotes/origin refs/tags)" ]; then
             echo "::error::No branch or tag of this repository has $REF. Push it to a branch here first."
             exit 1
           fi

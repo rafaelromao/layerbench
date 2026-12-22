@@ -1,11 +1,11 @@
 # Snapshot sharing Worker
 
 The sign-in Worker also serves LayerBench's share API: it stores the layouts of an Analyze view or
-a Compare pair, never the analysis settings, so a six-character link can stand for them. The public
-link is always `https://layerbench.github.io/?share=<id>`; Pages opens it in the browser. Static
-aliases, previews, ordinary Pages routes and regular long links do not use D1. On
-[staging](../README.md#staging) the Worker is another one, with a database of its own, and its links
-open there.
+a Compare pair, never the analysis settings, so a six-character link can stand for them. In
+production the public link is always `https://layerbench.github.io/?share=<id>`; Pages opens it in
+the browser. Static aliases, previews, ordinary Pages routes and regular long links do not use D1.
+On [staging](../README.md#staging) the Worker is another one, with a database of its own, and its
+links open there.
 
 The browser's snapshot sharing feature is separately disabled by default. Set
 `VITE_SNAPSHOT_SHARING_ENABLED=true` only in a Pages build after the production Worker has been

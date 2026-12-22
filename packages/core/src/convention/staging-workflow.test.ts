@@ -61,8 +61,11 @@ describe('the staging workflow', () => {
 
 describe('the staging build', () => {
   it('refuses a revision that no branch or tag here contains, before running any of it', () => {
-    expect(at(build, 'git branch -r --contains HEAD')).toBeLessThan(at(build, 'pnpm install'));
-    expect(at(build, 'git tag --contains HEAD')).toBeLessThan(at(build, 'pnpm install'));
+    // Not `git branch -r`: the checkout keeps a pull request's ref under `refs/remotes/pull`, which
+    // that lists too, so a fork's would pass.
+    const guard = 'git for-each-ref --contains HEAD refs/remotes/origin refs/tags';
+    expect(at(build, guard)).toBeLessThan(at(build, 'pnpm install'));
+    expect(build).not.toContain('git branch');
     expect(build).toContain('fetch-depth: 0');
   });
 

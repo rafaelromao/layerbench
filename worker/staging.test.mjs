@@ -91,8 +91,9 @@ test("the app's Worker serves the built site, with the app's 404 page and no bin
     html_handling: 'auto-trailing-slash',
     run_worker_first: ['/layout/*', '/compare/*'],
   });
-  // The script is main's, never the revision's.
+  // The script is main's, never the revision's, and goes up alone.
   assert.equal(site.main, join(import.meta.dirname, 'staging-site.mjs'));
+  assert.equal(site.find_additional_modules, false);
   for (const theirs of ['vars', 'd1_databases', 'ratelimits', 'triggers']) {
     assert.ok(!(theirs in site), theirs);
   }

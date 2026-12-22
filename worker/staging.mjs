@@ -69,8 +69,9 @@ export function authConfig(production, { databaseId, main, migrations, clientId 
     ...production,
     name: AUTH_NAME,
     main,
-    // The build bundled it; the deployment uploads it as it is.
+    // The build bundled it; the deployment uploads it as it is, and no other file.
     no_bundle: true,
+    find_additional_modules: false,
     preview_urls: false,
     // Production's are 2160x and analytics has 2161x and, on its own staging, 2162x.
     ratelimits: production.ratelimits.map((limiter) => ({
@@ -102,6 +103,7 @@ export function siteConfig(production, { directory }) {
     name: SITE_NAME,
     main: resolve(import.meta.dirname, 'staging-site.mjs'),
     no_bundle: true,
+    find_additional_modules: false,
     compatibility_date: production.compatibility_date,
     workers_dev: true,
     preview_urls: false,
