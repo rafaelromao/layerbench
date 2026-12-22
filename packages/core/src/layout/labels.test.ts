@@ -1,4 +1,5 @@
 import { expect, it, describe as suite } from 'vitest';
+import { adaptiveWithoutDefault } from '../fixtures/boards.js';
 import { bundledLayout } from '../layouts/index.js';
 import { compileLayout } from './compile.js';
 import { BADGE, describe, LAYER_MODE, legend, legendText, tapLabel } from './labels.js';
@@ -37,16 +38,16 @@ suite('legends', () => {
   });
 
   it('gives a key that does something but has nothing to type a legend all the same', () => {
-    // An adaptive key with no default shows its mark in the centre, and not again in the corner.
-    const sturdy = compileLayout(bundledLayout('magic-sturdy')!);
-    const magic = legend(sturdy, sturdy.layers[0].bindings[sturdy.keyIndex.get('RTI')!]);
+    // An adaptive key with no default shows its mark in the centre, and not again in the corner:
+    // one whose alternatives type, as Magic Sturdy's magic key,
+    const adaptive = compileLayout(adaptiveWithoutDefault());
+    const key = (id: string) => adaptive.layers[0].bindings[adaptive.keyIndex.get(id)!];
+    const magic = legend(adaptive, key('RTI'));
     expect([magic.tap, magic.badge]).toEqual([BADGE.adaptive, null]);
     expect(legendText(magic)).toBe(BADGE.adaptive);
-    const nordrassil = compileLayout(bundledLayout('nordrassil')!);
-    for (const arcane of ['L0', 'R0']) {
-      const l = legend(nordrassil, nordrassil.layers[0].bindings[nordrassil.keyIndex.get(arcane)!]);
-      expect(l.tap).toBe(BADGE.adaptive);
-    }
+    // and one whose alternatives repeat, as Nordrassil's arcane keys.
+    for (const arcane of ['L0', 'R0'])
+      expect(legend(adaptive, key(arcane)).tap).toBe(BADGE.adaptive);
     // An empty tap dance says it is one.
     expect(tapLabel(c, { kind: 'tap_dance', bindings: [] })).toBe(BADGE.tapDance);
     expect(legend(c, { kind: 'tap_dance', bindings: [] }).badge).toBeNull();
