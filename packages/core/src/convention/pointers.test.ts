@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 
 // Comments and documents point at a section of a README or of CONTRIBUTING.md by its heading, after
 // an arrow, and documents at a script by its name. Renaming a heading or a script changes none of
-// them, so this reads them all and names the ones that lead nowhere.
+// them, so this reads them all and names the ones that lead nowhere. A pointer may go on in prose
+// (`Bundled layouts has the steps`), so a heading that only lost its last words still counts.
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
 /** What git lists, without what others wrote (the corpora, the vendored skills) or a release. */
@@ -19,11 +20,11 @@ const listed = (...args: string[]) =>
     .split('\0')
     .filter(Boolean);
 
-const FENCED = /^ *```[\s\S]*?^ *```/gm;
+/** A document's headings, without the lines that start with `#` in a block of code. */
 const headingsOf = (document: string) =>
   Array.from(
     read(document)
-      .replace(FENCED, '')
+      .replace(/^ *```[\s\S]*?^ *```/gm, '')
       .matchAll(/^#{1,6} (.+)$/gm),
     ([, text]) => text,
   );
@@ -51,7 +52,7 @@ describe('a pointer into a README or CONTRIBUTING.md', () => {
     const pointers = listed('grep', '-lzI', '→', '--').flatMap((file) => {
       // The lines joined, without what a comment starts each with.
       const text = read(file).replace(/\n[ \t]*(?:\/\/|[*#>])?[ \t]*/g, ' ');
-      return [...text.matchAll(/([\w./-]*\b(?:README|CONTRIBUTING))(?:\.md)?[`)]* → /g)].map(
+      return [...text.matchAll(/([\w./-]*\b(?:README|CONTRIBUTING))(?:\.md)?[`)]* → [[*"`]*/g)].map(
         (m) => ({
           file,
           name: `${m[1]}.md`,
@@ -69,7 +70,16 @@ describe('a pointer into a README or CONTRIBUTING.md', () => {
 });
 
 /** The commands of pnpm's own that a document may name; any other is a script. */
-const PNPM = 'add audit dlx exec install list outdated remove store update why'.split(' ');
+const PNPM = 'add audit dlx exec install list outdated remove run store update why'.split(' ');
+
+/** What a document writes as code: each line of a block, without its comment, and each span. */
+const codeOf = (document: string) =>
+  [...read(document).matchAll(/(?<!`)(`+)(?!`)([\s\S]+?)(?<!`)\1(?!`)/g)].flatMap(
+    ([, ticks, code]) =>
+      ticks.length < 3
+        ? [code.replace(/\s+/g, ' ')]
+        : code.split('\n').map((line) => line.replace(/(?:^|\s)#.*/, '')),
+  );
 
 describe('a script', () => {
   const manifests = new Map(
@@ -78,9 +88,12 @@ describe('a script', () => {
       return [name as string, scripts as Record<string, string>];
     }),
   );
-  /** The scripts that a text calls and no package has: the root's, or that of the one filtered. */
-  const missing = (text: string) =>
-    [...text.matchAll(/\bpnpm(?:\s+--filter (\S+))?\s+(?:run )?([a-z][\w:-]*)/g)]
+  /**
+   * The scripts that a line calls as `pnpm [--filter <package>] [run] <name>`, the one form the
+   * documents use, and that the package (the root without a filter) does not have.
+   */
+  const missing = (line: string) =>
+    [...line.matchAll(/\bpnpm(?: +--filter (\S+))? +(?:run +)?([a-z][\w:-]*)/g)]
       .filter(
         ([, filter = 'layerbench', name]) => !PNPM.includes(name) && !manifests.get(filter)?.[name],
       )
@@ -88,11 +101,10 @@ describe('a script', () => {
 
   it('that a document names after pnpm exists, unless pnpm has a command of that name', () => {
     const code = listed('ls-files', '-z', '--', '*.md').flatMap((file) =>
-      // What is written as code: a block, or words between backticks.
-      (read(file).match(/^ *```[\s\S]*?^ *```|`[^`]+`/gm) ?? []).map((text) => ({ file, text })),
+      codeOf(file).map((line) => ({ file, line })),
     );
-    expect(code.filter(({ text }) => text.includes('pnpm')).length).toBeGreaterThan(20);
-    const lost = code.flatMap(({ file, text }) => missing(text).map((name) => `${file}: ${name}`));
+    expect(code.filter(({ line }) => line.includes('pnpm')).length).toBeGreaterThan(20);
+    const lost = code.flatMap(({ file, line }) => missing(line).map((name) => `${file}: ${name}`));
     expect(lost, "a script no package has, or a command of pnpm's to add to PNPM").toEqual([]);
   });
 
