@@ -5,7 +5,7 @@ import { useAnalysisClient } from '../engine/client-context.js';
 import { useLayoutSession } from '../layout-session/use-layout-session.js';
 import { useCarried, useRememberSelection } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
-import { addressTooLong } from '../url/address-budget.js';
+import { updateSearch } from '../url/navigate.js';
 import {
   DEFAULT_PARAMS,
   type Params,
@@ -50,29 +50,23 @@ function AnalyzeWorkbench({
   // session has just written into it.
   const setParams = useCallback(
     async (overrides: Partial<Params>) => {
-      let accepted = false;
-      await navigate({
-        to: '/analyze',
-        search: ((prev: RawSearch) => {
-          accepted = false;
-          const previous = parseParams(prev);
-          const next = toSearch(previous, overrides);
-          if (addressTooLong('analyze', next, window.location.origin)) {
+      const accepted = await updateSearch(
+        navigate,
+        'analyze',
+        (previous) => toSearch(parseParams(previous), overrides),
+        {
+          replace: true,
+          // The same view, written again: the page stays where it was scrolled to.
+          resetScroll: false,
+          refused: () =>
             toast.error(
               [
                 'This change would make the analysis URL too long. Shorten the layout description;',
                 'the current URL is unchanged.',
               ].join(' '),
-            );
-            return prev;
-          }
-          accepted = true;
-          return next;
-        }) as never,
-        replace: true,
-        // The same view, written again: the page stays where it was scrolled to.
-        resetScroll: false,
-      });
+            ),
+        },
+      );
       if (accepted && Object.keys(overrides).some((key) => key !== 'layer'))
         await retryDraft(opening);
       return accepted;
@@ -100,7 +94,7 @@ function AnalyzeWorkbench({
         <div role="alert" className="alert alert-error text-sm flex flex-col items-start gap-2">
           <p className="font-semibold">This layout cannot be opened.</p>
           <p className="whitespace-pre-line [overflow-wrap:anywhere]">{session.error}</p>
-          <Link to="/library" search={carried() as never} className="btn btn-sm">
+          <Link to="/library" search={carried()} className="btn btn-sm">
             Open another layout
           </Link>
         </div>

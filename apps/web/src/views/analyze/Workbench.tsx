@@ -727,12 +727,12 @@ export function Workbench({
               'URL too long. Shorten the layout to share it.',
             ].join(' '),
       );
-      navigate({ to: '/compare', search: handoff.search as never });
+      navigate({ to: '/compare', search: handoff.search });
       return;
     }
     navigate({
       to: '/compare',
-      search: handoff.search as never,
+      search: handoff.search,
     });
   };
 

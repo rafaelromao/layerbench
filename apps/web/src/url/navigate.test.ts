@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
 import {
   createMemoryHistory,
   createRootRoute,
@@ -170,5 +172,27 @@ describe('Updating a search', () => {
     expect(answered).toBe(false);
     settle();
     await expect(answer).resolves.toBe(true);
+  });
+});
+
+describe('The cast of a search for the router', () => {
+  it('is made in one module of the app, besides the link port and a binding', () => {
+    const src = resolve(process.cwd(), 'src');
+    const casts = new Map<string, number>();
+    for (const name of readdirSync(src, { recursive: true, encoding: 'utf8' })) {
+      if (!/\.tsx?$/.test(name) || /\.test\.tsx?$/.test(name) || name.startsWith('test/')) continue;
+      const count = readFileSync(join(src, name), 'utf8').match(/\bas never\b/g)?.length ?? 0;
+      if (count > 0) casts.set(relative(src, join(src, name)), count);
+    }
+    // Anywhere else a search goes through `writeSearch` or `updateSearch`, or to a call that names
+    // its route, which the router types with no cast. A new cast here is one of those to use.
+    expect(Object.fromEntries(casts)).toEqual({
+      'url/navigate.ts': 1,
+      // The link port's own writes of the address (`restore`, `openSaved`, `commitRename`, `write`),
+      // left to the link port.
+      'layout-session/router-link.ts': 4,
+      // A binding, not a search.
+      'views/edit/inspector/binding-changes.ts': 1,
+    });
   });
 });

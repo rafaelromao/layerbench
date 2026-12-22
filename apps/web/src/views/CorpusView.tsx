@@ -69,7 +69,7 @@ function CorpusList({
           <button
             type="button"
             className={c.id === selectedId ? 'menu-active' : ''}
-            onClick={() => navigate({ to: '/corpus', search: { id: c.id } as never })}
+            onClick={() => navigate({ to: '/corpus', search: { id: c.id } })}
           >
             <span className="flex flex-col items-start">
               <span className="text-sm">{c.name}</span>

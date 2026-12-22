@@ -152,7 +152,7 @@ function MobileMenu() {
             <li key={item.to}>
               <Link
                 to={item.to}
-                search={navSearch(item.to) as never}
+                search={navSearch(item.to)}
                 onClick={close}
                 activeProps={{ className: 'menu-active' }}
               >
@@ -201,7 +201,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="navbar bg-base-100 border-b border-base-300 px-3 sm:px-4 min-h-12 sticky top-0 z-20">
         <Link
           to="/library"
-          search={navSearch('/library') as never}
+          search={navSearch('/library')}
           className="btn btn-ghost btn-sm text-base font-semibold"
         >
           {/* One word, as on the landing page: the button would set its two parts apart. */}
@@ -215,7 +215,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <li key={item.to}>
                 <Link
                   to={item.to}
-                  search={navSearch(item.to) as never}
+                  search={navSearch(item.to)}
                   activeProps={{ className: 'menu-active' }}
                 >
                   {item.label}

@@ -238,7 +238,7 @@ export function RulesView() {
       customSets.refresh();
       navigate({
         to: '/rules',
-        search: { rules: customRef(id) } as never,
+        search: { rules: customRef(id) },
         replace: true,
         resetScroll: false,
       });
@@ -267,7 +267,7 @@ export function RulesView() {
         <RuleSetSelect
           className="min-w-56"
           value={ref}
-          onChange={(rules) => navigate({ to: '/rules', search: { rules } as never })}
+          onChange={(rules) => navigate({ to: '/rules', search: { rules } })}
         />
       </label>
       <HelpLink help={HELP.rules} className="mb-2" />
