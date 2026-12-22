@@ -10,7 +10,6 @@ import {
   GEOMETRY_PRESET_IDS,
   getGeometryPreset,
   keptInLibrary,
-  LANGUAGE_PROFILES,
   type Layout,
   languageCovered,
   languagesToJudge,
@@ -88,9 +87,11 @@ import {
   languageChoices,
   listKey,
   listLayouts,
+  noLanguageTicked,
   poolOf,
   rankedLayouts,
   readFailure,
+  shownOf,
 } from './library/listing.js';
 import { RankFilters, SORTS } from './library/RankFilters.js';
 import { type NewLayoutSpec, newLayout } from './new-layout.js';
@@ -223,9 +224,6 @@ function Ranking({
 
 /** A bundled layout is one that came with the app: neither the user's own nor a community one. */
 const isBundled = (item: Listed) => !item.custom && !item.community;
-
-/** The languages the filter has a box for, in the order of their profiles. */
-const LANGUAGE_TAGS = Object.keys(LANGUAGE_PROFILES);
 
 /** One card, the same for every layout; a custom or community one says so. */
 function LayoutCard({
@@ -622,7 +620,7 @@ export function LibraryView() {
   // The languages, each with how many layouts declare it; a layout for two counts in both.
   const hiddenLanguages = useSession((s) => s.hiddenLanguages);
   const languages = useMemo(() => languageChoices(pool), [pool]);
-  const noLanguage = LANGUAGE_TAGS.every((tag) => hiddenLanguages.includes(tag));
+  const noLanguage = noLanguageTicked(hiddenLanguages);
   // With no language ticked nothing is listed, not even a layout for a language without a box.
   const languageShown = useCallback(
     (item: Listed) =>
@@ -633,10 +631,12 @@ export function LibraryView() {
   );
   const shownListed = useMemo(
     () =>
-      pool.filter(
-        (item) => !hiddenBoards.includes(item.board) && categoryShown(item) && languageShown(item),
-      ),
-    [pool, hiddenBoards, categoryShown, languageShown],
+      shownOf(pool, {
+        boards: hiddenBoards,
+        categories: hiddenCategories,
+        languages: hiddenLanguages,
+      }),
+    [pool, hiddenBoards, hiddenCategories, hiddenLanguages],
   );
   /** Why fewer layouts are listed than there are, for the line under the sort. */
   const leftOut = [

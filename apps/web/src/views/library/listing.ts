@@ -330,3 +330,44 @@ export function languageChoices(pool: readonly Listed[]): LanguageChoice[] {
     count: pool.filter((item) => item.languages?.includes(tag)).length,
   }));
 }
+
+/** Whether every language's box is unticked. */
+export function noLanguageTicked(hiddenLanguages: readonly string[]): boolean {
+  return LANGUAGE_TAGS.every((tag) => hiddenLanguages.includes(tag));
+}
+
+/** What Rank and filter hides beyond the sources: boards, categories and languages, by id. */
+export interface Hidden {
+  boards: readonly string[];
+  categories: readonly string[];
+  languages: readonly string[];
+}
+
+function boardShown(item: Listed, hidden: Hidden): boolean {
+  return !hidden.boards.includes(item.board);
+}
+
+/** A layout with no category yet, not read or one that will not compile, is never left out by it. */
+function categoryShown(item: Listed, hidden: Hidden): boolean {
+  return item.category === undefined || !hidden.categories.includes(item.category);
+}
+
+/**
+ * A layout is listed while a language it declares is ticked, and one whose languages are not known
+ * yet whatever is; with no language ticked nothing is, not even a layout for a language without a
+ * box.
+ */
+function languageShown(item: Listed, hidden: Hidden): boolean {
+  return (
+    !noLanguageTicked(hidden.languages) &&
+    (item.languages === undefined || item.languages.some((tag) => !hidden.languages.includes(tag)))
+  );
+}
+
+/** The layouts of the pool listed: on a board, in a category and for a language chosen. */
+export function shownOf(pool: readonly Listed[], hidden: Hidden): Listed[] {
+  return pool.filter(
+    (item) =>
+      boardShown(item, hidden) && categoryShown(item, hidden) && languageShown(item, hidden),
+  );
+}

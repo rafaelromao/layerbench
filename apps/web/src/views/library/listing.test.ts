@@ -22,9 +22,11 @@ import {
   languageChoices,
   listKey,
   listLayouts,
+  noLanguageTicked,
   poolOf,
   rankedLayouts,
   readFailure,
+  shownOf,
 } from './listing.js';
 
 /** A small layout of the test's own: Qwerty's letters, under the name given. */
@@ -86,6 +88,8 @@ const item = (key: string, extra: Partial<Listed> = {}): Listed => ({
   ...extra,
 });
 const NOTHING_HIDDEN = { bundled: false, custom: false, community: false };
+const NO_FILTER = { boards: [], categories: [], languages: [] };
+const EVERY_LANGUAGE = Object.keys(LANGUAGE_PROFILES);
 
 /**
  * The Library's list, worked out with no page: what it lists, how, what the filters count and what
@@ -412,5 +416,64 @@ describe('what each filter counts', () => {
         count: tag === 'en' ? 2 : tag === 'pt' ? 1 : 0,
       })),
     );
+  });
+});
+
+describe('the layouts the filters list', () => {
+  const keysOf = (items: Listed[]) => items.map((i) => i.key);
+
+  it('lists every layout of the pool when nothing is hidden', () => {
+    const pool = [item('a'), item('b', { languages: undefined, category: undefined })];
+    expect(shownOf(pool, NO_FILTER)).toEqual(pool);
+  });
+
+  it('leaves out a layout on a board, in a category or for a language hidden', () => {
+    const pool = [
+      item('kept'),
+      item('board', { board: '3x5+3' }),
+      item('category', { category: 'special' }),
+      item('language', { languages: ['pt'] }),
+    ];
+    expect(keysOf(shownOf(pool, { ...NO_FILTER, boards: ['3x5+3'] }))).toEqual([
+      'kept',
+      'category',
+      'language',
+    ]);
+    expect(keysOf(shownOf(pool, { ...NO_FILTER, categories: ['special'] }))).toEqual([
+      'kept',
+      'board',
+      'language',
+    ]);
+    expect(keysOf(shownOf(pool, { ...NO_FILTER, languages: ['pt'] }))).toEqual([
+      'kept',
+      'board',
+      'category',
+    ]);
+  });
+
+  it('lists a layout with no category yet whatever categories are hidden', () => {
+    const pool = [item('none', { category: undefined }), item('standard')];
+    const hidden = { ...NO_FILTER, categories: [...LAYOUT_CATEGORIES] };
+    expect(keysOf(shownOf(pool, hidden))).toEqual(['none']);
+  });
+
+  it('lists nothing with no language ticked, not even a layout whose languages are unknown', () => {
+    const pool = [item('unknown', { languages: undefined }), item('english')];
+    expect(noLanguageTicked(EVERY_LANGUAGE)).toBe(true);
+    expect(shownOf(pool, { ...NO_FILTER, languages: EVERY_LANGUAGE })).toEqual([]);
+  });
+
+  it('lists a layout whose languages are unknown, and one for any language ticked, while one is', () => {
+    const pool = [
+      item('unknown', { languages: undefined }),
+      item('english'),
+      item('both', { languages: ['en', 'pt'] }),
+    ];
+    const allButPortuguese = EVERY_LANGUAGE.filter((tag) => tag !== 'pt');
+    expect(noLanguageTicked(allButPortuguese)).toBe(false);
+    expect(keysOf(shownOf(pool, { ...NO_FILTER, languages: allButPortuguese }))).toEqual([
+      'unknown',
+      'both',
+    ]);
   });
 });
