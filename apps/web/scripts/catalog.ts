@@ -18,11 +18,12 @@ import { buildCatalog, enforceBudget, type Manifest } from '../src/preview/catal
 import { pagesServer, verifyServed, writeFiles } from '../src/preview/site.js';
 
 /**
- * Writes the catalog of social previews and public pages, `pnpm catalog` (README → Develop). It reads
- * the built app (`PREVIEW_DIST`), the accepted community documents (`PREVIEW_DATA`, a checkout of
- * `layerbench-data`) and the last publication (`PREVIEW_SITE`, for the images that need no new
- * drawing), and writes the complete site to `PREVIEW_OUT`, a copy of the app with the catalog in it,
- * after checking its budget and serving it as Pages would. Nothing is published from here.
+ * Writes the catalog of social previews and public pages, `pnpm catalog` (README → Social previews
+ * and public pages). It reads the built app (`PREVIEW_DIST`), the accepted community documents
+ * (`PREVIEW_DATA`, a checkout of `layerbench-data`) and the last publication (`PREVIEW_SITE`, for
+ * the images that need no new drawing), and writes the complete site to `PREVIEW_OUT`, a copy of
+ * the app with the catalog in it, after checking its budget and serving it as Pages would. Nothing
+ * is published from here.
  * `pnpm catalog` bundles this file into `scripts/dist/`, `sharp` left out of the bundle, and runs
  * it with Node.
  */
