@@ -46,7 +46,6 @@ import { MetricCard, SummaryStrip } from '../../components/Metrics.js';
 import { NameDialog, type TakenLayout } from '../../components/NameDialog.js';
 import { PairBreakdown } from '../../components/PairBreakdown.js';
 import { Tabs, tabId, tabPanelId } from '../../components/Tabs.js';
-import { customRef } from '../../custom/ref.js';
 import { freeCopyName, type SaveOptions } from '../../custom/save-new.js';
 import type { useAnalysisClient } from '../../engine/client-context.js';
 import { expandPositions, heatMap, layerShare } from '../../engine/heat.js';
@@ -76,6 +75,7 @@ import { toast } from '../../state/toasts.js';
 import { saveDestination } from '../../storage/composite.js';
 import { useCollection, useStorage } from '../../storage/use-storage.js';
 import { addressTooLong } from '../../url/address-budget.js';
+import { openInCompare } from '../../url/open-in-compare.js';
 import {
   DEFAULT_PARAMS,
   type Params,
@@ -679,22 +679,23 @@ export function Workbench({
     if (!snapshot || !session.isCurrentOpening(opening) || historyRevision.current !== history)
       return;
     const { ref, tooLarge } = snapshot;
-    const layer = editorState.current.layer;
-    const next = toSearch(params, { layoutRef: ref, layer });
-    const { layer: _layer, ...compareSearch } = next;
-    const destination: RawSearch = {
-      ...compareSearch,
-      b: 'qwerty',
-      ...(layer > 0 && { layerA: String(layer) }),
-    };
-    if (tooLarge || addressTooLong('compare', destination, window.location.origin)) {
-      const localRef =
-        !editorState.current.dirty && session.storedId !== null
-          ? customRef(session.storedId)
-          : session.localSnapshot(opening);
-      if (localRef === null) {
+    // The layer and whether the layout is saved are read after the waits above, as before.
+    const handoff = openInCompare(
+      {
+        params,
+        ref,
+        tooLarge,
+        layer: editorState.current.layer,
+        dirty: editorState.current.dirty,
+        storedId: session.storedId,
+        origin: window.location.origin,
+      },
+      () => session.localSnapshot(opening),
+    );
+    if (handoff.kind !== 'open') {
+      if (handoff.kind === 'refused' && handoff.why !== 'local-too-long') {
         toast.error(
-          tooLarge
+          handoff.why === 'too-large'
             ? [
                 'This layout is too large to open in Compare (2 MB limit).',
                 'Shorten its description or remove content; Analyze is unchanged.',
@@ -706,8 +707,7 @@ export function Workbench({
         );
         return;
       }
-      const localOnly: RawSearch = { ...destination, layout: localRef };
-      if (addressTooLong('compare', localOnly, window.location.origin)) {
+      if (handoff.kind === 'refused') {
         toast.error(
           [
             'This comparison is too long to open, even with the saved layout reference.',
@@ -717,7 +717,7 @@ export function Workbench({
         return;
       }
       toast.info(
-        tooLarge
+        handoff.tooLarge
           ? [
               'Compare is open on this device only. The layout snapshot exceeds the 2 MB limit;',
               'shorten the layout to share it.',
@@ -727,12 +727,12 @@ export function Workbench({
               'URL too long. Shorten the layout to share it.',
             ].join(' '),
       );
-      navigate({ to: '/compare', search: localOnly as never });
+      navigate({ to: '/compare', search: handoff.search as never });
       return;
     }
     navigate({
       to: '/compare',
-      search: destination as never,
+      search: handoff.search as never,
     });
   };
 
