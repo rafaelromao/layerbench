@@ -17,7 +17,7 @@ export interface PublicEntry {
 
 /**
  * Explicit legacy aliases, `old public ID → current public ID`, for a layout whose ID moved. A
- * community layout promoted to the Library under the same ID needs none: see `publicAliases`.
+ * community layout bundled under the same ID needs none: see `publicAliases`.
  */
 export const LEGACY_ALIASES: Readonly<Record<string, string>> = {};
 
@@ -52,13 +52,13 @@ export function publicEntries(bundled: Layout[], community: CommunityRead[]): Pu
 
 /**
  * Aliases that still lead somewhere: `explicit` ones, and `community:<id>` for a bundled `<id>` that
- * no community layout holds any more, which is how a promotion looks. An alias never shadows a
- * layout that exists, and one whose target is gone is dropped, so a removal is a not-found state and
- * never a different layout.
+ * no community layout holds any more, which is how a community layout that was bundled looks. An
+ * alias never shadows a layout that exists, and one whose target is gone is dropped, so a removal
+ * is a not-found state and never a different layout.
  */
 export function publicAliases(
   entries: PublicEntry[],
-  promoted: readonly string[] = [],
+  moved: readonly string[] = [],
   explicit: Readonly<Record<string, string>> = LEGACY_ALIASES,
 ): Record<string, string> {
   const ids = new Set(entries.map((e) => e.id));
@@ -66,7 +66,7 @@ export function publicAliases(
   const add = (from: string, to: string) => {
     if (!ids.has(from) && ids.has(to) && from !== to) out[from] = to;
   };
-  for (const id of promoted) add(`community:${id}`, id);
+  for (const id of moved) add(`community:${id}`, id);
   for (const [from, to] of Object.entries(explicit)) add(from, to);
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
 }

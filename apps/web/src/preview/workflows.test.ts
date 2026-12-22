@@ -45,7 +45,7 @@ describe('publication workflows', () => {
     expect(site).not.toMatch(/self-hosted|larger|ubuntu-latest-/);
   });
 
-  it('moves a promoted community layout out after a publication, not after one deploy job', () => {
+  it('moves a bundled community layout out after a publication, not after one deploy job', () => {
     // A publication waiting behind another is replaced by a newer one: the cleanup follows
     // whichever run publishes, so it is not lost with the replaced one.
     expect(ci).not.toMatch(/community-cleanup:/);

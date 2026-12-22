@@ -1,6 +1,6 @@
 name: library-edit
 
-# A change to the Library — a bundled layout changed, deleted, or a layout promoted to it — comes as
+# A change to the Library — a bundled layout changed or deleted, or a layout bundled — comes as
 # a pull request from a `library/**` branch, which the sign-in server opens as the GitHub App with
 # `.library/request.json` on it. This applies the request, writes the bundled layouts' Efforts and
 # the goldens again, checks the result and pushes it as the App, so CI and the layouts workflow run on what the pull

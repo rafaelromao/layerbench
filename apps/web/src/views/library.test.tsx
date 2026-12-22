@@ -2032,7 +2032,7 @@ describe("the Library's maintainers", () => {
     useGitHubSession.setState({ status: 'unknown', login: null, maintainer: false });
   });
 
-  it('see Delete on bundled and community layouts and Promote on custom and community ones; nobody else does', async () => {
+  it('see Delete on bundled and community layouts and Bundle on custom and community ones; nobody else does', async () => {
     setCommunitySource(branchWith(communityDoc('night-owl', 'Night owl')));
     const storage = freshStorage();
     await savePlain(storage, 'plain');
@@ -2040,27 +2040,25 @@ describe("the Library's maintainers", () => {
     renderRoute(LIBRARY, { storage });
     await screen.findByRole('heading', { name: 'Night owl', level: 3 });
     await screen.findByRole('heading', { name: 'Plain', level: 3 });
-    expect(screen.queryByRole('button', { name: /^Promote / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Bundle / })).toBeNull();
     expect(screen.queryByRole('button', { name: /from the Library$/ })).toBeNull();
 
     act(() => useGitHubSession.setState({ maintainer: true }));
     expect(
       within(card('Qwerty')).getByRole('button', { name: 'Delete Qwerty from the Library' }),
     ).toBeInTheDocument();
-    expect(within(card('Qwerty')).queryByRole('button', { name: 'Promote Qwerty' })).toBeNull();
+    expect(within(card('Qwerty')).queryByRole('button', { name: 'Bundle Qwerty' })).toBeNull();
     expect(
       within(card('Night owl')).getByRole('button', { name: 'Delete Night owl from the Library' }),
     ).toBeInTheDocument();
     expect(
-      within(card('Night owl')).getByRole('button', { name: 'Promote Night owl' }),
+      within(card('Night owl')).getByRole('button', { name: 'Bundle Night owl' }),
     ).toBeInTheDocument();
-    expect(
-      within(card('Plain')).getByRole('button', { name: 'Promote Plain' }),
-    ).toBeInTheDocument();
+    expect(within(card('Plain')).getByRole('button', { name: 'Bundle Plain' })).toBeInTheDocument();
     expect(within(card('Plain')).getByRole('button', { name: 'Delete Plain' })).toBeInTheDocument();
   });
 
-  it('promote a custom layout by a pull request, asked about first', async () => {
+  it('bundle a custom layout by a pull request, asked about first', async () => {
     const user = userEvent.setup();
     const storage = freshStorage();
     // Saved without languages, as a layout from before they were asked for may be.
@@ -2098,27 +2096,27 @@ describe("the Library's maintainers", () => {
     await initGitHubSession();
     renderRoute(LIBRARY, { storage });
     await screen.findByRole('heading', { name: 'Plain', level: 3 });
-    await user.click(await within(card('Plain')).findByRole('button', { name: 'Promote Plain' }));
-    const dialog = screen.getByRole('dialog', { name: 'Promote Plain' });
+    await user.click(await within(card('Plain')).findByRole('button', { name: 'Bundle Plain' }));
+    const dialog = screen.getByRole('dialog', { name: 'Bundle Plain' });
     expect(sent).toEqual([]);
     await user.click(within(dialog).getByRole('button', { name: 'Open the pull request' }));
     expect(await within(dialog).findByRole('link', { name: PULL })).toHaveAttribute('href', PULL);
     expect(sent[0]).toMatchObject({
-      action: 'promote',
+      action: 'bundle',
       target: { kind: 'custom', id: 'plain' },
       layout: { id: 'plain', name: 'Plain', author: 'Ana', languages: ['en'] },
     });
 
     await user.click(within(dialog).getByRole('button', { name: 'Close' }));
-    await user.click(await within(card('Plain')).findByRole('button', { name: 'Promote Plain' }));
-    const again = screen.getByRole('dialog', { name: 'Promote Plain' });
+    await user.click(await within(card('Plain')).findByRole('button', { name: 'Bundle Plain' }));
+    const again = screen.getByRole('dialog', { name: 'Bundle Plain' });
     await user.click(within(again).getByRole('button', { name: 'Open the pull request' }));
     expect(await within(again).findByRole('status')).toHaveTextContent(
       `A pull request asks for this already, and nothing was sent: ${PULL}. Change it there, or close it to ask again.`,
     );
   });
 
-  it('are told why a layout CI would refuse cannot be deleted or promoted, and nothing is sent', async () => {
+  it('are told why a layout CI would refuse cannot be deleted or bundled, and nothing is sent', async () => {
     const user = userEvent.setup();
     const storage = freshStorage();
     await savePlain(storage, 'my-colemak', { name: 'Colemak' });
@@ -2135,8 +2133,8 @@ describe("the Library's maintainers", () => {
     expect(within(kept).queryByRole('button', { name: 'Open the pull request' })).toBeNull();
     await user.click(within(kept).getByRole('button', { name: 'Close' }));
 
-    await user.click(await screen.findByRole('button', { name: 'Promote Colemak' }));
-    const named = screen.getByRole('dialog', { name: 'Promote Colemak' });
+    await user.click(await screen.findByRole('button', { name: 'Bundle Colemak' }));
+    const named = screen.getByRole('dialog', { name: 'Bundle Colemak' });
     expect(within(named).getByRole('alert')).toHaveTextContent(
       'a layout that comes with the app is called Colemak; rename this one first',
     );
