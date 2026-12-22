@@ -245,3 +245,26 @@ export function listLayouts(
     ...custom.entries.map((entry) => listCustom(entry, custom)),
   ];
 }
+
+/** Which of the three sources Rank and filter leaves out of the list. */
+export interface SourcesHidden {
+  bundled: boolean;
+  custom: boolean;
+  community: boolean;
+}
+
+/** A bundled layout is one that came with the app: neither the user's own nor a community one. */
+const isBundled = (item: Listed) => !item.custom && !item.community;
+
+/**
+ * The layouts the sources chosen leave: bundled, custom and community layouts can each be left out
+ * of the list, and then they count on no board either.
+ */
+export function poolOf(listed: readonly Listed[], hide: SourcesHidden): Listed[] {
+  return listed.filter(
+    (item) =>
+      !(hide.bundled && isBundled(item)) &&
+      !(hide.custom && item.custom) &&
+      !(hide.community && item.community),
+  );
+}

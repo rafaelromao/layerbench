@@ -86,6 +86,7 @@ import {
   type Listed,
   listKey,
   listLayouts,
+  poolOf,
   rankedLayouts,
   readFailure,
 } from './library/listing.js';
@@ -617,13 +618,7 @@ export function LibraryView() {
   const hideCustom = useSession((s) => s.hideCustom);
   const hideCommunity = useSession((s) => s.hideCommunity);
   const pool = useMemo(
-    () =>
-      listed.filter(
-        (item) =>
-          !(hideBundled && isBundled(item)) &&
-          !(hideCustom && item.custom) &&
-          !(hideCommunity && item.community),
-      ),
+    () => poolOf(listed, { bundled: hideBundled, custom: hideCustom, community: hideCommunity }),
     [listed, hideBundled, hideCustom, hideCommunity],
   );
 

@@ -12,8 +12,10 @@ import {
   type CustomDocs,
   communitySources,
   compileCustom,
+  type Listed,
   listKey,
   listLayouts,
+  poolOf,
   rankedLayouts,
   readFailure,
 } from './listing.js';
@@ -58,6 +60,25 @@ function customDocs(
   return { entries, layouts, unreadable, compiled, uncompiled: failed };
 }
 const NO_CUSTOM = customDocs([]);
+
+/** A listed layout as the filters read it: a bundled one, English, standard, on 3x5+2. */
+const item = (key: string, extra: Partial<Listed> = {}): Listed => ({
+  key,
+  name: key,
+  custom: false,
+  community: false,
+  id: key,
+  ref: key,
+  layout: undefined,
+  compiled: undefined,
+  meta: '',
+  board: '3x5+2',
+  category: 'standard',
+  languages: ['en'],
+  homeRow: undefined,
+  ...extra,
+});
+const NOTHING_HIDDEN = { bundled: false, custom: false, community: false };
 
 /**
  * The Library's list, worked out with no page: what it lists, how, what the filters count and what
@@ -313,5 +334,20 @@ describe('the layouts listed', () => {
       expect(languagesOf(['pt-BR', 'pt'])).toEqual(['pt']);
       expect(languagesOf(['es', 'en'])).toEqual(['es', 'en']);
     });
+  });
+});
+
+describe('the layouts the sources chosen leave', () => {
+  const bundled = item('bundled');
+  const custom = item('custom', { custom: true });
+  const community = item('community', { community: true });
+  const all = [bundled, custom, community];
+
+  it('leaves out each source switched off, and only it', () => {
+    expect(poolOf(all, NOTHING_HIDDEN)).toEqual(all);
+    expect(poolOf(all, { ...NOTHING_HIDDEN, bundled: true })).toEqual([custom, community]);
+    expect(poolOf(all, { ...NOTHING_HIDDEN, custom: true })).toEqual([bundled, community]);
+    expect(poolOf(all, { ...NOTHING_HIDDEN, community: true })).toEqual([bundled, custom]);
+    expect(poolOf(all, { bundled: true, custom: true, community: true })).toEqual([]);
   });
 });
