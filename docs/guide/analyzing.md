@@ -422,10 +422,12 @@ Below the summary, the numbers are grouped by what they count:
 | Usage | how the work is shared between fingers, hands, rows and columns |
 | Effort | Effort, and the words that take the most of it |
 | Layers | layer taps, one-shots, macros, combos and adaptive keys: what layers cost |
+| Other | a rule of a custom rule set whose **Family** is `other`, or that names none |
 
 The **Show** checkboxes above the groups hide the ones you do not need, and **All** shows or hides
-every one at once. The choice holds in **Analyze** and **Compare** alike, and this browser remembers
-it.
+every one at once. **Other** has a checkbox, and in **Analyze** a group, only where a number belongs
+to it, as the presets have none; **All** covers the checkboxes on show. The choice holds in
+**Analyze** and **Compare** alike, and this browser remembers it.
 
 A card's breakdown lists the key pairs or words behind its number. Selecting one outlines its keys
 on the board, with a green arrow from each key to the next, and turns the board to the layer they

@@ -582,7 +582,7 @@ function ComparePage({ search }: { search: RawSearch }) {
       {rows.length > 0 && (
         <Collapsible id="compare.metrics" title="Metric comparison">
           <div className="space-y-2">
-            <FamilyFilter />
+            <FamilyFilter numbers={rows} />
             <section
               className="card bg-base-100 border border-base-300 overflow-x-auto"
               // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard.
