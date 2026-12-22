@@ -146,9 +146,9 @@ Notes on the table:
 Given a keyboard's layout file (a QMK `info.json`), Import places each key on the model's grid, a
 hand, one of three rows or the thumb row, and a column counted from the outer pinky. Keys the model
 has no place for are left out, and the dialog says how many (`placeKeys`,
-`packages/core/src/import/keymap-drawer.ts`). A board whose columns match a preset is that preset;
-any other is a board of its own. `packages/core/src/import/keymap-drawer.test.ts` holds each shape
-that follows.
+`packages/core/src/import/keymap-drawer/placing.ts`). A board whose columns match a preset is
+that preset; any other is a board of its own. `packages/core/src/import/keymap-drawer.test.ts`
+holds each shape that follows.
 
 - **Columns.** A key joins a column when it is within half a key of the column's middle, never
   through a neighbour, so a key between two columns is a column of its own. With more than six
