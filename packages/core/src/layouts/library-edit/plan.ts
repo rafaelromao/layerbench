@@ -3,7 +3,13 @@ import { compileLayout } from '../../layout/compile.js';
 import { isDocumentId } from '../../storage/ids.js';
 import { documentLayout } from '../documents.js';
 import { pruneUnused, removeDef } from './code.js';
-import { keptInLibrary, type LibraryRequest, LibraryRequestRefused } from './request.js';
+import {
+  keptInLibrary,
+  type LibraryAction,
+  type LibraryRequest,
+  LibraryRequestRefused,
+  libraryAction,
+} from './request.js';
 import {
   landingAdd,
   landingRemove,
@@ -38,9 +44,8 @@ export interface LibraryWrites {
 }
 
 /** The layout a request carries, checked as a bundled document is; or a refusal. */
-function checkedLayout(request: LibraryRequest) {
-  if (request.layout === undefined)
-    throw new LibraryRequestRefused(`no layout to ${request.action}`);
+function checkedLayout(request: LibraryRequest, action: LibraryAction) {
+  if (request.layout === undefined) throw new LibraryRequestRefused(`no layout to ${action}`);
   try {
     const layout = documentLayout(request.id, request.layout);
     compileLayout(layout);
@@ -60,15 +65,16 @@ export function planRequest(
   files: Readonly<Record<string, string | undefined>>,
   bundled: readonly { id: string; name: string }[],
 ): LibraryWrites {
-  const { action, id } = request;
+  const { id } = request;
+  const action = libraryAction(request.action);
+  if (action === null) throw new LibraryRequestRefused('the Library has no such action');
   if (!isDocumentId(id)) throw new LibraryRequestRefused('no layout could have that id');
   const isBundled = bundled.some((l) => l.id === id);
-  if (action === 'promote' && isBundled)
-    throw new LibraryRequestRefused(`${id} is bundled already`);
-  if (action !== 'promote' && !isBundled) throw new LibraryRequestRefused(`${id} is not bundled`);
+  if (action === 'bundle' && isBundled) throw new LibraryRequestRefused(`${id} is bundled already`);
+  if (action !== 'bundle' && !isBundled) throw new LibraryRequestRefused(`${id} is not bundled`);
   const kept = action === 'delete' ? keptInLibrary(id) : null;
   if (kept) throw new LibraryRequestRefused(`${id} stays in the Library: ${kept}`);
-  const layout = action === 'delete' ? undefined : checkedLayout(request);
+  const layout = action === 'delete' ? undefined : checkedLayout(request, action);
   if (layout && bundled.some((l) => l.id !== id && l.name === layout.name)) {
     throw new LibraryRequestRefused(`another bundled layout is called ${layout.name}`);
   }
@@ -89,11 +95,11 @@ export function planRequest(
 
   const inCode = text(LIBRARY_FILES.builtInIds).includes(`  '${id}',\n`);
   const isDocument = files[LIBRARY_FILES.document(id)] !== undefined;
-  if (action !== 'promote' && inCode === isDocument) {
+  if (action !== 'bundle' && inCode === isDocument) {
     throw new LibraryRequestRefused(`${id} is not written once, in code or as a document`);
   }
 
-  if (action !== 'promote' && inCode) {
+  if (action !== 'bundle' && inCode) {
     const holding = DEF_LISTS.filter(([path]) => text(path).includes(`\n    id: '${id}',\n`));
     if (holding.length !== 1)
       throw new LibraryRequestRefused(`${id} is defined in ${holding.length} files`);
@@ -112,7 +118,7 @@ export function planRequest(
     writeDocument();
     if (!isDocument) rewrite(LIBRARY_FILES.documents, (t) => registerDocument(t, id));
     rewrite(LIBRARY_FILES.landing, (t) =>
-      action === 'promote'
+      action === 'bundle'
         ? landingAdd(t, { id, name: layout.name, author: layout.author })
         : landingRename(t, { id, name: layout.name }),
     );
