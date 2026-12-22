@@ -416,48 +416,111 @@ describe("a maintainer's change to the Library", () => {
     expect(repo.pulls).toHaveLength(1);
   });
 
-  it('promotes a custom or a community layout by a request pull request', async () => {
+  it('bundles a custom or a community layout by a request pull request', async () => {
     repo.push = true;
     const custom = doc('gust', 'Gust');
     expect(
       (
         await ask('maintain', {
-          action: 'promote',
+          action: 'bundle',
           target: { kind: 'custom', id: 'gust' },
           layout: custom,
         })
       ).status,
     ).toBe(201);
-    expect(requestOn('library/you/promote/gust')).toEqual({
-      action: 'promote',
+    expect(requestOn('library/you/bundle/gust')).toEqual({
+      action: 'bundle',
       id: 'gust',
       layout: custom,
       by: 'you',
     });
     const community = doc('breeze', 'Breeze');
     const moved = await ask('maintain', {
-      action: 'promote',
+      action: 'bundle',
       target: { kind: 'community', id: 'breeze' },
       layout: community,
     });
     expect(moved.status).toBe(201);
+    expect(repo.pulls[0].body).toMatch(
+      /^Bundles `Gust` by `Ana` with the app as `gust`, asked by @you/,
+    );
     expect(repo.pulls[1].body).toContain('community');
     expect(repo.pulls.map((p) => p.title)).toEqual([
-      'feat(library): promote gust',
-      'feat(library): promote breeze',
+      'feat(library): bundle gust',
+      'feat(library): bundle breeze',
     ]);
   });
 
-  it('refuses to promote an id the Library has, or a custom one the community has', async () => {
+  describe('asked for as promote, by an app open since before bundling was called so', () => {
+    const asked = (action: 'bundle' | 'promote') =>
+      ask('maintain', {
+        action,
+        target: { kind: 'custom', id: 'gust' },
+        layout: doc('gust', 'Gust'),
+      });
+
+    beforeEach(() => {
+      repo.push = true;
+    });
+
+    it('opens the same pull request, whose request is in the word it was asked in', async () => {
+      expect((await asked('promote')).status).toBe(201);
+      expect(repo.pulls).toHaveLength(1);
+      expect(repo.pulls[0]).toMatchObject({
+        head: 'library/you/bundle/gust',
+        title: 'feat(library): bundle gust',
+      });
+      expect(repo.pulls[0].body).toMatch(/^Bundles `Gust`/);
+      // `library-edit` runs what main was when the branch was made, which may know only this word.
+      expect(requestOn('library/you/bundle/gust')).toEqual({
+        action: 'promote',
+        id: 'gust',
+        layout: doc('gust', 'Gust'),
+        by: 'you',
+      });
+    });
+
+    it.each(['bundle', 'promote'] as const)(
+      'is answered with the pull request open since before, asked for as %s',
+      async (action) => {
+        const html_url = 'https://github.com/rafaelromao/layerbench/pull/77';
+        repo.pulls.push({
+          head: 'library/you/promote/gust',
+          base: 'main',
+          html_url,
+          title: 'feat(library): promote gust',
+          body: '',
+        });
+        expect(await asked(action)).toMatchObject({
+          status: 200,
+          answer: { url: html_url, reused: true, unchanged: true },
+        });
+        expect(wrote()).toBe(false);
+        expect(repo.pulls).toHaveLength(1);
+      },
+    );
+
+    it('is answered with the pull request open for it, whichever word that was asked in', async () => {
+      const first = await asked('bundle');
+      const again = await asked('promote');
+      expect([again.status, again.answer]).toEqual([
+        200,
+        { url: first.answer.url, reused: true, unchanged: true },
+      ]);
+      expect(repo.pulls).toHaveLength(1);
+    });
+  });
+
+  it('refuses to bundle an id the Library has, or a custom one the community has', async () => {
     repo.push = true;
     const bundled = await ask('maintain', {
-      action: 'promote',
+      action: 'bundle',
       target: { kind: 'custom', id: 'colemak' },
       layout: doc('colemak', 'Colemak'),
     });
     expect(bundled.status).toBe(409);
     const taken = await ask('maintain', {
-      action: 'promote',
+      action: 'bundle',
       target: { kind: 'custom', id: 'breeze' },
       layout: doc('breeze', 'Breeze'),
     });
@@ -465,7 +528,7 @@ describe("a maintainer's change to the Library", () => {
     expect(repo.pulls).toEqual([]);
   });
 
-  it('refuses to delete a layout CI keeps, and anything else on the route but delete and promote', async () => {
+  it('refuses to delete a layout CI keeps, and anything else on the route but delete and bundle', async () => {
     repo.push = true;
     const kept = await ask('maintain', {
       action: 'delete',
@@ -501,7 +564,7 @@ describe('the titles of the pull requests the server opens', () => {
     await ask('maintain', { action: 'delete', target: target('bundled', 'colemak') });
     await ask('maintain', { action: 'delete', target: target('community', 'breeze') });
     await ask('maintain', {
-      action: 'promote',
+      action: 'bundle',
       target: target('custom', 'gust'),
       layout: doc('gust', 'Gust'),
     });
@@ -510,7 +573,7 @@ describe('the titles of the pull requests the server opens', () => {
       'fix(community): change breeze',
       'fix(library): delete colemak',
       'fix(community): delete breeze',
-      'feat(library): promote gust',
+      'feat(library): bundle gust',
     ]);
     for (const pull of repo.pulls) expect(pullTitleProblems(pull.title)).toEqual([]);
   });

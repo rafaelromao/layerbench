@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { movedCommunityFiles } from './cleanup.js';
 
-describe('the community files a promotion moved into the Library', () => {
+describe('the community files of layouts bundled since', () => {
   it('are those of layouts bundled now, and only layouts', () => {
     const listing = [
       'community/index.json',
@@ -13,7 +13,7 @@ describe('the community files a promotion moved into the Library', () => {
     expect(movedCommunityFiles(listing, ['qwerty', 'gust'])).toEqual(['community/gust.json']);
   });
 
-  it('are none when nothing was promoted', () => {
+  it('are none when nothing was bundled', () => {
     expect(
       movedCommunityFiles(['community/index.json', 'community/breeze.json'], ['qwerty']),
     ).toEqual([]);

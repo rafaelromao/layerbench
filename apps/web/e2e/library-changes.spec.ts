@@ -75,7 +75,7 @@ async function signedIn(page: Page, maintainer: boolean) {
   return gists;
 }
 
-test("a maintainer's Delete and Promote are on the cards, and nobody else's", async ({ page }) => {
+test("a maintainer's Delete and Bundle are on the cards, and nobody else's", async ({ page }) => {
   await signedIn(page, false);
   await page.goto('/library');
   await expect(

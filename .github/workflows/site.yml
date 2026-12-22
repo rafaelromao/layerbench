@@ -168,7 +168,7 @@ jobs:
           # next run, which starts from the site as it is, publishes.
           git push origin HEAD:main
 
-  # A community layout promoted into the Library is moved: once a publication that bundles it is out,
+  # A community layout that is bundled leaves the community: once a publication that has it is out,
   # its file goes from the layerbench-data branch, so the Library lists it once. It follows the
   # publication itself, whichever run made it, and not a deploy of ci.yml: a publication waiting
   # behind another is replaced by a newer one, which carries what it would have, and the cleanup

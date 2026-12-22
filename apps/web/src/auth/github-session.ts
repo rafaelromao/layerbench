@@ -623,11 +623,11 @@ export function proposeChange(target: LibraryTarget, doc: object): Promise<Submi
 }
 
 /**
- * A maintainer's change to the Library: delete a bundled or community layout, or promote a custom
- * or community one into it, as LayerBench saves it. Refused unless GitHub lets the user push.
+ * A maintainer's change to the Library: delete a bundled or community layout, or bundle a custom or
+ * community one with the app, as LayerBench saves it. Refused unless GitHub lets the user push.
  */
 export function maintainLibrary(
-  action: 'delete' | 'promote',
+  action: 'delete' | 'bundle',
   target: LibraryTarget,
   doc?: object,
 ): Promise<SubmitOutcome> {

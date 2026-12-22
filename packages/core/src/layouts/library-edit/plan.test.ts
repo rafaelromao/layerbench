@@ -35,9 +35,9 @@ const SMALL = deletable(SMALL_DEFS.map((d) => d.id)) as string;
 /** One the golden reports read, still written in code. */
 const GOLDEN_IN_CODE = GOLDEN_LAYOUTS.find((id) => CLASSIC_DEFS.some((d) => d.id === id));
 
-/** An id no layout has: what is promoted. */
+/** An id no layout has: what is bundled. */
 const NEW = 'new-layout';
-/** A document the Library may not have: promoted first, so the cases on one hold whatever it has. */
+/** A document the Library may not have: bundled first, so the cases on one hold whatever it has. */
 const FIXTURE = 'fixture-layout';
 const FIXTURE_NAME = 'Fixture layout';
 
@@ -50,19 +50,19 @@ function saved(id: string, name: string, from = CLASSIC): Record<string, unknown
 const plan = (request: LibraryRequest, files = tree(), list = bundled) =>
   planRequest(request, files, list);
 
-/** The Library with a document of FIXTURE's on this branch, as a promotion would leave it. */
+/** The Library with a document of FIXTURE's on this branch, as bundling it would leave it. */
 function withFixture() {
-  const promoted = plan({ action: 'promote', id: FIXTURE, layout: saved(FIXTURE, FIXTURE_NAME) });
+  const added = plan({ action: 'bundle', id: FIXTURE, layout: saved(FIXTURE, FIXTURE_NAME) });
   return {
-    files: { ...tree(), ...promoted.write },
+    files: { ...tree(), ...added.write },
     list: [...bundled, { id: FIXTURE, name: FIXTURE_NAME }],
   };
 }
 
-describe('promoting a layout to the Library', () => {
+describe('bundling a layout into the Library', () => {
   it('adds its document, registers it, and names it on the landing page', () => {
     const doc = saved(NEW, 'New layout');
-    const { write, remove } = plan({ action: 'promote', id: NEW, layout: doc });
+    const { write, remove } = plan({ action: 'bundle', id: NEW, layout: doc });
     expect(remove).toEqual([]);
     expect(JSON.parse(write[LIBRARY_FILES.document(NEW)])).toEqual(doc);
     expect(write[LIBRARY_FILES.document(NEW)].endsWith('}\n')).toBe(true);
@@ -140,30 +140,52 @@ describe('deleting a bundled layout', () => {
   });
 });
 
+describe('a request that calls the action promote, as one opened before it was renamed does', () => {
+  const asked = (action: 'bundle' | 'promote', id: string, layout?: unknown) => () =>
+    plan({ action, id, layout });
+
+  it('writes what bundling does', () => {
+    const doc = saved(NEW, 'New layout');
+    expect(asked('promote', NEW, doc)()).toEqual(asked('bundle', NEW, doc)());
+  });
+
+  it.each<[string, string, unknown, string]>([
+    ['a layout already bundled', CLASSIC, saved(CLASSIC, nameOf(CLASSIC)), 'is bundled already'],
+    ['no layout to add', NEW, undefined, 'no layout to bundle'],
+  ])('is refused in the same words: %s', (_what, id, layout, why) => {
+    expect(asked('bundle', id, layout)).toThrow(why);
+    expect(asked('promote', id, layout)).toThrow(why);
+  });
+});
+
 describe('a request it refuses, writing nothing', () => {
   const bundledOne = saved(CLASSIC, nameOf(CLASSIC));
   it.each<[string, LibraryRequest]>([
     ['an id no layout could have', { action: 'delete', id: '../classic' }],
+    [
+      'an action there is none of, on a layout a change could be to',
+      { action: 'drop' as never, id: CLASSIC, layout: bundledOne },
+    ],
     ['deleting a layout that is not bundled', { action: 'delete', id: NEW }],
     [
       'changing a layout that is not bundled',
       { action: 'change', id: NEW, layout: saved(NEW, 'New layout') },
     ],
-    ['promoting a layout already bundled', { action: 'promote', id: CLASSIC, layout: bundledOne }],
+    ['bundling a layout already bundled', { action: 'bundle', id: CLASSIC, layout: bundledOne }],
     [
       'a name another bundled layout has',
-      { action: 'promote', id: NEW, layout: saved(NEW, nameOf(CLASSIC)) },
+      { action: 'bundle', id: NEW, layout: saved(NEW, nameOf(CLASSIC)) },
     ],
     ['deleting the layout a visit opens', { action: 'delete', id: 'magic-romak' }],
     ['deleting a layout the golden reports read', { action: 'delete', id: 'qwerty' }],
     [
       'a layout under another id',
-      { action: 'promote', id: NEW, layout: saved('other-layout', 'Other layout') },
+      { action: 'bundle', id: NEW, layout: saved('other-layout', 'Other layout') },
     ],
-    ['no layout to add', { action: 'promote', id: NEW }],
+    ['no layout to add', { action: 'bundle', id: NEW }],
     [
       'a layout not as LayerBench saves it',
-      { action: 'promote', id: NEW, layout: { name: 'New layout', ...saved(NEW, 'New layout') } },
+      { action: 'bundle', id: NEW, layout: { name: 'New layout', ...saved(NEW, 'New layout') } },
     ],
   ])('%s', (_what, request) => {
     expect(() => plan(request)).toThrow(LibraryRequestRefused);

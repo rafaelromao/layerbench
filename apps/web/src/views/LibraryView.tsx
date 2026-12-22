@@ -1053,9 +1053,9 @@ export function LibraryView() {
       refusal: item.community ? null : keptInLibrary(item.id),
       run: () => maintainLibrary('delete', targetOf(item)),
     });
-  const promote = (item: Listed) =>
+  const bundle = (item: Listed) =>
     setChange({
-      title: `Promote ${item.name}`,
+      title: `Bundle ${item.name}`,
       question: `This opens a pull request that adds ${item.name} to the layouts that come with the app${
         item.community ? ', moved from the community layouts' : ''
       }. It joins them once the pull request is merged.`,
@@ -1066,7 +1066,7 @@ export function LibraryView() {
       run: async () =>
         item.layout
           ? maintainLibrary(
-              'promote',
+              'bundle',
               targetOf(item),
               // A layout saved without languages is the Library's English: a bundled one must say so.
               toCanonicalJson({
@@ -1257,11 +1257,11 @@ export function LibraryView() {
                   {maintainer && (item.custom || item.community) && (
                     <button
                       type="button"
-                      aria-label={`Promote ${item.name}`}
+                      aria-label={`Bundle ${item.name}`}
                       className="btn btn-xs"
-                      onClick={() => promote(item)}
+                      onClick={() => bundle(item)}
                     >
-                      Promote
+                      Bundle
                     </button>
                   )}
                   {maintainer && !item.custom && (
