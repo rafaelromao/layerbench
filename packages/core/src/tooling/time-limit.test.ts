@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type TimeLimitHost, withinTimeLimit } from './time-limit.js';
 
-/** A clock that moves only when told, a timer that fires when the clock passes it, failures kept. */
+/** A clock that moves only when told, a timer that fires when the clock passes, failures kept. */
 function fakeHost() {
   let time = 1_000;
   const timers: { at: number; fire: () => void; cancelled: boolean }[] = [];
@@ -44,7 +44,7 @@ describe('withinTimeLimit', () => {
     expect(timers.every((t) => t.cancelled)).toBe(true);
   });
 
-  it('fails work that took the limit or longer once it is done, without ending it midway', async () => {
+  it('fails work that took the limit or longer once done, without ending it midway', async () => {
     const { host, failures, timers } = fakeHost();
     let time = 0;
     const slow: TimeLimitHost = { ...host, now: () => time };
@@ -61,7 +61,7 @@ describe('withinTimeLimit', () => {
   });
 
   it('ends work still running at the limit', async () => {
-    const { host, failures, advance } = fakeHost();
+    const { host, failures, advance, timers } = fakeHost();
     let finish = () => {};
     const run = withinTimeLimit(
       'languages',
@@ -77,6 +77,7 @@ describe('withinTimeLimit', () => {
     finish();
     await run;
     expect(failures).toHaveLength(1);
+    expect(timers.every((t) => t.cancelled)).toBe(true);
   });
 
   it('passes on what the work throws, to fail the run as Node does', async () => {

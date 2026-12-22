@@ -15,11 +15,10 @@ review the diff and decide whether that was intended before committing it.
 
 The dump is a script, `scripts/goldens.ts`, which `pnpm goldens` bundles into `dist/` with esbuild
 and runs with Node. It resolves `golden/` and `fixtures/` exactly the way the parity suite does,
-from the package's own folder (`src/golden/paths.ts`), wherever the bundle is. `src/golden/report.ts`
-holds the matrix and the payload builder, and both the dump and the suite use it, so the two cannot
-drift apart. The dump writes the layout
-documents first, since the reports are read against them, then the reports, and removes any report
-file the matrix does not name.
+from the package's own folder (`src/golden/paths.ts`), wherever the bundle is.
+`src/golden/report.ts` holds the matrix and the payload builder, and both the dump and the suite use
+it, so the two cannot drift apart. The dump writes the layout documents first, since the reports are
+read against them, then the reports, and removes any report file the matrix does not name.
 
 ## What is covered
 

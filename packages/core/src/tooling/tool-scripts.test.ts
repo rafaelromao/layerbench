@@ -4,9 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { pullTitleFailure } from '../convention/pr-title.js';
 
-// The tool scripts (`pnpm goldens`, `pnpm catalog`, …) are TypeScript files bundled with esbuild and
-// run with Node, as the corpora package's are; none is a test file, so no test writes when the suite
-// runs, whatever the environment says.
+// The tool scripts (`pnpm goldens`, `pnpm catalog`, …) are TypeScript files bundled with esbuild
+// and run with Node, as the corpora package's are; none is a test file, so no test writes when the
+// suite runs, whatever the environment says.
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 const MANIFESTS = ['packages/core', 'packages/corpora', 'apps/web'] as const;
 const scriptsOf = (dir: string) =>
@@ -59,8 +59,7 @@ const toolOf = (dir: string, name: string) => {
  * The environment a bundle runs in here: this process's, without any tool's inputs, so a suite run
  * with them set (a title, a checkout, a folder to write to) runs no tool.
  */
-const TOOL_INPUT =
-  /^(PR_TITLE|RETITLE_OUT|COMMUNITY_CLEANUP|APP_ORIGIN|PREVIEW_\w*|GENERATE_\w*|GOLDENS|KEYMAP|LANGUAGES|GENERATE|LIBRARY_EDIT|CATALOG|ROLL_BANDS)$/;
+const TOOL_INPUT = /^(PR_TITLE|RETITLE_OUT|COMMUNITY_CLEANUP|APP_ORIGIN|PREVIEW_\w*|GENERATE_\w*)$/;
 function toolEnv(set: Record<string, string> = {}): NodeJS.ProcessEnv {
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !TOOL_INPUT.test(k)));
   return { ...env, ...set };
@@ -84,8 +83,8 @@ const bundled = (tool: Tool) => {
 };
 
 /**
- * The tool's bundle run by Node from its package's folder, as its script runs it, with `set` alone of
- * the tools' inputs. The bundle reaches Node on its standard input, so nothing is written for it.
+ * The tool's bundle run by Node from its package's folder, as its script runs it, with `set` alone
+ * of the tools' inputs. The bundle reaches Node on its standard input: nothing is written for it.
  */
 function runTool(tool: Tool, set: Record<string, string> = {}) {
   const { status, code } = bundled(tool);
@@ -105,7 +104,7 @@ describe('the tool scripts', () => {
     expect(named).toEqual(expect.arrayContaining(CORE_TOOLS));
   });
 
-  it("include the web app's catalog, bundled beside its script, never into the app's own dist/", () => {
+  it("include the web app's catalog, bundled beside its script, not into the app's dist/", () => {
     const web = tools.filter((t) => t.dir === 'apps/web');
     expect(web.map((t) => t.name)).toEqual(['catalog']);
     // The catalog copies the built app, `apps/web/dist`, into the site it writes.
@@ -114,7 +113,7 @@ describe('the tool scripts', () => {
   });
 
   it.each(tools.map((t) => [`${t.dir} ${t.name}`, t] as const))(
-    '%s bundles a source that exists and runs that bundle, from a dist/ folder git ignores',
+    '%s bundles its source for Node 22 as ESM and runs it from a dist/ folder git ignores',
     (_, tool) => {
       expect(existsSync(`${ROOT}${tool.dir}/${tool.source}`), tool.source).toBe(true);
       expect(tool.run).toBe(tool.bundle);
@@ -196,8 +195,8 @@ describe('the workflows', () => {
   ];
 
   it("call core's tools through the root's scripts, which forward to core's", () => {
-    const tools = called.filter(forwarded);
-    expect(tools).toEqual(
+    const calledTools = called.filter(forwarded);
+    expect(calledTools).toEqual(
       expect.arrayContaining([
         'community-cleanup',
         'goldens',
@@ -207,7 +206,8 @@ describe('the workflows', () => {
         'pr-title',
       ]),
     );
-    for (const name of tools) expect(toolOf('packages/core', name).name).toBe(name);
+    const coreTools = tools.filter((t) => t.dir === 'packages/core').map((t) => t.name);
+    for (const name of calledTools) expect(coreTools, name).toContain(name);
   });
 
   it("call the web app's scripts by names it has, the catalog its tool", () => {
@@ -216,7 +216,7 @@ describe('the workflows', () => {
     );
     expect(names).toContain('catalog');
     for (const name of names) expect(scriptsOf('apps/web')[name], name).toBeDefined();
-    expect(toolOf('apps/web', 'catalog').name).toBe('catalog');
+    expect(tools.filter((t) => t.dir === 'apps/web').map((t) => t.name)).toContain('catalog');
   });
 });
 

@@ -61,7 +61,8 @@ await withinTimeLimit('pnpm catalog', 30 * 60_000, async () => {
   const data = resolve(env('PREVIEW_DATA'));
   const siteUrl = process.env.PREVIEW_URL ?? 'https://layerbench.github.io';
   const previousSite = process.env.PREVIEW_SITE ? resolve(process.env.PREVIEW_SITE) : null;
-  // The generic card is the app's own (`public/preview/default.png`), and every page may fall back to it.
+  // The generic card is the app's own (`public/preview/default.png`), and every page may fall back
+  // to it.
   if (!existsSync(join(dist, 'preview', 'default.png')))
     throw new Error('The build has no generic preview');
   const started = Date.now();

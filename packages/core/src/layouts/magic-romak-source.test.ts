@@ -5,12 +5,8 @@ import { bundledLayout } from './index.js';
 import type { KeymapSource } from './keymap-source.js';
 import { importMagicRomakSource, MAGIC_ROMAK_ORIGIN } from './magic-romak-source.js';
 
-/*
- * Magic Romak's letters, layers and combos are what the importer reads from the keymap-drawer file
- * its author keeps for his keymap, `packages/core/fixtures/romak-keymap-drawer.yaml`, copied from
- * github.com/rafaelromao/keyboards. `keymaps/magic-romak.json` is that reading, written by
- * `pnpm keymap` (`scripts/keymap.ts`); this test keeps it what the importer makes of the file.
- */
+// What `importMagicRomakSource` makes of the keymap-drawer file (`magic-romak-source.ts`), and
+// Magic Romak built on it.
 
 const FIXTURE = new URL('../../fixtures/romak-keymap-drawer.yaml', import.meta.url);
 const SOURCE = new URL('./keymaps/magic-romak.json', import.meta.url);

@@ -12,8 +12,8 @@ import type { KeymapSource } from './keymap-source.js';
  * Magic Romak's letters, layers and combos are what the importer reads from the keymap-drawer file
  * its author keeps for his keymap, `packages/core/fixtures/romak-keymap-drawer.yaml`, copied from
  * github.com/rafaelromao/keyboards. `keymaps/magic-romak.json` is that reading, written by
- * `pnpm keymap` (`scripts/keymap.ts`); `magic-romak-source.test.ts` keeps it what the importer makes
- * of the file. Node and tests only: no module the app loads imports this one.
+ * `pnpm keymap` (`scripts/keymap.ts`); `magic-romak-source.test.ts` keeps it what the importer
+ * makes of the file. Node and tests only: no module the app loads imports this one.
  */
 
 /** Where the file is: its repository, its path there, and the commit it was copied at. */
@@ -32,7 +32,7 @@ const LAYERS = [
   { source: 'symbols', name: 'Symbols', id: 'sym' },
 ] as const;
 
-/** The file's text imported as the Import dialog does, onto the 24-key board, its layers' ids set. */
+/** The file's text imported as the Import dialog does, onto the 24-key board, its layer ids set. */
 export function importMagicRomakSource(yaml: string): {
   layout: Layout;
   report: ImportReport;

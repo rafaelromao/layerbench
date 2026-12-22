@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 // `pnpm catalog` bundles `scripts/catalog.ts` with esbuild and runs the bundle with Node
 // (README → Develop); `packages/core/src/tooling/tool-scripts.test.ts` checks the command's shape.
+// The web tests run from `apps/web` and find its files from there, as the other web tests do.
 const WEB = process.cwd();
 const command: string = JSON.parse(readFileSync(resolve(WEB, 'package.json'), 'utf8')).scripts
   .catalog;
@@ -27,7 +28,7 @@ describe('pnpm catalog', () => {
   it('bundles on this Node, and asks for the built app before it reads or writes anything', () => {
     // Its inputs taken out of this process's environment, as a run of the suite has none of them.
     const env = Object.fromEntries(
-      Object.entries(process.env).filter(([name]) => !/^(PREVIEW_\w*|CATALOG)$/.test(name)),
+      Object.entries(process.env).filter(([name]) => !/^PREVIEW_\w*$/.test(name)),
     );
     const run = spawnSync(process.execPath, ['--input-type=module'], {
       cwd: WEB,

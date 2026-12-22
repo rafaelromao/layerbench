@@ -607,7 +607,7 @@ authors and the base layer, no metrics, and no individual link. The homepage, in
   always rewritten. Unchanged images are byte-identical, so Git stores them once.
 - **Measured** (35 layouts, no community layout, `pnpm catalog`, one developer machine): 666 PNGs
   (665 drawn, plus the generic card) and 1,260 pages, 31.0 MB for the catalog (about 47 KB an image),
-  42.3 MB for the whole site, 80 s to draw everything and 0.2 s to build it again unchanged. Budgets, in `BUDGET` and `scripts/catalog.ts`: 300 MB and 20,000 files and 30 minutes for
+  42.3 MB for the whole site, 80 s to draw everything and 0.2 s to build it again unchanged. Budgets, in `BUDGET` and `apps/web/scripts/catalog.ts`: 300 MB and 20,000 files and 30 minutes for
   the catalog, 700 MB for the site, against Pages' 1 GB. Pairs grow with the square of the layouts, and
   pages with it: at 150 layouts the catalog is about 570 MB, so past about 100 layouts the catalog
   must go lazy (cards for the pairs asked for, from a list in the manifest) or compare cards must
