@@ -8,7 +8,7 @@ import {
 import { MAX_TITLE_LENGTH, pullTitleProblems } from './pr-title.js';
 
 const AREAS: LibraryArea[] = ['library', 'community'];
-const ACTIONS: LibraryPullAction[] = ['add', 'change', 'delete', 'promote', 'update'];
+const ACTIONS: LibraryPullAction[] = ['add', 'bundle', 'change', 'delete', 'update'];
 
 describe('libraryPull', () => {
   it('writes each case as the convention reads it', () => {
@@ -17,9 +17,10 @@ describe('libraryPull', () => {
       commit: 'chore(library): change enthium',
     });
     expect(libraryPull('library', 'delete', 'bird').title).toBe('fix(library): delete bird');
-    expect(libraryPull('library', 'promote', 'my-layout').title).toBe(
-      'feat(library): promote my-layout',
-    );
+    expect(libraryPull('library', 'bundle', 'my-layout')).toEqual({
+      title: 'feat(library): bundle my-layout',
+      commit: 'chore(library): bundle my-layout',
+    });
     expect(libraryPull('community', 'add', 'breeze').title).toBe('feat(community): add breeze');
     expect(libraryPull('community', 'change', 'breeze').title).toBe(
       'fix(community): change breeze',
@@ -45,7 +46,7 @@ describe('libraryPull', () => {
     // would count the change twice.
     for (const area of AREAS) {
       expect(libraryPull(area, 'add', 'x').title).toMatch(/^feat\(/);
-      expect(libraryPull(area, 'promote', 'x').title).toMatch(/^feat\(/);
+      expect(libraryPull(area, 'bundle', 'x').title).toMatch(/^feat\(/);
       expect(libraryPull(area, 'change', 'x').title).toMatch(/^fix\(/);
       expect(libraryPull(area, 'delete', 'x').title).toMatch(/^fix\(/);
       for (const action of ACTIONS) {

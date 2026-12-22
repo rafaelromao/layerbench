@@ -7,6 +7,7 @@ import { documentLayout } from '../../../../packages/core/src/layouts/documents.
 import {
   keptInLibrary,
   LIBRARY_REQUEST,
+  type LibraryAction,
   type LibraryRequest,
   requestText,
 } from '../../../../packages/core/src/layouts/library-edit/request.js';
@@ -25,7 +26,7 @@ import { MAX_LAYOUT_BYTES, SUBMIT_BASE, type SubmitAnswer, type SubmitResult } f
 
 /**
  * Changes to the Library, as pull requests the App opens: a change anyone signed in proposes to a
- * bundled or community layout, and a maintainer's delete or promote. A bundled layout is code and
+ * bundled or community layout, and a maintainer's delete or bundle. A bundled layout is code and
  * documents on main, so its pull request carries a request (`.library/request.json`) that CI
  * applies on the branch; a community layout is one file on `layerbench-data`, so its pull request
  * changes that file. Merging is the maintainer's acceptance. Everything sent is untrusted: checked
@@ -87,23 +88,29 @@ const tooMany = (gh: GitHub, login: string, branch: string) =>
   overLimit(gh, proposals(login), branch, 'changes proposed');
 
 /**
- * A pull request into main that carries a request for CI to apply. A delete or promote asked again
+ * A pull request into main that carries a request for CI to apply. A delete or bundle asked again
  * while its pull request is open is answered with it, unchanged: CI has applied the request there,
- * and the same one again it would refuse.
+ * and the same one again it would refuse. `asked` is the action as it was asked for, which is what
+ * the request says.
  */
 async function requestPull(
   gh: GitHub,
-  request: LibraryRequest,
+  request: LibraryRequest & { action: LibraryAction },
   login: string,
   pull: { title: string; commit: string },
   what: string,
+  asked: LibraryRequest['action'] = request.action,
 ): Promise<SubmitResult> {
-  const branch = `library/${login}/${request.action}/${request.id}`;
+  const branchOf = (action: LibraryRequest['action']) => `library/${login}/${action}/${request.id}`;
+  const branch = branchOf(request.action);
   if (request.action !== 'change') {
-    const open = await openPull(gh, MAIN, branch);
+    const open =
+      (await openPull(gh, MAIN, branch)) ??
+      // One opened before #402, when bundling was called promote.
+      (request.action === 'bundle' ? await openPull(gh, MAIN, branchOf('promote')) : null);
     if (open) return { status: 200, answer: { url: open, reused: true, unchanged: true } };
   }
-  const changes: FileChange[] = [[LIBRARY_REQUEST, requestText(request)]];
+  const changes: FileChange[] = [[LIBRARY_REQUEST, requestText({ ...request, action: asked })]];
   const { url, reused } = await openOrUpdate(gh, {
     base: MAIN,
     branch,
@@ -229,13 +236,18 @@ export function remove(gh: GitHub, target: Target, login: string): Promise<Submi
   });
 }
 
-/** A maintainer's promotion of a custom or community layout into the Library, already checked. */
-export function promote(
+/**
+ * A custom or community layout bundled with the app, as a maintainer asks, already checked. The
+ * request keeps the word it was asked in: CI applies it with the code its branch is made from, main
+ * as it is by then, and one from before #402 knows only the `promote` its own app asks with.
+ */
+export function bundle(
   gh: GitHub,
   target: Target,
   doc: unknown,
   checked: { name: string; author: string },
   login: string,
+  asked: 'bundle' | 'promote',
 ): Promise<SubmitResult> {
   const { id } = target;
   return talking(async () => {
@@ -255,10 +267,11 @@ export function promote(
         : '';
     return requestPull(
       gh,
-      { action: 'promote', id, layout: doc, by: login },
+      { action: 'bundle', id, layout: doc, by: login },
       login,
-      libraryPull('library', 'promote', id),
-      `Promotes ${codeSpan(checked.name)} by ${codeSpan(checked.author)} into the Library as \`${id}\`${moved}`,
+      libraryPull('library', 'bundle', id),
+      `Bundles ${codeSpan(checked.name)} by ${codeSpan(checked.author)} with the app as \`${id}\`${moved}`,
+      asked,
     );
   });
 }

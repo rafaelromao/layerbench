@@ -10,17 +10,16 @@ import { MAX_TITLE_LENGTH, type PullType, pullTitleProblems } from './pr-title.j
  * Release Please reads it there, so what the Library adds is a feature and what it changes or takes
  * out is a fix.
  *
- *   promote, add  feat(library|community): promote <id>
+ *   bundle, add   feat(library|community): bundle <id>
  *   change        fix(library|community): change <id>
  *   delete        fix(library|community): delete <id>
  */
 export type LibraryArea = 'library' | 'community';
-export type LibraryPullAction = 'add' | 'bundle' | 'change' | 'delete' | 'promote' | 'update';
+export type LibraryPullAction = 'add' | 'bundle' | 'change' | 'delete' | 'update';
 
 const TYPE_OF: Readonly<Record<LibraryPullAction, PullType>> = {
   add: 'feat',
   bundle: 'feat',
-  promote: 'feat',
   change: 'fix',
   delete: 'fix',
   // Only a commit: submitting a layout again updates the pull request it already has.

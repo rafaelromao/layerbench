@@ -19,11 +19,13 @@
  * Built on Web APIs only (`fetch`, `crypto.subtle`), which both runtimes provide.
  */
 
+// By path rather than by package, as in `submit.ts`.
+import { libraryAction } from '../../../../packages/core/src/layouts/library-edit/request.js';
 import { installationToken } from './github-app.js';
 import {
+  bundle,
   checkLayout,
   type LibraryAnswer,
-  promote,
   propose,
   remove,
   type Target,
@@ -464,7 +466,7 @@ async function submitRoute(
 
 /**
  * A change to the Library: one anyone signed in proposes to a bundled or community layout
- * (`propose`), or a maintainer's delete or promote (`maintain`). As for Submit, the session must be
+ * (`propose`), or a maintainer's delete or bundle (`maintain`). As for Submit, the session must be
  * good and its token still the login it names, and what is sent is checked before the App's key is
  * used; a maintainer's is refused, writing nothing, unless GitHub lets the user push.
  */
@@ -478,14 +480,13 @@ async function libraryRoute(
   const answer = (status: number, value: LibraryAnswer) => json(value, status, cors);
   const current = await sessionOf(body, config);
   if (!current) return answer(401, { error: 'signed out' });
-  // Anyone proposes a change; a maintainer deletes or promotes, and nothing else.
-  const action = route === 'propose' ? 'change' : body.action;
-  if (action !== 'change' && action !== 'delete' && action !== 'promote') {
+  // Anyone proposes a change; a maintainer deletes or bundles, and nothing else.
+  const action = libraryAction(route === 'propose' ? 'change' : body.action);
+  if (action === null || (route === 'maintain' && action === 'change')) {
     return answer(400, { error: 'bad request' });
   }
-  if (route === 'maintain' && action === 'change') return answer(400, { error: 'bad request' });
   const kinds: Target['kind'][] =
-    action === 'promote' ? ['custom', 'community'] : ['bundled', 'community'];
+    action === 'bundle' ? ['custom', 'community'] : ['bundled', 'community'];
   const target = targetOf(body.target, kinds);
   if (!target) return answer(400, { error: 'bad request' });
   const checked = action === 'delete' ? null : checkLayout(body.layout, target.id);
@@ -512,7 +513,14 @@ async function libraryRoute(
         : checked?.ok && action === 'change'
           ? await propose(gh, target, body.layout, checked, current.login)
           : checked?.ok
-            ? await promote(gh, target, body.layout, checked, current.login)
+            ? await bundle(
+                gh,
+                target,
+                body.layout,
+                checked,
+                current.login,
+                body.action === 'promote' ? 'promote' : 'bundle',
+              )
             : { status: 400, answer: { error: 'bad request' } };
     return answer(result.status, result.answer);
   } catch {
