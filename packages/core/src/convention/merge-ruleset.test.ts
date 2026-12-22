@@ -23,6 +23,7 @@ interface Job {
   name?: string;
   if?: string;
   needs?: string | string[];
+  uses?: string;
   strategy?: { matrix?: Record<string, string[]> };
 }
 interface Workflow {
@@ -38,7 +39,8 @@ const unconditional = ({ jobs }: Workflow) =>
   Object.entries(jobs).filter(([, job]) => job.if === undefined);
 
 /** The check runs a job reports: its name, or its id, once for each value of its matrix. */
-function checksOf([id, { name = id, strategy }]: [string, Job]): string[] {
+function checksOf([id, { name = id, uses, strategy }]: [string, Job]): string[] {
+  if (uses) throw new Error(`${id} calls a workflow, whose jobs report the checks`);
   let names = [name];
   for (const [key, values] of Object.entries(strategy?.matrix ?? {})) {
     const value = `\${{ matrix.${key} }}`;
@@ -87,8 +89,8 @@ describe("main's ruleset", () => {
   it('needs every check to pass that each pull request reports, by the names of their jobs', () => {
     // A check run is named by its job: main would wait for one whose job was renamed or taken out,
     // which never comes, and no pull request could merge.
-    // 15368 is GitHub Actions: a check of that name from another app does not count. Not strict: a
-    // merge would leave every other open pull request to catch up with main and run CI again.
+    // 15368 is GitHub Actions: a check of that name from another app does not count. Not strict: if
+    // it were, each merge would leave every other open pull request to catch up and run CI again.
     expect(rule('required_status_checks')).toEqual({
       required_status_checks: REQUIRED.map((context) => ({ context, integration_id: 15368 })),
       strict_required_status_checks_policy: false,
@@ -118,13 +120,14 @@ describe('CONTRIBUTING.md on merging', () => {
   it('says the ruleset holds the checks and the squash, and how it is made from its file', () => {
     expect(doc).toContain('`.github/rulesets/main.json`');
     expect(doc).toContain('requires `pr-title / title`');
+    expect(doc).toContain('merged by a squash only');
     const names = REQUIRED.map((context) => `\`${context}\``);
     expect(doc).toContain(
       `the check runs named ${names.slice(0, -1).join(', ')} and ${names.at(-1)}, from GitHub Actions`,
     );
     expect(doc).toContain('The ruleset does not require `e2e`');
     expect(unwrapped('AGENTS.md')).toContain(
-      "`main`'s ruleset (`.github/rulesets/main.json`) merges nothing until it passes, with CI's `build` and each `test (…)`,",
+      "`main`'s ruleset (`.github/rulesets/main.json`) merges nothing until it passes, with CI's build and tests, by a squash only,",
     );
     expect(doc).not.toMatch(/nothing requires the check/i);
     expect(doc).toContain(

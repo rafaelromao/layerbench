@@ -123,14 +123,14 @@ Two settings of the repository hold this, each set by an owner:
   It holds the default branch to pull requests, merged by a squash only, and only once the title's
   check and CI's build and tests have passed on the last commit: the check runs named `title`,
   `build`, `test (@layerbench/core)`, `test (@layerbench/web)` and `test (@layerbench/worker)`, from
-  GitHub Actions. It asks for no branch up to date with `main` and for no approval, as GitHub does
-  not count an author's own, and no one bypasses it. Merge commits and rebase merges stay on for the
-  repository, for the pull requests into `layerbench-data`, which nothing is released from.
+  GitHub Actions. It does not ask for a branch up to date with `main`, nor for an approval, as GitHub
+  does not count an author's own, and no one bypasses it. Merge commits and rebase merges stay on for
+  the repository, for the pull requests into `layerbench-data`, which nothing is released from.
 
-Those checks are the jobs of `pr-title.yml` and `ci.yml` that run on every pull request, and
-`merge-ruleset.test.ts` fails until the file names them all. A required check that is never reported
-stops the merge, so neither workflow has a path filter; one that is skipped counts as passed, so a
-job with a condition, as `e2e`, is not required.
+Those checks are the jobs of `pr-title.yml` and `ci.yml` that run on every pull request into `main`,
+and `merge-ruleset.test.ts` fails until the file names them all. A required check that is never
+reported stops the merge, so neither workflow has a path filter. A job with a condition, as `e2e`, is
+not required: where it is skipped, its check would count as passed.
 
 When the file changes, apply it again, with an owner's token (`gh` fills `{owner}` and `{repo}`
 from the clone's remote):
@@ -145,10 +145,10 @@ else
 fi
 ```
 
-Apply a file that names a new check once its job is on `main`, then push to each open pull request
-whose checks ran before that, or close it and reopen it, for the new check to run. A pull request
-that renames a required job, or takes a package out of the tests, does not report the old name, which
-`main` still asks for: apply its file just before merging it.
+Apply a file that only adds a check once that check's job is on `main`. A pull request that renames a
+required job, or takes a package out of the tests, does not report the old name, which `main` still
+asks for: apply its file just before merging it. An open pull request whose checks last ran before a
+name was added does not report that one: push to it, or close it and reopen it.
 
 Release Please also reads a merge commit, by the title in its body, but it does not read a title with
 a `!` there: such a pull request is missed altogether, with no release and no changelog line. And a
@@ -209,7 +209,7 @@ in `.github/workflows/ci.yml`, README → Develop), in a real browser, which tak
 run checks it merged into `main` as `main` was when Release Please last pushed to it, and a change
 it writes no changelog line for (a refactor, a dependency) pushes nothing to it: before merging the
 release, close the pull request and reopen it to check `main` as it is now (re-running the old run
-checks the old merge). The ruleset does not require `e2e`: a red run is a reason not to merge the
+checks the old merge). The ruleset does not require `e2e`: a red `e2e` is a reason not to merge the
 release yet, not a lock.
 Publishing a merged release PR and opening the next release PR are separate action calls: after
 publishing, the workflow refreshes tags and only opens the next PR for release-worthy commits after
