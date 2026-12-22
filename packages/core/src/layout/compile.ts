@@ -472,6 +472,11 @@ export function modsOf(list: Iterable<Mod>): Set<Mod> {
   return new Set(list);
 }
 
+/** What was thrown, as text for a person: an error's message, or anything else as it reads. */
+export function messageOf(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
 /** Compile without throwing: returns the accumulated errors instead. */
 export function safeCompile(
   layout: Layout,
@@ -480,7 +485,7 @@ export function safeCompile(
     return { ok: true, compiled: compileLayout(layout) };
   } catch (e) {
     if (e instanceof LayoutCompileError) return { ok: false, errors: e.errors };
-    return { ok: false, errors: [e instanceof Error ? e.message : String(e)] };
+    return { ok: false, errors: [messageOf(e)] };
   }
 }
 

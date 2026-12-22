@@ -1,4 +1,4 @@
-import { COLLECTIONS, type StorageAdapter } from '@layerbench/core';
+import { COLLECTIONS, messageOf, type StorageAdapter } from '@layerbench/core';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { toast } from '../state/toasts.js';
@@ -148,8 +148,6 @@ export async function whileSending<T>(work: () => Promise<T>): Promise<T | null>
     return work();
   }
 }
-
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** What a copy of everything did, in a sentence. */
 function copyMessage({ copied, current, conflicts, taken, failed }: CopiedUp): string {
@@ -467,7 +465,7 @@ export function startAutoSync(
         noteResult(mergedWithShown(e.result));
         announceRemoved(e.result.removed);
       }
-      useSync.setState({ phase: 'failed', error: e instanceof Error ? e.message : String(e) });
+      useSync.setState({ phase: 'failed', error: messageOf(e) });
       later('retry', retryMs[Math.min(failures, retryMs.length) - 1]);
     } finally {
       running = false;

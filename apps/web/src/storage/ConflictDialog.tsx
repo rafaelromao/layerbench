@@ -1,4 +1,5 @@
 import type { Collection } from '@layerbench/core';
+import { messageOf } from '@layerbench/core';
 import { useEffect, useRef, useState } from 'react';
 import { documentsChanged } from '../state/documents-changed.js';
 import { toast } from '../state/toasts.js';
@@ -185,7 +186,7 @@ export function ConflictDialog() {
       }
     } catch (e) {
       toast.error(
-        `${deletedThere && choice === 'theirs' ? `Could not delete ${current.name} from this browser` : `Could not keep ${kept} version of ${current.name}`}: ${e instanceof Error ? e.message : String(e)}`,
+        `${deletedThere && choice === 'theirs' ? `Could not delete ${current.name} from this browser` : `Could not keep ${kept} version of ${current.name}`}: ${messageOf(e)}`,
       );
     } finally {
       setBusy(false);

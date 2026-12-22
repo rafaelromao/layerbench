@@ -1,4 +1,5 @@
 import type { CompiledLayout, Layout } from '@layerbench/core';
+import { messageOf } from '@layerbench/core';
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { track } from '../analytics/client.js';
 import { useGitHubSession } from '../auth/github-session.js';
@@ -289,7 +290,7 @@ export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClos
       setPrepared({ palette: readPalette(probe), boards, all: drawAll });
       setFailure(null);
     } catch (e) {
-      setFailure(e instanceof Error ? e.message : String(e));
+      setFailure(messageOf(e));
     }
   }, [image, drawAll]);
 
@@ -323,7 +324,7 @@ export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClos
       });
       return { card: composed, preview: svgDataUrl(composed.svg) };
     } catch (e) {
-      return { error: e instanceof Error ? e.message : String(e) };
+      return { error: messageOf(e) };
     }
   }, [prepared, image, editor, printedLink]);
   const card = made && 'card' in made ? made.card : null;
@@ -350,7 +351,7 @@ export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClos
           if (!cancelled) setRendered({ card, blob });
         })
         .catch((e) => {
-          if (!cancelled) setFailure(e instanceof Error ? e.message : String(e));
+          if (!cancelled) setFailure(messageOf(e));
         });
     }, 250);
     return () => {

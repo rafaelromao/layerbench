@@ -54,6 +54,7 @@ export function freezeLink(make: () => Promise<ShareOffer | null>): Promise<Froz
   );
 }
 
-function reasonOf(e: unknown): string {
+/** Why a view could not be shared: an error's message, or that alone where none was thrown. */
+export function reasonOf(e: unknown): string {
   return e instanceof Error ? e.message : 'This view cannot be shared.';
 }

@@ -5,6 +5,7 @@ import {
   LANGUAGE_PROFILES,
   type LanguageVerdict,
   type Layout,
+  messageOf,
   toCanonicalJson,
   withAddedLanguages,
 } from '@layerbench/core';
@@ -404,7 +405,7 @@ function LanguagesField({
       setOutcome({
         kind: 'failed',
         layout: measured,
-        error: e instanceof Error ? e.message : String(e),
+        error: messageOf(e),
       });
     } finally {
       setMeasuring(false);

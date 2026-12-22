@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { messageOf } from '../layout/compile.js';
 import { tellIssues } from '../layout/issues.js';
 import { SHAPES } from '../presses/press-log.js';
 import { layoutsDoc } from './presets.js';
@@ -517,7 +518,7 @@ export function ruleSetFromJson(json: string): RuleSetRead {
   try {
     value = JSON.parse(json);
   } catch (e) {
-    return { ok: false, error: `invalid JSON: ${e instanceof Error ? e.message : String(e)}` };
+    return { ok: false, error: `invalid JSON: ${messageOf(e)}` };
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return { ok: false, error: 'rule set must be an object' };

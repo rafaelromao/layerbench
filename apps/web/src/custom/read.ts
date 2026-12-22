@@ -2,6 +2,7 @@ import {
   type Collection,
   type JsonObject,
   type Layout,
+  messageOf,
   type RuleSet,
   type StorageAdapter,
   safeParseLayout,
@@ -68,7 +69,7 @@ export async function readCustom<C extends Collection>(
   } catch (e) {
     return {
       status: 'unreadable',
-      why: e instanceof Error ? e.message : String(e),
+      why: messageOf(e),
       unreachable: true,
     };
   }
@@ -78,7 +79,7 @@ export async function readCustom<C extends Collection>(
     parsed = parse(collection, stored.doc);
   } catch (e) {
     // A document reading which throws is one that cannot be read, not a failure of the read.
-    return { status: 'unreadable', why: e instanceof Error ? e.message : String(e) };
+    return { status: 'unreadable', why: messageOf(e) };
   }
   if (parsed.ok) return { status: 'read', doc: parsed.doc as CustomDoc<C>, sha: stored.meta.sha };
   return parsed.written === undefined

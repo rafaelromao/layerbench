@@ -5,6 +5,7 @@ import {
   type IndexEntry,
   indexSummary,
   type JsonObject,
+  messageOf,
   NameTakenError,
   nameTaken,
   type PutOptions,
@@ -32,7 +33,7 @@ export class CopyUpError extends Error {
     readonly result: CopiedUp,
     cause: unknown,
   ) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    super(messageOf(cause), { cause });
     this.name = 'CopyUpError';
   }
 
@@ -90,8 +91,6 @@ function patient<T>(read: Promise<T>, ms: number): Promise<T | typeof SLOW> {
 const READ_PATIENCE_MS = 5_000;
 /** How long a save waits for its turn with the gists before it says it is kept, and carries on in the background. */
 const SEND_PATIENCE_MS = 10_000;
-
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** This many documents in a row that cannot be sent end a copy up: the gists are out of reach, not the documents. */
 const FAILURES_IN_A_ROW = 3;

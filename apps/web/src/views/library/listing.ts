@@ -15,6 +15,7 @@ import {
   languagesToJudge,
   layoutCategory,
   layoutLanguageCoverage,
+  messageOf,
 } from '@layerbench/core';
 import { communityRef } from '../../community/ref.js';
 import { customRef } from '../../custom/ref.js';
@@ -90,7 +91,7 @@ export function compileCustom(layouts: ReadonlyMap<string, Layout>): {
     try {
       compiled.set(id, compileLayout(layout));
     } catch (e) {
-      failed.set(id, readFailure({ why: e instanceof Error ? e.message : String(e) }));
+      failed.set(id, readFailure({ why: messageOf(e) }));
     }
   }
   return { compiled, failed };

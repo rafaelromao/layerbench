@@ -12,6 +12,7 @@ import {
   keptInLibrary,
   type Layout,
   layoutLanguages,
+  messageOf,
   NameTakenError,
   nameTaken,
   type RuleSet,
@@ -706,7 +707,7 @@ export function LibraryView() {
           );
         }
         track('operation_failed', { operation: 'save', category: 'other' });
-        toast.error(`Save failed: ${e instanceof Error ? e.message : String(e)}`);
+        toast.error(`Save failed: ${messageOf(e)}`);
         return null;
       }
     },
@@ -825,7 +826,7 @@ export function LibraryView() {
         // A change proposed from it goes with it: no layout saved there later inherits it.
         if (await forgetProposal(storage, id).catch(() => false)) proposals.refresh();
       } catch (e) {
-        toast.error(`Delete failed: ${e instanceof Error ? e.message : String(e)}`);
+        toast.error(`Delete failed: ${messageOf(e)}`);
       }
     },
     [storage, custom, proposals],

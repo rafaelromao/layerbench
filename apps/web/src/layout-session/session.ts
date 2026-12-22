@@ -3,6 +3,7 @@ import {
   compileLayout,
   type JsonObject,
   type Layout,
+  messageOf,
   NameTakenError,
   type StorageAdapter,
   toCanonicalJson,
@@ -430,7 +431,7 @@ export function createLayoutSession(
     try {
       compiled = compileLayout(result.layout);
     } catch (e) {
-      state = { status: 'failed', opening, error: e instanceof Error ? e.message : String(e) };
+      state = { status: 'failed', opening, error: messageOf(e) };
       publish();
       return;
     }
@@ -724,7 +725,7 @@ export function createLayoutSession(
           return {
             ok: false,
             reason: conflict ? 'conflict' : 'failed',
-            error: e instanceof Error ? e.message : String(e),
+            error: messageOf(e),
           };
         } finally {
           saving = false;
@@ -752,7 +753,7 @@ export function createLayoutSession(
             return {
               ok: false,
               reason: 'failed',
-              error: e instanceof Error ? e.message : String(e),
+              error: messageOf(e),
             };
           }
           // A layout made here is no proposal's copy, whatever a layout since gone left under its id.

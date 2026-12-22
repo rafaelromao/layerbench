@@ -1,6 +1,7 @@
 import {
   DEFAULT_GLOBALS,
   layoutsDoc,
+  messageOf,
   RULE_FAMILIES,
   type Rule,
   ruleSetFromJson,
@@ -234,7 +235,7 @@ export function RulesView() {
         resetScroll: false,
       });
     } catch (e) {
-      toast.error(`Save failed: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error(`Save failed: ${messageOf(e)}`);
     }
   }, [saveName, ruleSet, storage, customSets, navigate, problems, problemCount]);
 

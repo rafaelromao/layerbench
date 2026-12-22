@@ -3,6 +3,7 @@ import {
   documentLayout,
   isDocumentId,
   type Layout,
+  messageOf,
   toCanonicalJson,
 } from '@layerbench/core';
 import { create } from 'zustand';
@@ -172,7 +173,7 @@ export function refreshCommunity(): Promise<void> {
         readThisLoad = false;
         useCommunity.setState({
           status: 'failed',
-          error: e instanceof Error ? e.message : String(e),
+          error: messageOf(e),
         });
       },
     )
