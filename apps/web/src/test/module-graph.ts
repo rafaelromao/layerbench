@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 
 /**
@@ -193,4 +193,41 @@ export function runtimeGraph(entry: string): { files: string[]; packages: string
     files: [...files].map((f) => relative(REPO, f)).sort(),
     packages: [...packages].sort(),
   };
+}
+
+/** Folders of no source of the repository's own: installed packages, builds, test output, assets. */
+const NOT_SOURCE = new Set(['node_modules', 'dist', 'public', 'test-results', 'playwright-report']);
+
+/** Every module under a folder, by its full path; hidden folders and those above are passed over. */
+export function sourceFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory())
+      return entry.name.startsWith('.') || NOT_SOURCE.has(entry.name) ? [] : sourceFiles(path);
+    return entry.isFile() && SCRIPT.test(entry.name) ? [path] : [];
+  });
+}
+
+/**
+ * The cycles of a graph, each the path back to the node it starts from: one for each edge that
+ * closes a cycle as a walk in depth, from the nodes in order, meets them.
+ */
+export function cyclesOf(edges: ReadonlyMap<string, readonly string[]>): string[][] {
+  const cycles: string[][] = [];
+  const path: string[] = [];
+  const done = new Set<string>();
+  const visit = (node: string) => {
+    const start = path.indexOf(node);
+    if (start >= 0) {
+      cycles.push([...path.slice(start), node]);
+      return;
+    }
+    if (done.has(node)) return;
+    path.push(node);
+    for (const next of edges.get(node) ?? []) visit(next);
+    path.pop();
+    done.add(node);
+  };
+  for (const node of [...edges.keys()].sort()) visit(node);
+  return cycles;
 }

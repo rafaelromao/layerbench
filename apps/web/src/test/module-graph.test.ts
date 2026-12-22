@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { importsIn, REPO, resolved } from './module-graph.js';
+import { cyclesOf, importsIn, REPO, resolved } from './module-graph.js';
 
 describe('the imports read from a module', () => {
   it('include one after a string that holds a comment’s opening, as a glob does', () => {
@@ -72,5 +72,29 @@ describe('the file an import names', () => {
     expect(() => resolved(pages, '@layerbench/core/src/index.ts')).toThrow(
       'apps/web/src/guide/pages.ts imports @layerbench/core/src/index.ts, which core does not export',
     );
+  });
+});
+
+describe('the cycles of a graph', () => {
+  it('are each a path back to where it starts', () => {
+    const edges = new Map([
+      ['a.ts', ['b.ts']],
+      ['b.ts', ['c.ts', 'd.ts']],
+      ['c.ts', ['a.ts']],
+      ['d.ts', ['d.ts']],
+    ]);
+    expect(cyclesOf(edges)).toEqual([
+      ['a.ts', 'b.ts', 'c.ts', 'a.ts'],
+      ['d.ts', 'd.ts'],
+    ]);
+  });
+
+  it('are none where every path goes one way, though two meet', () => {
+    const edges = new Map([
+      ['a.ts', ['b.ts', 'c.ts']],
+      ['b.ts', ['d.ts']],
+      ['c.ts', ['d.ts']],
+    ]);
+    expect(cyclesOf(edges)).toEqual([]);
   });
 });
