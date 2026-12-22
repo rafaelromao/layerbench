@@ -26,6 +26,16 @@ describe('the imports read from a module', () => {
     expect(importsIn(code.join('\n'), true)).toEqual(['./w.js']);
   });
 
+  it('include one in the code of a template literal’s substitution, and leave out its text', () => {
+    const code = [
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: a substitution, in the source read
+      "const html = `<p>${(await import('./sub.js')).x}</p> import('./text.js')`;",
+      // biome-ignore lint/suspicious/noTemplateCurlyInString: a substitution, in the source read
+      "const label = `${new Worker(new URL('./w.ts', import.meta.url))}`;",
+    ];
+    expect(importsIn(code.join('\n'), true)).toEqual(['./sub.js', './w.ts']);
+  });
+
   it('include one after a regular expression that holds a quote, a backtick or a slash', () => {
     const code = [
       'const PUNCTUATION = /[!-/:-@[-`{-~]/;',

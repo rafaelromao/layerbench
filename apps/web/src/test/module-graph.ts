@@ -64,17 +64,24 @@ export function codeOf(text: string): string {
       }
     }
   };
-  /** Past a template literal, the code of its substitutions included. */
+  /**
+   * Past a template literal, its text blanked and the code of its substitutions read as code: from
+   * a backtick or the brace that closes a substitution to the next `${` or backtick.
+   */
   const template = () => {
+    let textFrom = at;
     for (at++; text[at] !== '`'; at++) {
       if (at >= text.length) throw new Error('ends inside a template literal');
       if (text[at] === '\\') at++;
       else if (text[at] === '$' && text[at + 1] === '{') {
         at += 2;
+        blank(textFrom);
         code(true);
+        textFrom = at;
       }
     }
     at++;
+    blank(textFrom);
   };
   /** Code, to its end or, in a substitution, to the brace that closes it. */
   const code = (substitution: boolean) => {
@@ -111,7 +118,6 @@ export function codeOf(text: string): string {
         saw(c);
       } else if (c === '`') {
         template();
-        blank(from);
         saw(c);
       } else if (
         c === '/' &&
