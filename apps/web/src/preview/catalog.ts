@@ -51,7 +51,7 @@ export interface CatalogInput {
   /** A fingerprint of the fonts the renderer draws with. */
   fonts: string;
   revisions: { app: string; community: string };
-  /** Community IDs moved into the Library, bundled since, whose old public pages stay valid. */
+  /** IDs of community layouts now bundled, whose old public pages stay valid. */
   moved?: string[];
   aliases?: Record<string, string>;
   /** The last published catalog: an image whose fingerprint is unchanged is not drawn again. */
@@ -103,7 +103,7 @@ export function layoutFingerprint(layout: Layout, input: { fonts: string }): str
 export async function buildCatalog(input: CatalogInput): Promise<Catalog> {
   const entries = publicEntries(input.bundled, input.community);
   // What the last publication listed under `community:` and no longer does, and the aliases it kept,
-  // are carried forward: a link to a layout bundled since keeps its page, and one to a layout since
+  // are carried forward: a link to one bundled in between keeps its page, and one to a layout since
   // removed finds nothing, as `publicAliases` drops an alias whose target is gone.
   const before = input.previous?.manifest;
   const wasCommunity = (before?.layouts ?? [])
@@ -206,8 +206,8 @@ export async function buildCatalog(input: CatalogInput): Promise<Catalog> {
     }
   }
   const primary = pageCount.n;
-  // An alias page carries its target's card and is its own address, so a link made before its layout
-  // was bundled still opens, in the order it was shared.
+  // An alias page carries its target's card and is its own address, so a link made while its layout
+  // was a community one still opens, in the order it was shared.
   for (const [from, to] of Object.entries(aliases)) {
     page(layoutPath(from), layoutMeta(get(to)));
     layouts.push(from);

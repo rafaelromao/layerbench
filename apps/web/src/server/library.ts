@@ -238,8 +238,9 @@ export function remove(gh: GitHub, target: Target, login: string): Promise<Submi
 
 /**
  * A custom or community layout bundled with the app, as a maintainer asks, already checked. The
- * request keeps the word it was asked in: CI applies it with the code its branch is made from, main
- * as it is by then, and one from before #402 knows only the `promote` its own app asks with.
+ * request keeps the word it was asked in, as CI applies it with the code its branch is made from,
+ * which is main's. This server is deployed before the main that reads `bundle`; until that is
+ * merged, the app asks with `promote`, and `promote` is all main reads.
  */
 export function bundle(
   gh: GitHub,

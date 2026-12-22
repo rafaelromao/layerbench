@@ -10,7 +10,8 @@ import { MAX_TITLE_LENGTH, type PullType, pullTitleProblems } from './pr-title.j
  * Release Please reads it there, so what the Library adds is a feature and what it changes or takes
  * out is a fix.
  *
- *   bundle, add   feat(library|community): bundle <id>
+ *   bundle        feat(library): bundle <id>
+ *   add           feat(community): add <id>
  *   change        fix(library|community): change <id>
  *   delete        fix(library|community): delete <id>
  */

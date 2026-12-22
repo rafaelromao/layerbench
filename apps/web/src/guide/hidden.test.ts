@@ -23,12 +23,15 @@ const READ = [
 ];
 
 /**
- * The Bundle action: its button, which alone writes the word so; doing it to a layout; the title and
- * the branch of its pull request. What is bundled already, or is not a layout, is anyone's to say.
+ * The Bundle action: its button, the word alone with a capital; bundling a layout, or anything with
+ * the app or into the Library, in one paragraph; the title and the branch of its pull request. A
+ * layout that is bundled already is anyone's to speak of, and so is what a page or a program
+ * bundles.
  */
 const BUNDLING = [
   /\bBundle\b/,
-  /\bbundl(e|es|ing)\b[^.\n]*\b(into the Library|with the app)\b/i,
+  /\bbundl(e|es|ing)\s+(an?|any|the|this|your)\s+([\w-]+\s+){0,3}layouts?\b/i,
+  /\bbundl(e|es|ing)\b([^.\n]|\n(?!\n))*\b(into\s+the\s+Library|with\s+the\s+app)\b/i,
   /\(library\): bundle\b/,
   /\/bundle\//,
 ];
@@ -45,7 +48,9 @@ describe("the maintainers' tools, in what people read", () => {
   it.each([
     'Press **Bundle** on its card.',
     'The maintainer bundles a community layout with the app.',
-    'Bundling a layout into the Library opens a pull request.',
+    'Maintainers can bundle a community layout.',
+    'Bundling a layout opens a pull request.',
+    'A maintainer bundles Night owl\nwith the app.',
     'It is titled `feat(library): bundle my-layout`.',
     'The branch is `library/you/bundle/my-layout`.',
   ])('would find the action in: %s', (text) => {

@@ -52,9 +52,9 @@ export function publicEntries(bundled: Layout[], community: CommunityRead[]): Pu
 
 /**
  * Aliases that still lead somewhere: `explicit` ones, and `community:<id>` for a bundled `<id>` that
- * no community layout holds any more, which is how one bundled since looks. An alias never shadows a
- * layout that exists, and one whose target is gone is dropped, so a removal is a not-found state and
- * never a different layout.
+ * no community layout holds any more, which is how a community layout that was bundled looks. An
+ * alias never shadows a layout that exists, and one whose target is gone is dropped, so a removal
+ * is a not-found state and never a different layout.
  */
 export function publicAliases(
   entries: PublicEntry[],
