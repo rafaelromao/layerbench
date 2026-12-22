@@ -1,6 +1,7 @@
 import {
   freeId,
   freeName,
+  idForName,
   type JsonObject,
   type Layout,
   NameTakenError,
@@ -13,6 +14,27 @@ import {
 /** How a save goes where another custom layout has the name: `overwrite` is that layout's id. */
 export interface SaveOptions {
   overwrite?: string;
+}
+
+/**
+ * The id a layout called `name` is stored under, among the custom layouts there are: for one not
+ * stored yet (`storedId` null) a free id from its name; for one stored, its own while that still
+ * matches the name, and once renamed a free one from the new name. Where another has the name, this
+ * throws `NameTakenError` naming that one, unless `overwrite`, the id chosen to store over, is given.
+ */
+export function idToStoreAt(
+  entries: readonly { id: string; name: string }[],
+  name: string,
+  storedId: string | null,
+  overwrite: string | undefined,
+): string {
+  // One renamed since it was offered to overwrite is not overwritten: the name is asked about anew.
+  const target = entries.find((e) => e.id === overwrite);
+  if (overwrite !== undefined && !(target && !sameName(target.name, name))) return overwrite;
+  const taken = nameTaken(entries, name, storedId);
+  if (taken) throw new NameTakenError(taken);
+  const ids = new Set(entries.map((e) => e.id));
+  return storedId === null ? freeId(name, ids) : idForName(name, storedId, ids);
 }
 
 /**
@@ -32,15 +54,7 @@ export async function saveNewLayout(
   onAttempt: (id: string, doc: JsonObject) => void = () => {},
   { overwrite }: SaveOptions = {},
 ): Promise<{ id: string; sha: string }> {
-  const entries = await storage.list('layouts');
-  // One renamed since it was offered to overwrite is not overwritten: the name is asked about anew.
-  const target = entries.find((e) => e.id === overwrite);
-  let id = target && !sameName(target.name, layout.name) ? undefined : overwrite;
-  if (id === undefined) {
-    const taken = nameTaken(entries, layout.name, null);
-    if (taken) throw new NameTakenError(taken);
-    id = freeId(layout.name, new Set(entries.map((e) => e.id)));
-  }
+  const id = idToStoreAt(await storage.list('layouts'), layout.name, null, overwrite);
   const doc = toCanonicalJson({ ...layout, id });
   onAttempt(id, doc);
   const written = await storage.put('layouts', id, doc, {

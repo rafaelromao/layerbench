@@ -1,18 +1,16 @@
 import {
   type CompiledLayout,
   compileLayout,
-  idForName,
   type JsonObject,
   type Layout,
   NameTakenError,
-  nameTaken,
   type StorageAdapter,
-  sameName,
   toCanonicalJson,
 } from '@layerbench/core';
 import { track } from '../analytics/client.js';
 import { customId, customRef } from '../custom/ref.js';
 import {
+  idToStoreAt,
   retryingSaver,
   type SaveOptions,
   sameDocument,
@@ -221,15 +219,7 @@ async function store(
     );
     return { id, leftBehind: false, sha };
   }
-  const entries = await storage.list('layouts');
-  // One renamed since it was offered to overwrite is not overwritten: the name is asked about anew.
-  const target = entries.find((e) => e.id === opts.overwrite);
-  let id = target && !sameName(target.name, layout.name) ? undefined : opts.overwrite;
-  if (id === undefined) {
-    const taken = nameTaken(entries, layout.name, storedId);
-    if (taken) throw new NameTakenError(taken);
-    id = idForName(layout.name, storedId, new Set(entries.map((e) => e.id)));
-  }
+  const id = idToStoreAt(await storage.list('layouts'), layout.name, storedId, opts.overwrite);
   const canRetire = id === storedId ? null : await checkRename(storedId, id);
   const written = await storage.put('layouts', id, toCanonicalJson({ ...layout, id }), {
     message: `Save layout ${layout.name}`,
