@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initGitHubSession, useGitHubSession } from '../auth/github-session.js';
 import { useSession } from '../state/session.js';
+import { opened, session } from '../test/layout-session.js';
 import { MemoryStorage } from '../test/memory-storage.js';
 import { qwertyAsWritten } from '../test/qwerty.js';
 import { RecordingClient } from '../test/recording-client.js';
@@ -319,5 +320,20 @@ describe('With a variant ranked, the actions of its card', () => {
     await toastShown(/^Delete failed: changed since$/);
     expect(await storage.list('layouts')).toHaveLength(1);
     expect(await storage.list('variants')).toHaveLength(2);
+  }, 60_000);
+});
+
+describe('The choice, when the layout changes', () => {
+  it('stays with the layout renamed, and with the community’s one bundled', async () => {
+    const storage = await mineWithTwo();
+    await seedVariant(storage, 'v', { base: 'community:colemak', name: 'Of the community’s' });
+    useSession.setState({ hideBundled: false, rankedVariants: ['wide', 'v'] });
+    const { s } = session('custom:mine', { storage });
+    await s.save({ ...(await opened(s)).layout, name: 'Ours' });
+    renderRoute(LIBRARY, { storage });
+    expect(await choice('Ours')).toHaveValue('wide');
+    expect(await choice('Colemak')).toHaveValue('v');
+    expect(card('Wide')).toHaveTextContent('variant of Ours');
+    expect(card('Of the community’s')).toHaveTextContent('variant of Colemak');
   }, 60_000);
 });

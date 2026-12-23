@@ -366,3 +366,54 @@ describe('Delete variant', () => {
     expect(nameField()).toHaveValue('Looser');
   }, 60_000);
 });
+
+describe('A variant of a layout the Library has changed', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const picker = () => within(bar()).getByRole('combobox', { name: 'Layout' });
+
+  it('is the bundled one’s once a community layout is bundled', async () => {
+    // Colemak comes with the app; the variant was made while it was the community's.
+    setCommunitySource(branchWith());
+    const storage = freshStorage();
+    await seedVariant(storage, 'v', { base: 'community:colemak', name: 'Looser' });
+    const { user } = await analyze('variant:v', storage);
+    const option = await within(picker()).findByRole('option', { name: 'Looser (of Colemak)' });
+    expect(option.previousElementSibling).toHaveValue('colemak');
+    expect(within(picker()).queryByRole('group', { name: /^Variants/ })).toBeNull();
+
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await user.click(button('Delete variant'));
+    await waitFor(() => expect(nameField()).toHaveValue('Colemak'));
+  }, 60_000);
+
+  it('stays as it was made when the community’s layout is changed', async () => {
+    setCommunitySource(branchWith(communityDoc('breeze', 'Breeze')));
+    const storage = freshStorage();
+    await seedVariant(storage, 'v', { base: 'community:breeze', name: 'Looser', from: 'dvorak' });
+    const before = JSON.stringify(await storage.get('variants', 'v'));
+    const now = communityDoc('breeze', 'Breeze 2', { description: 'Changed since.' });
+    setCommunitySource(branchWith(now));
+    await analyze('variant:v', storage);
+    await within(picker()).findByRole('option', { name: 'Looser (of Breeze 2)' });
+    expect(JSON.stringify(await storage.get('variants', 'v'))).toBe(before);
+  }, 60_000);
+
+  it('is kept once that is gone: opened, promoted and removed from the pickers’ own group', async () => {
+    setCommunitySource(branchWith());
+    const storage = freshStorage();
+    await seedVariant(storage, 'v', { base: 'community:gone', name: 'Lost' });
+    const { user } = await analyze('qwerty', storage);
+    await user.selectOptions(
+      picker(),
+      await within(picker()).findByRole('option', { name: 'Lost (of gone)' }),
+    );
+    await waitFor(() => expect(nameField()).toHaveValue('Lost'));
+    await user.click(button('Promote'));
+    const dialog = screen.getByRole('dialog', { name: 'Promote Lost' });
+    await user.click(within(dialog).getByRole('radio', { name: 'Remove the variant' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Promote' }));
+    await toastShown(/^Saved Lost$/);
+    expect(await variantsIn(storage)).toEqual([]);
+    expect((await storage.list('layouts')).map((e) => e.id)).toEqual(['lost']);
+  }, 60_000);
+});

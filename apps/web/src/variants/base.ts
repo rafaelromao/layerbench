@@ -28,15 +28,16 @@ export function baseNow(
   ref: string,
   { bundled = BUNDLED_LAYOUTS, community, custom }: Layouts,
 ): Base | null {
-  const find = (list: readonly Named[], id: string): Base | null => {
+  const find = (list: readonly Named[], id: string, as: string): Base | null => {
     const found = list.find((l) => l.id === id);
-    return found ? { ref, name: found.name } : null;
+    return found ? { ref: as, name: found.name } : null;
   };
   const own = customId(ref);
-  if (own !== null) return find(custom, own);
+  if (own !== null) return find(custom, own, ref);
   const shared = communityId(ref);
-  if (shared !== null) return find(community, shared);
-  return find(bundled, ref);
+  if (shared === null) return find(bundled, ref, ref);
+  // One the app has taken in since comes with it under the id it had, as its public page does.
+  return find(community, shared, ref) ?? find(bundled, shared, shared);
 }
 
 /** Variants, each list by name: those of each layout listed, by how a link names it, and the rest. */

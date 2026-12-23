@@ -25,6 +25,16 @@ describe('the layout a variant is of', () => {
     expect(baseNow(ref, layouts)).toEqual(base);
   });
 
+  it('is the one that comes with the app once a community layout has joined it, under the same id', () => {
+    const joined = { ...layouts, bundled: [...layouts.bundled, { id: 'breeze', name: 'Breeze' }] };
+    // Read from both for a while: it is the community's until that has it no more.
+    expect(baseNow('community:breeze', joined)).toEqual({ ref: 'community:breeze', name: 'Breeze' });
+    expect(baseNow('community:breeze', { ...joined, community: [] })).toEqual({
+      ref: 'breeze',
+      name: 'Breeze',
+    });
+  });
+
   it.each(['breeze', 'mine', 'community:gust-2', 'community:mine', 'custom:gust', 'custom:breeze'])(
     'is none for %s, whatever else has the id',
     (ref) => {
