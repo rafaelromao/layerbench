@@ -107,6 +107,8 @@ saved before it can have variants.
 it, as *Looser (of Qwerty)*. A variant is edited like any layout, with **Undo**, **Cancel** and
 *unsaved*, and **Save** saves over it, whatever its base is, asking nothing. While one is open:
 
+- **Compare** opens it, as the editor shows it, beside its base, as that was last saved. Any other
+  layout opens beside Qwerty, and so does a variant whose base is gone.
 - **Promote**, in the place of **Save as copy**, makes a custom layout of it, as the editor shows it,
   under a name you give, and opens that. Two custom layouts never share a name, so one another has is
   refused. Choose whether to keep the variant, as it was last saved, or to remove it: it is removed
