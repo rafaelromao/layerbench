@@ -3,10 +3,11 @@ import {
   type JsonObject,
   type Layout,
   messageOf,
+  type RenumberedRule,
   type RuleSet,
+  readSavedRuleSet,
   type StorageAdapter,
   safeParseLayout,
-  safeParseRuleSet,
 } from '@layerbench/core';
 import { readProposal } from '../proposals/proposals.js';
 import { parseVariant, type Variant } from '../variants/variants.js';
@@ -26,18 +27,23 @@ export type CustomDoc<C extends Collection> = C extends 'layouts'
  * `written` to be opened and fixed (a rule set, in Rules).
  */
 export type CustomRead<T> =
-  /** `sha`: the version that was read, which an edit of it is made on. */
-  | { status: 'read'; doc: T; sha?: string }
+  /**
+   * `sha`: the version that was read, which an edit of it is made on. `renumbered`: the rules of a
+   * rule set that were given an id of their own as it was read; what is saved still has the old ones.
+   */
+  | { status: 'read'; doc: T; sha?: string; renumbered?: RenumberedRule[] }
   | { status: 'missing' }
   | { status: 'unreadable'; why: string; unreachable?: true }
-  | { status: 'faulty'; written: T; why: string; sha?: string };
+  | { status: 'faulty'; written: T; why: string; sha?: string; renumbered?: RenumberedRule[] };
 
 export type CustomFailure = Exclude<CustomRead<unknown>, { status: 'read' }>;
 
 function parse(
   collection: Collection,
   doc: JsonObject,
-): { ok: true; doc: unknown } | { ok: false; error: string; written?: unknown } {
+): ({ ok: true; doc: unknown } | { ok: false; error: string; written?: unknown }) & {
+  renumbered?: RenumberedRule[];
+} {
   switch (collection) {
     case 'layouts': {
       const parsed = safeParseLayout(doc);
@@ -48,9 +54,12 @@ function parse(
       return parsed.ok ? { ok: true, doc: parsed.variant } : parsed;
     }
     case 'rulesets': {
-      const parsed = safeParseRuleSet(doc);
-      if (parsed.ok) return { ok: true, doc: parsed.ruleSet };
-      return { ok: false, error: parsed.error, ...(parsed.written && { written: parsed.written }) };
+      const parsed = readSavedRuleSet(doc);
+      const { renumbered } = parsed;
+      const told = renumbered && { renumbered };
+      if (parsed.ok) return { ok: true, doc: parsed.ruleSet, ...told };
+      const { error, written } = parsed;
+      return { ok: false, error, ...(written && { written }), ...told };
     }
     case 'corpora':
       return { ok: true, doc };
@@ -88,14 +97,17 @@ export async function readCustom<C extends Collection>(
     // A document reading which throws is one that cannot be read, not a failure of the read.
     return { status: 'unreadable', why: messageOf(e) };
   }
-  if (parsed.ok) return { status: 'read', doc: parsed.doc as CustomDoc<C>, sha: stored.meta.sha };
+  const { sha } = stored.meta;
+  const told = parsed.renumbered && { renumbered: parsed.renumbered };
+  if (parsed.ok) return { status: 'read', doc: parsed.doc as CustomDoc<C>, sha, ...told };
   return parsed.written === undefined
     ? { status: 'unreadable', why: parsed.error }
     : {
         status: 'faulty',
         written: parsed.written as CustomDoc<C>,
         why: parsed.error,
-        sha: stored.meta.sha,
+        sha,
+        ...told,
       };
 }
 
