@@ -163,9 +163,8 @@ export interface WorkbenchProps {
 /**
  * Analyze, with the layout open for editing: the board, the selected key's editor, its numbers
  * above the summary (in a popup on a phone), the panels, and every number of the analysis, which
- * follows each edit. A swap
- * shows an estimate at once, re-scored from the tables already typed, until the layout as edited is
- * typed afresh.
+ * follows each edit. A swap shows an estimate at once, re-scored from the tables already typed,
+ * until the layout as edited is typed afresh.
  */
 export function Workbench({
   session,
