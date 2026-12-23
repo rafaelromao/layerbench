@@ -18,6 +18,11 @@ Every view that shows a layout's numbers analyzes it on its analysis settings, a
 give the same numbers wherever they are used.
 _Avoid_: request, request options, scoring options
 
+**Base**:
+The layout a variant is of: a bundled, a community or a custom one, never another variant. It does not
+know its variants: its document, and so whatever is sent of it, says nothing of them.
+_Avoid_: parent, original, source
+
 **Binding**:
 What a key does on one layer, or a combo does when its keys are pressed together: types a symbol,
 reaches a layer, holds a modifier, or is a bigger key made of parts.
@@ -78,9 +83,9 @@ _Avoid_: standard layers, common layers, shared layers
 **Draft**:
 A layout's unsaved edits, normally carried whole in its link after the `#`. A draft too large for
 that link stays in the tab instead and cannot be opened after a reload or in another tab. The tab that made a draft knows
-which custom layout its edits were made on, so saving it saves that layout, or which bundled or
+which custom layout or variant its edits were made on, so saving it saves that, or which bundled or
 community layout, so saving it offers to propose the change. Anywhere else the draft is known by
-the id it carries, its custom layout's: where that is saved, the draft is it with edits not saved,
+the id it carries, its custom layout's or variant's: where that is saved, the draft is it with edits not saved,
 and saving it saves over it; elsewhere, and for a draft of a layout never saved, it is a layout of
 its own.
 _Avoid_: unsaved copy, working copy
@@ -174,6 +179,12 @@ Everything typing a text on a layout pressed: each press, how often it came, and
 together within a word. Every number about the layout is read from it.
 _Avoid_: simulation tables, registry, typing record
 
+**Promote**:
+To make a custom layout of a variant, as the editor shows it, under a name asked for, which is then
+open. The variant is kept, or removed once the custom layout is stored. Nothing else makes a custom
+layout of a variant, so one is promoted before it is submitted.
+_Avoid_: publish, convert, detach
+
 **Proposed change**:
 Changes to a bundled or community layout, proposed for everyone by a pull request that names who
 sent them. They are saved meanwhile as a custom layout marked proposed, with the pull request kept
@@ -244,6 +255,15 @@ _Avoid_: thumb letter
 **Thumb Alpha layout**:
 A layout like a Standard one, but with at least one thumb alpha.
 _Avoid_: thumb-letter layout
+
+**Variant**:
+A whole layout its owner keeps beside another one, its base, stored as a document of its own that names
+the base. Making one, or saving one, makes no custom layout: only Promote does. A link names it by
+`variant:<id>`, which is also the id it carries when a link carries it whole, so it is never taken for
+a custom layout: where it is stored the link opens it, and elsewhere a layout of its own. The Library
+lists it on its base's card, where it can be the one ranked, and nowhere else. It follows its base
+through a rename, is deleted with a custom one, and outlives a bundled or community one that is removed.
+_Avoid_: version, copy, alternative, fork
 
 **ZMK module**:
 Firmware outside stock ZMK that a keymap adds for a behaviour stock ZMK lacks. An adaptive key, an

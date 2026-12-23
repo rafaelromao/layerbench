@@ -31,7 +31,10 @@ layout, [proposes your change](saving.md#proposing-a-change) to it; after that, 
 edits to the copy. A layout's link follows its name: rename one already in **Library** and save it,
 and it moves to a link of its new name; a link of the old name opens nothing. **Save as copy**,
 beside **Save**, saves a copy of the layout as it is now under a name you give and opens that copy,
-on any layout, yours or not: see [Saving as a copy](saving.md#saving-as-a-copy).
+on any layout, yours or not: see [Saving as a copy](saving.md#saving-as-a-copy). **New variant**,
+beside **Layout**, keeps it as it is now beside the layout itself, as a variant of it, and opens that:
+**Save** then saves over the variant, and **Promote**, in the place of **Save as copy**, makes a custom
+layout of it: see [Variants](saving.md#variants).
 
 The address follows your edits too: a moment after each one, the link holds the layout as it now
 is. Reload the page, or go back to it, in the same tab, and the edits are still there, still
@@ -567,8 +570,9 @@ as **Or type**.
 The page opens with the whole board and its layer navigator in sight, on a phone of 360×640 and
 larger, on **Board**, **Combos** and **Special Behaviors** alike. To make room, the bar at the top
 holds the name beside **Save** and **Copy** (**Save as copy**), and marks unsaved edits with a dot
-rather than the word *unsaved*; a custom layout narrower than 384px, or with a change proposed, has
-its buttons on a line of their own under the name. **Key** says in a line how to pick and swap a key,
+rather than the word *unsaved*; a custom layout narrower than 384px, or with a change proposed, and a
+variant have their buttons on a line of their own under the name. **＋**, beside the picker, is **New
+variant**. **Key** says in a line how to pick and swap a key,
 and its **?** leads to [Moving keys around](#moving-keys-around); a word typed in **A word, typed**
 takes the whole row. The strips of **Combos** and **Special Behaviors** are short, a combo's card
 leaving its small board to the board below.
