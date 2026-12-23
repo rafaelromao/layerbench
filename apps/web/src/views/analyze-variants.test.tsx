@@ -1,7 +1,7 @@
 import { bundledLayout, type Layout } from '@layerbench/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setCommunitySource } from '../community/community.js';
 import { bar, carried, freshStorage, key, seed } from '../test/analyze-editing.js';
 import { branchWith, communityDoc } from '../test/community.js';
@@ -267,6 +267,33 @@ describe('Promote', () => {
     expect(JSON.stringify(await storage.get('variants', 'v'))).toBe(before);
   }, 60_000);
 
+  it('removes the variant when asked to, and says so where it could not', async () => {
+    const storage = freshStorage();
+    await seedVariant(storage, 'v', { base: 'qwerty', name: 'Looser' });
+    await seedVariant(storage, 'w', { base: 'qwerty', name: 'Tighter' });
+    const { user } = await analyze('variant:v', storage);
+    const promoteAndRemove = async (name: string) => {
+      await user.click(button('Promote'));
+      const dialog = promoting(name);
+      await user.click(within(dialog).getByRole('radio', { name: 'Remove the variant' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Promote' }));
+    };
+    await promoteAndRemove('Looser');
+    await waitFor(async () => expect(await variantsIn(storage)).toHaveLength(1));
+    const picker = within(bar()).getByRole('combobox', { name: 'Layout' });
+    await waitFor(() => expect(picker).toHaveValue('custom:looser'));
+    await waitFor(() =>
+      expect(within(picker).queryByRole('option', { name: 'Looser (of Qwerty)' })).toBeNull(),
+    );
+
+    await user.selectOptions(picker, 'Tighter (of Qwerty)');
+    await waitFor(() => expect(nameField()).toHaveValue('Tighter'));
+    vi.spyOn(storage, 'delete').mockRejectedValueOnce(new Error('no'));
+    await promoteAndRemove('Tighter');
+    await toastShown(/^Saved Tighter; the variant was not removed, and is still beside Qwerty$/);
+    expect(await variantsIn(storage)).toEqual([{ name: 'Tighter', base: 'qwerty' }]);
+  }, 60_000);
+
   it('offers a name no layout has', async () => {
     const storage = freshStorage();
     await seed(storage, 'qwerty', 'looser', { name: 'Looser' });
@@ -277,5 +304,54 @@ describe('Promote', () => {
     expect(within(promoting('Looser')).getByLabelText('Name of the custom layout')).toHaveValue(
       'Looser 2',
     );
+  }, 60_000);
+});
+
+describe('Delete variant', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('asks first, and then deletes it and opens the layout it was of', async () => {
+    const storage = freshStorage();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    const { user } = await analyze('variant:v', storage);
+    const asked = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
+    await user.click(button('Delete variant'));
+    expect(asked).toHaveBeenLastCalledWith('Delete Looser? Mine stays as it is.');
+    expect(await variantsIn(storage)).toHaveLength(1);
+    expect(nameField()).toHaveValue('Looser');
+
+    asked.mockReturnValueOnce(true);
+    await user.click(button('Delete variant'));
+    await toastShown(/^Deleted Looser$/);
+    await waitFor(() => expect(nameField()).toHaveValue('Mine'));
+    expect(await variantsIn(storage)).toEqual([]);
+    expect(await storage.list('layouts')).toHaveLength(1);
+    expect(within(bar()).queryByRole('button', { name: 'Delete variant' })).toBeNull();
+    await waitFor(() =>
+      expect(within(bar()).queryByRole('option', { name: 'Looser (of Mine)' })).toBeNull(),
+    );
+  }, 60_000);
+
+  it('goes to the Library where the layout it was of is gone', async () => {
+    const storage = freshStorage();
+    await seedVariant(storage, 'v', { base: 'community:gone', name: 'Lost' });
+    const { user, currentPath } = await analyze('variant:v', storage);
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await user.click(button('Delete variant'));
+    expect(asked).toHaveBeenLastCalledWith('Delete Lost?');
+    await waitFor(() => expect(currentPath()).toBe('/library'));
+    expect(await variantsIn(storage)).toEqual([]);
+  }, 60_000);
+
+  it('stays on it, saying why, where it cannot be deleted', async () => {
+    const storage = freshStorage();
+    await seedVariant(storage, 'v', { base: 'qwerty', name: 'Looser' });
+    const { user } = await analyze('variant:v', storage);
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.spyOn(storage, 'delete').mockRejectedValueOnce(new Error('changed since'));
+    await user.click(button('Delete variant'));
+    await toastShown(/^Delete failed: changed since$/);
+    expect(nameField()).toHaveValue('Looser');
   }, 60_000);
 });

@@ -44,6 +44,7 @@ export function LayoutBar({
   onSubmit,
   onSaveAsCopy,
   onPromote,
+  onDeleteVariant,
   onNewVariant,
   copiesOnSave,
   proposal,
@@ -84,6 +85,8 @@ export function LayoutBar({
   onSaveAsCopy: () => void;
   /** Make a custom layout of the variant open, which is asked for in place of a copy; absent for any other. */
   onPromote?: () => void;
+  /** Delete the variant open; absent for any other layout. */
+  onDeleteVariant?: () => void;
   /** Keep it, as it is now, as a variant; absent for a layout stored nowhere, which can have none. */
   onNewVariant?: () => void;
   /** Saving makes a copy, as this layout is not one of the user's custom layouts yet. */
@@ -122,7 +125,11 @@ export function LayoutBar({
       <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
         <div
           className={`flex flex-1 items-center gap-1 sm:gap-2 ${
-            proposal ? 'max-sm:basis-full' : onSubmit ? 'max-[24rem]:basis-full' : ''
+            proposal
+              ? 'max-sm:basis-full'
+              : onSubmit || onDeleteVariant
+                ? 'max-[24rem]:basis-full'
+                : ''
           }`}
         >
           <TextField
@@ -197,6 +204,20 @@ export function LayoutBar({
             onClick={onSubmit}
           >
             Submit
+          </button>
+        )}
+        {/* In Submit's place, which a variant has not: one is submitted once it is promoted. */}
+        {onDeleteVariant && (
+          <button
+            type="button"
+            className="btn btn-sm btn-outline shrink-0 max-sm:px-2"
+            aria-label="Delete variant"
+            title="Delete this variant, and open the layout it is a variant of"
+            disabled={saving}
+            onClick={onDeleteVariant}
+          >
+            <span className="max-sm:hidden">Delete variant</span>
+            <span className="sm:hidden">Delete</span>
           </button>
         )}
       </div>

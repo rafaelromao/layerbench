@@ -8,11 +8,13 @@ import {
   type Proposal,
   type PullState,
 } from '../proposals/proposals.js';
+import { syncOf } from '../storage/syncing.js';
 import { variantId } from '../variants/ref.js';
+import { deleteVariants } from '../variants/variants.js';
 import type { DuplicateResult, SaveResult } from './session.js';
 
 /**
- * Analyze's Save and Save as copy, apart from what the page shows of them: each returns what came of
+ * Analyze's Save, Save as copy and Promote, apart from what the page shows of them: each returns what came of
  * it, and Analyze tells it, marks the editor saved and asks again for a name. Save is two steps,
  * with the editor marked saved and the save told between them, before any proposal is followed
  * over the network: `saveLayout`, then `followSave`.
@@ -132,10 +134,45 @@ export async function duplicateLayout(
   { layout, name }: { layout: Layout; name: string },
 ): Promise<DuplicateOutcome> {
   const result = await ports.duplicate({ ...layout, name });
-  if (!result.ok) {
-    return result.reason === 'name-taken'
-      ? { kind: 'name-taken', taken: result.taken }
-      : { kind: 'failed', error: result.error };
-  }
-  return { kind: 'saved' };
+  return result.ok ? { kind: 'saved' } : refusalOf(result);
+}
+
+/** Why the session made no custom layout, as Analyze tells it. */
+function refusalOf(
+  result: Extract<DuplicateResult, { ok: false }>,
+): Exclude<DuplicateOutcome, { kind: 'saved' }> {
+  return result.reason === 'name-taken'
+    ? { kind: 'name-taken', taken: result.taken }
+    : { kind: 'failed', error: result.error };
+}
+
+/** What Promote did: as Save as copy, and what became of the variant. */
+export type PromoteOutcome =
+  | Exclude<DuplicateOutcome, { kind: 'saved' }>
+  /** `left`: it was to go, and could not, or not yet; it is as it was. */
+  | { kind: 'saved'; variant: 'kept' | 'removed' | 'left' };
+
+/**
+ * Make a custom layout, under `name`, of the variant open, which the session then opens in its
+ * place, and, where asked, remove the variant (`storedId`), but only once the custom layout is
+ * stored: signed in, not while the account lacks it, as a renamed layout's old copy stays until then.
+ */
+export async function promoteVariant(
+  ports: { duplicate: (layout: Layout) => Promise<DuplicateResult>; storage: StorageAdapter },
+  {
+    layout,
+    name,
+    storedId,
+    remove,
+  }: { layout: Layout; name: string; storedId: string; remove: boolean },
+): Promise<PromoteOutcome> {
+  const { storage } = ports;
+  const result = await ports.duplicate({ ...layout, name });
+  if (!result.ok) return refusalOf(result);
+  const variant = variantId(storedId);
+  if (!remove || variant === null) return { kind: 'saved', variant: 'kept' };
+  if (syncOf(storage)?.unsentToAccount('layouts', result.id))
+    return { kind: 'saved', variant: 'left' };
+  const left = await deleteVariants(storage, [variant]);
+  return { kind: 'saved', variant: left.length === 0 ? 'removed' : 'left' };
 }

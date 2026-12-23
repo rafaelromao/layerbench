@@ -7,6 +7,7 @@ import {
   type LanguageCoverage,
   languagesToJudge,
   layoutLanguageCoverage,
+  messageOf,
   nameTaken,
   producibleSymbols,
   type RuleItem,
@@ -61,7 +62,12 @@ import { analyzeImage } from '../../export/share-image.js';
 import { HELP, type HelpTopic, rulerShown } from '../../guide/help.js';
 import { LayerLink } from '../../layout-session/layer-link.js';
 import type { LayoutSource } from '../../layout-session/open.js';
-import { duplicateLayout, followSave, saveLayout } from '../../layout-session/save-layout.js';
+import {
+  duplicateLayout,
+  followSave,
+  promoteVariant,
+  saveLayout,
+} from '../../layout-session/save-layout.js';
 import type { OpenSession } from '../../layout-session/use-layout-session.js';
 import {
   type CopyName,
@@ -72,6 +78,7 @@ import {
 import { libraryLayoutNamed } from '../../proposals/target.js';
 import { useProposalUrl } from '../../proposals/use-proposal.js';
 import { freezeLink } from '../../sharing/link-choice.js';
+import { useCarried } from '../../state/selection.js';
 import { toast } from '../../state/toasts.js';
 import { saveDestination } from '../../storage/composite.js';
 import { useCollection, useStorage } from '../../storage/use-storage.js';
@@ -87,7 +94,7 @@ import {
 import { publishedCatalog } from '../../url/published-catalog.js';
 import { captureShareOffer, type ShareOffer } from '../../url/share-offer.js';
 import { type Base, baseNow, useGroupedVariants } from '../../variants/base.js';
-import { baseRefOf } from '../../variants/ref.js';
+import { baseRefOf, variantId } from '../../variants/ref.js';
 import { ComboInspector } from '../edit/inspector/ComboInspector.js';
 import { KeyHint, KeyInspector } from '../edit/inspector/KeyInspector.js';
 import {
@@ -252,12 +259,15 @@ export function Workbench({
   const variants = useCollection('variants');
   const community = useCommunity((s) => s.layouts);
   const storage = useStorage();
+  const carried = useCarried();
+  /** The variant open, by its id; null for any other layout. */
+  const openVariant = session.storedId === null ? null : variantId(session.storedId);
   /** The change proposed from this layout, while its pull request is open: tagged in the bar. */
   const {
     url: proposalUrl,
     merged: proposalMerged,
     refresh: refreshProposals,
-  } = useProposalUrl(session.base === null ? session.storedId : null);
+  } = useProposalUrl(openVariant === null ? session.storedId : null);
 
   // ------------------------------------------------------------------ what is analyzed
 
@@ -643,12 +653,15 @@ export function Workbench({
    * a variant, its own base, by its id where that is not listed. None for a layout stored nowhere.
    */
   const baseRef = baseRefOf(session);
+  const listedBase = useMemo(
+    () => baseRef && baseNow(baseRef, { community, custom: customLayouts.entries }),
+    [baseRef, community, customLayouts.entries],
+  );
   const base = useMemo((): Base | null => {
-    if (baseRef === null) return null;
+    if (listedBase || !baseRef) return listedBase || null;
     // One not listed goes by the name in hand or, for a variant's, by its reference.
-    const unlisted = { ref: baseRef, name: session.base === null ? state.layout.name : baseRef };
-    return baseNow(baseRef, { community, custom: customLayouts.entries }) ?? unlisted;
-  }, [baseRef, session.base, state.layout.name, community, customLayouts.entries]);
+    return { ref: baseRef, name: session.base === null ? state.layout.name : baseRef };
+  }, [listedBase, baseRef, session.base, state.layout.name]);
   const grouped = useGroupedVariants(variants.entries, customLayouts.entries);
   /** Its variants, whose names a new one cannot have. */
   const siblings = useMemo(
@@ -686,17 +699,21 @@ export function Workbench({
 
   // Promote makes a custom layout of the variant as the editor shows it, under a name asked for as
   // Save as copy asks for one, and opens it.
-  const [promoting, setPromoting] = useState<{ name: string; taken: TakenLayout | null } | null>(
-    null,
-  );
-  const promote = async (name: string) => {
-    const made = await duplicateLayout(
-      { duplicate: session.duplicate },
-      { layout: state.layout, name },
+  const [promoting, setPromoting] = useState<{
+    name: string;
+    remove: boolean;
+    taken: TakenLayout | null;
+  } | null>(null);
+  const promote = async (name: string, remove: boolean) => {
+    if (session.storedId === null) return;
+    const made = await promoteVariant(
+      { duplicate: session.duplicate, storage },
+      { layout: state.layout, name, storedId: session.storedId, remove },
     );
     void customLayouts.refresh();
+    void variants.refresh();
     if (made.kind === 'name-taken') {
-      setPromoting({ name, taken: made.taken });
+      setPromoting({ name, remove, taken: made.taken });
       return;
     }
     if (made.kind === 'failed') {
@@ -706,7 +723,30 @@ export function Workbench({
     }
     track('layout_created', { template: 'copy' });
     track('layout_saved', { destination: saveDestination(storage) });
-    toast.info(`Saved ${name}`);
+    if (made.variant === 'left') {
+      toast.error(
+        `Saved ${name}; the variant was not removed, and is still beside ${base?.name ?? 'its layout'}`,
+      );
+    } else toast.info(`Saved ${name}`);
+  };
+
+  // Delete variant asks first, and opens the layout it was of, or, where that is gone, the Library.
+  const deleteVariant = async (id: string) => {
+    const { name } = state.layout;
+    const stays = listedBase ? ` ${listedBase.name} stays as it is.` : '';
+    if (!window.confirm(`Delete ${name}?${stays}`)) return;
+    const opening = session.opening;
+    try {
+      await storage.delete('variants', id, { message: `Delete variant ${name}` });
+    } catch (e) {
+      toast.error(`Delete failed: ${messageOf(e)}`);
+      return;
+    }
+    void variants.refresh();
+    toast.info(`Deleted ${name}`);
+    if (!session.isCurrentOpening(opening)) return;
+    if (listedBase) await session.open(listedBase.ref);
+    else navigate({ to: '/library', search: carried() });
   };
 
   // Submit proposes the custom layout under the id it is stored by, which names its file. Where the
@@ -1543,10 +1583,16 @@ export function Workbench({
         onSubmit={submitted ? () => void submit() : undefined}
         onSaveAsCopy={() => setDuplicating({ name: duplicateNamed ?? copyName, taken: null })}
         onPromote={
-          session.base === null
+          openVariant === null
             ? undefined
-            : () => setPromoting({ name: freeLayoutName(state.layout.name), taken: null })
+            : () =>
+                setPromoting({
+                  name: freeLayoutName(state.layout.name),
+                  remove: false,
+                  taken: null,
+                })
         }
+        onDeleteVariant={openVariant === null ? undefined : () => void deleteVariant(openVariant)}
         onNewVariant={base ? () => setVarying(true) : undefined}
         copiesOnSave={session.storedId === null}
         proposal={proposalUrl ?? undefined}
@@ -1654,10 +1700,11 @@ export function Workbench({
           variantName={state.layout.name}
           dirty={state.dirty}
           initialName={promoting.name}
+          initialRemove={promoting.remove}
           taken={takenBy(promoting.taken)}
-          onSubmit={(name) => {
+          onSubmit={(name, remove) => {
             setPromoting(null);
-            void promote(name);
+            void promote(name, remove);
           }}
           onClose={() => setPromoting(null)}
         />

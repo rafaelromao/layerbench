@@ -1,4 +1,4 @@
-import { bundledLayout, type Layout } from '@layerbench/core';
+import { bundledLayout, type Layout, type StorageAdapter } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
 import type { SubmitOutcome } from '../auth/github-session.js';
 import type { SaveOptions } from '../custom/save-new.js';
@@ -8,9 +8,11 @@ import {
   proposalOf,
   recordProposal,
 } from '../proposals/proposals.js';
+import { fakeSync, syncingStorage } from '../test/fake-sync.js';
 import { loggedStorage } from '../test/logged-storage.js';
 import { MemoryStorage } from '../test/memory-storage.js';
-import { duplicateLayout, followSave, saveLayout } from './save-layout.js';
+import { seedVariant } from '../test/variants.js';
+import { duplicateLayout, followSave, promoteVariant, saveLayout } from './save-layout.js';
 import type { DuplicateResult, SaveResult } from './session.js';
 
 /**
@@ -336,5 +338,84 @@ describe('duplicateLayout', () => {
       kind: 'failed',
       error: 'quota exceeded',
     });
+  });
+});
+
+describe('promoteVariant', () => {
+  const asked = { layout: plain, name: 'Plain', storedId: 'variant:v' };
+  /** A session that stores what it is asked to, in the store the variant is in, both in one log. */
+  async function promoting(storage: StorageAdapter = new MemoryStorage()) {
+    await seedVariant(storage, 'v', { base: 'qwerty', name: 'Plain' });
+    const log: string[] = [];
+    const logged = loggedStorage(log, storage);
+    const duplicate = async (layout: Layout): Promise<DuplicateResult> => {
+      log.push(`duplicate ${layout.name}`);
+      return { ok: true, id: 'plain' };
+    };
+    return { log, logged, ports: { duplicate, storage: logged }, storage };
+  }
+
+  it('leaves the variant alone where it is to be kept', async () => {
+    const { log, ports, storage } = await promoting();
+    expect(await promoteVariant(ports, { ...asked, remove: false })).toEqual({
+      kind: 'saved',
+      variant: 'kept',
+    });
+    expect(log).toEqual(['duplicate Plain']);
+    expect(await storage.list('variants')).toHaveLength(1);
+  });
+
+  it('removes the variant only once the custom layout is stored', async () => {
+    const { log, ports, storage } = await promoting();
+    expect(await promoteVariant(ports, { ...asked, remove: true })).toEqual({
+      kind: 'saved',
+      variant: 'removed',
+    });
+    expect(log).toEqual(['duplicate Plain', 'delete variants/v']);
+    expect(await storage.list('variants')).toEqual([]);
+  });
+
+  it.each([
+    [
+      { ok: false, reason: 'failed', error: 'quota exceeded' },
+      { kind: 'failed', error: 'quota exceeded' },
+    ],
+    [
+      { ok: false, reason: 'name-taken', taken: { id: 'plain', name: 'Plain' }, error: 'taken' },
+      { kind: 'name-taken', taken: { id: 'plain', name: 'Plain' } },
+    ],
+  ] as [DuplicateResult, object][])(
+    'touches no variant where the custom layout is not stored: %o',
+    async (result, outcome) => {
+      const { log, ports, storage } = await promoting();
+      const duplicate = async () => result;
+      expect(await promoteVariant({ ...ports, duplicate }, { ...asked, remove: true })).toEqual(
+        outcome,
+      );
+      expect(log).toEqual([]);
+      expect(await storage.list('variants')).toHaveLength(1);
+    },
+  );
+
+  it('leaves the variant where the custom layout is only kept here, the account not having it yet', async () => {
+    const unsentToAccount = (collection: string, id: string) =>
+      `${collection}/${id}` === 'layouts/plain';
+    const { log, ports, storage } = await promoting(syncingStorage(fakeSync({ unsentToAccount })));
+    expect(await promoteVariant(ports, { ...asked, remove: true })).toEqual({
+      kind: 'saved',
+      variant: 'left',
+    });
+    expect(log).toEqual(['duplicate Plain']);
+    expect(await storage.list('variants')).toHaveLength(1);
+  });
+
+  it('says where the variant could not be removed', async () => {
+    const { logged, ports, storage } = await promoting();
+    logged.fail('delete');
+    expect(await promoteVariant(ports, { ...asked, remove: true })).toEqual({
+      kind: 'saved',
+      variant: 'left',
+    });
+    expect(await storage.list('variants')).toHaveLength(1);
   });
 });

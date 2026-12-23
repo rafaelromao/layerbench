@@ -96,3 +96,19 @@ export async function createVariant(
   });
   return id;
 }
+
+/** Delete the variants `ids`, each by itself: those that could not be, which are as they were. */
+export async function deleteVariants(
+  storage: StorageAdapter,
+  ids: readonly string[],
+): Promise<string[]> {
+  const left: string[] = [];
+  for (const id of ids) {
+    try {
+      await storage.delete('variants', id, { message: 'Delete variant' });
+    } catch {
+      left.push(id);
+    }
+  }
+  return left;
+}

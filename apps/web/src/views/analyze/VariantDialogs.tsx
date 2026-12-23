@@ -54,6 +54,7 @@ export function PromoteDialog({
   variantName,
   dirty,
   initialName,
+  initialRemove,
   taken,
   onSubmit,
   onClose,
@@ -61,12 +62,14 @@ export function PromoteDialog({
   variantName: string;
   dirty: boolean;
   initialName: string;
+  /** What was chosen for the variant when a name was refused, asked again. */
+  initialRemove: boolean;
   taken: (name: string) => TakenLayout | null;
   onSubmit: (name: string, remove: boolean) => void;
   onClose: () => void;
 }) {
   const group = useId();
-  const [remove, setRemove] = useState(false);
+  const [remove, setRemove] = useState(initialRemove);
   const choice = (label: string, value: boolean) => (
     <label className="label cursor-pointer justify-start gap-2 py-0.5">
       <input
