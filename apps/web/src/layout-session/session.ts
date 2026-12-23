@@ -20,7 +20,7 @@ import {
 import { forgetProposal } from '../proposals/proposals.js';
 import { syncOf } from '../storage/syncing.js';
 import { baseRefOf, isStoredRef, storedRef, variantId, variantRef } from '../variants/ref.js';
-import { createVariant, saveVariant } from '../variants/variants.js';
+import { createVariant, moveVariants, saveVariant } from '../variants/variants.js';
 import type { Drafts } from './drafts.js';
 import { forgetLocalDraft, isLocalDraft, keepLocalDraft } from './local-draft.js';
 import {
@@ -211,9 +211,9 @@ const LINK_DELAY_MS = 400;
  * Store a layout. One not stored yet becomes a custom layout of its own, under a free id from its
  * name. One already stored keeps its id while that still matches its name, and moves to its new
  * name's once renamed; it never overwrites a custom layout whose name happens to slug the same. A
- * renamed layout's old copy goes only once the new one is safely stored. Neither makes a second
- * layout of a name another custom one has: that throws `NameTakenError`, unless `overwrite` is the
- * other's id, when the layout is stored there instead.
+ * renamed layout takes its variants along, and its old copy goes only once the new one is safely
+ * stored. Neither makes a second layout of a name another custom one has: that throws
+ * `NameTakenError`, unless `overwrite` is the other's id, when the layout is stored there instead.
  */
 async function store(
   storage: StorageAdapter,
@@ -250,10 +250,14 @@ async function store(
   });
   let leftBehind = false;
   if (id !== storedId) {
+    // Its variants are of it by its new id at once, whatever becomes of the old copy, which stays
+    // where one could not be moved, as it would be left the variant of nothing.
+    const moved = await moveVariants(storage, customRef(storedId), customRef(id));
     // The old copy goes only once the new one is safely stored: signed in, a save that was only
     // kept here (the account could not be reached, or held something at that id or name to ask
     // about) leaves the old copy where it is, in the account and here, until the user has dealt with it.
-    if (syncOf(storage)?.unsentToAccount('layouts', id) || (canRetire && !(await canRetire()))) {
+    const unsent = syncOf(storage)?.unsentToAccount('layouts', id);
+    if (unsent || !moved || (canRetire && !(await canRetire()))) {
       leftBehind = true;
     } else {
       try {
@@ -816,7 +820,9 @@ export function createLayoutSession(
         const of = baseRefOf({ base, storedId, source });
         if (of === null) return { ok: false, error: 'this layout is not saved here' };
         try {
-          return { ok: true, id: await createVariant(ports.storage(), of, layout) };
+          const beside = storedId === null ? null : variantId(storedId);
+          const id = await createVariant(ports.storage(), layout, { base: of, beside });
+          return { ok: true, id };
         } catch (e) {
           return { ok: false, error: messageOf(e) };
         }

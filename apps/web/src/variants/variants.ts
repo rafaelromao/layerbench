@@ -1,4 +1,5 @@
 import {
+  type IndexEntry,
   isDocumentId,
   type JsonObject,
   type Layout,
@@ -9,6 +10,7 @@ import {
 import { communityId } from '../community/ref.js';
 import { customId } from '../custom/ref.js';
 import { sha1Hex } from '../storage/indexeddb.js';
+import { syncOf } from '../storage/syncing.js';
 import { variantRef } from './ref.js';
 
 /**
@@ -55,6 +57,16 @@ export async function variantVersion(sha: string, layout: Layout): Promise<strin
 
 const layoutVersion = (layout: Layout) => sha1Hex(JSON.stringify(toCanonicalJson(layout)));
 
+/** The variant `id` as storage has it now, or null where it has none that can be read. */
+async function storedVariant(
+  storage: StorageAdapter,
+  id: string,
+): Promise<(Variant & { sha: string }) | null> {
+  const there = await storage.get('variants', id).catch(() => null);
+  const parsed = there && parseVariant(there.doc);
+  return there && parsed?.ok ? { ...parsed.variant, sha: there.meta.sha } : null;
+}
+
 /**
  * Save `layout` over the variant `id`, read at `version`, on the base it has by now. One deleted
  * since is made again, on the base it had: `base`. Returns that base, and the version written.
@@ -65,9 +77,7 @@ export async function saveVariant(
   layout: Layout,
   { base, version }: { base: string | null; version: string | null },
 ): Promise<{ base: string; version: string }> {
-  const there = await storage.get('variants', id).catch(() => null);
-  const parsed = there ? parseVariant(there.doc) : null;
-  const now = there && parsed?.ok ? { ...parsed.variant, sha: there.meta.sha } : null;
+  const now = await storedVariant(storage, id);
   const of = now?.base ?? base;
   if (of === null) throw new Error('the layout it is a variant of is not known');
   const [readAt, readLayout] = version?.split('.') ?? [];
@@ -82,14 +92,16 @@ export async function saveVariant(
 }
 
 /**
- * Store `layout` as a new variant of `base`. Its id is made up, and stays through every change of
- * its name or its base: two browsers never give two variants the same one.
+ * Store `layout` as a new variant of `base`, or, made beside another variant (`beside`, by its id),
+ * of what that one is of by now. Its id is made up, and stays through every change of its name or its
+ * base: two browsers never give two variants the same one.
  */
 export async function createVariant(
   storage: StorageAdapter,
-  base: string,
   layout: Layout,
+  { base: known, beside }: { base: string; beside: string | null },
 ): Promise<string> {
+  const base = (beside && (await storedVariant(storage, beside))?.base) || known;
   const id = crypto.randomUUID();
   await storage.put('variants', id, variantDoc(id, { base, layout }), {
     message: `New variant ${layout.name}`,
@@ -111,4 +123,36 @@ export async function deleteVariants(
     }
   }
   return left;
+}
+
+/**
+ * Make every variant of `from` one of `to`, as when the layout they are of is renamed, or gives way
+ * to the one it was proposed to: each is written as it is but for that. Whether every one was: false
+ * where one could not be, or where the account could not be listed, which may hold more of them; the
+ * layout they were of is not to be deleted then.
+ */
+export async function moveVariants(
+  storage: StorageAdapter,
+  from: string,
+  to: string,
+): Promise<boolean> {
+  let own: IndexEntry[];
+  try {
+    own = (await storage.list('variants')).filter((v) => v.base === from);
+  } catch {
+    return false;
+  }
+  let all = syncOf(storage)?.listedWhole('variants') ?? true;
+  for (const { id, name } of own) {
+    try {
+      const there = await storage.get('variants', id);
+      if (there?.doc.base !== from) continue;
+      const doc = { ...there.doc, base: to };
+      const message = `Move variant ${name}`;
+      await storage.put('variants', id, doc, { message, basedOn: there.meta.sha });
+    } catch {
+      all = false;
+    }
+  }
+  return all;
 }

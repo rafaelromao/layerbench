@@ -22,7 +22,7 @@ export function mapStore() {
 
 /** A custom copy of a bundled layout, under its own id and name. */
 export async function seed(
-  storage: MemoryStorage,
+  storage: StorageAdapter,
   from: string,
   id: string,
   extra: Partial<Layout> = {},

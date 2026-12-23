@@ -1,11 +1,13 @@
 import type { Layout, StorageAdapter } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
 import { CompositeStorage } from '../storage/composite.js';
+import { fakeSync, syncingStorage } from '../test/fake-sync.js';
 import { carried, opened, seed, session, settled, withCedilla } from '../test/layout-session.js';
 import { memoryMarks } from '../test/memory-marks.js';
 import { MemoryStorage } from '../test/memory-storage.js';
 import { seedVariant, variantsIn } from '../test/variants.js';
 import { variantId } from '../variants/ref.js';
+import { moveVariants } from '../variants/variants.js';
 
 describe('A new variant', () => {
   it('is what it is given, beside the layout in hand, stored and opened with nothing unsaved', async () => {
@@ -140,9 +142,10 @@ describe("A variant's link", () => {
   });
 });
 
+/** This browser's storage, signed out, as the app has it: a save says which version it edits. */
+const browser = () => new CompositeStorage(new MemoryStorage(), null, memoryMarks());
+
 describe('Saving a variant', () => {
-  /** This browser's storage, signed out, as the app has it: a save says which version it edits. */
-  const browser = () => new CompositeStorage(new MemoryStorage(), null, memoryMarks());
   const stored = async (storage: StorageAdapter, id: string) =>
     (await storage.get('variants', id))?.doc as { base: string; layout: Layout } | undefined;
 
@@ -234,5 +237,132 @@ describe('Saving a variant', () => {
     const { layout } = await opened(reloaded.s);
     expect(await reloaded.s.save(layout)).toMatchObject({ ok: true, id: 'variant:v' });
     expect(await variantsIn(storage)).toEqual([{ name: 'Mine', base: 'custom:mine' }]);
+  });
+});
+
+describe('When the layout variants are of changes', () => {
+  const text = async (storage: StorageAdapter, id: string) =>
+    JSON.stringify((await storage.get('variants', id))?.doc);
+
+  it('leaves them as they are where it is edited and saved under its name', async () => {
+    const storage = browser();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    const before = await text(storage, 'v');
+    const { s } = session('custom:mine', { storage });
+    const { layout } = await opened(s);
+    expect(await s.save(withCedilla(layout))).toMatchObject({ ok: true, id: 'mine' });
+    expect(await text(storage, 'v')).toBe(before);
+  });
+
+  it('takes them along where it is renamed, as they are but for what they are of', async () => {
+    const storage = browser();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    await seedVariant(storage, 'w', { base: 'custom:mine', name: 'Tighter' });
+    await seedVariant(storage, 'x', { base: 'qwerty', name: 'Another’s' });
+    const before = (await storage.get('variants', 'v'))?.doc.layout;
+    const { s } = session('custom:mine', { storage });
+    const { layout } = await opened(s);
+    expect(await s.save({ ...layout, name: 'Ours' })).toEqual({
+      ok: true,
+      id: 'ours',
+      leftBehind: false,
+    });
+
+    expect((await storage.list('layouts')).map((e) => e.id)).toEqual(['ours']);
+    expect(await variantsIn(storage)).toEqual([
+      { name: 'Another’s', base: 'qwerty' },
+      { name: 'Looser', base: 'custom:ours' },
+      { name: 'Tighter', base: 'custom:ours' },
+    ]);
+    expect((await storage.get('variants', 'v'))?.doc.layout).toEqual(before);
+  });
+
+  it('keeps its old copy, and says so, where one cannot be taken along', async () => {
+    const storage = browser();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    await seedVariant(storage, 'w', { base: 'custom:mine', name: 'Tighter' });
+    const { s } = session('custom:mine', { storage });
+    const { layout } = await opened(s);
+    const put = storage.put.bind(storage);
+    storage.put = async (collection, id, ...rest) => {
+      if (id === 'w') throw new Error('no room');
+      return put(collection, id, ...rest);
+    };
+    expect(await s.save({ ...layout, name: 'Ours' })).toMatchObject({ ok: true, leftBehind: true });
+    expect((await storage.list('layouts')).map((e) => e.id).sort()).toEqual(['mine', 'ours']);
+    expect(await variantsIn(storage)).toEqual([
+      { name: 'Looser', base: 'custom:ours' },
+      { name: 'Tighter', base: 'custom:mine' },
+    ]);
+  });
+
+  it('takes along those it knows of where the account cannot be listed, and keeps the old copy', async () => {
+    const listedWhole = (collection: string) => collection !== 'variants';
+    const storage = syncingStorage(fakeSync({ listedWhole }));
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    const { s } = session('custom:mine', { storage });
+    const { layout } = await opened(s);
+    expect(await s.save({ ...layout, name: 'Ours' })).toMatchObject({ ok: true, leftBehind: true });
+    expect(await variantsIn(storage)).toEqual([{ name: 'Looser', base: 'custom:ours' }]);
+  });
+
+  it('takes them along where the renamed copy is not in the account yet, though the old one stays', async () => {
+    const unsentToAccount = (collection: string) => collection === 'layouts';
+    const storage = syncingStorage(fakeSync({ unsentToAccount }));
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    const { s } = session('custom:mine', { storage });
+    const { layout } = await opened(s);
+    expect(await s.save({ ...layout, name: 'Ours' })).toMatchObject({ ok: true, leftBehind: true });
+    expect((await storage.list('layouts')).map((e) => e.id).sort()).toEqual(['mine', 'ours']);
+    expect(await variantsIn(storage)).toEqual([{ name: 'Looser', base: 'custom:ours' }]);
+  });
+
+  it('does not stand in the way of a save of one open meanwhile, which stays with it', async () => {
+    const storage = browser();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    const { s } = session('variant:v', { storage });
+    const { layout } = await opened(s);
+    // Renamed in another tab.
+    const other = session('custom:mine', { storage }).s;
+    await other.save({ ...(await opened(other)).layout, name: 'Ours' });
+
+    expect(await s.save(withCedilla(layout))).toMatchObject({ ok: true });
+    expect(await variantsIn(storage)).toEqual([{ name: 'Looser', base: 'custom:ours' }]);
+    expect(s.getState()).toMatchObject({ base: 'custom:ours' });
+    expect(await s.save(layout)).toMatchObject({ ok: true });
+  });
+
+  it('nor of a save of a draft made before, opened again in its tab', async () => {
+    const storage = browser();
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    const first = session('variant:v', { storage });
+    first.s.edited(withCedilla((await opened(first.s)).layout), true);
+    const draft = (await first.s.link()) as string;
+    first.s.dispose();
+    await moveVariants(storage, 'custom:mine', 'custom:ours');
+
+    const reloaded = session(draft, { storage, drafts: first.drafts });
+    const { layout } = await opened(reloaded.s);
+    expect(await reloaded.s.save(layout)).toMatchObject({ ok: true });
+    expect(await variantsIn(storage)).toEqual([{ name: 'Looser', base: 'custom:ours' }]);
+  });
+
+  it('makes a new variant of one whose layout moved meanwhile beside it, where it is now', async () => {
+    const storage = browser();
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    const { s } = session('variant:v', { storage });
+    const { layout } = await opened(s);
+    await moveVariants(storage, 'custom:mine', 'custom:ours');
+    expect(await s.newVariant({ ...layout, name: 'Tighter' })).toMatchObject({ ok: true });
+    expect(await variantsIn(storage)).toEqual([
+      { name: 'Looser', base: 'custom:ours' },
+      { name: 'Tighter', base: 'custom:ours' },
+    ]);
   });
 });
