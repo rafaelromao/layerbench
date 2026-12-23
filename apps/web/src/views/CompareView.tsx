@@ -8,6 +8,7 @@ import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { track } from '../analytics/client.js';
 import { isCommunityRef } from '../community/ref.js';
+import { BAR_SETTINGS } from '../components/bar-button.js';
 import { Collapsible } from '../components/Collapsible.js';
 import { ErrorAlert } from '../components/ErrorAlert.js';
 import { FamilyFilter, useFamilyShown } from '../components/FamilyFilter.js';
@@ -430,7 +431,7 @@ function ComparePage({ search }: { search: RawSearch }) {
           {/* Never narrower than the button and a word of the summary: it wraps, not overflows. */}
           <div className="min-w-0 sm:min-w-min sm:flex-1">
             {/* As Analyze's: the gear on a phone, as the Library's, and its name wider. */}
-            <SettingsDialog summary={settingsSummary(settings, corpora)} compact>
+            <SettingsDialog summary={settingsSummary(settings, corpora)} bar={BAR_SETTINGS}>
               <div className="lb-toolbar flex flex-row flex-wrap items-end gap-3">
                 <SettingsFields
                   params={params}

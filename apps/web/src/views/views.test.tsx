@@ -186,8 +186,7 @@ describe('Compare', () => {
     renderRoute('/compare?layout=qwerty&b=graphite&sample=20000', { storage: freshStorage() });
     const button = await screen.findByRole('button', { name: 'Settings' });
     expect(button.outerHTML).toBe(analyzes);
-    const gear = [...button.querySelectorAll('span')].find((s) => s.textContent === '⚙︎');
-    expect(gear).toHaveClass('sm:hidden');
+    expect(button.querySelector('svg')).toHaveClass('sm:hidden');
     // On a phone it shares a row with the Analyze links, as Analyze's sits beside its Compare.
     const row = button.closest('.lb-wide') as HTMLElement;
     expect(within(row).getByRole('link', { name: 'Analyze A' })).toBeInTheDocument();
