@@ -72,8 +72,19 @@ export function variantLabel(
 ): string {
   const ref = variant.base ?? '';
   const of = baseName ?? customId(ref) ?? communityId(ref) ?? ref;
+  const mark = twinMark(variant, siblings);
+  return `${variant.name} (of ${of}${mark ? `, ${mark}` : ''})`;
+}
+
+/** What a list of one layout's variants calls each, told apart as `variantLabel` does. */
+export function variantName(variant: IndexEntry, siblings: readonly IndexEntry[]): string {
+  const mark = twinMark(variant, siblings);
+  return mark ? `${variant.name} (${mark})` : variant.name;
+}
+
+function twinMark(variant: IndexEntry, siblings: readonly IndexEntry[]): string | null {
   const twin = siblings.some((v) => v.id !== variant.id && sameName(v.name, variant.name));
-  return `${variant.name} (of ${of}${twin ? `, ${variant.id.slice(0, 4)}` : ''})`;
+  return twin ? variant.id.slice(0, 4) : null;
 }
 
 /** The variants listed, grouped by the layouts there are now: the app's, the community's and `custom`. */

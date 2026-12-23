@@ -36,7 +36,6 @@ import { HelpLink, HelpWord } from '../components/HelpLink.js';
 import { LanguageChips, type PageText } from '../components/LanguageChips.js';
 import { BandBadge } from '../components/Metrics.js';
 import { NameDialog, type TakenLayout } from '../components/NameDialog.js';
-import { readCustom } from '../custom/read.js';
 import { customRef } from '../custom/ref.js';
 import { retryingSaver, type SaveOptions } from '../custom/save-new.js';
 import { effectiveHeat, type HeatSource } from '../engine/heat.js';
@@ -64,6 +63,8 @@ import {
   settingsOf,
   toSearch,
 } from '../url/params.js';
+import { useGroupedVariants, variantName } from '../variants/base.js';
+import { variantId } from '../variants/ref.js';
 import { AnalyzeDestination } from './AnalyzeDestination.js';
 import { ChangeDialog } from './library/ChangeDialog.js';
 import { HeatControls } from './library/HeatControls.js';
@@ -85,11 +86,13 @@ import {
   noLanguageTicked,
   poolOf,
   rankedLayouts,
-  readFailure,
+  rankedOf,
   shownOf,
   summaryEntriesOf,
+  withVariants,
 } from './library/listing.js';
 import { RankFilters, SORTS } from './library/RankFilters.js';
+import { useLayoutDocs } from './library/use-layout-docs.js';
 import { type NewLayoutSpec, newLayout } from './new-layout.js';
 import { SettingsDialog } from './SettingsDialog.js';
 import { textLanguage, textName } from './text-of.js';
@@ -206,9 +209,43 @@ function Ranking({
   );
 }
 
+/** How many variants a layout has, and which of them, or the layout itself, its card and its place are of. */
+function RankedChoice({
+  item,
+  variants,
+  onRank,
+}: {
+  item: Listed;
+  variants: NonNullable<Listed['variants']>;
+  onRank: (variant: string | null) => void;
+}) {
+  const base = item.base ?? item;
+  return (
+    <label className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+      <span className="opacity-70">
+        {variants.length} variant{variants.length === 1 ? '' : 's'}, ranked by
+      </span>
+      <select
+        aria-label={`Ranked for ${base.name}`}
+        className="select select-xs select-bordered w-auto max-w-full"
+        value={item.base ? (variantId(item.ref) ?? '') : ''}
+        onChange={(e) => onRank(e.target.value || null)}
+      >
+        <option value="">{base.name}</option>
+        {variants.map((v) => (
+          <option key={v.id} value={v.id}>
+            {variantName(v, variants)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 /** One card, the same for every layout; a custom or community one says so. */
 function LayoutCard({
   item,
+  onRank,
   typed,
   summary,
   bands,
@@ -223,6 +260,8 @@ function LayoutCard({
   hold,
 }: {
   item: Listed;
+  /** Rank one of its variants, by id, or, for null, the layout itself. */
+  onRank: (variant: string | null) => void;
   /** The layout as it is ranked, features left out, whose combos the board draws. */
   typed: CompiledLayout | undefined;
   summary: LayoutSummary | undefined;
@@ -267,7 +306,19 @@ function LayoutCard({
                 />
               )}
             </div>
+            {item.base && <p className="text-xs opacity-70">variant of {item.base.name}</p>}
             {item.meta && <p className="text-xs opacity-60">{item.meta}</p>}
+            {item.variants && (
+              <RankedChoice
+                item={item}
+                variants={item.variants}
+                // Held as a language chip holds it: the list is ranked again around the card.
+                onRank={(variant) => {
+                  hold(card.current);
+                  onRank(variant);
+                }}
+              />
+            )}
             {/* What the layout can write: a language it is for but cannot fully type is marked,
                 the difference between "supports Spanish" and "supports Spanish except ñ". */}
             {item.compiled && (
@@ -297,6 +348,8 @@ function LayoutCard({
         )}
         {item.compiled && (
           <LayerPreview
+            // Another layout in the card is looked at from its first layer.
+            key={item.key}
             id={
               item.custom
                 ? `kb-custom-${item.id}`
@@ -505,33 +558,28 @@ export function LibraryView() {
   const sortBy = useSession((s) => s.librarySort);
   const setSortBy = useSession((s) => s.setLibrarySort);
 
-  // Custom layouts are listed from their index; ranking needs the documents themselves.
-  const [customLayouts, setCustomLayouts] = useState<Map<string, Layout>>(() => new Map());
-  // Why each that would not open did not: its card says so, and every other layout is listed.
-  const [customUnreadable, setCustomUnreadable] = useState<Map<string, string>>(() => new Map());
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      // All at once: from GitHub, each is a round trip of its own.
-      const read = await Promise.all(
-        custom.entries.map(
-          async (entry) => [entry.id, await readCustom(storage, 'layouts', entry.id)] as const,
-        ),
-      );
-      if (cancelled) return;
-      const layouts = new Map<string, Layout>();
-      const unreadable = new Map<string, string>();
-      for (const [id, got] of read) {
-        if (got.status === 'read') layouts.set(id, got.doc);
-        else if (got.status === 'unreadable') unreadable.set(id, readFailure(got));
-      }
-      setCustomLayouts(layouts);
-      setCustomUnreadable(unreadable);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [custom.entries, storage]);
+  // Custom layouts are listed from their index; ranking needs the documents themselves. Of the
+  // variants only those ranked in their layouts' place are read, as only they are scored.
+  const { layouts: customLayouts, unreadable: customUnreadable } = useLayoutDocs(
+    'layouts',
+    custom.entries,
+  );
+  const variants = useCollection('variants');
+  const variantsOf = useGroupedVariants(variants.entries, custom.entries).of;
+  const rankedVariants = useSession((s) => s.rankedVariants);
+  const rankVariant = useSession((s) => s.rankVariant);
+  const rankedEntries = useMemo(
+    () => [...variantsOf.values()].flatMap((list) => rankedOf(list, rankedVariants) ?? []),
+    [variantsOf, rankedVariants],
+  );
+  const { layouts: variantLayouts, unreadable: variantUnreadable } = useLayoutDocs(
+    'variants',
+    rankedEntries,
+  );
+  const { compiled: variantCompiled, failed: variantUncompiled } = useMemo(
+    () => compileCustom(variantLayouts),
+    [variantLayouts],
+  );
 
   const { compiled: customCompiled, failed: customUncompiled } = useMemo(
     () => compileCustom(customLayouts),
@@ -554,11 +602,11 @@ export function LibraryView() {
       typedOnce.current.set(compiled, { off, typed: fresh });
       return fresh;
     };
-    return rankedLayouts(bundled, community, customCompiled, typed);
-  }, [bundled, community, customCompiled, without]);
+    return rankedLayouts(bundled, community, customCompiled, typed, variantCompiled);
+  }, [bundled, community, customCompiled, variantCompiled, without]);
 
   // Bundled, community and custom layouts are one list, ranked together.
-  const listed = useMemo(
+  const layoutsListed = useMemo(
     () =>
       listLayouts(bundled, community, {
         entries: custom.entries,
@@ -575,6 +623,27 @@ export function LibraryView() {
       customUnreadable,
       customCompiled,
       customUncompiled,
+    ],
+  );
+  // Each once, whatever variants it has: one of them ranked is shown in its layout's place.
+  const listed = useMemo(
+    () =>
+      withVariants(layoutsListed, {
+        of: variantsOf,
+        ranked: rankedVariants,
+        layouts: variantLayouts,
+        unreadable: variantUnreadable,
+        compiled: variantCompiled,
+        uncompiled: variantUncompiled,
+      }),
+    [
+      layoutsListed,
+      variantsOf,
+      rankedVariants,
+      variantLayouts,
+      variantUnreadable,
+      variantCompiled,
+      variantUncompiled,
     ],
   );
 
@@ -976,8 +1045,15 @@ export function LibraryView() {
         <div className="-mx-2 sm:mx-0 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {sorted.map((item) => (
             <LayoutCard
-              key={item.key}
+              // The card stays the layout's own whichever of its variants is ranked in its place.
+              key={item.base?.key ?? item.key}
               item={item}
+              onRank={(variant) =>
+                rankVariant(
+                  (item.variants ?? []).map((v) => v.id),
+                  variant,
+                )
+              }
               typed={ranked.get(item.key)}
               summary={summaries.get(item.key)}
               bands={bands}

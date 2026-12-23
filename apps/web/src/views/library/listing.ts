@@ -20,6 +20,7 @@ import {
 import { communityRef } from '../../community/ref.js';
 import { customRef } from '../../custom/ref.js';
 import type { SummaryEntry } from '../../engine/use-summaries.js';
+import { variantRef } from '../../variants/ref.js';
 
 /**
  * The Library's list, worked out from the layouts it has and the choices in Rank and filter: which
@@ -31,14 +32,19 @@ import type { SummaryEntry } from '../../engine/use-summaries.js';
 /** Where a listed layout comes from: it came with the app, from the community, or is the user's own. */
 export type Origin = 'bundled' | 'community' | 'custom';
 
-const KEY_PREFIX: Record<Origin, string> = { bundled: 'b', community: 'm', custom: 'c' };
+const KEY_PREFIX: Record<Origin | 'variant', string> = {
+  bundled: 'b',
+  community: 'm',
+  custom: 'c',
+  variant: 'v',
+};
 
 /**
  * What a layout's score is kept under, here and in this browser's memory of the last ranking:
- * `b:<id>` for a bundled layout, `m:<id>` for a community one, `c:<id>` for a custom one. The only
- * place that spells it.
+ * `b:<id>` for a bundled layout, `m:<id>` for a community one, `c:<id>` for a custom one, `v:<id>`
+ * for a variant. The only place that spells it.
  */
-export function listKey(origin: Origin, id: string): string {
+export function listKey(origin: Origin | 'variant', id: string): string {
   return `${KEY_PREFIX[origin]}:${id}`;
 }
 
@@ -107,25 +113,35 @@ export function rankedLayouts(
   community: readonly Source[],
   custom: ReadonlyMap<string, CompiledLayout>,
   typed: (compiled: CompiledLayout) => CompiledLayout,
+  variants: ReadonlyMap<string, CompiledLayout> = new Map(),
 ): Map<string, CompiledLayout> {
   const out = new Map<string, CompiledLayout>();
   for (const { id, compiled } of bundled) out.set(listKey('bundled', id), typed(compiled));
   for (const { id, compiled } of community) out.set(listKey('community', id), typed(compiled));
   for (const [id, compiled] of custom) out.set(listKey('custom', id), typed(compiled));
+  for (const [id, compiled] of variants) out.set(listKey('variant', id), typed(compiled));
   return out;
 }
 
-/** A layout as the list shows it, whether it came with the app, from the community, or is custom. */
+/**
+ * A layout as the list shows it, whether it came with the app, from the community, or is custom. With
+ * one of its variants ranked in its place (`base`), what is shown of it, scored and opened is that
+ * variant's; what it is, `custom`, `community` and `id`, is the layout's still.
+ */
 export interface Listed {
   /** What its score is kept under: see `listKey`. */
   key: string;
   name: string;
+  /** Its variants, by name; missing where it has none. */
+  variants?: readonly IndexEntry[];
+  /** The layout itself, where one of its variants is ranked in its place. */
+  base?: Listed;
   custom: boolean;
   /** Accepted into the Library from someone else, read from the `layerbench-data` branch. */
   community: boolean;
   /** The bundled or community id, or the id it is kept under. */
   id: string;
-  /** How a link names it: the bundled id, `community:<id>` or `custom:<id>`. */
+  /** How a link names it: the bundled id, `community:<id>`, `custom:<id>` or `variant:<id>`. */
   ref: string;
   /** Missing while a custom document is still being read, or if it will not parse. */
   layout: Layout | undefined;
@@ -219,16 +235,19 @@ function listSource({ id, layout, compiled }: Source, origin: 'bundled' | 'commu
   };
 }
 
-function listCustom(entry: IndexEntry, docs: CustomDocs): Listed {
+/** What is shown of a layout stored here, a custom one or a variant, as its index and documents have it. */
+type Shown = Omit<Listed, 'custom' | 'community' | 'id' | 'ref' | 'variants' | 'base'>;
+
+function shownFrom(
+  entry: IndexEntry,
+  docs: Omit<CustomDocs, 'entries'>,
+  origin: 'custom' | 'variant',
+): Shown {
   const layout = docs.layouts.get(entry.id);
   const compiled = docs.compiled.get(entry.id);
   return {
-    key: listKey('custom', entry.id),
+    key: listKey(origin, entry.id),
     name: entry.name,
-    custom: true,
-    community: false,
-    id: entry.id,
-    ref: customRef(entry.id),
     layout,
     unreadable: docs.unreadable.get(entry.id) ?? docs.uncompiled.get(entry.id),
     compiled,
@@ -244,6 +263,50 @@ function listCustom(entry: IndexEntry, docs: CustomDocs): Listed {
     languages: filterLanguages(layout),
     homeRow: compiled ? homeRowLetters(compiled) : undefined,
   };
+}
+
+function listCustom(entry: IndexEntry, docs: CustomDocs): Listed {
+  return {
+    ...shownFrom(entry, docs, 'custom'),
+    custom: true,
+    community: false,
+    id: entry.id,
+    ref: customRef(entry.id),
+  };
+}
+
+/** The variants kept here, and what reading and compiling those ranked gave. */
+export interface VariantDocs extends Omit<CustomDocs, 'entries'> {
+  /** Those of each layout, by how a link names the layout. */
+  of: ReadonlyMap<string, readonly IndexEntry[]>;
+  /** Those ranked, by id, the latest chosen last. */
+  ranked: readonly string[];
+}
+
+/** Which of a layout's variants is ranked in its place: the latest chosen of those there are. */
+export function rankedOf(
+  variants: readonly IndexEntry[],
+  ranked: readonly string[],
+): IndexEntry | null {
+  const id = ranked.findLast((r) => variants.some((v) => v.id === r));
+  return variants.find((v) => v.id === id) ?? null;
+}
+
+/**
+ * The list with each layout's variants known to it, and the one ranked, if any, shown in its place:
+ * still one of each layout, so what is counted does not change.
+ */
+export function withVariants(listed: readonly Listed[], docs: VariantDocs): Listed[] {
+  return listed.map((item) => {
+    const variants = docs.of.get(item.ref);
+    if (!variants) return item;
+    const ranked = rankedOf(variants, docs.ranked);
+    const base = { ...item, variants };
+    if (!ranked) return base;
+    const { custom, community, id } = item;
+    const ref = variantRef(ranked.id);
+    return { ...shownFrom(ranked, docs, 'variant'), custom, community, id, ref, variants, base };
+  });
 }
 
 /**
