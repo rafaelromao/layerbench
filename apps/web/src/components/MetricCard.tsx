@@ -2,6 +2,7 @@ import type { RuleItem, RuleResult, RuleSet } from '@layerbench/core';
 import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import type { HelpTopic } from '../guide/help.js';
 import { formatItem, formatValue, metricCode, qualityBorder } from './format.js';
+import { MetricHelp } from './MetricHelp.js';
 import { BandBadge, isHeadline } from './Metrics.js';
 import { RuleSources } from './RuleSources.js';
 
@@ -157,7 +158,7 @@ const onControl = (e: MouseEvent) =>
  * popup: the bars twice as tall, item labels in full, the text a size up.
  */
 export function MetricCard(props: MetricProps) {
-  const { result } = props;
+  const { result, ruleSet } = props;
   const dialog = useRef<HTMLDialogElement>(null);
   // The enlarged copy is drawn only while it is open, so the page holds each card once.
   const [open, setOpen] = useState(false);
@@ -169,6 +170,10 @@ export function MetricCard(props: MetricProps) {
     close.current?.focus();
   }, [open]);
   const titleId = `metric-${result.id}-enlarged-title`;
+  const [explaining, setExplaining] = useState(false);
+  // The rule the number is of, as its sources are found: where ids repeat, the last that is on.
+  const rule = ruleSet?.rules.findLast((r) => r.id === result.id && r.enabled !== false);
+  const onExplain = rule ? () => setExplaining(true) : undefined;
   return (
     <>
       {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: a click anywhere is a shortcut; the keyboard has the Enlarge button in the header. */}
@@ -180,7 +185,7 @@ export function MetricCard(props: MetricProps) {
         }}
       >
         <div className="card-body gap-3 p-4">
-          <MetricBody {...props} onEnlarge={() => setOpen(true)} />
+          <MetricBody {...props} onEnlarge={() => setOpen(true)} onExplain={onExplain} />
         </div>
       </section>
       <dialog
@@ -193,7 +198,7 @@ export function MetricCard(props: MetricProps) {
           <div
             className={`modal-box max-w-3xl border ${qualityBorder(result.band)} flex flex-col gap-4`}
           >
-            <MetricBody {...props} large titleId={titleId} />
+            <MetricBody {...props} large titleId={titleId} onExplain={onExplain} />
             <div className="modal-action mt-0">
               <button
                 ref={close}
@@ -210,8 +215,24 @@ export function MetricCard(props: MetricProps) {
           <button type="submit">close</button>
         </form>
       </dialog>
+      {/* Beside the card and its enlarged copy, not in either: React would pass a click in it on to
+          the card, which enlarges, and its closing on to the copy, which would empty. */}
+      {explaining && rule && ruleSet && (
+        <MetricHelp
+          name={nameOf(result)}
+          rule={rule}
+          ruleSet={ruleSet}
+          onClose={() => setExplaining(false)}
+        />
+      )}
     </>
   );
+}
+
+/** A metric's name as its card has it: its code, where it has one, before what it is called. */
+function nameOf({ id, label }: RuleResult): string {
+  const code = metricCode(id, label);
+  return code === null ? label : `${code} - ${label}`;
 }
 
 function MetricBody({
@@ -225,7 +246,14 @@ function MetricBody({
   large = false,
   titleId,
   onEnlarge,
-}: MetricProps & { large?: boolean; titleId?: string; onEnlarge?: () => void }) {
+  onExplain,
+}: MetricProps & {
+  large?: boolean;
+  titleId?: string;
+  onEnlarge?: () => void;
+  /** Opens what the card shows, in words; absent where there is no rule to read them from. */
+  onExplain?: () => void;
+}) {
   // A rule that breaks its number down by rows, columns or layers draws that, not its fingers.
   const bars = result.breakdown_by
     ? breakdownBars(result.breakdown, result.breakdown_by, layerNames)
@@ -254,6 +282,18 @@ function MetricBody({
             )}
             {result.label}
           </h3>
+          {onExplain && (
+            <button
+              type="button"
+              className="lb-help"
+              aria-haspopup="dialog"
+              aria-label={`About ${nameOf(result)}`}
+              title="What this card shows"
+              onClick={onExplain}
+            >
+              ?
+            </button>
+          )}
           {result.note && <p className={`${text} opacity-60`}>{result.note}</p>}
         </div>
         <div className="text-right shrink-0">
@@ -266,7 +306,7 @@ function MetricBody({
           <button
             type="button"
             className="btn btn-ghost btn-xs btn-square -mr-2 -mt-1 opacity-60"
-            aria-label={`Enlarge ${prefix ? `${prefix} ` : ''}${result.label}`}
+            aria-label={`Enlarge ${nameOf(result)}`}
             title="Enlarge"
             onClick={onEnlarge}
           >

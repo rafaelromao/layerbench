@@ -3,6 +3,7 @@ export * from './bands.js';
 export * from './catalog.js';
 export * from './effort.js';
 export * from './engine.js';
+export * from './explain.js';
 export * from './own-ids.js';
 export * from './parts.js';
 export * from './predicates.js';
