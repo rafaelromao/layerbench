@@ -1,6 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { showLayer, shownLayer } from '../test/layers.js';
 import { MemoryStorage } from '../test/memory-storage.js';
 import { RecordingClient } from '../test/recording-client.js';
@@ -157,5 +157,126 @@ describe('Swap, in Compare', () => {
       follows(places[x] as HTMLElement, places[y] as HTMLElement) ? -1 : 1,
     );
     expect(inOrder).toEqual(order);
+  });
+});
+
+const finger = (x: number, y = 10) => ({ clientX: x, clientY: y });
+
+/** A quick swipe of one finger over an element, by default to the left. */
+function swipe(el: Element, from = 300, to = 100): void {
+  fireEvent.touchStart(el, { touches: [finger(from)] });
+  fireEvent.touchEnd(el, { touches: [], changedTouches: [finger(to)] });
+}
+
+const card = (which: 'A' | 'B') => screen.getByRole('heading', { name: new RegExp(`^${which}: `) });
+const board = (which: 'A' | 'B') => document.getElementById(`kb-${which}`) as unknown as Element;
+
+describe('A swipe over the layouts, on a phone', () => {
+  beforeEach(() => setViewportWidth(412));
+
+  it('swaps the two, to the left or to the right, from any part of a card but its layers', async () => {
+    await compare('layout=qwerty&b=graphite');
+    swipe(card('A'));
+    expect(cards()).toEqual(['B: Graphite', 'A: Qwerty']);
+    expect(swapButton()).toHaveAttribute('aria-pressed', 'true');
+    swipe(card('A'), 100, 300);
+    expect(cards()).toEqual(['A: Qwerty', 'B: Graphite']);
+
+    swipe(screen.getAllByRole('button', { name: 'Summary' })[1] as HTMLElement);
+    expect(cards()).toEqual(['B: Graphite', 'A: Qwerty']);
+  });
+
+  it('swaps from the board of a layout with one layer, which has none to turn', async () => {
+    await compare('layout=qwerty&b=graphite');
+    swipe(board('A'));
+    expect(cards()).toEqual(['B: Graphite', 'A: Qwerty']);
+  });
+
+  it('turns the layers of a layout that has more, and never swaps from there', async () => {
+    await compare('layout=magic-romak&b=graphite');
+    const layers = ['Alpha 1', 'Alpha 2', 'Ç extension', 'Numbers', 'Symbols'];
+    // Past the first and the last layer there is nothing to turn to, and still no swap.
+    swipe(board('A'), 100, 300);
+    expect(shownLayer('Layers of A')).toBe('Alpha 1');
+    for (const next of [...layers.slice(1), 'Symbols']) {
+      swipe(board('A'));
+      await waitFor(() => expect(shownLayer('Layers of A')).toBe(next));
+    }
+    swipe(screen.getByRole('group', { name: 'Layers of A' }));
+    expect(shownLayer('Layers of A')).toBe('Symbols');
+    expect(cards()).toEqual(['A: Magic Romak', 'B: Graphite']);
+  });
+
+  it('is no tap, short move, vertical or slow one, nor a touch the browser took over', async () => {
+    await compare('layout=qwerty&b=graphite');
+    const on = card('A');
+    swipe(on, 200, 200);
+    swipe(on, 200, 170);
+    fireEvent.touchStart(on, { touches: [finger(200, 10)] });
+    fireEvent.touchEnd(on, { touches: [], changedTouches: [finger(120, 200)] });
+    fireEvent.touchStart(on, { touches: [finger(300)] });
+    fireEvent.touchCancel(on);
+    fireEvent.touchEnd(on, { touches: [], changedTouches: [finger(100)] });
+    // A trackpad in a narrow window scrolls sideways; it is no finger.
+    fireEvent.wheel(on, { deltaX: 80, deltaY: 0 });
+
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    fireEvent.touchStart(on, { touches: [finger(300)] });
+    clock.mockReturnValue(2500);
+    fireEvent.touchEnd(on, { touches: [], changedTouches: [finger(100)] });
+    clock.mockRestore();
+    expect(cards()).toEqual(['A: Qwerty', 'B: Graphite']);
+  });
+
+  it('is one finger: not one on each card, nor one beside a board that turns its layers', async () => {
+    await compare('layout=qwerty&b=magic-romak');
+    // Two fingers that move together, one on A and the other anywhere, and the order they lift in.
+    for (const other of [card('B'), board('B'), document.body]) {
+      for (const liftsFirst of ['A', 'other']) {
+        const on = card('A');
+        fireEvent.touchStart(on, { touches: [finger(300)] });
+        fireEvent.touchStart(other, { touches: [finger(300), finger(300, 400)] });
+        fireEvent.touchMove(on, { touches: [finger(100), finger(100, 400)] });
+        fireEvent.touchMove(other, { touches: [finger(100), finger(100, 400)] });
+        if (liftsFirst === 'A') {
+          fireEvent.touchEnd(on, { touches: [finger(100, 400)], changedTouches: [finger(100)] });
+          fireEvent.touchEnd(other, { touches: [], changedTouches: [finger(100, 400)] });
+        } else {
+          fireEvent.touchEnd(other, { touches: [finger(100)], changedTouches: [finger(100, 400)] });
+          fireEvent.touchEnd(on, { touches: [], changedTouches: [finger(100)] });
+        }
+        expect(cards()).toEqual(['A: Qwerty', 'B: Magic Romak']);
+      }
+    }
+    expect(shownLayer('Layers of B')).toBe('Alpha 1');
+  });
+
+  it('is not the finger that pans a board, nor one that pans a page zoomed in', async () => {
+    await compare('layout=qwerty&b=graphite');
+    const box = board('A').closest('.lb-board-scroll') as HTMLElement;
+    fireEvent.touchStart(board('A'), { touches: [finger(300)] });
+    fireEvent.scroll(box);
+    fireEvent.touchEnd(board('A'), { touches: [], changedTouches: [finger(100)] });
+    expect(cards()).toEqual(['A: Qwerty', 'B: Graphite']);
+
+    vi.stubGlobal('visualViewport', { scale: 2 });
+    swipe(card('A'));
+    vi.unstubAllGlobals();
+    expect(cards()).toEqual(['A: Qwerty', 'B: Graphite']);
+  });
+
+  it('is not one in a popup opened from a card', async () => {
+    const user = userEvent.setup();
+    await compare('layout=qwerty&b=t-34');
+    await user.click(await screen.findByRole('button', { name: /more combos on Base/ }));
+    swipe(within(screen.getByRole('dialog')).getAllByRole('figure')[0] as HTMLElement);
+    expect(cards()).toEqual(['A: Qwerty', 'B: T-34']);
+  });
+
+  it('does not swap at a desk, where the button does', async () => {
+    setViewportWidth(1024);
+    await compare('layout=qwerty&b=graphite');
+    swipe(card('A'));
+    expect(cards()).toEqual(['A: Qwerty', 'B: Graphite']);
   });
 });

@@ -86,7 +86,11 @@ export function Board({
   );
   const sides = layerShare !== undefined || anyApart;
   return (
-    <div className="flex flex-col gap-2 min-w-0">
+    <div
+      className="flex flex-col gap-2 min-w-0"
+      // For a page with a swipe of its own (Compare): here, one is for the layers.
+      data-turns-layers={compiled.layers.length > 1 || undefined}
+    >
       <div className="lb-board relative" {...swipe}>
         {/* The board pans inside its own box on a narrow screen. */}
         <div className="lb-board-scroll">

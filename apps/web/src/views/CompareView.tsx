@@ -23,6 +23,7 @@ import { LegendButton, type LegendEntry } from '../components/LegendDialog.js';
 import { BandBadge, isHeadline, SummaryStrip } from '../components/Metrics.js';
 import { PreviewBoard } from '../components/PreviewBoard.js';
 import { useMediaQuery, WIDE } from '../components/use-media-query.js';
+import { useSwipe } from '../components/use-swipe.js';
 import { isInlineRef } from '../contract/share-contract.js';
 import { useAnalysisClient } from '../engine/client-context.js';
 import {
@@ -95,6 +96,10 @@ function heatSource(
   if (settingsFailed || loaded.error || analysis.error !== null) return null;
   return analysis.report && analysis.answered === request ? analysis.report : undefined;
 }
+
+/** Whether a finger there turns the layers, is in a popup over the page, or pans a page zoomed in. */
+const notForSwap = (at: Element) =>
+  at.closest('[data-turns-layers], dialog') !== null || (window.visualViewport?.scale ?? 1) > 1.01;
 
 /** Changes which of the two cards is first, and says which way they are. */
 function SwapButton({
@@ -295,6 +300,8 @@ function ComparePage({ search }: { search: RawSearch }) {
   const [swapped, setSwapped] = useState(false);
   const swap = () => setSwapped((was) => !was);
   const wide = useMediaQuery(WIDE);
+  /** On a phone a finger swaps them too, either way, as there are only two. */
+  const swipe = useSwipe(swap, { ignores: notForSwap });
 
   const nameA = a.layout?.name ?? params.layoutRef;
   const nameB = b.layout?.name ?? refB;
@@ -558,7 +565,7 @@ function ComparePage({ search }: { search: RawSearch }) {
             {!wide && <SwapButton className="ml-auto min-h-6" swapped={swapped} onClick={swap} />}
           </div>
         </div>
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2" {...(wide ? {} : swipe)}>
           {(swapped ? [...sides].reverse() : sides).map(
             ([side, name, compiled, typed, report, heat, other, chosen, setLayer]) => {
               // A layer past the end, for a moment after the layout changes, is its base.
