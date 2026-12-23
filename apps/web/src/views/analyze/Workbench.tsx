@@ -40,7 +40,8 @@ import { describeKeys } from '../../components/format.js';
 import { HeatSelect } from '../../components/HeatSelect.js';
 import { HelpLink } from '../../components/HelpLink.js';
 import { comboPlace, type KeyboardHandle, typingCombos } from '../../components/Keyboard.js';
-import { type KeyItemSelection, KeyStats } from '../../components/KeyStats.js';
+import { KeyStats, type KeyStatsProps } from '../../components/KeyStats.js';
+import { KeyStatsButton } from '../../components/KeyStatsDialog.js';
 import { LanguageChips } from '../../components/LanguageChips.js';
 import { LegendButton } from '../../components/LegendDialog.js';
 import { MetricCard, SummaryStrip } from '../../components/Metrics.js';
@@ -161,7 +162,8 @@ export interface WorkbenchProps {
 
 /**
  * Analyze, with the layout open for editing: the board, the selected key's editor, its numbers
- * above the summary, the panels, and every number of the analysis, which follows each edit. A swap
+ * above the summary (in a popup on a phone), the panels, and every number of the analysis, which
+ * follows each edit. A swap
  * shows an estimate at once, re-scored from the tables already typed, until the layout as edited is
  * typed afresh.
  */
@@ -384,7 +386,7 @@ export function Workbench({
   // On a phone the tabs and the board fill the screen, so the editor of a key just selected opens
   // below it: bring it into view, as little as it takes. Undo and Redo bring the selection of a
   // snapshot back with its layout, and leave the page where it is: a tap on one in the Summary
-  // is no wish to be taken down to the editor.
+  // is no wish to be taken to the editor.
   const restoresSeen = useRef(state.restores);
   useEffect(() => {
     const restored = restoresSeen.current !== state.restores;
@@ -1169,26 +1171,26 @@ export function Workbench({
   const selectedPos =
     state.selected !== null ? (state.compiled.keyIndex.get(state.selected) ?? null) : null;
   const keyStats = useKeyStats(shown, selectedPos, state.layer);
-  const keyStatsView =
-    shown && state.selected !== null ? (
-      <KeyStats
-        compiled={state.compiled}
-        typed={typedCompiled}
-        report={shown}
-        keyId={state.selected}
-        layer={state.layer}
-        stats={keyStats.stats}
-        updating={keyStats.updating || provisional || stale}
-        onSelectItem={({ ruleId, item }: KeyItemSelection) => {
-          outlineItem(item);
-          // A pair ending on a layer key opens what that key was pressed for, as a card's does.
-          if (item.then?.length) {
-            const label = shown.results.find((r) => r.id === ruleId)?.label ?? ruleId;
-            setPressedFor({ rule: label, item });
-          }
-        }}
-      />
-    ) : null;
+  const keyStatsOf: KeyStatsProps | null =
+    shown && state.selected !== null
+      ? {
+          compiled: state.compiled,
+          typed: typedCompiled,
+          report: shown,
+          keyId: state.selected,
+          layer: state.layer,
+          stats: keyStats.stats,
+          updating: keyStats.updating || provisional || stale,
+          onSelectItem: ({ ruleId, item }) => {
+            outlineItem(item);
+            // A pair ending on a layer key opens what that key was pressed for, as a card's does.
+            if (item.then?.length) {
+              const label = shown.results.find((r) => r.id === ruleId)?.label ?? ruleId;
+              setPressedFor({ rule: label, item });
+            }
+          },
+        }
+      : null;
 
   // ------------------------------------------------------------------ the rest of the editor
 
@@ -1409,7 +1411,26 @@ export function Workbench({
           revealBoard={revealBoard}
         />
       ) : (
-        <KeyInspector state={state} send={send} focusKey={focusKey} revealBoard={revealBoard} />
+        <KeyInspector
+          state={state}
+          send={send}
+          focusKey={focusKey}
+          revealBoard={revealBoard}
+          metrics={
+            stacked &&
+            onBoard &&
+            keyStatsOf && (
+              <KeyStatsButton
+                {...keyStatsOf}
+                onSelectItem={(selection) => {
+                  keyStatsOf.onSelectItem?.(selection);
+                  // The outline is on the board, which the page may be scrolled past.
+                  revealBoard();
+                }}
+              />
+            )
+          }
+        />
       )}
     </div>
   );
@@ -1806,10 +1827,10 @@ export function Workbench({
 
       {showBoard && (
         <div className="min-w-0">
-          {/* The board's card first, with the board, the legend, the selected key's numbers and the
-          summary in it; then the selected key's editor, under the card on a phone (the page is
-          brought down to it) and beside it at a desk. The board scrolls with the page at every
-          width. */}
+          {/* At a desk, the board's card, with the board, the legend, the selected key's numbers and
+          the summary in it, and the selected key's editor beside it. On a phone the editor is in the
+          card, between the board and the summary (the page is brought down to it), and the key's
+          numbers are in a popup. The board scrolls with the page at every width. */}
           <div className={`lb-edit-grid ${state.selected ? 'lb-editing' : ''}`}>
             <div className="lb-edit-main">
               {showBoard && (
@@ -2003,7 +2024,7 @@ export function Workbench({
                     </Collapsible>
 
                     {/* The selected key's numbers, right above the layout's: what the key adds to them. */}
-                    {onBoard && keyStatsView && (
+                    {!stacked && onBoard && keyStatsOf && (
                       // Escape in the key's numbers does what it does in the editor itself.
                       <section
                         className="lb-edit-keynumbers card bg-base-100 border border-base-300 min-w-0"
@@ -2017,7 +2038,9 @@ export function Workbench({
                           focusKey(keyId);
                         }}
                       >
-                        <div className="card-body gap-2 p-3 sm:p-4 min-w-0">{keyStatsView}</div>
+                        <div className="card-body gap-2 p-3 sm:p-4 min-w-0">
+                          <KeyStats {...keyStatsOf} />
+                        </div>
                       </section>
                     )}
 

@@ -1,11 +1,14 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { useSession } from '../state/session.js';
 import {
   inspector,
   key,
   openComboEdit,
   openEdit,
+  openMagicRomak,
+  svgKey,
 } from '../test/analyze-editing.js';
 import { setPointerKind, setViewportWidth } from '../test/setup.js';
 
@@ -58,6 +61,120 @@ describe('Analyze on a phone, with a key selected', () => {
     await user.click(within(card()).getByRole('button', { name: 'Board' }));
     expect(boardArea()).not.toBeVisible();
     expect(editor).toBeVisible();
+  }, 60_000);
+
+  it("opens the key's numbers in a popup, by a button in its editor, and has none on the page", async () => {
+    // Folded at a desk, in this browser: the popup is not.
+    useSession.setState({ collapsedGroups: ['analyze.keyNumbers'] });
+    const user = userEvent.setup();
+    await openMagicRomak();
+    expect(screen.queryByRole('button', { name: 'Key metrics' })).toBeNull();
+    await user.click(svgKey('R0'));
+    const button = within(await inspector('R0')).getByRole('button', { name: 'Key metrics' });
+    expect(button).toHaveAttribute('aria-haspopup', 'dialog');
+    expect(screen.queryByRole('region', { name: 'Key numbers' })).toBeNull();
+    expect(screen.queryByRole('list', { name: /^Parts of / })).toBeNull();
+
+    await user.click(button);
+    const popup = await screen.findByRole('dialog', { name: /^Key metrics/ });
+    expect(within(popup).getByRole('heading', { name: /R0 on Alpha 1/ })).toBeInTheDocument();
+    expect(within(popup).getByText(/of the presses/)).toBeVisible();
+    expect(within(popup).getByRole('link', { name: /^Help on / })).toBeInTheDocument();
+    const parts = within(popup).getByRole('list', { name: 'Parts of R0 on Alpha 1' });
+    expect(within(parts).getByText('Effort')).toBeVisible();
+    expect(within(popup).getByRole('button', { name: /^Every number/ })).toBeInTheDocument();
+    expect(await within(popup).findByText('Pressed for:')).toBeVisible();
+
+    // Closed, the key is still being edited.
+    await user.click(within(popup).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: /^Key metrics/ })).toBeNull();
+    expect(await inspector('R0')).toBeInTheDocument();
+  }, 60_000);
+
+  it('has no button for the numbers of one key while several are selected', async () => {
+    const user = userEvent.setup();
+    await openEdit();
+    await user.click(key('Key LHM: d'));
+    expect(await screen.findByRole('button', { name: 'Key metrics' })).toBeInTheDocument();
+    await user.keyboard('{Shift>}');
+    await user.click(key('Key LHI: f'));
+    await user.keyboard('{/Shift}');
+    expect(await screen.findByRole('group', { name: 'Edit 2 keys' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Key metrics' })).toBeNull();
+  }, 60_000);
+
+  it('keeps the key selected when Escape is pressed in the popup', async () => {
+    const user = userEvent.setup();
+    await openEdit();
+    await user.click(key('Key LHM: d'));
+    await user.click(await screen.findByRole('button', { name: 'Key metrics' }));
+    const popup = await screen.findByRole('dialog', { name: /^Key metrics/ });
+    expect(within(popup).getByRole('button', { name: 'Close' })).toHaveFocus();
+    // The browser closes the dialog, which jsdom does not; the editor under it has an Escape of its
+    // own, which puts the key away, and must not hear this one.
+    await user.keyboard('{Escape}');
+    expect(await inspector('LHM')).toBeInTheDocument();
+  }, 60_000);
+
+  it('stays open under the board of what a layer key was pressed for', async () => {
+    const user = userEvent.setup();
+    await openMagicRomak();
+    await user.click(svgKey('R0'));
+    await user.click(await screen.findByRole('button', { name: 'Key metrics' }));
+    const popup = await screen.findByRole('dialog', { name: /^Key metrics/ });
+    await user.click(await within(popup).findByRole('button', { name: / board$/ }));
+    const next = await screen.findByRole('dialog', { name: /pressed for/ });
+    await user.click(within(next).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: /pressed for/ })).toBeNull();
+    expect(screen.getByRole('dialog', { name: /^Key metrics/ })).toBeInTheDocument();
+  }, 60_000);
+
+  it('closes for an n-gram tapped in it, outlined on the board, which comes into view', async () => {
+    const user = userEvent.setup();
+    await openEdit();
+    await user.click(key('Key LHM: d'));
+    await user.click(await screen.findByRole('button', { name: 'Key metrics' }));
+    const popup = await screen.findByRole('dialog', { name: /^Key metrics/ });
+    const parts = within(popup).getByRole('list', { name: /^Parts of LHM on / });
+    await user.click((await within(parts).findAllByRole('button', { expanded: false }))[0]);
+    const ngram = within(within(parts).getByRole('list', { name: / through LHM on / }))
+      .getAllByRole('button')
+      .find((b) => !b.hasAttribute('aria-haspopup')) as HTMLElement;
+    const outlined = () => document.querySelectorAll('#kb-analyze .lb-key-highlight').length;
+    expect(outlined()).toBe(0);
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    onTestFinished(() => scrolled.mockRestore());
+
+    await user.click(ngram);
+    expect(screen.queryByRole('dialog', { name: /^Key metrics/ })).toBeNull();
+    expect(outlined()).toBeGreaterThan(0);
+    expect(scrolled.mock.contexts.at(-1)).toBe(boardArea());
+    expect(await inspector('LHM')).toBeInTheDocument();
+  }, 60_000);
+
+  it('opens what a layer key was pressed for from a pair in the popup, in its place', async () => {
+    const user = userEvent.setup();
+    await openMagicRomak();
+    await user.click(svgKey('R0'));
+    await user.click(await screen.findByRole('button', { name: 'Key metrics' }));
+    const popup = await screen.findByRole('dialog', { name: /^Key metrics/ });
+    await user.click(within(popup).getByRole('button', { name: /^Every number/ }));
+    const parts = within(popup).getByRole('list', { name: /^Parts of R0 on / });
+    await within(parts).findAllByRole('button', { expanded: false });
+    let pair: HTMLElement | undefined;
+    for (const part of within(parts).getAllByRole('button', { expanded: false })) {
+      await user.click(part);
+      pair = within(parts)
+        .queryAllByRole('list', { name: / through / })
+        .flatMap((list) => within(list).queryAllByRole('button'))
+        .find((b) => b.getAttribute('aria-haspopup') === 'dialog');
+      if (pair) break;
+    }
+    expect(pair, 'a pair that ends on the layer key').toBeDefined();
+    await user.click(pair as HTMLElement);
+    expect(screen.queryByRole('dialog', { name: /^Key metrics/ })).toBeNull();
+    const breakdown = screen.getByRole('dialog', { name: new RegExp(`^${pair?.textContent}`) });
+    expect(within(breakdown).getByRole('list', { name: 'Keys pressed next' })).toBeInTheDocument();
   }, 60_000);
 });
 

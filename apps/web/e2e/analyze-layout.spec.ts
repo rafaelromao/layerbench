@@ -330,10 +330,6 @@ test.describe('on a phone', () => {
     await expect(inspector).toBeVisible();
     expect(await overflow(page)).toBeLessThanOrEqual(0);
     expect(await smallTargets(page, '.lb-inspector')).toEqual([]);
-    // The key's numbers, in their own section in the board's card, are tapped as much.
-    await expect(page.getByRole('region', { name: 'Key numbers' })).toBeVisible();
-    expect(await smallTargets(page, '.lb-edit-keynumbers')).toEqual([]);
-
     // The kind tiles are what a finger reaches for first, so they get the full 44px.
     for (const tile of await inspector.locator('.lb-kind-tile').all()) {
       expect((await tile.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
@@ -380,12 +376,107 @@ test.describe('on a phone', () => {
     expect(gaps.underBoard).toBeGreaterThanOrEqual(0);
     expect(gaps.overSummary).toBeGreaterThanOrEqual(0);
 
+    // The page stops with the editor's top, which names the key and closes it, clear of the header.
+    const close = inspector.getByRole('button', { name: 'Close the key editor' });
+    await expect
+      .poll(async () => {
+        const header = await page.locator('header.sticky').first().boundingBox();
+        const top = await close.boundingBox();
+        return header && top ? top.y - (header.y + header.height) : Number.NaN;
+      })
+      .toBeGreaterThanOrEqual(0);
+    await expect(close).toBeInViewport({ ratio: 1 });
+
     // The board is not pinned, which on a phone would take most of the screen: scrolled far enough
     // down, it is gone, and the inspector has the room.
     await page.evaluate(() => window.scrollBy(0, 2000));
     await page.waitForTimeout(200);
     const board = await page.locator('.lb-board-area').boundingBox();
     expect((board?.y ?? 0) + (board?.height ?? 0)).toBeLessThanOrEqual(0);
+  });
+
+  test("the key's metrics are a popup that fits the smallest screen, and closes back to its button", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openEdit(page);
+    await page.getByRole('button', { name: /^Key LHI:/ }).tap();
+    const inspector = page.getByRole('group', { name: 'Edit LHI' });
+    const button = inspector.getByRole('button', { name: 'Key metrics' });
+    const popup = page.getByRole('dialog', { name: /^Key metrics/ });
+    await expect(page.getByRole('region', { name: 'Key numbers' })).toHaveCount(0);
+
+    await button.tap();
+    await expect(popup).toBeVisible();
+    // Its numbers open their lists once the worker has made them: each is then a target too.
+    const parts = popup.getByRole('list', { name: /^Parts of LHI on / });
+    await expect(parts.getByRole('button').first()).toBeVisible();
+    await parts.getByRole('button').first().tap();
+    const box = await popup.locator('.modal-box').boundingBox();
+    expect(box).not.toBeNull();
+    if (box) {
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(320);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(568);
+    }
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    expect(await smallTargets(page, 'dialog[open] .modal-box')).toEqual([]);
+    // Close stays in sight, however long the list: the numbers scroll, not the popup.
+    const close = popup.getByRole('button', { name: 'Close', exact: true });
+    await popup.getByRole('button', { name: /^Every number/ }).tap();
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await close.tap();
+
+    // Each way out leaves the key selected and focus on the button.
+    for (const leave of [
+      () => close.tap(),
+      () => page.keyboard.press('Escape'),
+      () => page.touchscreen.tap(160, 8),
+    ]) {
+      await expect(popup).toHaveCount(0);
+      await expect(button).toBeFocused();
+      await expect(inspector).toBeVisible();
+      await button.tap();
+      await expect(popup).toBeVisible();
+      await leave();
+    }
+    await expect(popup).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await expect(inspector).toBeVisible();
+  });
+
+  test("an n-gram tapped in the key's metrics is outlined on the board, all in view", async ({
+    page,
+  }) => {
+    await openEdit(page);
+    await page.getByRole('button', { name: /^Key LHI:/ }).tap();
+    await page.getByRole('button', { name: 'Key metrics' }).tap();
+    const popup = page.getByRole('dialog', { name: /^Key metrics/ });
+    await popup
+      .getByRole('list', { name: /^Parts of LHI on / })
+      .getByRole('button')
+      .first()
+      .tap();
+    await popup
+      .getByRole('list', { name: / through LHI on / })
+      .locator('button:not([aria-haspopup])')
+      .first()
+      .tap();
+    await expect(popup).toHaveCount(0);
+    await expect(page.locator('#kb-analyze .lb-key-highlight').first()).toBeVisible();
+    await expectBoardWhole(page);
+  });
+
+  test("the key's metrics show the button for the rest of them, unscrolled, on a common phone", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 760 });
+    await openEdit(page);
+    await page.getByRole('button', { name: /^Key LHI:/ }).tap();
+    await page.getByRole('button', { name: 'Key metrics' }).tap();
+    const popup = page.getByRole('dialog', { name: /^Key metrics/ });
+    await expect(popup.getByRole('button', { name: /^Every number/ })).toBeInViewport({ ratio: 1 });
   });
 
   test('a move puts the selection away and brings the board back, focused on the key it landed on', async ({
