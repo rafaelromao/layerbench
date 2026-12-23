@@ -92,6 +92,14 @@ navigator. The colours wait until both layouts are scored, as the scale is of th
 while either is scored anew, after another layout or other settings are picked.
 A layout that could not be scored stays plain, and says so, while the other is coloured on its own.
 
+**Swap**, beside **Export** above the boards, shows Layout B before Layout A, and pressed again puts
+them back. On a phone, where the two are one under the other, it is under **Export**, and a quick swipe
+to the left or the right over either layout does the same, so the two can be looked at in turn in one
+place. A layout with more than one layer keeps the swipe on its board for turning them, and a board
+wider than the screen pans first. Only the order changes: A and B stay with their layouts, and so do
+the pickers and the numbers. A link and an exported image have A first either way, and the page opens
+with A first.
+
 **Heatmaps**, the button beside **Sort by**, colours the keys of every card's board by [heat](#heat),
 as Analyze does. It is off until you press it, and this browser remembers whether it is on. While
 it is, **Heat** beside it chooses what the colour measures, the same five choices as in Analyze, and a

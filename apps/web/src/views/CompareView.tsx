@@ -22,6 +22,8 @@ import { LanguageChips } from '../components/LanguageChips.js';
 import { LegendButton, type LegendEntry } from '../components/LegendDialog.js';
 import { BandBadge, isHeadline, SummaryStrip } from '../components/Metrics.js';
 import { PreviewBoard } from '../components/PreviewBoard.js';
+import { useMediaQuery, WIDE } from '../components/use-media-query.js';
+import { useSwipe } from '../components/use-swipe.js';
 import { isInlineRef } from '../contract/share-contract.js';
 import { useAnalysisClient } from '../engine/client-context.js';
 import {
@@ -93,6 +95,48 @@ function heatSource(
 ): ReportDTO | null | undefined {
   if (settingsFailed || loaded.error || analysis.error !== null) return null;
   return analysis.report && analysis.answered === request ? analysis.report : undefined;
+}
+
+/** Whether a finger there turns the layers, is in a popup over the page, or pans a page zoomed in. */
+const notForSwap = (at: Element) =>
+  at.closest('[data-turns-layers], dialog') !== null || (window.visualViewport?.scale ?? 1) > 1.01;
+
+/**
+ * Keep the page where it is scrolled while the cards trade places. A browser keeps what is in view in
+ * place when the page changes above it, and would scroll after the card to its new one.
+ */
+function stayScrolled() {
+  const { style } = document.documentElement;
+  style.overflowAnchor = 'none';
+  // Until the frame after the one that draws the change.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      style.overflowAnchor = '';
+    }),
+  );
+}
+
+/** Changes which of the two cards is first, and says which way they are. */
+function SwapButton({
+  swapped,
+  onClick,
+  className,
+}: {
+  swapped: boolean;
+  onClick: () => void;
+  className: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={`btn btn-xs btn-outline shrink-0 ${className}`}
+      aria-pressed={swapped}
+      title={`Show Layout ${swapped ? 'A' : 'B'} first`}
+      onClick={onClick}
+    >
+      Swap
+    </button>
+  );
 }
 
 export function CompareView() {
@@ -264,6 +308,19 @@ function ComparePage({ search }: { search: RawSearch }) {
     return expandPositions(report, keys);
   };
 
+  /**
+   * Whether Layout B is drawn before Layout A. It is the order of the two cards and nothing more: A
+   * and B stay with their layouts, so the address, Share and Export are the same either way.
+   */
+  const [swapped, setSwapped] = useState(false);
+  const swap = () => {
+    stayScrolled();
+    setSwapped((was) => !was);
+  };
+  const wide = useMediaQuery(WIDE);
+  /** On a phone a finger swaps them too, either way, as there are only two. */
+  const swipe = useSwipe(swap, { ignores: notForSwap });
+
   const nameA = a.layout?.name ?? params.layoutRef;
   const nameB = b.layout?.name ?? refB;
   // A layout carried whole that is a custom one or a variant here, as saved, is picked as that one;
@@ -380,6 +437,11 @@ function ComparePage({ search }: { search: RawSearch }) {
         ]
       : [],
   );
+
+  const sides = [
+    ['A', nameA, a.compiled, typedA, analysisA.report, heatA, heatB, layerA, setLayerA],
+    ['B', nameB, b.compiled, typedB, analysisB.report, heatB, heatA, layerB, setLayerB],
+  ] as const;
 
   return (
     <div className="space-y-4">
@@ -501,92 +563,97 @@ function ComparePage({ search }: { search: RawSearch }) {
               onChange={(heat) => setParams({ heat })}
             />
             <HelpLink help={HELP.heat} />
+            {wide && <SwapButton className="ml-auto" swapped={swapped} onClick={swap} />}
             <ExportImageButton
-              className="ml-auto"
+              className={wide ? '' : 'ml-auto'}
               blocked={exportBlocked}
               onClick={exportImage}
               what="both layouts’ boards"
             />
           </div>
-          {/* The scale is of both only while neither side has failed. */}
-          <HeatLegend
-            mode={params.heat}
-            fallback={heatFallback}
-            both={heatA !== null && heatB !== null}
-          />
+          <div className="flex items-center gap-2">
+            {/* The scale is of both only while neither side has failed. */}
+            <HeatLegend
+              mode={params.heat}
+              fallback={heatFallback}
+              both={heatA !== null && heatB !== null}
+            />
+            {/* Under Export on a phone, and at least 24px high, which Export is not with a mouse. */}
+            {!wide && <SwapButton className="ml-auto min-h-6" swapped={swapped} onClick={swap} />}
+          </div>
         </div>
-        <div className="grid gap-4 md:grid-cols-2">
-          {(
-            [
-              ['A', nameA, a.compiled, typedA, analysisA.report, heatA, heatB, layerA, setLayerA],
-              ['B', nameB, b.compiled, typedB, analysisB.report, heatB, heatA, layerB, setLayerB],
-            ] as const
-          ).map(([side, name, compiled, typed, report, heat, other, chosen, setLayer]) => {
-            // A layer past the end, for a moment after the layout changes, is its base.
-            const layer = compiled && chosen < compiled.layers.length ? chosen : 0;
-            const scored = heatSettled && heat ? heat : null;
-            const colours = scored ? heatMap(scored, params.heat, layer, heatTop) : undefined;
-            // What is really drawn: a rule set without the rule the mode asks for draws usage.
-            const drawn = heat ? HEAT_LABELS[effectiveHeat(heat, params.heat)] : undefined;
-            return (
-              <section key={side} className="card bg-base-100 border border-base-300 min-w-0">
-                <div className="card-body gap-3 p-4">
-                  <h2 className="font-semibold text-sm">
-                    {side}: {name}
-                  </h2>
-                  {compiled && (
-                    <div className="min-w-0">
-                      <PreviewBoard
-                        id={`kb-${side}`}
-                        // The list of numbered keys is the Legend, a popup over the page.
-                        legend={false}
-                        // The keys as written and the combos as typed, as Analyze draws them.
-                        compiled={compiled}
-                        typed={typed}
-                        layer={layer}
-                        onLayer={setLayer}
-                        highlight={highlightFor(report)}
-                        label={`Layers of ${side}`}
-                        heat={colours}
-                        heatName={colours ? drawn : undefined}
-                        // Room for it from the start: the arrows stay put when the score comes in.
-                        layerShare={scored ? layerShare(scored, layer) : null}
-                        // Why the board is plain, right under it.
-                        note={
-                          <HeatNote
-                            pending={!heatSettled && heat !== null}
-                            failed={heat === null}
-                            bare={colours !== undefined && Object.keys(colours).length === 0}
-                            drawn={drawn}
-                            // A scale of its own where the other side failed.
-                            both={other !== null}
-                          />
-                        }
-                      />
-                    </div>
-                  )}
-                  <Collapsible id="compare.summary" title="Summary">
-                    <div className="flex flex-col gap-3">
-                      {/* A chip puts both sides on its language's text: they are compared on one. */}
-                      <LanguageChips
-                        coverage={side === 'A' ? languagesA : languagesB}
-                        text={params}
-                        onText={(corpus) => setParams({ corpus, corpus2: null })}
-                      />
-                      {report ? (
-                        <SummaryStrip results={report.results} ruler={ruler} />
-                      ) : settings.status === 'failed' ? null : (
-                        <div className="flex items-center gap-2 py-4">
-                          <span className="loading loading-dots loading-xs" />
-                          <span className="text-sm opacity-70">analyzing…</span>
-                        </div>
-                      )}
-                    </div>
-                  </Collapsible>
-                </div>
-              </section>
-            );
-          })}
+        <div
+          className={`grid gap-4 md:grid-cols-2 ${wide ? '' : 'lb-swipe-swaps'}`}
+          {...(wide ? {} : swipe)}
+        >
+          {(swapped ? [...sides].reverse() : sides).map(
+            ([side, name, compiled, typed, report, heat, other, chosen, setLayer]) => {
+              // A layer past the end, for a moment after the layout changes, is its base.
+              const layer = compiled && chosen < compiled.layers.length ? chosen : 0;
+              const scored = heatSettled && heat ? heat : null;
+              const colours = scored ? heatMap(scored, params.heat, layer, heatTop) : undefined;
+              // What is really drawn: a rule set without the rule the mode asks for draws usage.
+              const drawn = heat ? HEAT_LABELS[effectiveHeat(heat, params.heat)] : undefined;
+              return (
+                <section key={side} className="card bg-base-100 border border-base-300 min-w-0">
+                  <div className="card-body gap-3 p-4">
+                    <h2 className="font-semibold text-sm">
+                      {side}: {name}
+                    </h2>
+                    {compiled && (
+                      <div className="min-w-0">
+                        <PreviewBoard
+                          id={`kb-${side}`}
+                          // The list of numbered keys is the Legend, a popup over the page.
+                          legend={false}
+                          // The keys as written and the combos as typed, as Analyze draws them.
+                          compiled={compiled}
+                          typed={typed}
+                          layer={layer}
+                          onLayer={setLayer}
+                          highlight={highlightFor(report)}
+                          label={`Layers of ${side}`}
+                          heat={colours}
+                          heatName={colours ? drawn : undefined}
+                          // Room for it from the start: the arrows stay put when the score comes in.
+                          layerShare={scored ? layerShare(scored, layer) : null}
+                          // Why the board is plain, right under it.
+                          note={
+                            <HeatNote
+                              pending={!heatSettled && heat !== null}
+                              failed={heat === null}
+                              bare={colours !== undefined && Object.keys(colours).length === 0}
+                              drawn={drawn}
+                              // A scale of its own where the other side failed.
+                              both={other !== null}
+                            />
+                          }
+                        />
+                      </div>
+                    )}
+                    <Collapsible id="compare.summary" title="Summary">
+                      <div className="flex flex-col gap-3">
+                        {/* A chip puts both sides on its language's text: they are compared on one. */}
+                        <LanguageChips
+                          coverage={side === 'A' ? languagesA : languagesB}
+                          text={params}
+                          onText={(corpus) => setParams({ corpus, corpus2: null })}
+                        />
+                        {report ? (
+                          <SummaryStrip results={report.results} ruler={ruler} />
+                        ) : settings.status === 'failed' ? null : (
+                          <div className="flex items-center gap-2 py-4">
+                            <span className="loading loading-dots loading-xs" />
+                            <span className="text-sm opacity-70">analyzing…</span>
+                          </div>
+                        )}
+                      </div>
+                    </Collapsible>
+                  </div>
+                </section>
+              );
+            },
+          )}
         </div>
       </Collapsible>
 

@@ -902,6 +902,18 @@ button.lb-combo-apart:focus-visible {
   }
 }
 
+/*
+ * Compare's cards on a phone, where a finger swiped sideways swaps the two. Chrome takes a swipe to
+ * the right for Back too, unless the page says it is its own. A board cannot say it for itself: one
+ * with nothing to pan stops the page from being asked, and Chrome goes back.
+ */
+:root:has(.lb-swipe-swaps) {
+  overscroll-behavior-x: contain;
+}
+.lb-swipe-swaps .lb-board-scroll {
+  overscroll-behavior-x: auto;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lb-key-cap {
     transition: none;

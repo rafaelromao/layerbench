@@ -2,14 +2,13 @@ import type { LayerColor } from '@layerbench/core';
 import {
   type KeyboardEvent,
   type PointerEvent,
-  type TouchEvent,
   useEffect,
   useRef,
   useState,
   type WheelEvent,
 } from 'react';
 import { layerColourOf } from './layer-colour.js';
-import { TOUCH_HOLD_MS } from './use-key-drag.js';
+import { useSwipe } from './use-swipe.js';
 
 export interface NavLayer {
   idx: number;
@@ -209,33 +208,15 @@ export function LayerNav({
   );
 }
 
-/** How far a finger must travel sideways, and how much more than it travels up or down. */
-const SWIPE_MIN_PX = 48;
-const SWIPE_STRAIGHTNESS = 1.5;
-/** A swipe is quick; a finger resting longer on a key is on its way to dragging it. */
-const SWIPE_MAX_MS = 800;
 /** Wheel events this close together are one trackpad swipe, inertia and all. */
 const WHEEL_GESTURE_GAP_MS = 200;
 const WHEEL_MIN_PX = 30;
 
-/** The boxes between a touch and the element holding the board that scroll sideways, as they stand. */
-function scrollBoxes(from: EventTarget, root: Element): [Element, number][] {
-  const boxes: [Element, number][] = [];
-  for (let el = from instanceof Element ? from : null; el; el = el.parentElement) {
-    if (el.scrollWidth > el.clientWidth && /auto|scroll/.test(getComputedStyle(el).overflowX)) {
-      boxes.push([el, el.scrollLeft]);
-    }
-    if (el === root) break;
-  }
-  return boxes;
-}
-
 /**
  * Props for the element holding a board, so a swipe on it changes layer: a quick horizontal swipe
- * of a finger, or a sideways scroll on a trackpad. A finger that rests on a key first is dragging
- * it, and a gesture that panned or scrolled the board is not a swipe (so on a board wider than the
- * screen, the finger pans first and only a swipe from the edge turns the layer); vertical scrolling is
- * never touched. Touch events are only listened to, so the page scrolls and the board pans as ever.
+ * of a finger (`useSwipe`), or a sideways scroll on a trackpad. A finger that rests on a key first
+ * is dragging it, and one that panned the board is not swiping, so on a board wider than the screen
+ * only a swipe from its edge turns the layer. Vertical scrolling is never touched.
  */
 export function useLayerSwipe(
   layers: readonly { idx: number }[],
@@ -244,14 +225,6 @@ export function useLayerSwipe(
   /** Whether a finger resting on a key drags it, which a swipe starting on a key must not be. */
   draggable = false,
 ) {
-  const start = useRef<{
-    x: number;
-    y: number;
-    at: number;
-    onKey: boolean;
-    boxes: [Element, number][];
-  } | null>(null);
-  const scrolled = useRef(false);
   const lastWheel = useRef(Number.NEGATIVE_INFINITY);
   const found = layers.findIndex((l) => l.idx === active);
   const at = found < 0 ? 0 : found;
@@ -260,44 +233,10 @@ export function useLayerSwipe(
     const next = layers[at + delta];
     if (next) onSelect(next.idx);
   };
+  const swipe = useSwipe(step, { draggable });
 
   return {
-    onTouchStart(e: TouchEvent<HTMLElement>) {
-      const t = e.touches[0];
-      // A second finger makes it a pinch, or a pan with two.
-      if (e.touches.length !== 1 || !t) {
-        start.current = null;
-        return;
-      }
-      scrolled.current = false;
-      start.current = {
-        x: t.clientX,
-        y: t.clientY,
-        at: performance.now(),
-        onKey: draggable && e.target instanceof Element && e.target.closest('g[data-key]') !== null,
-        boxes: scrollBoxes(e.target, e.currentTarget),
-      };
-    },
-    onTouchEnd(e: TouchEvent<HTMLElement>) {
-      const s = start.current;
-      start.current = null;
-      const t = e.changedTouches[0];
-      // A box that panned under the finger was the finger's work, not a swipe.
-      if (!s || !t || scrolled.current || s.boxes.some(([box, left]) => box.scrollLeft !== left)) {
-        return;
-      }
-      const dx = t.clientX - s.x;
-      const dy = t.clientY - s.y;
-      if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < SWIPE_STRAIGHTNESS * Math.abs(dy)) return;
-      if (performance.now() - s.at > (s.onKey ? TOUCH_HOLD_MS : SWIPE_MAX_MS)) return;
-      step(dx < 0 ? 1 : -1);
-    },
-    onTouchCancel() {
-      start.current = null;
-    },
-    onScrollCapture() {
-      scrolled.current = true;
-    },
+    ...swipe,
     onWheel(e: WheelEvent<HTMLElement>) {
       if (Math.abs(e.deltaX) < WHEEL_MIN_PX || Math.abs(e.deltaX) < Math.abs(e.deltaY)) return;
       const now = performance.now();

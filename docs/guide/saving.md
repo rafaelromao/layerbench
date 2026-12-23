@@ -476,7 +476,7 @@ here until you sign in again. What you save while signed out is sent when you si
 ## Sharing a link
 
 **Share link** in **Analyze** or **Compare** shares layouts, and nothing else: the layout (or the
-two, in the order you see them in **Compare**), its contents if it is custom or edited, and the
+two of **Compare**, A then B, swapped or not), its contents if it is custom or edited, and the
 layer each is showing. It never carries the text, the rule set, the sample size, the case, the
 space, the heat or any switch. Whoever opens the link looks at your layouts on their own settings,
 or on the defaults if they have none, and may see different numbers than you do; send them the
@@ -520,7 +520,7 @@ exactly as you shared them: their contents, their order and the layer each shows
 **Share link** and **Export** make a short link the same way, and share what they make. A short
 link made in one is the link the other shows for the same view, with no second link made and none
 more counted against your ten a day (UTC), for as long as the page stays open. A change to a layout's
-contents, the order of the two in **Compare** or a layer is another view and needs a link of its
+contents, which of the two is A in **Compare** or a layer is another view and needs a link of its
 own; the settings you are looking at, and how an image looks, are not part of a view and never make a
 new one. If the answer to a request is lost, the button says **Retry** and sends the same request
 again, so one press can never make two links, even after you reload the page; **Abandon previous
