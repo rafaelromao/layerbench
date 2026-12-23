@@ -2,11 +2,11 @@ import type { StorageAdapter } from '@layerbench/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setCommunitySource } from '../community/community.js';
+import { setCommunitySource, useCommunity } from '../community/community.js';
 import { bar, carried, freshStorage, key, seed } from '../test/analyze-editing.js';
 import { branchWith, communityDoc } from '../test/community.js';
 import { opened, session } from '../test/layout-session.js';
-import { renderRoute } from '../test/render.js';
+import { openSettings, renderRoute } from '../test/render.js';
 import { seedVariant } from '../test/variants.js';
 import { moveVariants } from '../variants/variants.js';
 
@@ -107,13 +107,15 @@ describe('Compare on a variant in Analyze', () => {
   }, 60_000);
 
   it('opens it beside the community layout its base was proposed as, merged since', async () => {
-    // The community has it only once Analyze has read the list: Compare must have it read again.
-    setCommunitySource(branchWith());
+    // Accepted only after this tab has read the community's list, which it does once a load.
+    let branch = branchWith();
+    setCommunitySource((file) => branch(file));
     const storage = freshStorage();
     await seed(storage, 'colemak', 'mine', { name: 'Mine' });
     await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
     const { user } = await analyze('variant:v', storage);
-    setCommunitySource(branchWith(communityDoc('breeze', 'Breeze')));
+    await waitFor(() => expect(useCommunity.getState().status).toBe('read'));
+    branch = branchWith(communityDoc('breeze', 'Breeze'));
     await moveVariants(storage, 'custom:mine', 'community:breeze');
     await storage.delete('layouts', 'mine');
     await user.click(compare());
@@ -121,6 +123,7 @@ describe('Compare on a variant in Analyze', () => {
   }, 60_000);
 
   it.each([
+    ['a layout that comes with the app', 'colemak', 'colemak'],
     ['a community layout', 'community:breeze', 'community:breeze'],
     ['a community layout that comes with the app now', 'community:colemak', 'colemak'],
   ])(
@@ -162,32 +165,78 @@ describe('Compare on a variant in Analyze', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   }, 60_000);
 
-  it('opens nothing where Back was pressed while its base was looked up', async () => {
+  it('opens it beside the base it had when opened where storage gives no list', async () => {
     const storage = freshStorage();
     await seed(storage, 'colemak', 'mine', { name: 'Mine' });
     await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
-    const on = (ref: string) => `/analyze?layout=${ref}&corpus=en-general&sample=1000`;
-    const { user, back, currentPath, currentSearch } = await analyze('variant:v', storage, [
-      on('dvorak'),
-      on('variant%3Av'),
-    ]);
+    const { user } = await analyze('variant:v', storage);
+    await within(bar()).findByRole('option', { name: 'Looser (of Mine)' });
+    vi.spyOn(storage, 'list')
+      .mockRejectedValueOnce(new Error('no list'))
+      .mockRejectedValueOnce(new Error('no list'));
+    await user.click(compare());
+    expect(await compared()).toEqual({ a: 'variant:v', b: 'custom:mine' });
+  }, 60_000);
+
+  /** Storage that answers no list from now on until it is told to: what tells it. */
+  function holdLists(storage: StorageAdapter): () => void {
     let release = () => {};
     const held = new Promise<void>((resolve) => {
       release = resolve;
     });
     const listed = storage.list.bind(storage);
-    const list = vi.spyOn(storage, 'list').mockImplementation(async (collection) => {
+    vi.spyOn(storage, 'list').mockImplementation(async (collection) => {
       await held;
       return listed(collection);
     });
+    return release;
+  }
+
+  it('opens it with an edit made while its base was looked up', async () => {
+    const storage = freshStorage();
+    await seed(storage, 'colemak', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    const { user, currentPath, currentSearch } = await analyze('variant:v', storage);
+    const release = holdLists(storage);
     await user.click(compare());
-    expect(list).toHaveBeenCalled();
-    back();
-    await waitFor(() => expect(new URLSearchParams(currentSearch()).get('layout')).toBe('dvorak'));
-    release();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    key('Key LHM: d').focus();
+    await user.keyboard('ç{Enter}');
+    await screen.findByText('unsaved');
     expect(currentPath()).toBe('/analyze');
+    release();
+    expect((await compared()).b).toBe('custom:mine');
+    expect(JSON.stringify(await carried(currentSearch()))).toContain('ç');
   }, 60_000);
+
+  it.each(['Back was pressed', 'another text was chosen'])(
+    'opens nothing where %s while its base was looked up',
+    async (what) => {
+      const storage = freshStorage();
+      await seed(storage, 'colemak', 'mine', { name: 'Mine' });
+      await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+      const on = (ref: string) => `/analyze?layout=${ref}&corpus=en-general&sample=1000`;
+      const { user, back, currentPath, currentSearch } = await analyze('variant:v', storage, [
+        on('dvorak'),
+        on('variant%3Av'),
+      ]);
+      const now = () => new URLSearchParams(currentSearch());
+      const release = holdLists(storage);
+      await user.click(compare());
+      expect(storage.list).toHaveBeenCalled();
+      if (what === 'Back was pressed') {
+        back();
+        await waitFor(() => expect(now().get('layout')).toBe('dvorak'));
+      } else {
+        const settings = await openSettings();
+        await user.selectOptions(within(settings).getByLabelText('Corpus'), 'pt-br-general');
+        await waitFor(() => expect(now().get('corpus')).toBe('pt-br-general'));
+      }
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(currentPath()).toBe('/analyze');
+    },
+    60_000,
+  );
 
   it.each(['colemak', 'custom:mine'])(
     'still opens %s, which is no variant, beside Qwerty',

@@ -69,7 +69,8 @@ export async function listBase(
  * The layout to compare the variant `id` with, as a link names it: its base by now, or null where
  * that is gone. Storage is listed only for a variant of a custom layout, as no other is ever made one
  * of another layout (`moveVariants`), and a list can wait on GitHub for seconds; and the community's
- * layouts are waited for only where it is of one of them.
+ * layouts are waited for only where it is of one of them, and read again where it was made so since
+ * the variant was opened, as the community may have accepted that one since they were read.
  */
 export async function baseToCompare(
   storage: StorageAdapter,
@@ -80,7 +81,8 @@ export async function baseToCompare(
     last.known !== null && customId(last.known) === null
       ? { ref: last.known, custom: last.custom }
       : await listBase(storage, id, last);
-  const community = communityId(ref) === null ? [] : await communityByNow();
+  const community =
+    communityId(ref) === null ? [] : await communityByNow({ afresh: ref !== last.known });
   return baseNow(ref, { community, custom })?.ref ?? null;
 }
 

@@ -53,7 +53,11 @@ describe('openInCompare', () => {
   });
 
   it.each([
-    ['its link', {}, { kind: 'open', search: { layout: 'custom:mine' } }],
+    [
+      'its link',
+      { ref: 'inline:whole', storedId: 'variant:v' },
+      { kind: 'open', search: { layout: 'inline:whole' } },
+    ],
     [
       'what it is stored as, its link too long',
       { ref: LONG_REF, storedId: 'variant:v' },

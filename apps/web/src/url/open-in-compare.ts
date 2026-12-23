@@ -27,7 +27,8 @@ export type CompareHandoff =
  * over the reader's limit), the choices on show, the layer, whether the layout has a draft or is
  * stored, and what it is a variant of (`base`, as a link names it; null for any other layout, and
  * for a variant whose base is gone). `localSnapshot` keeps the layout in this tab and names it; it is
- * asked for only when the layout must open on this device and is not a clean custom layout.
+ * asked for only when the layout must open on this device and is not a clean custom layout or
+ * variant.
  */
 export function openInCompare(
   {
