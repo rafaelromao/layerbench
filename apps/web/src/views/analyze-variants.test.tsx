@@ -148,6 +148,7 @@ describe('Save on a variant', () => {
     expect(within(bar()).queryByRole('button', { name: 'Submit' })).toBeNull();
     await user.click(button('Promote'));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Promote' }));
+    await toastShown(/^Saved Looser$/);
     expect(await within(bar()).findByRole('button', { name: 'Submit' })).toBeInTheDocument();
   }, 60_000);
 
