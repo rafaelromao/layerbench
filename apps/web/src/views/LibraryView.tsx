@@ -847,6 +847,7 @@ export function LibraryView() {
   // the deploy that follows the merge: until then the copy stays, and is told as merged.
   const landing = useSettleProposals(storage, useSettled(), () => {
     custom.refresh();
+    variants.refresh();
     proposals.refresh();
   });
 

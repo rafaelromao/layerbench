@@ -1,6 +1,9 @@
 import type { JsonObject, StorageAdapter } from '@layerbench/core';
 import type { SubmitOutcome } from '../auth/github-session.js';
+import { sourceRef } from '../community/ref.js';
 import { REPOSITORY, REPOSITORY_URL } from '../contract/deployment.js';
+import { customRef } from '../custom/ref.js';
+import { moveVariants } from '../variants/variants.js';
 
 /**
  * A change someone proposed to a bundled or community layout. Its layout is saved like any custom
@@ -175,6 +178,12 @@ export async function settleProposals(
     if (!proposal.url) continue;
     const now = await state(proposal.url, proposal.target.kind);
     if (now === 'merged') {
+      // The copy's variants are its owner's still: they become the Library's layout's, and while one
+      // cannot, the copy stays, as one does whose change is not in this app yet.
+      if (!(await moveVariants(storage, customRef(entry.id), sourceRef(proposal.target)))) {
+        landing.push(entry.id);
+        continue;
+      }
       await storage.delete('layouts', entry.id);
       await storage.delete('proposals', entry.id);
       accepted.push(proposal.name);
