@@ -9,7 +9,7 @@ import { communityLayout } from '../community/community.js';
 import { customError, readCustom } from '../custom/read.js';
 import { decodeInline, encodeInlineSnapshot } from '../url/inline.js';
 import { inlineRef, parseLayoutRef } from '../url/params.js';
-import { variantRef } from '../variants/ref.js';
+import { variantId, variantRef } from '../variants/ref.js';
 import { isLocalDraft, readLocalDraft } from './local-draft.js';
 
 /** A layout of the Library's or of the community's, by its id: what a change can be proposed to. */
@@ -44,18 +44,48 @@ export type Opened =
 const same = (a: Layout, b: Layout) =>
   JSON.stringify(toCanonicalJson(a)) === JSON.stringify(toCanonicalJson(b));
 
-/** The custom layout a layout carried whole is: what `openLayout` says of it, and `recognize` after. */
+/** A layout stored here, read by the id it is stored by: a custom layout, or a variant. */
+interface Stored {
+  storedId: string;
+  layout: Layout;
+  base?: string;
+  sha?: string;
+}
+
+async function readStored(
+  storedId: string,
+  storage: StorageAdapter,
+): Promise<{ ok: true; stored: Stored } | { ok: false; error: string }> {
+  const variant = variantId(storedId);
+  if (variant !== null) {
+    const read = await readCustom(storage, 'variants', variant);
+    if (read.status !== 'read')
+      return { ok: false, error: customError('variants', variant, read) };
+    return { ok: true, stored: { storedId, ...read.doc, ...(read.sha && { sha: read.sha }) } };
+  }
+  const read = await readCustom(storage, 'layouts', storedId);
+  if (read.status !== 'read')
+    return { ok: false, error: customError('layouts', storedId, read) };
+  return { ok: true, stored: { storedId, layout: read.doc, ...(read.sha && { sha: read.sha }) } };
+}
+
+/**
+ * The custom layout, or the variant, a layout carried whole is: what `openLayout` says of it, and
+ * `recognize` after.
+ */
 export interface Carried {
   storedId: string;
+  /** For a variant, the layout it is a variant of. */
+  base?: string;
   /** The version read, which a save goes over: a change saved after it is still a conflict. */
   sha?: string;
-  /** What is carried differs from what is stored: that custom layout with changes not saved in it. */
+  /** What is carried differs from what is stored: that layout with changes not saved in it. */
   unsaved?: true;
 }
 
 /**
- * The custom layout saved under the id a layout carries whole, if one is there and can be read:
- * the layout is that one, however it differs. Null where the layout has no id, or one that names
+ * The custom layout saved under the id a layout carries whole, or the variant a `variant:<id>`
+ * names, if one is there and can be read: the layout is that one, however it differs. Null where the layout has no id, or one that names
  * nothing saved here, or storage cannot be read: a layout of its own.
  */
 export async function readCarried(
@@ -63,19 +93,16 @@ export async function readCarried(
   storage: StorageAdapter,
 ): Promise<Carried | null> {
   const id = layout.id;
-  if (!id || !isDocumentId(id)) return null;
-  const stored = await readCustom(storage, 'layouts', id);
-  if (stored.status !== 'read') return null;
-  return {
-    storedId: id,
-    ...(stored.sha && { sha: stored.sha }),
-    ...(!same(stored.doc, layout) && { unsaved: true as const }),
-  };
+  if (!id || !(isDocumentId(id) || variantId(id) !== null)) return null;
+  const read = await readStored(id, storage);
+  if (!read.ok) return null;
+  const { layout: stored, ...of } = read.stored;
+  return { ...of, ...(!same(stored, layout) && { unsaved: true as const }) };
 }
 
 /**
  * Open a reference: a bundled layout's id, `custom:<id>`, `community:<id>`, an id alone, which names a custom layout when
- * no bundled one has it (how short links work), or `inline:` and the layout itself. Each says which
+ * no bundled one has it (how short links work), `variant:<id>`, or `inline:` and the layout itself. Each says which
  * custom layout it is: a custom one is itself, and a layout carried whole is the one saved here under
  * the id it carries — its owner's link, opened in another tab, browser or device. Where the contents
  * differ, edits not saved or the saved one changed since, it is that layout with changes not saved,
@@ -114,21 +141,6 @@ export async function openLayout(ref: string, storage: StorageAdapter): Promise<
       : { ok: false, error: `community layout ${parsed.value} not found` };
   }
 
-  if (parsed.kind === 'variant') {
-    const read = await readCustom(storage, 'variants', parsed.value);
-    if (read.status !== 'read')
-      return { ok: false, error: customError('variants', parsed.value, read) };
-    const { base, layout } = read.doc;
-    return {
-      ok: true,
-      layout,
-      storedId: variantRef(parsed.value),
-      source: null,
-      base,
-      ...(read.sha && { sha: read.sha }),
-    };
-  }
-
   if (parsed.kind === 'bundled') {
     const bundled = bundledLayout(parsed.value);
     if (bundled) {
@@ -143,11 +155,11 @@ export async function openLayout(ref: string, storage: StorageAdapter): Promise<
       return { ok: false, error: `layout ${parsed.value} not found` };
   }
 
-  const id = parsed.value;
-  const read = await readCustom(storage, 'layouts', id);
-  return read.status === 'read'
-    ? { ok: true, layout: read.doc, storedId: id, source: null, ...(read.sha && { sha: read.sha }) }
-    : { ok: false, error: customError('layouts', id, read) };
+  const read = await readStored(
+    parsed.kind === 'variant' ? variantRef(parsed.value) : parsed.value,
+    storage,
+  );
+  return read.ok ? { ok: true, source: null, ...read.stored } : read;
 }
 
 /** The link of a custom layout: the layout itself, its id inside, so it opens for anyone sent it. */

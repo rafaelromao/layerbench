@@ -361,6 +361,17 @@ export function createLayoutSession(
     publish();
   };
 
+  /** Keep `layout`, as an edit of what is open, in this tab alone: the reference that opens it. */
+  const keepHere = (layout: Layout, unsaved: boolean): string =>
+    keepLocalDraft({
+      layout,
+      storedId,
+      source,
+      ...(base !== null && { base }),
+      ...(basedOn && { sha: basedOn }),
+      ...(unsaved && { unsaved: true as const }),
+    });
+
   const cancelPending = () => {
     if (pending?.timer) clearTimeout(pending.timer);
     pending = null;
@@ -373,7 +384,7 @@ export function createLayoutSession(
   ) => {
     const publishDraft = () => {
       if (state.opening !== opening || editorRevision !== revision || disposed) return;
-      drafts.remember(ref, storedId, source, basedOn);
+      drafts.remember(ref, storedId, source, basedOn, base);
       const current = editor;
       if (!current) return;
       const checkpoint = checkpoints.at(-1);
@@ -396,13 +407,7 @@ export function createLayoutSession(
       write(ref, 'edit', undefined, tooLarge, draft, () => {
         const checkpoint = checkpoints.at(-1);
         if (checkpoint?.edit === revision) return checkpoint.ref;
-        return keepLocalDraft({
-          layout: current.layout,
-          storedId,
-          source,
-          ...(basedOn ? { sha: basedOn } : {}),
-          unsaved: true,
-        });
+        return keepHere(current.layout, true);
       });
     };
     if (state.opening === opening && editorRevision === revision && !disposed) {
@@ -464,7 +469,7 @@ export function createLayoutSession(
     // What was read, or what a draft was made from: not what happens to be in storage by the time it is saved.
     basedOn = draft ? drafts.shaOf(ref) : (result.sha ?? null);
     source = draft ? drafts.sourceOf(ref) : result.source;
-    base = result.base ?? null;
+    base = result.base ?? (draft ? drafts.baseOf(ref) : null);
     attempted = null;
     // A custom layout opened by its id gets the link that carries it whole, which opens anywhere.
     const carried = startsUnsaved
@@ -622,13 +627,10 @@ export function createLayoutSession(
         return checkpoint.ref;
       if (isLocalDraft(link.current()) && opened?.startsUnsaved && editor?.layout === opened.layout)
         return link.current();
-      return keepLocalDraft({
-        layout: editor?.layout ?? state.layout,
-        storedId,
-        source,
-        ...(basedOn ? { sha: basedOn } : {}),
-        ...((editor?.unsaved ?? opened?.startsUnsaved) ? { unsaved: true as const } : {}),
-      });
+      return keepHere(
+        editor?.layout ?? state.layout,
+        editor?.unsaved ?? opened?.startsUnsaved ?? false,
+      );
     },
 
     restoreClean(layout, layer) {
@@ -670,13 +672,7 @@ export function createLayoutSession(
       } else if (draft?.selection || !(opened?.startsUnsaved && layout === opened.layout)) {
         if (link.checkpoint) {
           const navigation = link.revision?.();
-          const local = keepLocalDraft({
-            layout,
-            storedId,
-            source,
-            ...(basedOn ? { sha: basedOn } : {}),
-            unsaved: true,
-          });
+          const local = keepHere(layout, true);
           link.checkpoint(local, draft);
           if (link.current() === local) {
             checkpoints.push({ ref: local, revision: navigation, edit: revision });
@@ -836,6 +832,7 @@ export function createLayoutSession(
         const carried = await readCarried(from.layout, ports.storage());
         if (!carried || state.opening !== opening || disposed) return null;
         storedId = carried.storedId;
+        base = carried.base ?? null;
         basedOn = carried.sha ?? null;
         // As on opening, what differs from that custom layout is it with changes not saved in it.
         // Two things stay as they are, as the editor reads them once, when it mounts: its unsaved
