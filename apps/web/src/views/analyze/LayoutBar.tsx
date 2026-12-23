@@ -50,6 +50,7 @@ export function LayoutBar({
   layoutRef,
   onPick,
   custom,
+  variants,
   corpora,
   params,
   settings,
@@ -93,6 +94,8 @@ export function LayoutBar({
   onPick: (layoutRef: string) => void;
   /** The custom layouts in the Library, offered beside the bundled ones. */
   custom: IndexEntry[];
+  /** The variants kept here, each listed with the layout it is of. */
+  variants: IndexEntry[];
   corpora: CorpusManifest[];
   params: Params;
   /** What the numbers are made on, as far as their rule set is read. */
@@ -198,7 +201,12 @@ export function LayoutBar({
             value={layoutRef}
             onChange={(e) => onPick(e.target.value)}
           >
-            <LayoutOptions custom={custom} current={layoutRef} currentName={layout.name} />
+            <LayoutOptions
+              custom={custom}
+              variants={variants}
+              current={layoutRef}
+              currentName={layout.name}
+            />
           </select>
         </label>
         {/* Beside the picker, which lists what it makes. */}

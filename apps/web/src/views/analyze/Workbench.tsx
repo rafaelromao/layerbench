@@ -1510,6 +1510,7 @@ export function Workbench({
         layoutRef={session.pickedRef}
         onPick={pick}
         custom={customLayouts.entries}
+        variants={variants.entries}
         corpora={corpora}
         params={params}
         settings={settings}

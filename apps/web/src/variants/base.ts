@@ -1,4 +1,4 @@
-import { BUNDLED_LAYOUTS, type IndexEntry } from '@layerbench/core';
+import { BUNDLED_LAYOUTS, type IndexEntry, sameName } from '@layerbench/core';
 import { useMemo } from 'react';
 import { useCommunity } from '../community/community.js';
 import { communityId } from '../community/ref.js';
@@ -59,6 +59,22 @@ export function groupVariants(variants: readonly IndexEntry[], layouts: Layouts)
 
 const byName = (a: IndexEntry, b: IndexEntry) =>
   a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.id.localeCompare(b.id);
+
+/**
+ * What a list calls a variant: its own name first, which a narrow field has room for, and the name of
+ * the layout it is of, or that layout's id where it is not listed. Two of one layout that share a
+ * name, as renaming one can leave them, are told apart by the start of their ids.
+ */
+export function variantLabel(
+  variant: IndexEntry,
+  baseName: string | null,
+  siblings: readonly IndexEntry[],
+): string {
+  const ref = variant.base ?? '';
+  const of = baseName ?? customId(ref) ?? communityId(ref) ?? ref;
+  const twin = siblings.some((v) => v.id !== variant.id && sameName(v.name, variant.name));
+  return `${variant.name} (of ${of}${twin ? `, ${variant.id.slice(0, 4)}` : ''})`;
+}
 
 /** The variants listed, grouped by the layouts there are now: the app's, the community's and `custom`. */
 export function useGroupedVariants(

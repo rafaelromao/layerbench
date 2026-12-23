@@ -155,3 +155,56 @@ describe('Save on a variant', () => {
     expect(screen.getByText('unsaved')).toBeInTheDocument();
   }, 60_000);
 });
+
+describe('The Layout picker', () => {
+  const picker = () => within(bar()).getByRole('combobox', { name: 'Layout' });
+  const optionsOf = (group: string) =>
+    within(within(picker()).getByRole('group', { name: group }))
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+
+  it('lists the variants of each layout after it, naming both, and opens the one picked', async () => {
+    const storage = freshStorage();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v1', { base: 'qwerty', name: 'Tighter' });
+    await seedVariant(storage, 'v2', { base: 'qwerty', name: 'Looser' });
+    await seedVariant(storage, 'v3', { base: 'custom:mine', name: 'Wide' });
+    const { user, currentSearch } = await analyze('colemak', storage);
+
+    await within(picker()).findByRole('option', { name: 'Looser (of Qwerty)' });
+    const bundled = optionsOf('Bundled');
+    const at = bundled.indexOf('Qwerty');
+    expect(bundled.slice(at, at + 3)).toEqual([
+      'Qwerty',
+      'Looser (of Qwerty)',
+      'Tighter (of Qwerty)',
+    ]);
+    expect(optionsOf('Custom')).toEqual(['Mine', 'Wide (of Mine)']);
+
+    await user.selectOptions(picker(), 'Looser (of Qwerty)');
+    await waitFor(() => expect(nameField()).toHaveValue('Looser'));
+    expect(
+      within(picker()).getByRole('option', { name: 'Looser (of Qwerty)', selected: true }),
+    ).toBeInTheDocument();
+    await waitFor(async () => expect((await carried(currentSearch()))?.id).toBe('variant:v2'));
+  }, 60_000);
+
+  it('lists those whose layout is not there in a group of their own, and opens one', async () => {
+    const storage = freshStorage();
+    await seedVariant(storage, 'v', { base: 'community:gone', name: 'Lost' });
+    const { user } = await analyze('qwerty', storage);
+    await within(picker()).findByRole('option', { name: 'Lost (of gone)' });
+    expect(optionsOf('Variants without their layout')).toEqual(['Lost (of gone)']);
+    await user.selectOptions(picker(), 'Lost (of gone)');
+    await waitFor(() => expect(nameField()).toHaveValue('Lost'));
+  }, 60_000);
+
+  it('tells apart two of one layout that share a name', async () => {
+    const storage = freshStorage();
+    await seedVariant(storage, 'aaaa-1', { base: 'qwerty', name: 'Same' });
+    await seedVariant(storage, 'bbbb-1', { base: 'qwerty', name: 'Same' });
+    await analyze('qwerty', storage);
+    await within(picker()).findByRole('option', { name: 'Same (of Qwerty, aaaa)' });
+    expect(optionsOf('Bundled')).toContain('Same (of Qwerty, bbbb)');
+  }, 60_000);
+});

@@ -395,7 +395,12 @@ function ComparePage({ search }: { search: RawSearch }) {
             value={pickedA}
             onChange={(e) => chooseLayout('layout', e.target.value)}
           >
-            <LayoutOptions custom={custom.entries} current={pickedA} currentName={nameA} />
+            <LayoutOptions
+              custom={custom.entries}
+              variants={[]}
+              current={pickedA}
+              currentName={nameA}
+            />
           </select>
         </label>
 
@@ -407,7 +412,12 @@ function ComparePage({ search }: { search: RawSearch }) {
             value={pickedB}
             onChange={(e) => chooseLayout('b', e.target.value)}
           >
-            <LayoutOptions custom={custom.entries} current={pickedB} currentName={nameB} />
+            <LayoutOptions
+              custom={custom.entries}
+              variants={[]}
+              current={pickedB}
+              currentName={nameB}
+            />
           </select>
         </label>
 
