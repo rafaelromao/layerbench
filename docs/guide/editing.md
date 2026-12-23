@@ -32,9 +32,9 @@ edits to the copy. A layout's link follows its name: rename one already in **Lib
 and it moves to a link of its new name; a link of the old name opens nothing. **Save as copy**,
 beside **Save**, saves a copy of the layout as it is now under a name you give and opens that copy,
 on any layout, yours or not: see [Saving as a copy](saving.md#saving-as-a-copy). **New variant**,
-at the end of the same row, keeps it as it is now beside the layout itself, as a variant of it, and opens that:
-**Save** then saves over the variant, and **Promote**, in the place of **Save as copy**, makes a custom
-layout of it: see [Variants](saving.md#variants).
+beside the picker under it, keeps it as it is now beside the layout itself, as a variant of it, and
+opens that: **Save** then saves over the variant, and **Promote**, in the place of **Save as copy**,
+makes a custom layout of it: see [Variants](saving.md#variants).
 
 The address follows your edits too: a moment after each one, the link holds the layout as it now
 is. Reload the page, or go back to it, in the same tab, and the edits are still there, still
@@ -51,9 +51,10 @@ something unsaved.
 where it comes from (optional; an address starting `http://` or `https://`, which the Library shows
 on its card), the languages it is for, with **Measure languages**, which adds those it performs well
 in ([how](analyzing.md#sorting-and-comparing)), and the choices the numbers are worked out with:
-**Corpus**, **Mix with**, **Rules**, **Counts**, the **Sample**, the feature switches, **Space**
-and **Shift**, the same as in every view that analyzes, and whether the board draws its combos. The line beside it says what is chosen. A feature switched off changes
-the numbers only: the keys are edited as written.
+**Corpus**, **Mix with**, **Rules**, **Counts**, the **Sample**, the feature switches, **Space** and
+**Shift**, the same as in every view that analyzes, and whether the board draws its combos. The line
+beside **New variant** says what is chosen; a phone has no room for it. A feature switched off
+changes the numbers only: the keys are edited as written.
 
 ## Numbers while you edit
 
@@ -569,14 +570,14 @@ as **Or type**.
 
 The page opens with the whole board and its layer navigator in sight, on a phone of 360×640 and
 larger, on **Board**, **Combos** and **Special Behaviors** alike. To make room, the bar at the top
-holds the name beside **Save**, **Copy** (**Save as copy**) and **＋** (**New variant**), and marks
-unsaved edits with a dot rather than the word *unsaved*; a custom layout and a variant, and any layout
-on a phone narrower than 360px, have those buttons on a line of their own under the name. **Settings**,
-**Compare** and **Share link** are the gear, the arrows and the joined dots beside the picker. **Key**
-says in a line how to pick and swap a key,
-and its **?** leads to [Moving keys around](#moving-keys-around); a word typed in **A word, typed**
-takes the whole row. The strips of **Combos** and **Special Behaviors** are short, a combo's card
-leaving its small board to the board below.
+holds the name beside **Save**, **Copy** (**Save as copy**) and the gear (**Settings**), and marks
+unsaved edits with a dot rather than the word *unsaved*; a custom layout and a variant, and any
+layout on a phone narrower than 360px, have those buttons on a line of their own under the name.
+**New variant**, **Compare** and **Share link** are the **＋**, the arrows and the joined dots beside
+the picker. **Key** says in a line how to pick and swap a key, and its **?** leads to [Moving keys
+around](#moving-keys-around); a word typed in **A word, typed** takes the whole row. The strips of
+**Combos** and **Special Behaviors** are short, a combo's card leaving its small board to the board
+below.
 
 A quick swipe up or down scrolls the page, and a quick swipe sideways on the board turns it to the
 next or the previous layer. A board wider than the screen pans under your finger first; swipe from

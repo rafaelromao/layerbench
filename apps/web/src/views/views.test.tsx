@@ -187,7 +187,7 @@ describe('Compare', () => {
     const button = await screen.findByRole('button', { name: 'Settings' });
     expect(button.outerHTML).toBe(analyzes);
     expect(button.querySelector('svg')).toHaveClass('sm:hidden');
-    // On a phone it shares a row with the Analyze links, as Analyze's sits beside its Compare.
+    // On a phone it shares a row with the Analyze links.
     const row = button.closest('.lb-wide') as HTMLElement;
     expect(within(row).getByRole('link', { name: 'Analyze A' })).toBeInTheDocument();
     expect(within(row).getByRole('link', { name: 'Analyze B' })).toBeInTheDocument();

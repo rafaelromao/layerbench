@@ -423,10 +423,10 @@ function ComparePage({ search }: { search: RawSearch }) {
           </select>
         </label>
 
-        {/* On a phone Settings and the two Analyze links share a row, so the gear sits beside them,
-            as Analyze's sits beside its Compare. Wider, the row is no box of its own: Settings and
-            the links are items of the bar, each wrapping onto a line of its own when the bar is
-            too narrow for them, so neither is drawn over the other. */}
+        {/* On a phone Settings and the two Analyze links share a row, so the gear sits beside them.
+            Wider, the row is no box of its own: Settings and the links are items of the bar, each
+            wrapping onto a line of its own when the bar is too narrow for them, so neither is drawn
+            over the other. */}
         <div className="lb-wide flex min-w-0 items-center gap-1 sm:contents">
           {/* Never narrower than the button and a word of the summary: it wraps, not overflows. */}
           <div className="min-w-0 sm:min-w-min sm:flex-1">

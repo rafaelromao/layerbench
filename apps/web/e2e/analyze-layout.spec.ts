@@ -5,6 +5,28 @@ const EDIT = '/analyze?layout=magic-romak&corpus=pt-br-general&sample=20000';
 /** Phones upright, from the narrowest, phones on their side, and a tablet. */
 const TOUCH_WIDTHS = [320, 360, 384, 412, 640, 667, 740, 768];
 
+/**
+ * How tall the bar over Analyze is and where in it each button is, by name. Cancel is left out, as
+ * it comes with an edit.
+ */
+function placesInBar(bar: Locator): Promise<{ height: number; at: Record<string, number[]> }> {
+  return bar.evaluate((el) => {
+    const corner = el.getBoundingClientRect();
+    const buttons = [...el.querySelectorAll('button')].filter((b) => !b.closest('dialog'));
+    const at = buttons.map((b): [string, number[]] => {
+      const r = b.getBoundingClientRect();
+      return [
+        b.getAttribute('aria-label') ?? b.textContent?.trim() ?? '',
+        [Math.round(r.x - corner.x), Math.round(r.y - corner.y)],
+      ];
+    });
+    return {
+      height: Math.round(corner.height),
+      at: Object.fromEntries(at.filter(([name]) => name !== 'Cancel')),
+    };
+  });
+}
+
 async function openEdit(page: Page): Promise<void> {
   await page.goto(EDIT);
   await expect(page.getByRole('list', { name: 'Summary metrics' })).toBeVisible({
@@ -212,6 +234,8 @@ test("the bar's buttons look alike, none narrower than it is tall", async ({ pag
       expect.soft(Math.abs(b.height - all[0].height), it).toBeLessThanOrEqual(0.5);
       expect.soft(b.width, it).toBeGreaterThanOrEqual(b.height - 0.5);
       if (b.icon) expect.soft(Math.abs(b.width - b.height), it).toBeLessThanOrEqual(0.5);
+      // Sized for a finger where there is one.
+      if (isMobile) expect.soft(Math.min(b.width, b.height), it).toBeGreaterThanOrEqual(40);
     }
     return all;
   };
@@ -219,15 +243,24 @@ test("the bar's buttons look alike, none narrower than it is tall", async ({ pag
     all.filter((b) => b.icon).map((b) => b.name);
 
   const own = await check('as it comes', []);
-  expect(own.map((b) => b.name)).toEqual([
+  expect(icons(own)).toEqual(isMobile ? ['Settings', 'New variant', 'Compare', 'Share link'] : []);
+  // In the order they are read and tabbed: Settings with the ways to keep the layout, New variant
+  // beside the picker, which lists what it makes.
+  const order = () =>
+    bar.evaluate((el) =>
+      [...el.querySelectorAll('button, select')]
+        .filter((c) => !c.closest('dialog'))
+        .map((c) => c.getAttribute('aria-label') ?? c.textContent?.trim() ?? ''),
+    );
+  expect(await order()).toEqual([
     'Save',
     'Save as copy',
-    'New variant',
     'Settings',
+    'Layout',
+    'New variant',
     'Compare',
     'Share link',
   ]);
-  expect(icons(own)).toEqual(isMobile ? ['New variant', 'Settings', 'Compare', 'Share link'] : []);
 
   // Save alone stands out, while there is an edit to keep.
   await page.getByRole('button', { name: /^Key LHI:/ }).press('Delete');
@@ -239,6 +272,16 @@ test("the bar's buttons look alike, none narrower than it is tall", async ({ pag
   await page.getByRole('dialog').getByRole('button', { name: 'Create variant' }).click();
   await expect(bar.getByRole('button', { name: 'Promote' })).toBeVisible({ timeout: 20_000 });
   await check('a variant', []);
+  expect(await order()).toEqual([
+    'Save',
+    'Promote',
+    'Delete variant',
+    'Settings',
+    'Layout',
+    'New variant',
+    'Compare',
+    'Share link',
+  ]);
 });
 
 test("no width draws the bar's controls over each other, however long a name in it", async ({
@@ -286,13 +329,42 @@ test("no width draws the bar's controls over each other, however long a name in 
     });
     expect.soft(wrong, `${width}px`).toEqual([]);
     expect.soft(await overflow(page), `${width}px`).toBeLessThanOrEqual(0);
+
+    // Settings ends the row of the ways to keep the layout, over the picker's; New variant is the
+    // first button of the picker's, which still has room for a name.
+    const box = async (control: Locator) => {
+      const b = await control.boundingBox();
+      if (!b) throw new Error('not drawn');
+      return { ...b, right: b.x + b.width, bottom: b.y + b.height };
+    };
+    const [save, remove, settings, picker, variant, compare] = await Promise.all([
+      box(bar.getByRole('button', { name: 'Save', exact: true })),
+      box(bar.getByRole('button', { name: 'Delete variant' })),
+      box(bar.getByRole('button', { name: 'Settings' })),
+      box(bar.getByRole('combobox', { name: 'Layout' })),
+      box(bar.getByRole('button', { name: 'New variant' })),
+      box(bar.getByRole('button', { name: 'Compare' })),
+    ]);
+    expect.soft(Math.abs(settings.y - save.y), `${width}px`).toBeLessThanOrEqual(1);
+    expect.soft(settings.x, `${width}px`).toBeGreaterThanOrEqual(remove.right);
+    expect.soft(settings.bottom, `${width}px`).toBeLessThanOrEqual(picker.y);
+    // A line of two rows is a little taller than the buttons, which are centred on it.
+    expect.soft(Math.abs(variant.bottom - picker.bottom), `${width}px`).toBeLessThanOrEqual(4);
+    expect.soft(variant.x, `${width}px`).toBeGreaterThanOrEqual(picker.right);
+    expect.soft(variant.right, `${width}px`).toBeLessThanOrEqual(compare.x);
+    expect.soft(picker.width, `${width}px`).toBeGreaterThanOrEqual(144);
+
+    // What the numbers are made with is said between them at a desk, and left out on a phone. The
+    // dialog behind Settings has the text's name too, in its list of texts.
+    const said = bar.locator('#analyze-toolbar').getByText(/^my_team_chat_export_2026 · /);
+    await expect.soft(said, `${width}px`).toHaveCount(1);
+    await expect.soft(said, `${width}px`).toBeVisible({ visible: width >= 640 });
+    if (width >= 640) {
+      const line = await box(said);
+      expect.soft(line.x, `${width}px`).toBeGreaterThanOrEqual(variant.right);
+      expect.soft(line.right, `${width}px`).toBeLessThanOrEqual(compare.x);
+    }
   }
-  expect(
-    await bar
-      .getByText(/my_team_chat_export_2026/)
-      .first()
-      .isVisible(),
-  ).toBe(true);
 });
 
 test('Undo and Redo share the language row, to the right and above the metrics', async ({
@@ -553,7 +625,7 @@ test.describe('on a phone', () => {
     // The name keeps room to be read beside them.
     expect(named.width).toBeGreaterThanOrEqual(96);
     const narrow = (page.viewportSize()?.width ?? 0) < 360;
-    for (const button of [save, copy, bar.getByRole('button', { name: 'New variant' })]) {
+    for (const button of [save, copy, bar.getByRole('button', { name: 'Settings' })]) {
       const b = await box(button);
       if (narrow) {
         // The narrowest phone has no room beside it: they are on a line of their own under it.
@@ -622,33 +694,15 @@ test.describe('on a phone', () => {
     await bar.getByRole('button', { name: 'Save as copy' }).tap();
     await page.getByRole('dialog').getByRole('button', { name: 'Save copy' }).tap();
     await expect(bar.getByRole('button', { name: 'Submit' })).toBeVisible({ timeout: 20_000 });
-    const places = () =>
-      bar.evaluate((b) => {
-        const at = b.getBoundingClientRect();
-        const of = (name: string) => {
-          const el = [...b.querySelectorAll('button')].find(
-            (e) => (e.getAttribute('aria-label') ?? e.textContent?.trim()) === name,
-          );
-          const r = el?.getBoundingClientRect();
-          return r ? [Math.round(r.x - at.x), Math.round(r.y - at.y)] : null;
-        };
-        return {
-          height: Math.round(at.height),
-          save: of('Save'),
-          copy: of('Save as copy'),
-          submit: of('Submit'),
-          variant: of('New variant'),
-          settings: of('Settings'),
-        };
-      });
     for (const width of TOUCH_WIDTHS) {
       await page.setViewportSize({ width, height: 800 });
       await page.evaluate(() => window.scrollTo(0, 0));
-      const before = await places();
+      const before = await placesInBar(bar);
+      expect.soft(Object.keys(before.at), `${width}px`).toHaveLength(7);
       await page.getByRole('button', { name: /^Key LHI:/ }).press('Delete');
       const cancel = bar.getByRole('button', { name: 'Cancel' });
       await expect(cancel).toBeVisible();
-      expect.soft(await places(), `${width}px`).toEqual(before);
+      expect.soft(await placesInBar(bar), `${width}px`).toEqual(before);
       const name = await bar.getByRole('textbox', { name: 'Name', exact: true }).boundingBox();
       expect.soft(name?.width ?? 0, `${width}px`).toBeGreaterThanOrEqual(64);
       expect.soft(await overflow(page), `${width}px`).toBeLessThanOrEqual(0);
@@ -668,27 +722,15 @@ test.describe('on a phone', () => {
     const promote = bar.getByRole('button', { name: 'Promote' });
     await expect(promote).toBeVisible({ timeout: 20_000 });
     const picker = bar.getByRole('combobox', { name: 'Layout' });
-    const places = () =>
-      bar.evaluate((b) => {
-        const at = b.getBoundingClientRect();
-        const names = ['Save', 'Promote', 'Delete variant', 'New variant', 'Compare'];
-        return names.map((name) => {
-          const el = [...b.querySelectorAll('button')].find(
-            (e) => (e.getAttribute('aria-label') ?? e.textContent?.trim()) === name,
-          );
-          const r = el?.getBoundingClientRect();
-          return r ? [name, Math.round(r.x - at.x), Math.round(r.y - at.y)] : [name];
-        });
-      });
     for (const width of TOUCH_WIDTHS) {
       await page.setViewportSize({ width, height: 800 });
       await page.evaluate(() => window.scrollTo(0, 0));
-      const before = await places();
-      for (const place of before) expect.soft(place, `${width}px`).toHaveLength(3);
+      const before = await placesInBar(bar);
+      expect.soft(Object.keys(before.at), `${width}px`).toHaveLength(7);
       await page.getByRole('button', { name: /^Key LHI:/ }).press('Delete');
       const cancel = bar.getByRole('button', { name: 'Cancel' });
       await expect(cancel).toBeVisible();
-      expect.soft(await places(), `${width}px`).toEqual(before);
+      expect.soft(await placesInBar(bar), `${width}px`).toEqual(before);
       const name = await bar.getByRole('textbox', { name: 'Name', exact: true }).boundingBox();
       expect.soft(name?.width ?? 0, `${width}px`).toBeGreaterThanOrEqual(64);
       expect
