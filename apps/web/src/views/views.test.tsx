@@ -5,9 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { setCommunitySource } from '../community/community.js';
 import { heatMap, heatPeak } from '../engine/heat.js';
 import type { AnalysisClient, AnalyzeRequest, ReportDTO } from '../engine/protocol.js';
+import { CompositeStorage } from '../storage/composite.js';
 import { IndexedDbAdapter } from '../storage/indexeddb.js';
 import { branchWith, communityDoc } from '../test/community.js';
 import { layerCounter, layerNames, openLegend, showLayer, shownLayer } from '../test/layers.js';
+import { memoryMarks } from '../test/memory-marks.js';
+import { MemoryStorage } from '../test/memory-storage.js';
 import { RecordingClient } from '../test/recording-client.js';
 import {
   LIBRARY,
@@ -670,12 +673,9 @@ describe('Corpus', () => {
     await toastShown(/^Custom corpus needs at least 1,000 characters$/);
   });
 
-  it('saves a text, lists it with the custom texts, and opens it again', async () => {
-    const user = userEvent.setup();
-    const storage = freshStorage();
-    const { currentSearch } = renderRoute('/corpus', { storage });
+  /** Build a text called My notes on the Corpus page, and save it. */
+  async function saveNotes(user: ReturnType<typeof userEvent.setup>) {
     await screen.findByText('Custom corpus');
-
     await user.clear(screen.getByLabelText('Corpus name'));
     await user.type(screen.getByLabelText('Corpus name'), 'My notes');
     await user.click(screen.getByLabelText('Corpus text'));
@@ -683,6 +683,13 @@ describe('Corpus', () => {
     await user.click(screen.getByRole('button', { name: 'Build corpus' }));
     await user.click(await screen.findByRole('button', { name: 'Save to library' }));
     await toastShown(/^Saved corpus my-notes$/);
+  }
+
+  it('saves a text, lists it with the custom texts, and opens it again', async () => {
+    const user = userEvent.setup();
+    const storage = freshStorage();
+    const { currentSearch } = renderRoute('/corpus', { storage });
+    await saveNotes(user);
     expect(await storage.get('corpora', 'my-notes')).not.toBeNull();
 
     const heading = await screen.findByRole('heading', { name: 'Custom' });
@@ -701,6 +708,16 @@ describe('Corpus', () => {
       'href',
       expect.stringContaining('corpus=custom%3Amy-notes'),
     );
+  });
+
+  it('leaves nothing marked as not sent once a text saved signed in is in the account', async () => {
+    const user = userEvent.setup();
+    const account = new MemoryStorage('github');
+    const marks = memoryMarks();
+    renderRoute('/corpus', { storage: new CompositeStorage(freshStorage(), account, marks) });
+    await saveNotes(user);
+    expect((await account.get('corpora', 'my-notes'))?.doc.name).toBe('My notes');
+    expect(marks.marked('corpora')).toEqual([]);
   });
 
   it('says so when a link names a custom text this browser does not have', async () => {
