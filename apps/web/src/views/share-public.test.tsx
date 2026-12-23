@@ -75,6 +75,17 @@ describe('Share on a public view', () => {
     );
   }, 60_000);
 
+  it('copies the public address of two layouts, A then B, while Compare shows them swapped', async () => {
+    const { user, writeText } = await open('/compare?layout=qwerty&b=colemak&corpus=pt-br-general');
+    await user.click(screen.getByRole('button', { name: 'Swap' }));
+    await press(user);
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        'https://layerbench.github.io/compare/qwerty/colemak/',
+      ),
+    );
+  }, 60_000);
+
   it('copies the public address whatever settings the sender is looking at', async () => {
     const writeText = await share(
       '/analyze?layout=qwerty&corpus=pt-br-general&heat=sfb&sample=10000&rules=cyanophage',

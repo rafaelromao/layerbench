@@ -295,6 +295,22 @@ describe('Export image in Compare', () => {
     expect(within(dialog()).queryByLabelText('Unsaved edits by')).toBeNull();
   }, 60_000);
 
+  it('is the same image while the page shows the two swapped', async () => {
+    const user = userEvent.setup();
+    renderRoute('/compare?layout=qwerty&b=magic-romak&corpus=en-general&sample=1000', {
+      storage: freshStorage(),
+    });
+    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await user.click(exportButton());
+    const before = await previewSvg();
+    await user.click(within(dialog()).getByRole('button', { name: 'Close' }));
+
+    await user.click(screen.getByRole('button', { name: 'Swap' }));
+    await user.click(exportButton());
+    expect(await previewSvg()).toBe(before);
+    expect(before.indexOf('A · Qwerty')).toBeLessThan(before.indexOf('B · Magic Romak'));
+  }, 60_000);
+
   it('draws both layouts side by side, every layer, once All layers is ticked', async () => {
     const user = userEvent.setup();
     renderRoute('/compare?layout=qwerty&b=magic-romak&corpus=en-general&sample=1000', {
