@@ -9,6 +9,7 @@ import { communityLayout } from '../community/community.js';
 import { customError, readCustom } from '../custom/read.js';
 import { decodeInline, encodeInlineSnapshot } from '../url/inline.js';
 import { inlineRef, parseLayoutRef } from '../url/params.js';
+import { variantRef } from '../variants/ref.js';
 import { isLocalDraft, readLocalDraft } from './local-draft.js';
 
 /** A layout of the Library's or of the community's, by its id: what a change can be proposed to. */
@@ -18,15 +19,18 @@ export interface LayoutSource {
 }
 
 /**
- * A layout a reference opened, the custom layout it is, if any, and the bundled or community layout
- * it is, if it is one; or why it would not open.
+ * A layout a reference opened, the custom layout or the variant it is, if any, and the bundled or
+ * community layout it is, if it is one; or why it would not open.
  */
 export type Opened =
   | {
       ok: true;
       layout: Layout;
+      /** The id it is stored by, which its link carries: a custom layout's, or a variant's `variant:<id>`. */
       storedId: string | null;
       source: LayoutSource | null;
+      /** For a variant, the layout it is a variant of, as a link names it. */
+      base?: string;
       /** The version of the custom layout that was read, which an edit of it is made on. */
       sha?: string;
       /**
@@ -108,6 +112,21 @@ export async function openLayout(ref: string, storage: StorageAdapter): Promise<
     return layout
       ? { ok: true, layout, storedId: null, source: { kind: 'community', id: parsed.value } }
       : { ok: false, error: `community layout ${parsed.value} not found` };
+  }
+
+  if (parsed.kind === 'variant') {
+    const read = await readCustom(storage, 'variants', parsed.value);
+    if (read.status !== 'read')
+      return { ok: false, error: customError('variants', parsed.value, read) };
+    const { base, layout } = read.doc;
+    return {
+      ok: true,
+      layout,
+      storedId: variantRef(parsed.value),
+      source: null,
+      base,
+      ...(read.sha && { sha: read.sha }),
+    };
   }
 
   if (parsed.kind === 'bundled') {

@@ -10,6 +10,7 @@ import { useRefreshCollections, useStorage } from './use-storage.js';
 
 const NOUN: Record<Collection, string> = {
   layouts: 'layout',
+  variants: 'variant',
   rulesets: 'rule set',
   corpora: 'text',
   proposals: 'proposed change',

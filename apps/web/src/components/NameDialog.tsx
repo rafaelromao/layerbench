@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
-/** The custom layout that already goes by a name, by its id and its name. */
+/** The custom layout, or the variant, that already goes by a name, by its id and its name. */
 export interface TakenLayout {
   id: string;
   name: string;
@@ -22,6 +22,7 @@ export function NameDialog({
   initialName,
   submitLabel,
   taken = () => null,
+  takenBy = 'A custom layout',
   onSubmit,
   onOverwrite,
   neverOverwrites = false,
@@ -37,6 +38,8 @@ export function NameDialog({
   submitLabel: string;
   /** The custom layout that already goes by a name, if any. */
   taken?: (name: string) => TakenLayout | null;
+  /** What a name taken is said to be taken by, where it is no custom layout. */
+  takenBy?: string;
   /** The name, trimmed, not empty and no other custom layout's. The caller closes the dialog. */
   onSubmit: (name: string) => void;
   /** Save under the name, trimmed, in place of the custom layout that has it, as onSubmit does. */
@@ -104,7 +107,7 @@ export function NameDialog({
         </label>
         {/* Read out as it changes: whoever types hears the name is taken, and when it is not. */}
         <p id={clashId} role="status" className="text-xs text-warning empty:sr-only">
-          {clash && `A custom layout is already called ${clash.name}. ${advice}`}
+          {clash && `${takenBy} is already called ${clash.name}. ${advice}`}
         </p>
         {children}
 

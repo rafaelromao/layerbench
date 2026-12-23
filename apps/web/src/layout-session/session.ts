@@ -9,6 +9,7 @@ import {
   toCanonicalJson,
 } from '@layerbench/core';
 import { track } from '../analytics/client.js';
+import { sourceRef } from '../community/ref.js';
 import { customId, customRef } from '../custom/ref.js';
 import {
   idToStoreAt,
@@ -19,6 +20,8 @@ import {
 } from '../custom/save-new.js';
 import { forgetProposal } from '../proposals/proposals.js';
 import { syncOf } from '../storage/syncing.js';
+import { storedRef, variantId, variantRef } from '../variants/ref.js';
+import { createVariant } from '../variants/variants.js';
 import type { Drafts } from './drafts.js';
 import { forgetLocalDraft, isLocalDraft, keepLocalDraft } from './local-draft.js';
 import {
@@ -111,11 +114,16 @@ export type SessionState =
        * changes not saved in it, from another tab or browser: its edits are still unsaved.
        */
       startsUnsaved: boolean;
-      /** The custom layout this is, or will be saved as; null for one never saved. */
+      /**
+       * What this is stored as, or will be saved over: a custom layout's id, or a variant's
+       * `variant:<id>` (`storedRef` names either in a link); null for one never saved.
+       */
       storedId: string | null;
+      /** For a variant, the layout it is a variant of, as a link names it; null for any other. */
+      base: string | null;
       /** The bundled or community layout this is, or a draft of, while it is not saved here. */
       source: LayoutSource | null;
-      /** What a layout picker shows: the custom layout while nothing is unsaved, else the link. */
+      /** What a layout picker shows: the layout stored while nothing is unsaved, else the link. */
       pickedRef: string;
       saving: boolean;
     };
@@ -131,6 +139,8 @@ export type DuplicateResult =
   | { ok: false; reason: 'failed'; error: string }
   /** Another custom layout has the name: a duplicate never overwrites it, so it needs another. */
   | { ok: false; reason: 'name-taken'; taken: { id: string; name: string }; error: string };
+
+export type NewVariantResult = { ok: true; id: string } | { ok: false; error: string };
 
 export interface LayoutSession {
   getState(): SessionState;
@@ -156,6 +166,12 @@ export interface LayoutSession {
    * the name nothing is stored and it says which: a duplicate never overwrites.
    */
   duplicate(layout: Layout): Promise<DuplicateResult>;
+  /**
+   * Store `layout` as a new variant of this layout, or, where this is a variant, of its base, and
+   * open it in place of this one, which is left as it was last saved. A layout stored nowhere can
+   * have none.
+   */
+  newVariant(layout: Layout): Promise<NewVariantResult>;
   /**
    * Look again for the custom layout this layout was carried as. A link opened before storage could
    * answer (signed out, the account not read yet, a new browser) makes a layout of its own of one
@@ -190,6 +206,9 @@ export interface SessionPorts {
 }
 
 const LINK_DELAY_MS = 400;
+
+/** Whether `ref` names a layout stored here by its id, which its link then carries whole. */
+const isStored = (ref: string) => customId(ref) !== null || variantId(ref) !== null;
 
 /**
  * Store a layout. One not stored yet becomes a custom layout of its own, under a free id from its
@@ -273,6 +292,7 @@ export function createLayoutSession(
   /** The version of the custom layout the editor was opened at, or last saved: what an edit is made on. */
   let basedOn: string | null = null;
   let source: LayoutSource | null = null;
+  let base: string | null = null;
   let opened: { layout: Layout; startsUnsaved: boolean } | null = null;
   let editor: { layout: Layout; unsaved: boolean; draft?: DraftUpdate } | null = null;
   let editorRevision = 0;
@@ -296,7 +316,7 @@ export function createLayoutSession(
 
   const pickedRef = (): string =>
     !(editor?.unsaved ?? opened?.startsUnsaved) && storedId !== null
-      ? customRef(storedId)
+      ? storedRef(storedId)
       : link.current();
 
   const publish = () => {
@@ -304,6 +324,7 @@ export function createLayoutSession(
       const next = {
         ...state,
         storedId,
+        base,
         source,
         startsUnsaved: opened?.startsUnsaved ?? state.startsUnsaved,
         pickedRef: pickedRef(),
@@ -311,6 +332,7 @@ export function createLayoutSession(
       };
       if (
         next.storedId !== state.storedId ||
+        next.base !== state.base ||
         next.source !== state.source ||
         next.startsUnsaved !== state.startsUnsaved ||
         next.pickedRef !== state.pickedRef ||
@@ -442,6 +464,7 @@ export function createLayoutSession(
     // What was read, or what a draft was made from: not what happens to be in storage by the time it is saved.
     basedOn = draft ? drafts.shaOf(ref) : (result.sha ?? null);
     source = draft ? drafts.sourceOf(ref) : result.source;
+    base = result.base ?? null;
     attempted = null;
     // A custom layout opened by its id gets the link that carries it whole, which opens anywhere.
     const carried = startsUnsaved
@@ -458,6 +481,7 @@ export function createLayoutSession(
       compiled,
       startsUnsaved,
       storedId,
+      base,
       source,
       pickedRef: '',
       saving,
@@ -481,7 +505,7 @@ export function createLayoutSession(
   let pick = 0;
   const openRef = async (ref: string) => {
     const sequence = ++pick;
-    if (link.openSaved && customId(ref) !== null) {
+    if (link.openSaved && isStored(ref)) {
       const opening = state.opening;
       const revision = link.revision?.();
       const edit = editorRevision;
@@ -521,6 +545,40 @@ export function createLayoutSession(
    * rather than make a second.
    */
   const duplicates = retryingSaver();
+
+  /**
+   * Make a layout stored apart from the one in hand, and open it by `refOf` its id, once every save
+   * asked for before it is done. It is not opened over a layout the user has opened since, though
+   * it is stored all the same.
+   */
+  const apart = <R extends { ok: true; id: string } | { ok: false }>(
+    make: () => Promise<R>,
+    refOf: (id: string) => string,
+  ): Promise<R> => {
+    const run = async (): Promise<R> => {
+      const opening = state.opening;
+      saving = true;
+      publish();
+      try {
+        const made = await make();
+        if (made.ok && state.opening === opening) await openRef(refOf(made.id));
+        return made;
+      } finally {
+        saving = false;
+        publish();
+      }
+    };
+    const result = saves.then(run, run);
+    saves = result;
+    return result;
+  };
+
+  /** What a new variant of the layout in hand is a variant of: a variant's own base, for one. */
+  const baseHere = (): string | null => {
+    if (base !== null) return base;
+    if (storedId !== null) return storedRef(storedId);
+    return source === null ? null : sourceRef(source);
+  };
 
   const linkSnapshot: LayoutSession['linkSnapshot'] = async (expectedOpening = state.opening) => {
     for (;;) {
@@ -576,7 +634,7 @@ export function createLayoutSession(
     restoreClean(layout, layer) {
       if (disposed || state.status !== 'open') return false;
       if (!link.restore) return true;
-      const localRef = storedId === null ? undefined : customRef(storedId);
+      const localRef = storedId === null ? undefined : storedRef(storedId);
       if (!link.restore(clean, layer, localRef)) return false;
       editor = { layout, unsaved: false };
       ++editorRevision;
@@ -606,7 +664,7 @@ export function createLayoutSession(
         write(
           clean.ref,
           'edit',
-          storedId === null ? undefined : customRef(storedId),
+          storedId === null ? undefined : storedRef(storedId),
           clean.tooLarge,
         );
       } else if (draft?.selection || !(opened?.startsUnsaved && layout === opened.layout)) {
@@ -733,42 +791,34 @@ export function createLayoutSession(
       return result;
     },
 
-    duplicate(layout) {
-      const run = async (): Promise<DuplicateResult> => {
-        const opening = state.opening;
-        saving = true;
-        publish();
+    duplicate: (layout) =>
+      apart(async (): Promise<DuplicateResult> => {
+        let id: string;
         try {
-          let id: string;
-          try {
-            ({ id } = await duplicates(ports.storage(), layout, `Duplicate layout ${layout.name}`));
-          } catch (e) {
-            if (e instanceof NameTakenError) {
-              return { ok: false, reason: 'name-taken', taken: e.taken, error: e.message };
-            }
-            return {
-              ok: false,
-              reason: 'failed',
-              error: messageOf(e),
-            };
+          ({ id } = await duplicates(ports.storage(), layout, `Duplicate layout ${layout.name}`));
+        } catch (e) {
+          if (e instanceof NameTakenError) {
+            return { ok: false, reason: 'name-taken', taken: e.taken, error: e.message };
           }
-          // A layout made here is no proposal's copy, whatever a layout since gone left under its id.
-          // Best effort: the duplicate is stored, and a proposal that cannot be read is no reason
-          // to call that a failure.
-          await forgetProposal(ports.storage(), id).catch(() => false);
-          // Stored all the same, but not opened over a layout the user has opened since.
-          if (state.opening === opening) await openRef(customRef(id));
-          return { ok: true, id };
-        } finally {
-          saving = false;
-          publish();
+          return { ok: false, reason: 'failed', error: messageOf(e) };
         }
-      };
-      // Saves and duplicates run one after another.
-      const result = saves.then(run, run);
-      saves = result;
-      return result;
-    },
+        // A layout made here is no proposal's copy, whatever a layout since gone left under its id.
+        // Best effort: the duplicate is stored, and a proposal that cannot be read is no reason
+        // to call that a failure.
+        await forgetProposal(ports.storage(), id).catch(() => false);
+        return { ok: true, id };
+      }, customRef),
+
+    newVariant: (layout) =>
+      apart(async (): Promise<NewVariantResult> => {
+        const of = baseHere();
+        if (of === null) return { ok: false, error: 'this layout is not saved here' };
+        try {
+          return { ok: true, id: await createVariant(ports.storage(), of, layout) };
+        } catch (e) {
+          return { ok: false, error: messageOf(e) };
+        }
+      }, variantRef),
 
     recognize() {
       // The answer is of the layout open now: one that opens while this waits its turn behind a

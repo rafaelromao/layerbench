@@ -3,6 +3,7 @@ import {
   type CompiledLayout,
   type CorpusManifest,
   coverLanguage,
+  freeName,
   type LanguageCoverage,
   languagesToJudge,
   layoutLanguageCoverage,
@@ -109,6 +110,7 @@ import { ProposeDialog } from './ProposeDialog.js';
 import { playFrames } from './playback.js';
 import { SubmitDialog } from './SubmitDialog.js';
 import { useShownReport } from './use-shown-report.js';
+import { NewVariantDialog } from './VariantDialogs.js';
 
 /** Built once: a reducer rebuilt on every render would reset the editor's history. */
 const undoableEditReducer = undoable(editReducer);
@@ -243,8 +245,9 @@ export function Workbench({
     }
   }, [state.lastEdit]);
 
-  /** The custom layouts, for the picker; read again after each save. */
+  /** The custom layouts, and the variants, for the picker; read again after each save. */
   const customLayouts = useCollection('layouts');
+  const variants = useCollection('variants');
   const storage = useStorage();
   /** The change proposed from this layout, while its pull request is open: tagged in the bar. */
   const {
@@ -629,6 +632,26 @@ export function Workbench({
     },
     [session.duplicate, state.layout, customLayouts.refresh, storage],
   );
+
+  /** Whether what is open can have variants: it is stored somewhere, or is a variant itself. */
+  const canVary = session.storedId !== null || session.source !== null;
+  const [varying, setVarying] = useState<{ name: string } | null>(null);
+  const variantName = freeName(`${state.layout.name} variant`, [
+    ...BUNDLED_LAYOUTS.map((l) => l.name),
+    ...customLayouts.entries.map((e) => e.name),
+    ...variants.entries.map((e) => e.name),
+  ]);
+  const makeVariant = async (name: string) => {
+    const made = await session.newVariant({ ...state.layout, name });
+    if (!made.ok) {
+      track('operation_failed', { operation: 'save', category: 'other' });
+      toast.error(`New variant failed: ${made.error}`);
+      return;
+    }
+    track('layout_saved', { destination: saveDestination(storage) });
+    void variants.refresh();
+    toast.info(`Saved ${name}`);
+  };
 
   // Submit proposes the custom layout under the id it is stored by, which names its file. Where the
   // Library has a layout by the layout's name, a new one would be refused, and what is left is a
@@ -1463,6 +1486,7 @@ export function Workbench({
         onCancel={state.dirty && state.saved !== null ? discard : undefined}
         onSubmit={submitted ? () => void submit() : undefined}
         onSaveAsCopy={() => setDuplicating({ name: duplicateNamed ?? copyName, taken: null })}
+        onNewVariant={canVary ? () => setVarying({ name: variantName }) : undefined}
         copiesOnSave={session.storedId === null}
         proposal={proposalUrl ?? undefined}
         proposalMerged={proposalMerged}
@@ -1565,6 +1589,21 @@ export function Workbench({
             setDuplicating(null);
             setDuplicateNamed(null);
           }}
+        />
+      )}
+
+      {varying && (
+        <NewVariantDialog
+          baseName={state.layout.name}
+          layoutName={state.layout.name}
+          dirty={state.dirty}
+          initialName={varying.name}
+          siblings={[]}
+          onSubmit={(name) => {
+            setVarying(null);
+            void makeVariant(name);
+          }}
+          onClose={() => setVarying(null)}
         />
       )}
 

@@ -27,6 +27,7 @@ export type LayoutSessionView = SessionState &
     | 'restoreClean'
     | 'save'
     | 'duplicate'
+    | 'newVariant'
     | 'recognize'
     | 'open'
     | 'isCurrentOpening'
@@ -103,6 +104,7 @@ export function useLayoutSession(): LayoutSessionView {
             restoreClean: session.restoreClean,
             save: session.save,
             duplicate: session.duplicate,
+            newVariant: session.newVariant,
             recognize: session.recognize,
             open: session.open,
             isCurrentOpening: session.isCurrentOpening,
@@ -118,6 +120,7 @@ export function useLayoutSession(): LayoutSessionView {
             save: async () => ({ ok: false, reason: 'failed', error: 'nothing open' }) as const,
             duplicate: async () =>
               ({ ok: false, reason: 'failed', error: 'nothing open' }) as const,
+            newVariant: async () => ({ ok: false, error: 'nothing open' }) as const,
             recognize: async () => null,
             open: async () => {},
             isCurrentOpening: () => false,

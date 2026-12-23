@@ -11,6 +11,7 @@ import { PRESET_IDS } from '@layerbench/core/rules';
 import { communityId } from '../community/ref.js';
 import { inlineBlob } from '../contract/share-contract.js';
 import { customId } from '../custom/ref.js';
+import { variantId } from '../variants/ref.js';
 
 export { inlineRef } from '../contract/share-contract.js';
 
@@ -27,7 +28,7 @@ export type HeatMode = 'usage' | 'sfb' | 'effort' | 'travel' | 'layer_taps';
 export const HEAT_MODES: readonly HeatMode[] = ['usage', 'sfb', 'effort', 'travel', 'layer_taps'];
 
 export interface Params {
-  /** Bundled id, `custom:<id>`, `community:<id>` or `inline:<blob>`. */
+  /** Bundled id, `custom:<id>`, `variant:<id>`, `community:<id>` or `inline:<blob>`. */
   layoutRef: string;
   corpus: string;
   corpus2: string | null;
@@ -208,11 +209,11 @@ export function toQueryString(p: Params, overrides: Partial<Params> = {}): strin
   return sp.toString();
 }
 
-export type LayoutRefKind = 'bundled' | 'custom' | 'community' | 'inline';
+export type LayoutRefKind = 'bundled' | 'custom' | 'variant' | 'community' | 'inline';
 
 export interface LayoutRef {
   kind: LayoutRefKind;
-  /** Bundled, custom or community id; for an inline layout, the compressed blob. */
+  /** Bundled, custom, variant or community id; for an inline layout, the compressed blob. */
   value: string;
 }
 
@@ -227,6 +228,8 @@ export function parseLayoutRef(ref: string): LayoutRef {
   // A custom id is a word; anything else in a link is left to be "not found".
   const id = customId(ref);
   if (id !== null) return { kind: 'custom', value: id };
+  const variant = variantId(ref);
+  if (variant !== null) return { kind: 'variant', value: variant };
   const community = communityId(ref);
   if (community !== null) return { kind: 'community', value: community };
   return { kind: 'bundled', value: ref };

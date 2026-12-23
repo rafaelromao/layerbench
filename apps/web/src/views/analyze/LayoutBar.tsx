@@ -43,6 +43,7 @@ export function LayoutBar({
   onCancel,
   onSubmit,
   onSaveAsCopy,
+  onNewVariant,
   copiesOnSave,
   proposal,
   proposalMerged,
@@ -79,6 +80,8 @@ export function LayoutBar({
   onSubmit?: () => void;
   /** Save a copy of it, as it is now, under a name asked for, and open that. */
   onSaveAsCopy: () => void;
+  /** Keep it, as it is now, as a variant; absent for a layout stored nowhere, which can have none. */
+  onNewVariant?: () => void;
   /** Saving makes a copy, as this layout is not one of the user's custom layouts yet. */
   copiesOnSave: boolean;
   /** The pull request of the change proposed from this custom layout, while it is open. */
@@ -198,6 +201,22 @@ export function LayoutBar({
             <LayoutOptions custom={custom} current={layoutRef} currentName={layout.name} />
           </select>
         </label>
+        {/* Beside the picker, which lists what it makes. */}
+        {onNewVariant && (
+          <button
+            type="button"
+            className="btn btn-sm btn-outline shrink-0 max-sm:px-2"
+            aria-label="New variant"
+            title="Keep this layout as it is now as a variant, beside the layout itself, and open it"
+            disabled={saving}
+            onClick={onNewVariant}
+          >
+            <span aria-hidden="true" className="sm:hidden">
+              ＋
+            </span>
+            <span className="max-sm:hidden">New variant</span>
+          </button>
+        )}
         <div className="flex shrink-0 items-center gap-2 max-sm:ml-auto max-sm:gap-1 sm:min-w-0 sm:flex-1">
           <div className="sm:min-w-0 sm:flex-1">
             <SettingsDialog summary={settingsSummary(settings, corpora)} compact>
