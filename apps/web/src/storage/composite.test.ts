@@ -1,10 +1,10 @@
-import type { Collection, StorageAdapter } from '@layerbench/core';
-import { NameTakenError, StorageConflictError } from '@layerbench/core';
+import type { Collection, JsonObject, StorageAdapter } from '@layerbench/core';
+import { corpusToDoc, customCorpus, NameTakenError, StorageConflictError } from '@layerbench/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { memoryMarks } from '../test/memory-marks.js';
 import { MemoryStorage } from '../test/memory-storage.js';
 import { CompositeStorage, CopyUpError } from './composite.js';
-import { IndexedDbAdapter } from './indexeddb.js';
+import { IndexedDbAdapter, sha1Hex } from './indexeddb.js';
 
 let counter = 0;
 const localAdapter = () => new IndexedDbAdapter(`layerbench-composite-${++counter}`);
@@ -1597,6 +1597,83 @@ describe('bringing a copy up while a save lands', () => {
     expect(await new CompositeStorage(local, remote, marks).keepTheirs(conflict)).toBe('edited');
     expect((await inner.get('layouts', 'x'))?.doc.name).toBe('x edited again');
   });
+});
+
+describe('a document with fields it leaves undefined, which no store keeps', () => {
+  /** A text as the Corpus page saves one, with no license, source or description. */
+  const text = (sample = 'the quick brown fox') =>
+    corpusToDoc({ ...customCorpus(sample, { name: 'Notes' }), license: undefined });
+
+  const saved: [Collection, JsonObject][] = [
+    ['corpora', text()],
+    [
+      'layouts',
+      { name: 'Gust', author: undefined, geometry: { preset: '3x5+2', name: undefined } },
+    ],
+    ['rulesets', { name: 'Mine', rules: [{ id: 'sfb', label: undefined }] }],
+    ['proposals', { name: 'Gust', target: { kind: 'bundled', id: 'gust' }, url: undefined }],
+  ];
+
+  it.each(saved)('has no mark left once it is sent, in %s', async (collection, doc) => {
+    const marks = memoryMarks();
+    const remote = contentRemote();
+    await new CompositeStorage(localAdapter(), remote, marks).put(collection, 'mine', doc);
+
+    expect((await remote.get(collection, 'mine'))?.doc.name).toBe(doc.name);
+    expect(marks.marked(collection)).toEqual([]);
+  });
+
+  it.each(saved)('is kept by both stores as the JSON of what was saved, in %s', async (c, doc) => {
+    const local = localAdapter();
+    const remote = contentRemote();
+    await new CompositeStorage(local, remote, memoryMarks()).put(c, 'mine', doc);
+
+    // A version is the hash of the text a store keeps, so the same one is the same text, byte for byte.
+    const version = await sha1Hex(JSON.stringify(doc));
+    expect((await local.get(c, 'mine'))?.meta.sha).toBe(version);
+    expect((await remote.get(c, 'mine'))?.meta.sha).toBe(version);
+  });
+
+  it('is not sent again, nor left marked, where the account holds the same', async () => {
+    const marks = memoryMarks();
+    const remote = contentRemote();
+    await remote.put('corpora', 'notes', text());
+    const composite = new CompositeStorage(localAdapter(), remote, marks);
+    // Read from the account, so that its version is on record and a save would be sent over it.
+    await composite.get('corpora', 'notes');
+    const put = vi.spyOn(remote, 'put');
+
+    await composite.put('corpora', 'notes', text());
+    expect(put).not.toHaveBeenCalled();
+    expect(marks.marked('corpora')).toEqual([]);
+  });
+
+  it.each(['in this tab', 'in another tab'])(
+    'stays marked where it is saved again %s while it is being sent',
+    async (where) => {
+      const marks = memoryMarks();
+      const local = localAdapter();
+      const remote = contentRemote();
+      const composite = new CompositeStorage(local, remote, marks);
+      const put = remote.put.bind(remote);
+      remote.put = async (collection, id, doc, opts) => {
+        remote.put = put;
+        const meta = await put(collection, id, doc, opts);
+        const again = where === 'in this tab' ? composite : local;
+        await again.put('corpora', 'notes', text('saved again'));
+        return meta;
+      };
+
+      await composite.put('corpora', 'notes', text('saved first'));
+      expect((await remote.get('corpora', 'notes'))?.doc.sample).toBe('saved first');
+      expect((await local.get('corpora', 'notes'))?.doc.sample).toBe('saved again');
+      expect(marks.marked('corpora')).toEqual(['notes']);
+
+      expect(await composite.copyUp()).toMatchObject({ copied: 1, conflicts: [], failed: [] });
+      expect((await remote.get('corpora', 'notes'))?.doc.sample).toBe('saved again');
+      expect(marks.marked('corpora')).toEqual([]);
+    },
+  );
 });
 
 describe('a rule set or a text that two devices both write', () => {

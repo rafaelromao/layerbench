@@ -409,7 +409,7 @@ export class CompositeStorage implements StorageAdapter, Syncing {
   private async sendSave(
     collection: Collection,
     id: string,
-    doc: JsonObject,
+    given: JsonObject,
     opts: PutOptions,
     saved: StorageMeta,
     before: { doc: JsonObject } | null,
@@ -417,6 +417,9 @@ export class CompositeStorage implements StorageAdapter, Syncing {
     late: { slow: boolean },
   ): Promise<StorageMeta> {
     const remote = this.remote as StorageAdapter;
+    // As the stores keep it: a field left undefined, such as the source of a text with none, is not
+    // there. With it, the document would never read the same as what they hold, compared below.
+    const doc = JSON.parse(JSON.stringify(given)) as JsonObject;
     // What is behind is not known if the gists cannot be read: it stays here, marked, and the
     // sender looks again when they can be.
     let seen: Awaited<ReturnType<StorageAdapter['get']>>;
