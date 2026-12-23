@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const COMPARE = '/compare?layout=qwerty&b=graphite&corpus=en-general&sample=10000&heat=effort';
-/** A layout with one layer against one with several, on a phone's first screen. */
+/** A layout with one layer against one with several. */
 const LAYERS = '/compare?layout=qwerty&b=magic-romak&corpus=en-general&sample=10000';
 
 /** How far the page is wider than the screen. No width may scroll sideways. */
@@ -152,9 +152,9 @@ async function swipe(page: Page, on: Locator, dx: number): Promise<void> {
   const y = box.y + box.height / 2;
   const from = (page.viewportSize()?.width ?? 0) / 2 - dx / 2;
   const touch = await page.context().newCDPSession(page);
-  const send = (type: string, x?: number) =>
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) =>
     touch.send('Input.dispatchTouchEvent', {
-      type: type as 'touchStart',
+      type,
       touchPoints: x === undefined ? [] : [{ x, y }],
     });
   await send('touchStart', from);
@@ -187,6 +187,29 @@ test('Swap brings the other card first, and leaves the page where it was scrolle
     expect((first?.y ?? 0) + (first?.x ?? 0)).toBeLessThan((second?.y ?? 0) + (second?.x ?? 0));
     expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
   }
+});
+
+test('Swap pressed from the keyboard, out of sight, does not scroll the page after a card', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'a keyboard');
+  test.slow();
+  // One card under the other, with the desk's button.
+  await page.setViewportSize({ width: 700, height: 800 });
+  await page.goto(COMPARE);
+  await expect(page.getByRole('table')).toBeVisible({ timeout: 60_000 });
+  await swapButton(page).focus();
+  await cards(page)
+    .last()
+    .evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 150));
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await page.keyboard.press('Enter');
+  await expect(cards(page)).toHaveText(['B: Graphite', 'A: Qwerty']);
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  // Held for the swap alone: what the page does by itself afterwards is the browser's again.
+  expect(await page.evaluate(() => document.documentElement.style.overflowAnchor)).toBe('');
 });
 
 test('a finger swiped over a card on a phone swaps the two, but on layers turns them', async ({

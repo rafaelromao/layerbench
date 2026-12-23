@@ -101,6 +101,21 @@ function heatSource(
 const notForSwap = (at: Element) =>
   at.closest('[data-turns-layers], dialog') !== null || (window.visualViewport?.scale ?? 1) > 1.01;
 
+/**
+ * Keep the page where it is scrolled while the cards trade places. A browser keeps what is in view in
+ * place when the page changes above it, and would scroll after the card to its new one.
+ */
+function stayScrolled() {
+  const { style } = document.documentElement;
+  style.overflowAnchor = 'none';
+  // Until the frame after the one that draws the change.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      style.overflowAnchor = '';
+    }),
+  );
+}
+
 /** Changes which of the two cards is first, and says which way they are. */
 function SwapButton({
   swapped,
@@ -298,7 +313,10 @@ function ComparePage({ search }: { search: RawSearch }) {
    * and B stay with their layouts, so the address, Share and Export are the same either way.
    */
   const [swapped, setSwapped] = useState(false);
-  const swap = () => setSwapped((was) => !was);
+  const swap = () => {
+    stayScrolled();
+    setSwapped((was) => !was);
+  };
   const wide = useMediaQuery(WIDE);
   /** On a phone a finger swaps them too, either way, as there are only two. */
   const swipe = useSwipe(swap, { ignores: notForSwap });
@@ -560,8 +578,7 @@ function ComparePage({ search }: { search: RawSearch }) {
               fallback={heatFallback}
               both={heatA !== null && heatB !== null}
             />
-            {/* Under Export, which has the row above to itself on a phone, and never under 24px high,
-                as Export is with a mouse. */}
+            {/* Under Export on a phone, and at least 24px high, which Export is not with a mouse. */}
             {!wide && <SwapButton className="ml-auto min-h-6" swapped={swapped} onClick={swap} />}
           </div>
         </div>

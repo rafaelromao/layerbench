@@ -913,10 +913,6 @@ button.lb-combo-apart:focus-visible {
 .lb-swipe-swaps .lb-board-scroll {
   overscroll-behavior-x: auto;
 }
-/* The page stays where it is scrolled to, and does not follow the card in view to its new place. */
-.lb-swipe-swaps {
-  overflow-anchor: none;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .lb-key-cap {

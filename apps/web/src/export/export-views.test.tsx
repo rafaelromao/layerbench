@@ -301,13 +301,15 @@ describe('Export image in Compare', () => {
       storage: freshStorage(),
     });
     await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    // The image says what it was measured on, by its name once the texts are listed.
+    await screen.findAllByText(/^English — news/);
     await user.click(exportButton());
     const before = await previewSvg();
     await user.click(within(dialog()).getByRole('button', { name: 'Close' }));
 
     await user.click(screen.getByRole('button', { name: 'Swap' }));
     await user.click(exportButton());
-    expect(await previewSvg()).toBe(before);
+    expect((await previewSvg()) === before).toBe(true);
     expect(before.indexOf('A · Qwerty')).toBeLessThan(before.indexOf('B · Magic Romak'));
   }, 60_000);
 

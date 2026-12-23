@@ -518,7 +518,7 @@ exactly as you shared them: their contents, their order and the layer each shows
 **Share link** and **Export** make a short link the same way, and share what they make. A short
 link made in one is the link the other shows for the same view, with no second link made and none
 more counted against your ten a day (UTC), for as long as the page stays open. A change to a layout's
-contents, the order of the two in **Compare** or a layer is another view and needs a link of its
+contents, which of the two is A in **Compare** or a layer is another view and needs a link of its
 own; the settings you are looking at, and how an image looks, are not part of a view and never make a
 new one. If the answer to a request is lost, the button says **Retry** and sends the same request
 again, so one press can never make two links, even after you reload the page; **Abandon previous

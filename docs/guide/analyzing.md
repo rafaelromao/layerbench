@@ -95,8 +95,8 @@ A layout that could not be scored stays plain, and says so, while the other is c
 **Swap**, beside **Export** above the boards, shows Layout B before Layout A, and pressed again puts
 them back. On a phone, where the two are one under the other, it is under **Export**, and a quick swipe
 to the left or the right over either layout does the same, so the two can be looked at in turn in one
-place. On the board of a layout with more than one layer a swipe turns the layer instead, and a board
-wider than the screen pans first. Only the order changes: A and B stay with their layouts, and so do
+place. Not so on the board or the layer navigator of a layout with more than one layer: on its board a
+swipe turns the layer. A board wider than the screen pans first. Only the order changes: A and B stay with their layouts, and so do
 the pickers and the numbers. A link and an exported image have A first either way, and the page opens
 with A first.
 

@@ -168,18 +168,19 @@ function swipe(el: Element, from = 300, to = 100): void {
   fireEvent.touchEnd(el, { touches: [], changedTouches: [finger(to)] });
 }
 
-const card = (which: 'A' | 'B') => screen.getByRole('heading', { name: new RegExp(`^${which}: `) });
-const board = (which: 'A' | 'B') => document.getElementById(`kb-${which}`) as unknown as Element;
+const heading = (which: 'A' | 'B') =>
+  screen.getByRole('heading', { name: new RegExp(`^${which}: `) });
+const board = (which: 'A' | 'B') => document.getElementById(`kb-${which}`) as HTMLElement;
 
 describe('A swipe over the layouts, on a phone', () => {
   beforeEach(() => setViewportWidth(412));
 
   it('swaps the two, to the left or to the right, from any part of a card but its layers', async () => {
     await compare('layout=qwerty&b=graphite');
-    swipe(card('A'));
+    swipe(heading('A'));
     expect(cards()).toEqual(['B: Graphite', 'A: Qwerty']);
     expect(swapButton()).toHaveAttribute('aria-pressed', 'true');
-    swipe(card('A'), 100, 300);
+    swipe(heading('A'), 100, 300);
     expect(cards()).toEqual(['A: Qwerty', 'B: Graphite']);
 
     swipe(screen.getAllByRole('button', { name: 'Summary' })[1] as HTMLElement);
@@ -209,7 +210,7 @@ describe('A swipe over the layouts, on a phone', () => {
 
   it('is no tap, short move, vertical or slow one, nor a touch the browser took over', async () => {
     await compare('layout=qwerty&b=graphite');
-    const on = card('A');
+    const on = heading('A');
     swipe(on, 200, 200);
     swipe(on, 200, 170);
     fireEvent.touchStart(on, { touches: [finger(200, 10)] });
@@ -231,9 +232,9 @@ describe('A swipe over the layouts, on a phone', () => {
   it('is one finger: not one on each card, nor one beside a board that turns its layers', async () => {
     await compare('layout=qwerty&b=magic-romak');
     // Two fingers that move together, one on A and the other anywhere, and the order they lift in.
-    for (const other of [card('B'), board('B'), document.body]) {
+    for (const other of [heading('B'), board('B'), document.body]) {
       for (const liftsFirst of ['A', 'other']) {
-        const on = card('A');
+        const on = heading('A');
         fireEvent.touchStart(on, { touches: [finger(300)] });
         fireEvent.touchStart(other, { touches: [finger(300), finger(300, 400)] });
         fireEvent.touchMove(on, { touches: [finger(100), finger(100, 400)] });
@@ -260,7 +261,7 @@ describe('A swipe over the layouts, on a phone', () => {
     expect(cards()).toEqual(['A: Qwerty', 'B: Graphite']);
 
     vi.stubGlobal('visualViewport', { scale: 2 });
-    swipe(card('A'));
+    swipe(heading('A'));
     vi.unstubAllGlobals();
     expect(cards()).toEqual(['A: Qwerty', 'B: Graphite']);
   });
@@ -269,14 +270,17 @@ describe('A swipe over the layouts, on a phone', () => {
     const user = userEvent.setup();
     await compare('layout=qwerty&b=t-34');
     await user.click(await screen.findByRole('button', { name: /more combos on Base/ }));
-    swipe(within(screen.getByRole('dialog')).getAllByRole('figure')[0] as HTMLElement);
+    const popup = screen.getByRole('dialog');
+    // It is over the page, not in the board it was opened from, but React tells the card of it.
+    expect(popup.closest('[data-turns-layers]')).toBeNull();
+    swipe(within(popup).getAllByRole('figure')[0] as HTMLElement);
     expect(cards()).toEqual(['A: Qwerty', 'B: T-34']);
   });
 
   it('does not swap at a desk, where the button does', async () => {
     setViewportWidth(1024);
     await compare('layout=qwerty&b=graphite');
-    swipe(card('A'));
+    swipe(heading('A'));
     expect(cards()).toEqual(['A: Qwerty', 'B: Graphite']);
   });
 });
