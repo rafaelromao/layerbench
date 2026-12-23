@@ -141,6 +141,16 @@ describe('Save on a variant', () => {
     60_000,
   );
 
+  it('has no Submit beside it: a variant is promoted before it is submitted', async () => {
+    const storage = freshStorage();
+    await seedVariant(storage, 'v', { base: 'qwerty', name: 'Looser' });
+    const { user } = await analyze('variant:v', storage);
+    expect(within(bar()).queryByRole('button', { name: 'Submit' })).toBeNull();
+    await user.click(button('Promote'));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Promote' }));
+    expect(await within(bar()).findByRole('button', { name: 'Submit' })).toBeInTheDocument();
+  }, 60_000);
+
   it('has Cancel give back what was saved, which Undo takes back', async () => {
     const storage = freshStorage();
     await seedVariant(storage, 'v', { base: 'qwerty', name: 'Looser' });

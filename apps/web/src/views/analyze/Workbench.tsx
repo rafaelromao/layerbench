@@ -262,12 +262,14 @@ export function Workbench({
   const carried = useCarried();
   /** The variant open, by its id; null for any other layout. */
   const openVariant = session.storedId === null ? null : variantId(session.storedId);
+  /** The custom layout open, by its id: a change is proposed from one, and one is submitted. */
+  const openCustom = openVariant === null ? session.storedId : null;
   /** The change proposed from this layout, while its pull request is open: tagged in the bar. */
   const {
     url: proposalUrl,
     merged: proposalMerged,
     refresh: refreshProposals,
-  } = useProposalUrl(openVariant === null ? session.storedId : null);
+  } = useProposalUrl(openCustom);
 
   // ------------------------------------------------------------------ what is analyzed
 
@@ -768,8 +770,8 @@ export function Workbench({
     else setSubmitting(true);
   }, [state.layout.name]);
   const submitted = useMemo(
-    () => (session.storedId === null ? null : { ...state.layout, id: session.storedId }),
-    [state.layout, session.storedId],
+    () => (openCustom === null ? null : { ...state.layout, id: openCustom }),
+    [state.layout, openCustom],
   );
 
   /**
