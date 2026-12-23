@@ -279,6 +279,22 @@ describe('When the layout variants are of changes', () => {
     expect((await storage.get('variants', 'v'))?.doc.layout).toEqual(before);
   });
 
+  it('does not take up those left of another that went by its new name', async () => {
+    const storage = browser();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    await seedVariant(storage, 'w', { base: 'custom:ours', name: 'Left behind' });
+    const { s } = session('custom:mine', { storage });
+    const { layout } = await opened(s);
+    // Saved again under its own name it stays where it is, its own variants being no reason to move.
+    expect(await s.save(layout)).toMatchObject({ ok: true, id: 'mine' });
+    expect(await s.save({ ...layout, name: 'Ours' })).toMatchObject({ ok: true, id: 'ours-2' });
+    expect(await variantsIn(storage)).toEqual([
+      { name: 'Left behind', base: 'custom:ours' },
+      { name: 'Looser', base: 'custom:ours-2' },
+    ]);
+  });
+
   it('keeps its old copy, and says so, where one cannot be taken along', async () => {
     const storage = browser();
     await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
@@ -363,6 +379,23 @@ describe('When the layout variants are of changes', () => {
     expect(await variantsIn(storage)).toEqual([
       { name: 'Looser', base: 'custom:ours' },
       { name: 'Tighter', base: 'custom:ours' },
+    ]);
+  });
+
+  it('keeps them where a copy is made of it, which has none, by Save as copy or by Save', async () => {
+    const storage = browser();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    await seedVariant(storage, 'w', { base: 'qwerty', name: 'Tighter' });
+    const mine = session('custom:mine', { storage }).s;
+    expect(
+      await mine.duplicate({ ...(await opened(mine)).layout, name: 'Mine copy' }),
+    ).toMatchObject({ ok: true, id: 'mine-copy' });
+    const qwerty = session('qwerty', { storage }).s;
+    expect(await qwerty.save((await opened(qwerty)).layout)).toMatchObject({ ok: true });
+    expect(await variantsIn(storage)).toEqual([
+      { name: 'Looser', base: 'custom:mine' },
+      { name: 'Tighter', base: 'qwerty' },
     ]);
   });
 });

@@ -10,6 +10,7 @@ import {
   sameName,
   toCanonicalJson,
 } from '@layerbench/core';
+import { customId } from './ref.js';
 
 /** How a save goes where another custom layout has the name: `overwrite` is that layout's id. */
 export interface SaveOptions {
@@ -21,21 +22,33 @@ export interface SaveOptions {
  * stored yet (`storedId` null) a free id from its name; for one stored, its own while that still
  * matches the name, and once renamed a free one from the new name. Where another has the name this
  * throws `NameTakenError`, naming that one. `overwrite`, the id of the one chosen to store over, is
- * taken as given, unless the layout there goes by another name by now.
+ * taken as given, unless the layout there goes by another name by now. `reserved` are ids no layout
+ * has that are not free either (`reservedIds`).
  */
 export function idToStoreAt(
   entries: readonly { id: string; name: string }[],
   name: string,
   storedId: string | null,
   overwrite: string | undefined,
+  reserved: readonly string[] = [],
 ): string {
   // One renamed since it was offered to overwrite is not overwritten: the name is asked about anew.
   const target = entries.find((e) => e.id === overwrite);
   if (overwrite !== undefined && !(target && !sameName(target.name, name))) return overwrite;
   const taken = nameTaken(entries, name, storedId);
   if (taken) throw new NameTakenError(taken);
-  const ids = new Set(entries.map((e) => e.id));
+  const ids = new Set([...entries.map((e) => e.id), ...reserved]);
   return storedId === null ? freeId(name, ids) : idForName(name, storedId, ids);
+}
+
+/**
+ * The ids of custom layouts that variants are of, whether those layouts are here still or not: a
+ * layout given the id of one since gone would take up the variants left of it. None where the variants
+ * cannot be listed, which is no reason not to save a layout.
+ */
+export async function reservedIds(storage: StorageAdapter): Promise<string[]> {
+  const variants = await storage.list('variants').catch(() => []);
+  return variants.flatMap((v) => customId(v.base ?? '') ?? []);
 }
 
 /**
@@ -55,7 +68,8 @@ export async function saveNewLayout(
   onAttempt: (id: string, doc: JsonObject) => void = () => {},
   { overwrite }: SaveOptions = {},
 ): Promise<{ id: string; sha: string }> {
-  const id = idToStoreAt(await storage.list('layouts'), layout.name, null, overwrite);
+  const [entries, reserved] = await Promise.all([storage.list('layouts'), reservedIds(storage)]);
+  const id = idToStoreAt(entries, layout.name, null, overwrite, reserved);
   const doc = toCanonicalJson({ ...layout, id });
   onAttempt(id, doc);
   const written = await storage.put('layouts', id, doc, {

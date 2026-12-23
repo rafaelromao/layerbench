@@ -1,6 +1,7 @@
 import { bundledLayout, type Layout, NameTakenError } from '@layerbench/core';
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryStorage } from '../test/memory-storage.js';
+import { seedVariant } from '../test/variants.js';
 import {
   freeCopyName,
   idToStoreAt,
@@ -105,6 +106,27 @@ describe('saveNewLayout', () => {
     ).rejects.toThrow('offline');
     expect(heard).toHaveLength(1);
     expect(heard[0][1]).toMatchObject({ id: 'mine-2', name: 'Mine!' });
+  });
+
+  it('takes no id a variant is left the variant of, so a new layout has none of another’s', async () => {
+    const storage = new MemoryStorage();
+    await seedVariant(storage, 'v', { base: 'custom:gust', name: 'Left behind' });
+    await seedVariant(storage, 'w', { base: 'breeze', name: 'Of one that comes with the app' });
+    expect((await saveNewLayout(storage, { ...qwerty, name: 'Gust' }, 'Create')).id).toBe('gust-2');
+    // A layout that comes with the app is no custom one: its id is free here.
+    expect((await saveNewLayout(storage, { ...qwerty, name: 'Breeze' }, 'Create')).id).toBe(
+      'breeze',
+    );
+  });
+
+  it('stores the layout all the same where the variants cannot be listed', async () => {
+    const storage = new MemoryStorage();
+    const list = storage.list.bind(storage);
+    vi.spyOn(storage, 'list').mockImplementation(async (collection) => {
+      if (collection === 'variants') throw new Error('unreadable');
+      return list(collection);
+    });
+    expect((await saveNewLayout(storage, { ...qwerty, name: 'Gust' }, 'Create')).id).toBe('gust');
   });
 
   it('passes the commit message on', async () => {

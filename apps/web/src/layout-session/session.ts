@@ -12,6 +12,7 @@ import { track } from '../analytics/client.js';
 import { customRef } from '../custom/ref.js';
 import {
   idToStoreAt,
+  reservedIds,
   retryingSaver,
   type SaveOptions,
   sameDocument,
@@ -236,7 +237,8 @@ async function store(
     );
     return { id, leftBehind: false, sha };
   }
-  const id = idToStoreAt(await storage.list('layouts'), layout.name, storedId, opts.overwrite);
+  const [entries, reserved] = await Promise.all([storage.list('layouts'), reservedIds(storage)]);
+  const id = idToStoreAt(entries, layout.name, storedId, opts.overwrite, reserved);
   const canRetire = id === storedId ? null : await checkRename(storedId, id);
   const written = await storage.put('layouts', id, toCanonicalJson({ ...layout, id }), {
     message: `Save layout ${layout.name}`,
