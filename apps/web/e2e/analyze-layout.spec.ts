@@ -177,6 +177,67 @@ test('the Board tab holds the Key hint and A word, typed over the board, whose c
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
+test("a metric's ? costs its card nothing, and explains it from the keyboard and at 320px", async ({
+  page,
+}) => {
+  await openEdit(page);
+  const cards = page.locator('section[id^="metric-"]');
+  const screen = page.viewportSize() ?? { width: 1280, height: 800 };
+  // On every card, at the widths where names wrap: a target of its size, clear of the number and
+  // of the card's other controls, on a card that is as tall without it.
+  for (const width of [320, 360, 412, screen.width]) {
+    await page.setViewportSize({ ...screen, width });
+    const costs = await cards.evaluateAll((all) =>
+      all.flatMap((card) => {
+        const help = card.querySelector<HTMLElement>('.lb-explain');
+        const header = card.querySelector('header');
+        if (!help || !header) return [`${card.id}: no ?`];
+        const over = (a: DOMRect, b: DOMRect) =>
+          Math.min(a.right, b.right) > Math.max(a.left, b.left) &&
+          Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top);
+        const target = help.getBoundingClientRect();
+        const circle = help.firstElementChild?.getBoundingClientRect() ?? target;
+        const others = [...card.querySelectorAll('button, a, summary')].filter((el) => el !== help);
+        const said = [
+          Math.min(target.width, target.height) < 24 && 'under 24px',
+          over(circle, header.children[1].getBoundingClientRect()) && 'over the number',
+          others.some((el) => over(target, el.getBoundingClientRect())) && 'over a control',
+        ];
+        const tall = card.getBoundingClientRect().height;
+        help.style.display = 'none';
+        if (card.getBoundingClientRect().height < tall) said.push('taller for it');
+        help.style.display = '';
+        return said.filter(Boolean).map((what) => `${card.id}: ${what}`);
+      }),
+    );
+    expect(costs, `${width}px`).toEqual([]);
+  }
+
+  await page.setViewportSize({ ...screen, width: 320 });
+  const help = page.getByRole('button', { name: 'About Redirects', exact: true });
+  const popup = page.getByRole('dialog', { name: 'About Redirects' });
+  const closings: [string, () => Promise<void>][] = [
+    ['Escape', () => page.keyboard.press('Escape')],
+    ['its button', () => popup.getByRole('button', { name: 'Close', exact: true }).click()],
+    ['a click beside it', () => page.mouse.click(4, 4)],
+  ];
+  for (const [how, close] of closings) {
+    await help.focus();
+    await page.keyboard.press('Enter');
+    await expect(popup, how).toBeVisible();
+    await expect(page.getByRole('dialog'), 'the card is not enlarged').toHaveCount(1);
+    const box = await popup.locator('.modal-box').boundingBox();
+    expect(box && box.x >= 0 && box.x + box.width <= 320).toBe(true);
+    expect(
+      await popup.locator('.modal-box').evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBe(0);
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    await close();
+    await expect(popup, how).toHaveCount(0);
+    await expect(help, how).toBeFocused();
+  }
+});
+
 test("the bar's buttons look alike, none narrower than it is tall", async ({ page, isMobile }) => {
   await openEdit(page);
   const bar = page.getByRole('region', { name: 'Layout' });

@@ -12,6 +12,7 @@
     "./sim": "./src/sim/index.ts",
     "./presses": "./src/presses/index.ts",
     "./rules": "./src/rules/index.ts",
+    "./explain": "./src/rules/explain.ts",
     "./corpus": "./src/corpus/index.ts",
     "./prepare": "./src/corpus/prepare/index.ts",
     "./analysis": "./src/analysis/index.ts",

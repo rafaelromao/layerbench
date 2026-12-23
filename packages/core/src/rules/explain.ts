@@ -1,3 +1,8 @@
+/*
+ * The words on what a rule's card shows. A module of its own (`@layerbench/core/explain`), out of the
+ * package's index: whatever the index exports is in the app's first load, and these words are not
+ * needed until a card's **?** is pressed.
+ */
 import { catalogRule, FINGER_PRESSES } from './catalog.js';
 import { sameFingerPairs } from './predicates.js';
 import { hasPresetDescription, wordedAs } from './references.js';

@@ -1824,6 +1824,50 @@ button.lb-language-chip[aria-pressed="true"] {
 }
 
 /*
+ * The "?" right after a metric's name, on its last line: the circle of the app's other ones, drawn
+ * smaller. The button is as big a target as they are, but takes neither height nor width from the
+ * line, so that no name wraps for it and a card is as tall with it as without: after a name that
+ * fills its line, the circle is in the gap before the number.
+ */
+.lb-explain {
+  --lb-explain-size: 1.5rem;
+  display: inline-grid;
+  place-items: center;
+  width: var(--lb-explain-size);
+  height: var(--lb-explain-size);
+  margin-block: calc((0.75rem - var(--lb-explain-size)) / 2);
+  /* The circle starts 3px after the name, and the two margins and the width add up to nothing. */
+  margin-inline: calc(0.6875rem - var(--lb-explain-size) / 2)
+    calc(-0.6875rem - var(--lb-explain-size) / 2);
+  vertical-align: middle;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.lb-explain > span {
+  display: grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid color-mix(in oklab, var(--color-base-content) 30%, transparent);
+  border-radius: 999px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1;
+}
+.lb-explain:hover,
+.lb-explain:focus-visible {
+  opacity: 1;
+}
+.lb-explain:is(:hover, :focus-visible) > span {
+  border-color: var(--lb-ring);
+}
+@media (pointer: coarse) {
+  .lb-explain {
+    --lb-explain-size: 2rem;
+  }
+}
+
+/*
  * A group of switches (`SwitchGroup`), such as the features an analysis types with, laid out in a
  * grid by its markup. On a touch screen each is a row a finger can hit, with a box at full size
  * rather than the compact one.

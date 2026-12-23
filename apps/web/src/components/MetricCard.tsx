@@ -2,7 +2,7 @@ import type { RuleItem, RuleResult, RuleSet } from '@layerbench/core';
 import { type MouseEvent, useEffect, useRef, useState } from 'react';
 import type { HelpTopic } from '../guide/help.js';
 import { formatItem, formatValue, metricCode, qualityBorder } from './format.js';
-import { MetricHelp } from './MetricHelp.js';
+import { type CardParts, MetricHelp } from './MetricHelp.js';
 import { BandBadge, isHeadline } from './Metrics.js';
 import { RuleSources } from './RuleSources.js';
 
@@ -149,6 +149,26 @@ interface MetricProps {
   layerNames?: readonly string[];
 }
 
+/**
+ * What a card draws of a result, worked out once: the card draws it, and what its **?** opens says
+ * a part for each.
+ */
+function drawnOf(result: RuleResult): CardParts {
+  const any = (values: Partial<Record<string, number>>) =>
+    Object.values(values).some((v) => (v ?? 0) > 0);
+  // A rule that breaks its number down by rows, columns or layers draws that, not its fingers.
+  const broken = result.breakdown_by !== undefined;
+  const fingers = !broken && Object.keys(result.per_finger).length > 0;
+  return {
+    badge: Boolean(result.band.label),
+    fingers: fingers && any(result.per_finger),
+    breakdownBars: broken && any(result.breakdown),
+    hands: Object.keys(result.per_hand).length > 0,
+    breakdownNumbers: !fingers && !broken && Object.keys(result.breakdown).length > 0,
+    list: result.items.length > 0,
+  };
+}
+
 /** A click on a control inside a card is the control's own; anywhere else it enlarges the card. */
 const onControl = (e: MouseEvent) =>
   (e.target as HTMLElement).closest('button, a, summary, details, input, select, label') !== null;
@@ -222,6 +242,7 @@ export function MetricCard(props: MetricProps) {
           name={nameOf(result)}
           rule={rule}
           ruleSet={ruleSet}
+          drawn={drawnOf(result)}
           onClose={() => setExplaining(false)}
         />
       )}
@@ -254,11 +275,7 @@ function MetricBody({
   /** Opens what the card shows, in words; absent where there is no rule to read them from. */
   onExplain?: () => void;
 }) {
-  // A rule that breaks its number down by rows, columns or layers draws that, not its fingers.
-  const bars = result.breakdown_by
-    ? breakdownBars(result.breakdown, result.breakdown_by, layerNames)
-    : null;
-  const hasFingers = !bars && Object.keys(result.per_finger).length > 0;
+  const drawn = drawnOf(result);
   const hands = Object.entries(result.per_hand).sort(([a], [b]) => a.localeCompare(b));
   const breakdown = Object.entries(result.breakdown).slice(0, large ? undefined : 12);
   const maxItem = Math.max(0, ...result.items.map((i) => i.percent ?? i.count ?? 0));
@@ -272,28 +289,32 @@ function MetricBody({
       {/* The title takes the room left, so the number sits at the right of every card, beside the
           enlarge button, whether or not the card says what it counts. */}
       <header className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <h3 id={titleId} className={`font-semibold ${large ? 'text-lg' : 'text-sm'}`}>
-            {/* The code apart from the name, which stays the heading's own text. */}
-            {prefix && (
-              <>
-                <span>{prefix}</span>{' '}
-              </>
+        {/* The room after the name is the ?’s, taken from before the Enlarge button and not from it. */}
+        <div className="min-w-0 flex-1 mr-2">
+          {/* The ? is beside the heading, on its last line, and not in it: the name is the heading's. */}
+          <div className={large ? 'text-lg' : 'text-sm'}>
+            <h3 id={titleId} className="inline font-semibold">
+              {/* The code apart from the name, which stays the heading's own text. */}
+              {prefix && (
+                <>
+                  <span>{prefix}</span>{' '}
+                </>
+              )}
+              {result.label}
+            </h3>
+            {onExplain && (
+              <button
+                type="button"
+                className="lb-explain"
+                aria-haspopup="dialog"
+                aria-label={`About ${nameOf(result)}`}
+                title="What this card shows"
+                onClick={onExplain}
+              >
+                <span aria-hidden="true">?</span>
+              </button>
             )}
-            {result.label}
-          </h3>
-          {onExplain && (
-            <button
-              type="button"
-              className="lb-help"
-              aria-haspopup="dialog"
-              aria-label={`About ${nameOf(result)}`}
-              title="What this card shows"
-              onClick={onExplain}
-            >
-              ?
-            </button>
-          )}
+          </div>
           {result.note && <p className={`${text} opacity-60`}>{result.note}</p>}
         </div>
         <div className="text-right shrink-0">
@@ -305,7 +326,7 @@ function MetricBody({
         {onEnlarge && (
           <button
             type="button"
-            className="btn btn-ghost btn-xs btn-square -mr-2 -mt-1 opacity-60"
+            className="btn btn-ghost btn-xs btn-square -mx-2 -mt-1 opacity-60"
             aria-label={`Enlarge ${nameOf(result)}`}
             title="Enlarge"
             onClick={onEnlarge}
@@ -315,12 +336,16 @@ function MetricBody({
         )}
       </header>
 
-      {bars && result.breakdown_by && (
-        <BreakdownBars bars={bars} noun={BREAKDOWN_NOUN[result.breakdown_by]} tall={large} />
+      {drawn.breakdownBars && result.breakdown_by && (
+        <BreakdownBars
+          bars={breakdownBars(result.breakdown, result.breakdown_by, layerNames)}
+          noun={BREAKDOWN_NOUN[result.breakdown_by]}
+          tall={large}
+        />
       )}
-      {hasFingers && <FingerBars values={result.per_finger} tall={large} />}
+      {drawn.fingers && <FingerBars values={result.per_finger} tall={large} />}
 
-      {hands.length > 0 && (
+      {drawn.hands && (
         <div className={`flex gap-3 ${text} opacity-70 font-mono`}>
           {hands.map(([hand, v]) => (
             <span key={hand}>
@@ -330,7 +355,7 @@ function MetricBody({
         </div>
       )}
 
-      {!hasFingers && !bars && breakdown.length > 0 && (
+      {drawn.breakdownNumbers && (
         <div className={`flex flex-wrap gap-x-3 gap-y-1 ${text} font-mono opacity-70`}>
           {breakdown.map(([k, v]) => (
             <span key={k}>
@@ -340,7 +365,7 @@ function MetricBody({
         </div>
       )}
 
-      {result.items.length > 0 && (
+      {drawn.list && (
         <ol className={`lb-items space-y-1 ${large ? 'lb-items-large' : ''}`}>
           {result.items.map((item, i) => {
             const v = item.percent ?? item.count ?? 0;
