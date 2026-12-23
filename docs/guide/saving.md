@@ -97,7 +97,7 @@ layouts, **Library** lists it on its base's card and nowhere else, and nothing y
 submit or propose of the base says it has any. Any layout can have variants: one that comes with the
 app, a community layout or one of yours.
 
-**New variant**, beside **Layout** in **Analyze** (a **＋** on a phone), asks what to call it,
+**New variant**, at the end of **Save**'s row in **Analyze** (a **＋** on a phone), asks what to call it,
 offering the layout's name with *variant* after it, numbered if that is taken, and keeps the layout as
 the editor shows it, unsaved edits included. The variant opens; the base stays as it was last saved.
 On a variant, **New variant** makes another of the same base. A layout a link brought here has to be

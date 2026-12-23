@@ -1,5 +1,6 @@
 import type { CorpusManifest, TextClass } from '@layerbench/core';
 import { type ReactNode, useId, useRef } from 'react';
+import { BAR_ICON_BUTTON, Icon, IconOrWords } from '../components/bar-button.js';
 import { featureList } from '../components/FeatureSwitches.js';
 import { sampleLabel } from './AnalysisSelects.js';
 import { textName } from './text-of.js';
@@ -28,16 +29,6 @@ export function settingsSummary(
   return parts.join(' · ');
 }
 
-/** The gear a settings button shows in place of its words. */
-function Gear({ className = '' }: { className?: string }) {
-  return (
-    <span className={`text-xl leading-none ${className}`} aria-hidden="true">
-      {/* Text presentation, so no phone draws it as a coloured emoji. */}
-      {'\u2699\uFE0E'}
-    </span>
-  );
-}
-
 /**
  * The choices behind a view's numbers, in a dialog of their own so the bar keeps to the layouts:
  * a button, and beside it a line that says what is chosen, so nothing is hidden by being tucked
@@ -58,7 +49,10 @@ export function SettingsDialog({
   /** What the button that opens it says; the title when absent. */
   buttonLabel?: string;
   summary?: string;
-  /** On a phone, a gear and no summary, for a bar that must keep to one line there. */
+  /**
+   * A button of the bar over a view, looking as the others there do: on a phone, where the bar must
+   * keep to one line, a gear and no summary.
+   */
   compact?: boolean;
   /** A gear at every width, its words left to its name and tooltip. */
   icon?: boolean;
@@ -66,23 +60,20 @@ export function SettingsDialog({
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
-  const square = icon ? 'btn-square' : compact ? 'max-sm:btn-square' : '';
+  const look = compact ? BAR_ICON_BUTTON : `btn btn-sm shrink-0 ${icon ? 'btn-square' : ''}`;
   return (
     <div className="flex min-w-0 items-center gap-2">
       <button
         type="button"
         aria-label={buttonLabel}
         title={buttonLabel}
-        className={`btn btn-sm shrink-0 ${square}`}
+        className={look}
         onClick={() => dialog.current?.showModal()}
       >
         {icon ? (
-          <Gear />
+          <Icon name="gear" />
         ) : compact ? (
-          <>
-            <Gear className="sm:hidden" />
-            <span className="max-sm:hidden">{buttonLabel}</span>
-          </>
+          <IconOrWords icon="gear">{buttonLabel}</IconOrWords>
         ) : (
           buttonLabel
         )}

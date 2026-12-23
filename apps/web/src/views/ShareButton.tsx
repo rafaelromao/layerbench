@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { track } from '../analytics/client.js';
 import { createdLink } from '../analytics/sharing.js';
+import { BAR_ICON_BUTTON, IconOrWords } from '../components/bar-button.js';
 import { reasonOf } from '../sharing/link-choice.js';
 import { copyLink, ShortLinkControl } from '../sharing/ShortLinkControl.js';
 import { toast } from '../state/toasts.js';
@@ -78,29 +79,14 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
     <>
       <button
         type="button"
-        className="btn btn-sm btn-outline shrink-0 max-sm:px-1"
+        className={BAR_ICON_BUTTON}
         aria-label={sharing ? 'Preparing share link' : 'Share link'}
         aria-busy={sharing}
         disabled={sharing}
         title="Copy a link to these layouts"
         onClick={() => void open()}
       >
-        <svg
-          aria-hidden="true"
-          className="size-4 sm:hidden"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <circle cx="18" cy="5" r="3" />
-          <circle cx="6" cy="12" r="3" />
-          <circle cx="18" cy="19" r="3" />
-          <path d="m8.7 10.7 6.6-4.4m-6.6 7 6.6 4.4" />
-        </svg>
-        <span className="hidden sm:inline">{sharing ? 'Copying…' : 'Share link'}</span>
+        <IconOrWords icon="share">{sharing ? 'Copying…' : 'Share link'}</IconOrWords>
       </button>
       <dialog
         ref={dialog}

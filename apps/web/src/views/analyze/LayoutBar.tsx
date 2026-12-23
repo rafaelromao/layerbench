@@ -11,6 +11,12 @@ import {
 } from '@layerbench/core';
 import { useState } from 'react';
 import { track } from '../../analytics/client.js';
+import {
+  BAR_BUTTON,
+  BAR_BUTTON_NEXT,
+  BAR_ICON_BUTTON,
+  IconOrWords,
+} from '../../components/bar-button.js';
 import { Switch, SwitchGroup } from '../../components/FeatureSwitches.js';
 import { durationBucket } from '../../contract/events.js';
 import { addedText, verdictText } from '../../engine/measure-languages.js';
@@ -112,27 +118,27 @@ export function LayoutBar({
   /** Whether the board draws the combos that type; absent when the layout has none. */
   showCombos?: { on: boolean; onChange: (on: boolean) => void };
 }) {
+  // Where the name has a line to itself, over the buttons, which then share out theirs.
+  const own = onSubmit || onDeleteVariant;
+  const nameLine = proposal
+    ? 'max-md:basis-full'
+    : own
+      ? 'max-sm:basis-full'
+      : 'max-[22.5rem]:basis-full';
+  const share = own ? 'max-sm:grow' : 'max-[22.5rem]:grow';
   return (
     <section
-      className="lb-editor-bar card bg-base-100 border border-base-300 gap-1 sm:gap-3 px-3 py-2"
+      className="lb-editor-bar card bg-base-100 border border-base-300 gap-1 sm:gap-3 px-2 sm:px-3 py-2"
       aria-label="Layout"
     >
-      {/* One line, the name and the ways to save it, on a phone too, and what comes with an
-          edit takes room from the name, never moving a button. On a phone the unsaved badge is a
-          dot and Save as copy says Copy. A custom layout has Submit too, and room for the name
-          beside it all only from 24rem, or, with a change proposed, at a desk, as a variant has with
-          Promote and Delete: narrower, its buttons take a line of their own under the name, edited
-          or not. */}
+      {/* The name and the ways to keep it, and what comes with an edit takes room from the name,
+          never moving a button. On a phone the unsaved badge is a dot and Save as copy says Copy. A
+          layout that comes with the app has its buttons beside its name but on the narrowest phone;
+          a custom layout has Submit too, and a variant Promote and Delete, so on a phone theirs take
+          a line of their own under the name, edited or not, and share it out. A change proposed
+          takes more room still, which only a desk has. */}
       <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
-        <div
-          className={`flex flex-1 items-center gap-1 sm:gap-2 ${
-            proposal || onDeleteVariant
-              ? 'max-sm:basis-full'
-              : onSubmit
-                ? 'max-[24rem]:basis-full'
-                : ''
-          }`}
-        >
+        <div className={`flex flex-1 items-center gap-1 sm:gap-2 ${nameLine}`}>
           <TextField
             label="Name"
             value={layout.name}
@@ -155,7 +161,7 @@ export function LayoutBar({
           {dirty && onCancel && (
             <button
               type="button"
-              className="btn btn-sm btn-ghost shrink-0 max-sm:px-2"
+              className={BAR_BUTTON}
               title="Discard the unsaved changes; Undo brings them back"
               disabled={saving}
               onClick={onCancel}
@@ -166,7 +172,7 @@ export function LayoutBar({
         </div>
         <button
           type="button"
-          className={`btn btn-sm shrink-0 max-sm:px-2 ${dirty ? 'btn-primary' : ''}`}
+          className={`${dirty ? BAR_BUTTON_NEXT : BAR_BUTTON} ${share}`}
           title={copiesOnSave ? 'Save a copy in your custom layouts' : 'Keep it in the Library'}
           disabled={saving}
           onClick={onSave}
@@ -177,7 +183,7 @@ export function LayoutBar({
         {onPromote ? (
           <button
             type="button"
-            className="btn btn-sm btn-outline shrink-0 max-sm:px-2"
+            className={`${BAR_BUTTON} ${share}`}
             title="Make a custom layout of its own of this variant, and open it"
             disabled={saving}
             onClick={onPromote}
@@ -187,7 +193,7 @@ export function LayoutBar({
         ) : (
           <button
             type="button"
-            className="btn btn-sm btn-outline shrink-0 max-sm:px-2"
+            className={`${BAR_BUTTON} ${share}`}
             title="Save a copy of it under a new name, and open the copy"
             disabled={saving}
             onClick={onSaveAsCopy}
@@ -200,7 +206,7 @@ export function LayoutBar({
         {onSubmit && (
           <button
             type="button"
-            className="btn btn-sm btn-outline shrink-0 max-sm:px-2"
+            className={`${BAR_BUTTON} ${share}`}
             title="Propose it by a pull request: for the Library's community layouts, or as a change to the Library's layout that goes by its name"
             onClick={onSubmit}
           >
@@ -211,7 +217,7 @@ export function LayoutBar({
         {onDeleteVariant && (
           <button
             type="button"
-            className="btn btn-sm btn-outline shrink-0 max-sm:px-2"
+            className={`${BAR_BUTTON} ${share}`}
             aria-label="Delete variant"
             title="Delete this variant, and open the layout it is a variant of"
             disabled={saving}
@@ -221,20 +227,35 @@ export function LayoutBar({
             <span className="sm:hidden">Delete</span>
           </button>
         )}
+        {/* Another way to keep it, beside it rather than over it. Last, so on a phone its square is
+            over the ones of the row below. */}
+        {onNewVariant && (
+          <button
+            type="button"
+            className={BAR_ICON_BUTTON}
+            aria-label="New variant"
+            title="Keep this layout as it is now as a variant, beside the layout itself, and open it"
+            disabled={saving}
+            onClick={onNewVariant}
+          >
+            <IconOrWords icon="plus">New variant</IconOrWords>
+          </button>
+        )}
       </div>
       {/* Where what was just saved is: kept in this browser only, or not sent for a reason. */}
       <SyncNote />
-      {/* On a phone the picker shows the layout's name without a caption, and Settings is a gear.
-          When the row is tight, the buttons wrap under the picker rather than squeezing its name. */}
-      {/* The picker keeps a width its names can be read in: on a phone, what does not fit beside it
-          goes under it. Only the screen's width decides, so the bar does not change with an edit. */}
-      <div id="analyze-toolbar" className="flex flex-wrap items-end gap-2 sm:flex-nowrap sm:gap-3">
-        <label className="form-control min-w-36 flex-1 sm:min-w-0 sm:flex-none">
+      {/* On a phone the picker shows the layout's name without a caption, and the buttons are squares
+          that fit beside it on the narrowest one. The picker keeps a width its names can be read in,
+          and at a desk gives way to the buttons before they would be drawn over each other: in a
+          window that narrow it is the browser's own, as on a phone, which ends a long name in an
+          ellipsis before the arrow. */}
+      <div id="analyze-toolbar" className="flex flex-wrap items-end gap-1 sm:flex-nowrap sm:gap-3">
+        <label className="form-control min-w-36 flex-1 sm:min-w-0 sm:flex-initial">
           <span className="label-text text-xs max-sm:sr-only">Layout</span>
           <select
             name="layout"
             aria-label="Layout"
-            className="select select-sm select-bordered w-full sm:min-w-48"
+            className="select select-sm select-bordered w-full max-md:appearance-none sm:min-w-48"
             value={layoutRef}
             onChange={(e) => onPick(e.target.value)}
           >
@@ -246,24 +267,8 @@ export function LayoutBar({
             />
           </select>
         </label>
-        {/* Beside the picker, which lists what it makes. */}
-        {onNewVariant && (
-          <button
-            type="button"
-            className="btn btn-sm btn-outline shrink-0 max-sm:px-2"
-            aria-label="New variant"
-            title="Keep this layout as it is now as a variant, beside the layout itself, and open it"
-            disabled={saving}
-            onClick={onNewVariant}
-          >
-            <span aria-hidden="true" className="sm:hidden">
-              ＋
-            </span>
-            <span className="max-sm:hidden">New variant</span>
-          </button>
-        )}
-        <div className="flex shrink-0 items-center gap-2 max-sm:ml-auto max-sm:gap-1 sm:min-w-0 sm:flex-1">
-          <div className="sm:min-w-0 sm:flex-1">
+        <div className="flex shrink-0 items-center gap-1 max-sm:ml-auto sm:min-w-min sm:flex-1 sm:gap-2">
+          <div className="sm:min-w-min sm:flex-1">
             <SettingsDialog summary={settingsSummary(settings, corpora)} compact>
               <fieldset className="grid gap-2">
                 <legend className="float-left col-span-full text-xs font-semibold">
@@ -332,15 +337,12 @@ export function LayoutBar({
           </div>
           <button
             type="button"
-            className="btn btn-sm btn-outline shrink-0 max-sm:px-2"
+            className={BAR_ICON_BUTTON}
             aria-label="Compare"
             title="Compare"
             onClick={onCompare}
           >
-            <span aria-hidden="true" className="sm:hidden">
-              ⇄
-            </span>
-            <span className="max-sm:hidden">Compare</span>
+            <IconOrWords icon="swap">Compare</IconOrWords>
           </button>
           <ShareButton createTarget={onShareLink} />
         </div>
