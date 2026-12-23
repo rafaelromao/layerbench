@@ -29,6 +29,12 @@ export function storedRef(storedId: string): string {
   return variantId(storedId) === null ? customRef(storedId) : storedId;
 }
 
+/** The document that is, as `collection/id`: how a change of what is stored is told. */
+export function storedKey(storedId: string): string {
+  const variant = variantId(storedId);
+  return variant === null ? `layouts/${storedId}` : `variants/${variant}`;
+}
+
 /** Whether `ref` names a layout by the id it is stored by here: a custom layout, or a variant. */
 export function isStoredRef(ref: string): boolean {
   return customId(ref) !== null || variantId(ref) !== null;

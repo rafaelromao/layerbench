@@ -92,6 +92,27 @@ describe('what differs between two versions', () => {
     expect(lines.at(-1)).toBe('and 4 more');
   });
 
+  it('reads a variant’s off its layout, and says where the layout it is of differs', () => {
+    const layout = {
+      id: 'variant:v',
+      name: 'Looser',
+      layers: [{ id: 'base', bindings: { a: 1 } }],
+    };
+    expect(
+      describeDifferences(
+        { base: 'custom:mine', layout },
+        {
+          base: 'custom:ours',
+          layout: { ...layout, name: 'Loose', layers: [{ id: 'base', bindings: { a: 2 } }] },
+        },
+      ),
+    ).toEqual([
+      'layer base: 1 key differs',
+      'name: “Looser” in this browser, “Loose” in GitHub',
+      'variant of: “custom:mine” in this browser, “custom:ours” in GitHub',
+    ]);
+  });
+
   it('still says something when only the way they are written differs', () => {
     expect(describeDifferences({ id: 'a' }, { id: 'b' })).toEqual(['The two versions differ.']);
     expect(describeDifferences('x', { a: 1 })).toEqual(['The two versions differ.']);
@@ -128,6 +149,31 @@ describe('a link to compare the two versions', () => {
       expect(decoded.ok && decoded.layout.id).toBeUndefined();
       expect(decoded.ok && decoded.layout.name).toMatch(/^Gust \((this browser|GitHub)\)$/);
     }
+  });
+
+  it('compares the layouts of a variant, with nothing of what they are variants of', async () => {
+    const doc = (name: string) => ({
+      base: 'custom:mine',
+      layout: { ...qwerty, id: 'variant:v', name },
+    });
+    const link = await compareLink({
+      collection: 'variants',
+      id: 'v',
+      name: 'Looser',
+      mine: { doc: doc('Looser'), updatedAt: '' },
+      theirs: { name: 'Loose', doc: doc('Loose'), updatedAt: '', sha: 's' },
+    });
+    const fragment = new URLSearchParams((link ?? '').split('#')[1]);
+    const names = await Promise.all(
+      ['layout', 'b'].map(async (key) => {
+        const read = await decodeInline((fragment.get(key) ?? '').slice('inline:'.length));
+        return read.ok ? [read.layout.name, read.layout.id] : read.error;
+      }),
+    );
+    expect(names).toEqual([
+      ['Looser (this browser)', undefined],
+      ['Loose (GitHub)', undefined],
+    ]);
   });
 
   it('is only for layouts that read as layouts', async () => {

@@ -667,19 +667,21 @@ export class CompositeStorage implements StorageAdapter, Syncing {
       ]);
       const theirs = new Set(there.map((e) => e.id));
       /** One the gists lack. A version on record means they held it once: it was deleted from them. */
-      const lack = (id: string, name: string) => {
+      const lack = ({ id, name, base }: IndexEntry) => {
         found.lacking++;
         found.missing.push({
           collection,
           id,
           name,
+          ...(base !== undefined && { base }),
           sent: this.marks.base(collection, id) !== null,
         });
       };
-      for (const { id, name } of here) {
+      for (const entry of here) {
+        const { id } = entry;
         if (this.marks.has(collection, id)) continue;
         if (!theirs.has(id)) {
-          lack(id, name);
+          lack(entry);
           continue;
         }
         await this.exclusive(async () => {
@@ -691,7 +693,7 @@ export class CompositeStorage implements StorageAdapter, Syncing {
           ]);
           if (!mine) return;
           if (!seen) {
-            lack(id, name);
+            lack(entry);
             return;
           }
           if (sameStored(mine.doc, seen.doc)) {

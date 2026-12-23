@@ -19,6 +19,15 @@ describe('a layout replaced under its editor', () => {
     expect(reopenAfterReplace(open({}), ['layouts/mine'])).toBe(true);
   });
 
+  it('is opened again as the variant it is, and not for a custom layout with its id', () => {
+    const variant = open({ storedId: 'variant:v', pickedRef: 'variant:v' });
+    expect(reopenAfterReplace(variant, ['variants/v'])).toBe(true);
+    expect(reopenAfterReplace(variant, ['layouts/v'])).toBe(false);
+    expect(reopenAfterReplace(open({ storedId: 'v', pickedRef: 'custom:v' }), ['variants/v'])).toBe(
+      false,
+    );
+  });
+
   it('is left alone when the editor has unsaved edits, which would be dropped', () => {
     expect(reopenAfterReplace(open({ pickedRef: 'inline:abc' }), ['layouts/mine'])).toBe(false);
   });

@@ -179,3 +179,15 @@ describe('A variant whose layout changed in one browser while another edited it'
     expect(await variantsIn(account)).toEqual([{ name: 'Looser', base: 'custom:ours' }]);
   });
 });
+
+describe('The variants the account lacks', () => {
+  it('are listed with the layouts they are of', async () => {
+    const { account, laptop, id } = await shared();
+    // Deleted by hand on GitHub: the account keeps no record of it.
+    await account.delete('variants', id);
+    account.deleted = async () => [];
+    expect((await laptop.storage.audit()).missing).toEqual([
+      { collection: 'variants', id, name: 'Looser', base: 'custom:mine', sent: true },
+    ]);
+  });
+});

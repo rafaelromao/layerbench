@@ -307,12 +307,14 @@ export async function sendMissing(
 
 /**
  * Delete a document the account lacks from this browser, as the status offers once the user has
- * confirmed: nothing of the account is touched. The documents deleted, as `collection/id`; null when
- * it was saved since it was listed, so that nothing was.
+ * confirmed, and, for a layout, `variants`, the ones of it the account lacks too, by id: nothing of
+ * the account is touched. The documents deleted, as `collection/id`; null when it was saved since it
+ * was listed, so that nothing was. A variant saved since, or that could not be deleted, stays listed.
  */
 export async function deleteMissing(
   storage: Syncing,
   document: Missing,
+  variants: readonly string[] = [],
   marks: Unsynced = unsynced,
 ): Promise<string[] | null> {
   // A layout's proposal goes with it, as when the Library deletes it: no layout saved there later
@@ -322,7 +324,11 @@ export async function deleteMissing(
     document.id,
     document.collection === 'layouts' ? ['proposals'] : [],
   );
-  if (gone !== null) dropMissing(gone, marks);
+  if (gone === null) return null;
+  for (const id of variants) {
+    gone.push(...((await storage.deleteHere('variants', id).catch(() => null)) ?? []));
+  }
+  dropMissing(gone, marks);
   return gone;
 }
 
