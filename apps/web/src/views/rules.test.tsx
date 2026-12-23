@@ -275,4 +275,21 @@ describe('Rules', () => {
 
     expect(await screen.findByText(/rules list/)).toBeInTheDocument();
   });
+
+  it('does not import a rule set with two rules of one id, whatever the id', async () => {
+    const user = userEvent.setup();
+    renderRoute('/rules', { storage: freshStorage() });
+    await screen.findByText('Same finger bigrams');
+
+    // Pasted, as typing it would read its brackets as keys.
+    await user.click(screen.getByLabelText('Rule set JSON'));
+    await user.paste('{"rules":[{"id":"custom_1"},{"id":"custom_1"}]}');
+    await user.click(screen.getByRole('button', { name: 'Import (replace current)' }));
+
+    expect(
+      await screen.findByText(/"custom_1" is the id of rules\[0\] already/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Same finger bigrams')).toBeInTheDocument();
+    expect(screen.queryByRole('note', { name: 'Rules given a new id' })).not.toBeInTheDocument();
+  });
 });

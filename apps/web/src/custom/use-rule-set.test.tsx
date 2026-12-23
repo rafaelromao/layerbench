@@ -163,6 +163,33 @@ describe('the rule set a reference names', () => {
     expect(result.current.status === 'read' && result.current.ruleSet).toBe(first);
   });
 
+  it('says which rules it gave ids of their own, until they are saved with them', async () => {
+    const rules = [{ id: 'custom_1' }, { id: 'custom_1' }];
+    let adapter: StorageAdapter = new MemoryStorage();
+    await adapter.put('rulesets', 'twice', { name: 'Twice', rules });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <StorageProvider adapter={adapter}>{children}</StorageProvider>
+    );
+    const { result, rerender } = renderHook(() => useRuleSet('custom:twice'), { wrapper });
+    await waitFor(() => expect(result.current.status).toBe('read'));
+    const first = result.current.status === 'read' ? result.current : null;
+    expect(first?.ruleSet.rules.map((r) => r.id)).toEqual(['custom_1', 'custom_2']);
+    expect(first?.renumbered).toEqual([{ from: 'custom_1', to: 'custom_2' }]);
+
+    // The same set, saved since with the ids it was given: nothing to analyze again, nor to tell.
+    const swapped = new MemoryStorage();
+    await swapped.put('rulesets', 'twice', {
+      name: 'Twice',
+      rules: [{ id: 'custom_1' }, { id: 'custom_2' }],
+    });
+    adapter = swapped;
+    rerender();
+    expect(result.current.status).toBe('reading');
+    await waitFor(() => expect(result.current.status).toBe('read'));
+    expect(result.current.status === 'read' && result.current.ruleSet).toBe(first?.ruleSet);
+    expect(result.current).not.toHaveProperty('renumbered');
+  });
+
   it('is still being read when storage changes, until the storage now in use answers', async () => {
     let adapter: StorageAdapter = await storageWith('Strict');
     const wrapper = ({ children }: { children: ReactNode }) => (

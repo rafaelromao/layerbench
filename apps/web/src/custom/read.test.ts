@@ -48,12 +48,45 @@ describe('reading a custom document', () => {
     });
   });
 
+  it('tells two rules saved with one id apart, says so, and leaves what is saved alone', async () => {
+    const storage = new MemoryStorage();
+    const rules = [{ id: 'custom_1' }, { id: 'custom_1' }];
+    await storage.put('rulesets', 'twice', { name: 'Twice', rules });
+    await storage.put('rulesets', 'steep', {
+      name: 'Steep',
+      rules: [...rules, { id: 'r', bands: { bounds: [2, 1] } }],
+    });
+    const saved = await storage.get('rulesets', 'twice');
+
+    const twice = await readCustom(storage, 'rulesets', 'twice');
+    const renumbered = [{ from: 'custom_1', to: 'custom_2' }];
+    expect(twice).toEqual({
+      status: 'read',
+      doc: { name: 'Twice', globals: {}, rules: [{ id: 'custom_1' }, { id: 'custom_2' }] },
+      sha: saved?.meta.sha,
+      renumbered,
+    });
+    expect(await readCustom(storage, 'rulesets', 'twice')).toEqual(twice);
+    expect(await storage.get('rulesets', 'twice')).toEqual(saved);
+
+    // One with something left to fix says both.
+    const steep = await readCustom(storage, 'rulesets', 'steep');
+    expect(steep).toMatchObject({ status: 'faulty', renumbered });
+    expect(steep.status === 'faulty' && steep.written.rules.map((r) => r.id)).toEqual([
+      'custom_1',
+      'custom_2',
+      'r',
+    ]);
+    expect(steep.status === 'faulty' && steep.why).not.toContain('already');
+  });
+
   it('reads a rule set refused for what it says as one to fix, as it was written', async () => {
     const sets: Record<string, { rules: object[] }> = {
       bounds: { rules: [{ id: 'r', bands: { bounds: [2, 1] } }] },
       labels: { rules: [{ id: 'r', bands: { bounds: [1, 2], labels: ['a'] } }] },
       stat: { rules: [{ id: 'r', source: 'stat', stat: 'nope' }] },
-      ids: { rules: [{ id: 'r' }, { id: 'r' }] },
+      // Of an id a number is read by; two of any other are told apart.
+      ids: { rules: [{ id: 'sfb' }, { id: 'sfb' }] },
       // One the engine would throw on, which #352 refused whole.
       skip: { rules: [{ id: 'r', ngram: { n: 2, skip: 4 } }] },
     };

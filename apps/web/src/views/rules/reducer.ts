@@ -1,4 +1,10 @@
-import { catalogRule, catalogRules, type Rule, type RuleSet } from '@layerbench/core';
+import {
+  catalogRule,
+  catalogRules,
+  type RenumberedRule,
+  type Rule,
+  type RuleSet,
+} from '@layerbench/core';
 import {
   buildRule,
   type ComposerPredicate,
@@ -13,6 +19,12 @@ export interface RulesState {
   /** Where the current set came from: a preset id, or `custom:<id>`; null until one is loaded. */
   sourceRef: string | null;
   dirty: boolean;
+  /**
+   * The rules of the set that were given an id of their own as it was read, for the page to say so
+   * until the set is saved with them. One removed is told of no more, even if a rule added later
+   * takes its id.
+   */
+  renumbered: RenumberedRule[];
   composer: ComposerState;
   jsonText: string;
   jsonError: string | null;
@@ -22,7 +34,7 @@ export interface RulesState {
 }
 
 export type RulesAction =
-  | { type: 'load'; ruleSet: RuleSet; ref: string }
+  | { type: 'load'; ruleSet: RuleSet; ref: string; renumbered?: RenumberedRule[] }
   // A rule is the one at `index` in the set: two may have one id, in a set saved before that was
   // refused, and each is changed or removed alone.
   | { type: 'toggleRule'; index: number }
@@ -44,11 +56,16 @@ export type RulesAction =
   | { type: 'saved'; ref: string }
   | { type: 'clearNotice' };
 
-export function initialRulesState(ruleSet: RuleSet, ref: string | null): RulesState {
+export function initialRulesState(
+  ruleSet: RuleSet,
+  ref: string | null,
+  renumbered: RenumberedRule[] = [],
+): RulesState {
   return {
     ruleSet,
     sourceRef: ref,
     dirty: false,
+    renumbered,
     composer: NEW_COMPOSER,
     jsonText: '',
     jsonError: null,
@@ -71,20 +88,23 @@ function mapRule(state: RulesState, index: number, fn: (rule: Rule) => Rule): Ru
 export function rulesReducer(state: RulesState, action: RulesAction): RulesState {
   switch (action.type) {
     case 'load':
-      return initialRulesState(action.ruleSet, action.ref);
+      return initialRulesState(action.ruleSet, action.ref, action.renumbered);
 
     case 'toggleRule':
       return mapRule(state, action.index, (r) => ({ ...r, enabled: r.enabled === false }));
 
-    case 'removeRule':
+    case 'removeRule': {
+      const id = state.ruleSet.rules[action.index]?.id;
       return {
         ...state,
         dirty: true,
+        renumbered: state.renumbered.filter((r) => r.to !== id),
         ruleSet: {
           ...state.ruleSet,
           rules: state.ruleSet.rules.filter((_, i) => i !== action.index),
         },
       };
+    }
 
     case 'restoreRule': {
       const rule = catalogRule(action.id);
@@ -207,13 +227,13 @@ export function rulesReducer(state: RulesState, action: RulesAction): RulesState
       return { ...state, jsonText: action.text };
 
     case 'importJson':
-      return { ...state, dirty: true, ruleSet: action.ruleSet, jsonError: null };
+      return { ...state, dirty: true, ruleSet: action.ruleSet, renumbered: [], jsonError: null };
 
     case 'jsonError':
       return { ...state, jsonError: action.error };
 
     case 'saved':
-      return { ...state, dirty: false, sourceRef: action.ref };
+      return { ...state, dirty: false, renumbered: [], sourceRef: action.ref };
 
     case 'clearNotice':
       return { ...state, notice: null };

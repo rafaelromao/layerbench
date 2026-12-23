@@ -1,4 +1,11 @@
-import type { RuleResult } from '@layerbench/core';
+import {
+  analyze,
+  bundledLayout,
+  getPreset,
+  type Layout,
+  type RuleResult,
+  readSavedRuleSet,
+} from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
 import { compareRows } from './compare-rows.js';
 
@@ -74,5 +81,26 @@ describe('comparing two reports', () => {
 
   it('skips metrics without a numeric value', () => {
     expect(compareRows([result('sfb', null)], [result('sfb', 1)])).toEqual([]);
+  });
+
+  it('pairs each of two rules saved with one id with itself on the other layout', () => {
+    const sfb = getPreset('layouts_doc').rules.find((r) => r.id === 'sfb');
+    const read = readSavedRuleSet({
+      rules: [
+        { ...sfb, id: 'custom_1', where: { same_hand: true } },
+        { ...sfb, id: 'custom_1' },
+      ],
+    });
+    if (!read.ok) throw new Error(read.error);
+    const { ruleSet } = read;
+    const [a, b] = ['qwerty', 'romak'].map(
+      (id) =>
+        analyze(bundledLayout(id) as Layout, 'the quick brown fox jumps over the lazy dog', {
+          ruleSet,
+        }).results,
+    );
+    // The two count apart on the second layout, so either's number in the other's row would show.
+    expect(b[0].value).not.toBe(b[1].value);
+    expect(compareRows(a, b).map((row) => row.b?.value)).toEqual(b.map((r) => r.value));
   });
 });
