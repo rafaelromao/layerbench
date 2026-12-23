@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { messageOf } from '../layout/compile.js';
 import { tellIssues } from '../layout/issues.js';
 import { SHAPES } from '../presses/press-log.js';
 import { layoutsDoc } from './presets.js';
-import { DEFAULT_GLOBALS, type RuleSet, STAT_KEYS } from './types.js';
+import { DEFAULT_GLOBALS, RULE_FAMILIES, type RuleSet, STAT_KEYS } from './types.js';
 
 /**
  * Rule sets are stored as JSON with the same snake_case keys and enum values used in memory, so
@@ -110,7 +111,7 @@ const RuleFields = z.object({
   id: z.string(),
   label: z.string().optional(),
   description: z.string().optional(),
-  family: z.enum(['bigram', 'skipgram', 'trigram', 'usage', 'effort', 'layer', 'other']).optional(),
+  family: z.enum(RULE_FAMILIES).optional(),
   enabled: z.boolean().optional(),
   source: z.enum(['ngram', 'run', 'word', 'stat', 'travel']).optional(),
   ngram: z
@@ -517,7 +518,7 @@ export function ruleSetFromJson(json: string): RuleSetRead {
   try {
     value = JSON.parse(json);
   } catch (e) {
-    return { ok: false, error: `invalid JSON: ${e instanceof Error ? e.message : String(e)}` };
+    return { ok: false, error: `invalid JSON: ${messageOf(e)}` };
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return { ok: false, error: 'rule set must be an object' };

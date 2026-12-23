@@ -3,6 +3,7 @@ import {
   parseShareTarget,
 } from '../apps/web/src/contract/share-contract.js';
 import { type BlockAlertEnv, sendBlockAlert } from './block-alert.js';
+import type { RateLimit } from './rate-limit.js';
 import { type AuthEnv, sharingAccount } from './server/github-auth.js';
 import { readBody } from './server/request-body.js';
 import {
@@ -19,10 +20,6 @@ export interface SharingEnv extends AuthEnv, BlockAlertEnv {
   SHARE_LOOKUP_IP?: RateLimit;
   SHARE_LOOKUP_SITE?: RateLimit;
   SHARE_CREATE_IP?: RateLimit;
-}
-
-interface RateLimit {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
 }
 
 const maxBodyBytes = MAX_STORED_TARGET_CHARS + 3 * 1024;

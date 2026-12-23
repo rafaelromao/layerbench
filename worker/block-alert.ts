@@ -1,3 +1,5 @@
+import { REPOSITORY_URL } from '../apps/web/src/contract/deployment.js';
+
 /**
  * One email to the owner when sharing trips its hard block (README → Hard block), and one a UTC
  * day when creation reaches the day's limit (README → Daily creation limit). Everything here is
@@ -16,10 +18,9 @@ export interface BlockAlertEnv {
   BLOCK_ALERT_FROM?: string;
 }
 
-export const unblockSteps =
-  'https://github.com/rafaelromao/layerbench/blob/main/worker/README.md#hard-block';
-export const dailyLimitSteps =
-  'https://github.com/rafaelromao/layerbench/blob/main/worker/README.md#daily-creation-limit';
+const runbook = `${REPOSITORY_URL}/blob/main/worker/README.md`;
+export const unblockSteps = `${runbook}#hard-block`;
+export const dailyLimitSteps = `${runbook}#daily-creation-limit`;
 
 export function blockAlertMessage(reason: string, at: number) {
   const when = new Date(at * 1000).toISOString();

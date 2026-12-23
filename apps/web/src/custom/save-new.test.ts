@@ -1,7 +1,13 @@
 import { bundledLayout, type Layout, NameTakenError } from '@layerbench/core';
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryStorage } from '../test/memory-storage.js';
-import { freeCopyName, retryingSaver, sameDocument, saveNewLayout } from './save-new.js';
+import {
+  freeCopyName,
+  idToStoreAt,
+  retryingSaver,
+  sameDocument,
+  saveNewLayout,
+} from './save-new.js';
 
 const qwerty = bundledLayout('qwerty') as Layout;
 
@@ -111,6 +117,37 @@ describe('saveNewLayout', () => {
     };
     await saveNewLayout(storage, qwerty, 'Import layout Qwerty');
     expect(messages).toEqual(['Import layout Qwerty']);
+  });
+});
+
+describe('idToStoreAt', () => {
+  const entries = [
+    { id: 'gust', name: 'Gust' },
+    { id: 'mine', name: 'Mine' },
+  ];
+
+  it('is a free id from the name for a layout not stored yet', () => {
+    expect(idToStoreAt(entries, 'Gale', null, undefined)).toBe('gale');
+    expect(idToStoreAt(entries, 'Gust!', null, undefined)).toBe('gust-2');
+  });
+
+  it('is the id a stored layout has while its name still gives it, and a new one once renamed', () => {
+    expect(idToStoreAt(entries, 'Mine', 'mine', undefined)).toBe('mine');
+    expect(idToStoreAt(entries, 'Ours', 'mine', undefined)).toBe('ours');
+    expect(idToStoreAt(entries, 'Gust!', 'mine', undefined)).toBe('gust-2');
+  });
+
+  it('refuses the name of another, new or stored', () => {
+    expect(() => idToStoreAt(entries, ' gust', null, undefined)).toThrow(NameTakenError);
+    expect(() => idToStoreAt(entries, 'Gust', 'mine', undefined)).toThrow(NameTakenError);
+  });
+
+  it('is the id chosen to overwrite, unless that layout has another name by now', () => {
+    expect(idToStoreAt(entries, 'Gust', 'mine', 'gust')).toBe('gust');
+    expect(idToStoreAt(entries, 'Gust', null, 'gust')).toBe('gust');
+    expect(idToStoreAt(entries, 'Gale', 'mine', 'gust')).toBe('gale');
+    // One the list does not have is still where it goes: there is no name to have changed.
+    expect(idToStoreAt(entries, 'Gale', null, 'gone')).toBe('gone');
   });
 });
 

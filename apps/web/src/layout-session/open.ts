@@ -9,7 +9,7 @@ import { communityLayout } from '../community/community.js';
 import { customError, readCustom } from '../custom/read.js';
 import { decodeInline, encodeInlineSnapshot } from '../url/inline.js';
 import { inlineRef, parseLayoutRef } from '../url/params.js';
-import { readLocalDraft } from './local-draft.js';
+import { isLocalDraft, readLocalDraft } from './local-draft.js';
 
 /** A layout of the Library's or of the community's, by its id: what a change can be proposed to. */
 export interface LayoutSource {
@@ -82,7 +82,7 @@ export async function readCarried(
  * to know: this does not.
  */
 export async function openLayout(ref: string, storage: StorageAdapter): Promise<Opened> {
-  if (ref.startsWith('local-draft:')) {
+  if (isLocalDraft(ref)) {
     return (
       readLocalDraft(ref) ?? {
         ok: false,

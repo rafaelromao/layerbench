@@ -2,7 +2,7 @@
 // imports by path.
 import { MAX_LAYOUT_BYTES, type SubmitAnswer } from '../../apps/web/src/contract/sign-in.js';
 import { libraryPull } from '../../packages/core/src/convention/library-title.js';
-import { compileLayout } from '../../packages/core/src/layout/compile.js';
+import { compileLayout, messageOf } from '../../packages/core/src/layout/compile.js';
 import { BUNDLED_IDS } from '../../packages/core/src/layouts/bundled-ids.js';
 import { documentLayout } from '../../packages/core/src/layouts/document-layouts.js';
 import {
@@ -77,7 +77,7 @@ export function checkLayout(
     compileLayout(layout);
     return { ok: true, name: layout.name, author: layout.author ?? '' };
   } catch (e) {
-    return { ok: false, reason: e instanceof Error ? e.message : String(e) };
+    return { ok: false, reason: messageOf(e) };
   }
 }
 

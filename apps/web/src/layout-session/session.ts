@@ -1,18 +1,17 @@
 import {
   type CompiledLayout,
   compileLayout,
-  idForName,
   type JsonObject,
   type Layout,
+  messageOf,
   NameTakenError,
-  nameTaken,
   type StorageAdapter,
-  sameName,
   toCanonicalJson,
 } from '@layerbench/core';
 import { track } from '../analytics/client.js';
 import { customId, customRef } from '../custom/ref.js';
 import {
+  idToStoreAt,
   retryingSaver,
   type SaveOptions,
   sameDocument,
@@ -21,7 +20,7 @@ import {
 import { forgetProposal } from '../proposals/proposals.js';
 import { syncOf } from '../storage/syncing.js';
 import type { Drafts } from './drafts.js';
-import { forgetLocalDraft, keepLocalDraft } from './local-draft.js';
+import { forgetLocalDraft, isLocalDraft, keepLocalDraft } from './local-draft.js';
 import {
   carriedLayout,
   type LayoutSource,
@@ -221,15 +220,7 @@ async function store(
     );
     return { id, leftBehind: false, sha };
   }
-  const entries = await storage.list('layouts');
-  // One renamed since it was offered to overwrite is not overwritten: the name is asked about anew.
-  const target = entries.find((e) => e.id === opts.overwrite);
-  let id = target && !sameName(target.name, layout.name) ? undefined : opts.overwrite;
-  if (id === undefined) {
-    const taken = nameTaken(entries, layout.name, storedId);
-    if (taken) throw new NameTakenError(taken);
-    id = idForName(layout.name, storedId, new Set(entries.map((e) => e.id)));
-  }
+  const id = idToStoreAt(await storage.list('layouts'), layout.name, storedId, opts.overwrite);
   const canRetire = id === storedId ? null : await checkRename(storedId, id);
   const written = await storage.put('layouts', id, toCanonicalJson({ ...layout, id }), {
     message: `Save layout ${layout.name}`,
@@ -440,7 +431,7 @@ export function createLayoutSession(
     try {
       compiled = compileLayout(result.layout);
     } catch (e) {
-      state = { status: 'failed', opening, error: e instanceof Error ? e.message : String(e) };
+      state = { status: 'failed', opening, error: messageOf(e) };
       publish();
       return;
     }
@@ -536,7 +527,7 @@ export function createLayoutSession(
       if (disposed || state.status !== 'open' || state.opening !== expectedOpening) return null;
       const current = editor;
       const revision = editorRevision;
-      if (clean.ref.startsWith('local-draft:') && current) {
+      if (isLocalDraft(clean.ref) && current) {
         const { id: _own, ...rest } = current.layout;
         const snapshot = await layoutSnapshot(storedId === null ? rest : { ...rest, id: storedId });
         if (disposed || state.opening !== expectedOpening || state.status !== 'open') return null;
@@ -571,11 +562,7 @@ export function createLayoutSession(
       const checkpoint = checkpoints.at(-1);
       if (checkpoint?.edit === editorRevision && link.current() === checkpoint.ref)
         return checkpoint.ref;
-      if (
-        link.current().startsWith('local-draft:') &&
-        opened?.startsUnsaved &&
-        editor?.layout === opened.layout
-      )
+      if (isLocalDraft(link.current()) && opened?.startsUnsaved && editor?.layout === opened.layout)
         return link.current();
       return keepLocalDraft({
         layout: editor?.layout ?? state.layout,
@@ -734,7 +721,7 @@ export function createLayoutSession(
           return {
             ok: false,
             reason: conflict ? 'conflict' : 'failed',
-            error: e instanceof Error ? e.message : String(e),
+            error: messageOf(e),
           };
         } finally {
           saving = false;
@@ -762,7 +749,7 @@ export function createLayoutSession(
             return {
               ok: false,
               reason: 'failed',
-              error: e instanceof Error ? e.message : String(e),
+              error: messageOf(e),
             };
           }
           // A layout made here is no proposal's copy, whatever a layout since gone left under its id.

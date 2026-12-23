@@ -1,16 +1,18 @@
 import {
   DEFAULT_GLOBALS,
   layoutsDoc,
+  messageOf,
+  RULE_FAMILIES,
   type Rule,
   ruleSetFromJson,
   safeParseRuleSet,
   slug,
-  stableStringify,
 } from '@layerbench/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { track } from '../analytics/client.js';
 import { ErrorAlert } from '../components/ErrorAlert.js';
+import { METRIC_FAMILIES } from '../components/FamilyFilter.js';
 import { HelpLink } from '../components/HelpLink.js';
 import { PresetSources, presetOf, RuleSources } from '../components/RuleSources.js';
 import { customRef } from '../custom/ref.js';
@@ -18,6 +20,7 @@ import { useRuleSet } from '../custom/use-rule-set.js';
 import { HELP } from '../guide/help.js';
 import { useCarried } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
+import { sameStored } from '../storage/same-stored.js';
 import { useCollection, useStorage } from '../storage/use-storage.js';
 import { parseParams, type RawSearch } from '../url/params.js';
 import { RuleSetSelect } from './AnalysisSelects.js';
@@ -26,7 +29,6 @@ import {
   boundsText,
   COMPOSER_AGGREGATES,
   type ComposerState,
-  FAMILIES,
   FINGER_NAMES,
   KEY_KINDS,
   PREDICATE_TYPES,
@@ -39,16 +41,6 @@ import {
   describeWhere,
 } from './rules/describe.js';
 import { initialRulesState, removedBuiltIns, rulesReducer } from './rules/reducer.js';
-
-const FAMILY_TITLES: [string, string][] = [
-  ['bigram', 'Bigrams'],
-  ['skipgram', 'Skipgrams'],
-  ['trigram', 'Trigrams'],
-  ['usage', 'Usage'],
-  ['effort', 'Effort'],
-  ['layer', 'Layers'],
-  ['other', 'Other'],
-];
 
 /** The value widget a predicate row shows, chosen by the predicate's type. */
 function PredicateValue({
@@ -183,8 +175,7 @@ export function RulesView() {
   useEffect(() => {
     if (!opened) return;
     const other = state.sourceRef !== rules.ref;
-    const changed =
-      !other && !state.dirty && stableStringify(opened) !== stableStringify(state.ruleSet);
+    const changed = !other && !state.dirty && !sameStored(opened, state.ruleSet);
     if (other || changed) send({ type: 'load', ruleSet: opened, ref: rules.ref });
   }, [rules]);
   /** The set just saved, which the link names a moment later: it stays shown meanwhile. */
@@ -243,7 +234,7 @@ export function RulesView() {
         resetScroll: false,
       });
     } catch (e) {
-      toast.error(`Save failed: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error(`Save failed: ${messageOf(e)}`);
     }
   }, [saveName, ruleSet, storage, customSets, navigate, problems, problemCount]);
 
@@ -430,7 +421,7 @@ export function RulesView() {
         </div>
       </section>
 
-      {FAMILY_TITLES.map(([family, title]) => {
+      {METRIC_FAMILIES.map(([family, title]) => {
         // Each rule with its place in the set, which is what an edit names: two may share an id.
         const rules = ruleSet.rules
           .map((rule, index) => ({ rule, index }))
@@ -613,7 +604,7 @@ export function RulesView() {
                     setComposer({ family: e.target.value as ComposerState['family'] })
                   }
                 >
-                  {FAMILIES.map((f) => (
+                  {RULE_FAMILIES.map((f) => (
                     <option key={f} value={f}>
                       {f}
                     </option>

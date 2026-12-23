@@ -2,14 +2,13 @@ import { type Layout, safeParseLayout, stableStringify } from '@layerbench/core'
 import { encodeInline } from '../url/inline.js';
 import { inlineRef } from '../url/params.js';
 import type { Conflict } from './composite.js';
+import { sameStored } from './same-stored.js';
 
 /** How many lines say what differs before the rest are counted. */
 const MAX_LINES = 8;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
-
-const same = (a: unknown, b: unknown) => stableStringify(a) === stableStringify(b);
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -22,7 +21,7 @@ function short(value: unknown): string {
 
 /** How many leaves of two values differ, where one has a leaf the other lacks counting as one. */
 function leafDifferences(a: unknown, b: unknown): number {
-  if (same(a, b)) return 0;
+  if (sameStored(a, b)) return 0;
   if (Array.isArray(a) && Array.isArray(b)) {
     let n = 0;
     for (let i = 0; i < Math.max(a.length, b.length); i++) n += leafDifferences(a[i], b[i]);
@@ -57,9 +56,9 @@ function layerLines(mine: Layer[], theirs: Layer[]): string[] {
     const label = `layer ${a?.name ?? b?.name ?? id}`;
     if (!b) lines.push(`${label}: only in this browser`);
     else if (!a) lines.push(`${label}: only in GitHub`);
-    else if (!same(a, b)) {
+    else if (!sameStored(a, b)) {
       const keys = new Set([...Object.keys(a.bindings ?? {}), ...Object.keys(b.bindings ?? {})]);
-      const changed = [...keys].filter((k) => !same(a.bindings?.[k], b.bindings?.[k])).length;
+      const changed = [...keys].filter((k) => !sameStored(a.bindings?.[k], b.bindings?.[k])).length;
       lines.push(
         changed > 0
           ? `${label}: ${count(changed, 'key')} differ${changed === 1 ? 's' : ''}`
@@ -97,7 +96,7 @@ export function describeDifferences(mine: unknown, theirs: unknown): string[] {
   for (const key of keys) {
     const a = mine[key];
     const b = theirs[key];
-    if (same(a, b)) continue;
+    if (sameStored(a, b)) continue;
     if (key === 'layers' && isLayers(a) && isLayers(b)) lines.push(...layerLines(a, b));
     else if (Array.isArray(a) && Array.isArray(b)) lines.push(listLine(key, a, b));
     else if (isObject(a) || isObject(b) || Array.isArray(a) || Array.isArray(b)) {

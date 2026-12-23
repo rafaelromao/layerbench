@@ -18,6 +18,7 @@ import {
   DEFAULT_GLOBALS,
   type Globals,
   type PredicateLeaf,
+  RULE_FAMILIES,
   type Rule,
   STAT_KEYS,
 } from './types.js';
@@ -90,6 +91,29 @@ describe('the conditions a rule set can name', () => {
   it('measure distance in the models geometry has, every one of them', () => {
     // Checked by the type check: the schema's models and geometry's are the same.
     expectTypeOf<Globals['distance_model']>().toEqualTypeOf<DistanceModel>();
+  });
+});
+
+describe('the family of a rule', () => {
+  it('is one of the seven, in the order a view lists them, and no other', () => {
+    expect(RULE_FAMILIES).toEqual([
+      'bigram',
+      'skipgram',
+      'trigram',
+      'usage',
+      'effort',
+      'layer',
+      'other',
+    ]);
+    const read = (family: string) => safeParseRuleSet({ rules: [{ id: 'r', family }] });
+    for (const family of RULE_FAMILIES) {
+      const parsed = read(family);
+      expect(parsed.ok && parsed.ruleSet.rules[0].family).toBe(family);
+    }
+    const refused = read('digram');
+    expect(refused.ok ? '' : refused.error).toContain(
+      'expected one of "bigram"|"skipgram"|"trigram"|"usage"|"effort"|"layer"|"other"',
+    );
   });
 });
 

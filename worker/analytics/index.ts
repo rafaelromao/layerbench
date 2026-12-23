@@ -1,3 +1,4 @@
+import { APP_ORIGIN, LANDING_ORIGIN } from '../../apps/web/src/contract/deployment.js';
 import {
   EVENT_TIERS,
   MAX_BATCH_BYTES,
@@ -6,11 +7,8 @@ import {
   THROTTLE_MARKER,
 } from '../../apps/web/src/contract/events.js';
 import { BUNDLED_IDS } from '../../packages/core/src/layouts/bundled-ids.js';
+import type { RateLimit } from '../rate-limit.js';
 import { type Budget, reserve } from './budget.js';
-
-interface RateLimit {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
-}
 
 export interface AnalyticsEnv {
   BUDGET?: Budget;
@@ -23,8 +21,8 @@ export interface AnalyticsEnv {
 
 const PUBLIC_IDS = new Set(BUNDLED_IDS);
 const SITES = new Map([
-  ['https://layerbench.github.io', 'app'],
-  ['https://rafaelromao.github.io', 'landing'],
+  [APP_ORIGIN, 'app'],
+  [LANDING_ORIGIN, 'landing'],
 ]);
 
 async function readBody(request: Request): Promise<string | null> {

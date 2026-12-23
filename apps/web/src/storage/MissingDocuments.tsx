@@ -1,4 +1,5 @@
 import type { Collection } from '@layerbench/core';
+import { messageOf } from '@layerbench/core';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from '../state/toasts.js';
 import { deleteMissing, sendMissing, useSync } from './auto-sync.js';
@@ -163,9 +164,7 @@ export function MissingDocuments() {
       focusNear(at);
       return true;
     } catch (e) {
-      toast.error(
-        `Could not delete ${document.name}: ${e instanceof Error ? e.message : String(e)}`,
-      );
+      toast.error(`Could not delete ${document.name}: ${messageOf(e)}`);
       return false;
     } finally {
       setBusy(false);

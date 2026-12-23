@@ -47,23 +47,35 @@ const VERSION = '1';
 const MAX_LAYER = 31;
 
 const INLINE = 'inline:';
-const COMMUNITY = 'community:';
+/** How a reference names a community layout: this and its id. `community/ref.ts` makes them. */
+export const COMMUNITY_PREFIX = 'community:';
 const PUBLIC_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const INLINE_BLOB = /^[A-Za-z0-9_-]+$/;
 const ROUTE_PREFIX = /^\/(analyze|compare)\?/;
+
+/** How a link carries a layout whole: `inline:` and the blob `url/inline.ts` packs it in. */
+export function inlineRef(blob: string): string {
+  return `${INLINE}${blob}`;
+}
 
 export function isInlineRef(ref: string): boolean {
   return ref.startsWith(INLINE);
 }
 
+/** The blob of a layout a reference carries whole, or null when it carries none. */
+export function inlineBlob(ref: string): string | null {
+  return isInlineRef(ref) ? ref.slice(INLINE.length) : null;
+}
+
 /** Whether `ref` names a bundled or a community layout, by the syntax alone. */
 export function isPublicRef(ref: string): boolean {
-  const id = ref.startsWith(COMMUNITY) ? ref.slice(COMMUNITY.length) : ref;
+  const id = ref.startsWith(COMMUNITY_PREFIX) ? ref.slice(COMMUNITY_PREFIX.length) : ref;
   return PUBLIC_ID.test(id) && id.toLowerCase() !== 'index';
 }
 
 function isInlineSnapshot(ref: string): boolean {
-  return isInlineRef(ref) && INLINE_BLOB.test(ref.slice(INLINE.length));
+  const blob = inlineBlob(ref);
+  return blob !== null && INLINE_BLOB.test(blob);
 }
 
 function isLayer(layer: number): boolean {

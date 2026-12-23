@@ -1,4 +1,4 @@
-import { type Layout, sameName } from '@layerbench/core';
+import { type Layout, messageOf, sameName } from '@layerbench/core';
 import { useEffect, useId, useRef, useState } from 'react';
 import { signIn, useGitHubSession } from '../../auth/github-session.js';
 import { NameDialog, type TakenLayout } from '../../components/NameDialog.js';
@@ -56,7 +56,7 @@ export function ProposeDialog({
     try {
       setStep(await propose(copy));
     } catch (e) {
-      setStep({ kind: 'failed', error: e instanceof Error ? e.message : String(e) });
+      setStep({ kind: 'failed', error: messageOf(e) });
     }
   };
   const copy = () => {

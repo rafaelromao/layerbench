@@ -5,13 +5,14 @@ import {
   publishedLayoutPath,
 } from '@layerbench/core';
 import { communityId } from '../community/ref.js';
+import { APP_ORIGIN } from '../contract/deployment.js';
 import { isInlineRef, type ShareTarget } from '../contract/share-contract.js';
 
 /**
  * Where the static, specific-preview pages of public layouts and comparisons are served: production,
  * unless the build is of a site with a catalog of its own, as staging is (`vite.config.ts` checks it).
  */
-export const PUBLIC_ORIGIN = import.meta.env.VITE_PUBLIC_ORIGIN || 'https://layerbench.github.io';
+export const PUBLIC_ORIGIN = import.meta.env.VITE_PUBLIC_ORIGIN || APP_ORIGIN;
 
 /**
  * Why a share is a long link rather than a public address:

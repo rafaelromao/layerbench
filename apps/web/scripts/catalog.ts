@@ -14,6 +14,7 @@ import { BUNDLED_LAYOUTS } from '@layerbench/core';
 import { withinTimeLimit } from '@layerbench/core/tooling';
 import sharp from 'sharp';
 import { readCommunity } from '../src/community/community.js';
+import { APP_ORIGIN } from '../src/contract/deployment.js';
 import { buildCatalog, enforceBudget, type Manifest } from '../src/preview/catalog.js';
 import { pagesServer, verifyServed, writeFiles } from '../src/preview/site.js';
 
@@ -60,7 +61,7 @@ await withinTimeLimit('pnpm catalog', 30 * 60_000, async () => {
   const dist = resolve(env('PREVIEW_DIST'));
   const out = resolve(env('PREVIEW_OUT'));
   const data = resolve(env('PREVIEW_DATA'));
-  const siteUrl = process.env.PREVIEW_URL ?? 'https://layerbench.github.io';
+  const siteUrl = process.env.PREVIEW_URL ?? APP_ORIGIN;
   const previousSite = process.env.PREVIEW_SITE ? resolve(process.env.PREVIEW_SITE) : null;
   // The generic card is the app's own (`public/preview/default.png`), and every page may fall back
   // to it.

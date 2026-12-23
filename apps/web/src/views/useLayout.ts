@@ -3,6 +3,7 @@ import {
   compileLayout,
   type FeatureKind,
   type Layout,
+  messageOf,
   typedLayout,
 } from '@layerbench/core';
 import { useEffect, useMemo, useState } from 'react';
@@ -65,7 +66,7 @@ export function useLayout(ref: string): LayoutState {
         compiled: null,
         storedId,
         unsaved,
-        error: e instanceof Error ? e.message : String(e),
+        error: messageOf(e),
         ref: of,
       };
     }

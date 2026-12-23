@@ -1,5 +1,5 @@
 import type { Aggregate, Family, FingerName, Globals, Predicate, Rule } from '@layerbench/core';
-import { slug } from '@layerbench/core';
+import { DEFAULT_GLOBALS, HEIGHT_PREFERENCE, slug } from '@layerbench/core';
 
 /** How a predicate's value is entered. */
 export type WidgetKind =
@@ -70,16 +70,6 @@ export const COMPOSER_AGGREGATES: Aggregate[] = [
   'mean_distance',
   'per_finger',
   'per_hand',
-];
-
-export const FAMILIES: Family[] = [
-  'bigram',
-  'skipgram',
-  'trigram',
-  'usage',
-  'effort',
-  'layer',
-  'other',
 ];
 
 export interface ComposerPredicate {
@@ -176,7 +166,7 @@ export function buildRule(c: ComposerState, ids: readonly string[] = []): Rule {
     source: 'ngram',
     ngram: { n: Number.parseInt(c.n, 10) as 1 | 2 | 3, skip },
     // Scissor-style predicates read this table, so a composed rule gets the standard one.
-    params: { finger_height_preference: { middle: 3, ring: 2, pinky: 1, index: 0 } },
+    params: { finger_height_preference: { ...HEIGHT_PREFERENCE } },
     where,
     aggregate: c.aggregate,
     score: { weight: parseNumber(c.weight, 0) },
@@ -196,17 +186,17 @@ export function boundsText(rule: Rule): string {
   return (rule.bands?.bounds ?? []).join(', ');
 }
 
-/** Globals are typed: each name says how its text is read. */
+/** Globals are typed: each name says how its text is read. An unreadable number is its default. */
 export function coerceGlobal(name: string, value: string): Partial<Globals> {
   switch (name) {
     case 'skip_weights':
       return { skip_weights: parseBounds(value) };
     case 'lsb_adjacent_u':
-      return { lsb_adjacent_u: parseNumber(value, 2.0) };
+      return { lsb_adjacent_u: parseNumber(value, DEFAULT_GLOBALS.lsb_adjacent_u) };
     case 'lsb_semi_adjacent_u':
-      return { lsb_semi_adjacent_u: parseNumber(value, 3.5) };
+      return { lsb_semi_adjacent_u: parseNumber(value, DEFAULT_GLOBALS.lsb_semi_adjacent_u) };
     case 'top_items':
-      return { top_items: Math.trunc(parseNumber(value, 12)) };
+      return { top_items: Math.trunc(parseNumber(value, DEFAULT_GLOBALS.top_items)) };
     case 'space_per_word_in_keystrokes':
       return { space_per_word_in_keystrokes: value === 'true' };
     case 'untyped_in_keystrokes':

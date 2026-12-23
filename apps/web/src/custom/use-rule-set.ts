@@ -1,5 +1,6 @@
-import { getPreset, type RuleSet, type StorageAdapter, stableStringify } from '@layerbench/core';
+import { getPreset, type RuleSet, type StorageAdapter } from '@layerbench/core';
 import { useEffect, useMemo, useState } from 'react';
+import { sameStored } from '../storage/same-stored.js';
 import { useSettled, useStorage } from '../storage/use-storage.js';
 import { type CustomRead, customError, readCustom } from './read.js';
 import { customId } from './ref.js';
@@ -56,9 +57,7 @@ export function useRuleSet(ref: string): RuleSetState {
         if (prev.settled && !settled) return prev;
         // The same set read again is the same set: what is analyzed on it is not asked again.
         const same =
-          prev.read.status === 'read' &&
-          r.status === 'read' &&
-          stableStringify(prev.read.doc) === stableStringify(r.doc);
+          prev.read.status === 'read' && r.status === 'read' && sameStored(prev.read.doc, r.doc);
         return same ? { ...prev, storage, settled } : { ref, storage, settled, read: r };
       });
     });

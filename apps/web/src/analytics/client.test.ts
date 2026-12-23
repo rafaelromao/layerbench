@@ -14,6 +14,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(document, 'visibilityState');
+  Reflect.deleteProperty(document, 'referrer');
+  localStorage.clear();
   jsdom.reconfigure({ url: testUrl });
 });
 
@@ -46,6 +48,36 @@ describe('the production client', () => {
     ]);
     setVisibility('hidden');
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['https://layerbench.github.io/library', 'layerbench'],
+    ['https://rafaelromao.github.io/layerbench/', 'layerbench'],
+    // By the host's name alone: neither the scheme nor the port matters.
+    ['http://layerbench.github.io/', 'layerbench'],
+    ['https://rafaelromao.github.io:8443/', 'layerbench'],
+    ['https://github.com/rafaelromao/layerbench', 'github'],
+    ['https://other.github.io/', 'external'],
+    ['https://layerbench.github.io.example/', 'external'],
+    ['', 'unknown'],
+  ])('says a page opened from %o came from %s', async (referrer, source) => {
+    jsdom.reconfigure({ url: 'https://layerbench.github.io/' });
+    Object.defineProperty(document, 'referrer', { configurable: true, value: referrer });
+    vi.stubEnv('PROD', true);
+    vi.stubEnv('VITE_ANALYTICS_ENABLED', 'true');
+    vi.stubEnv('VITE_ANALYTICS_ORIGIN', 'https://layerbench-analytics.rafaelromao.workers.dev');
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', fetch);
+    vi.resetModules();
+    const { setAnalyticsChoice } = await import('./privacy.js');
+    const { startAnalytics } = await import('./client.js');
+    setAnalyticsChoice('all');
+    startAnalytics(new Set());
+    setVisibility('hidden');
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetch.mock.calls[0][1].body).events).toEqual([
+      { name: 'page_loaded', dimensions: { source, duration: expect.any(String) } },
+    ]);
   });
 
   it('sends nothing in a test build, hidden or not', async () => {

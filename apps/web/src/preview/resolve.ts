@@ -1,5 +1,6 @@
 import { type Layout, parsePublicSegment, publicSegment } from '@layerbench/core';
 import type { CommunityRead } from '../community/community.js';
+import { communityRef } from '../community/ref.js';
 
 /** An ID is its own URL segment: this fails for anything the public codec would not write. */
 export function segment(id: string): string {
@@ -38,7 +39,7 @@ export function publicEntries(bundled: Layout[], community: CommunityRead[]): Pu
   }
   for (const read of community) {
     if (read.status === 'read') {
-      entries.push({ id: `community:${read.id}`, layout: read.layout, source: 'community' });
+      entries.push({ id: communityRef(read.id), layout: read.layout, source: 'community' });
     }
   }
   const seen = new Set<string>();
@@ -66,7 +67,7 @@ export function publicAliases(
   const add = (from: string, to: string) => {
     if (!ids.has(from) && ids.has(to) && from !== to) out[from] = to;
   };
-  for (const id of moved) add(`community:${id}`, id);
+  for (const id of moved) add(communityRef(id), id);
   for (const [from, to] of Object.entries(explicit)) add(from, to);
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => a.localeCompare(b)));
 }

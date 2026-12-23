@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { track } from '../analytics/client.js';
 import { createdLink } from '../analytics/sharing.js';
+import { reasonOf } from '../sharing/link-choice.js';
 import { copyLink, ShortLinkControl } from '../sharing/ShortLinkControl.js';
 import { toast } from '../state/toasts.js';
 import type { LongLinkReason } from '../url/share-decision.js';
@@ -38,7 +39,7 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
     } catch (e) {
       if (capture === opening.current) {
         track('operation_failed', { operation: 'share', category: 'other' });
-        toast.error(e instanceof Error ? e.message : 'This view cannot be shared.');
+        toast.error(reasonOf(e));
         setSharing(false);
       }
       return;

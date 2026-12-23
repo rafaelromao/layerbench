@@ -1,4 +1,4 @@
-import { type CorpusManifest, slug } from '@layerbench/core';
+import { type CorpusManifest, messageOf, slug } from '@layerbench/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { HelpLink } from '../components/HelpLink.js';
@@ -133,7 +133,7 @@ export function CorpusView() {
         if (!cancelled) setDetails(m);
       })
       .catch((e) => {
-        if (!cancelled) setMissing(e instanceof Error ? e.message : String(e));
+        if (!cancelled) setMissing(messageOf(e));
       });
     client
       .corpusFacts(selectedId)
@@ -193,7 +193,7 @@ export function CorpusView() {
       toast.info(`Saved corpus ${id}`);
       setCorpora(await client.listCorpora());
     } catch (e) {
-      toast.error(`Save failed: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error(`Save failed: ${messageOf(e)}`);
     }
   }, [custom, client, storage]);
 

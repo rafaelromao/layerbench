@@ -1,4 +1,5 @@
 import type { LocationRewrite } from '@tanstack/react-router';
+import { isInlineRef } from '../contract/share-contract.js';
 
 /**
  * A layout that was never saved travels in its link as `inline:` and the whole compressed document,
@@ -11,11 +12,6 @@ import type { LocationRewrite } from '@tanstack/react-router';
  * edge, in both directions: `toFragment` on every address it writes or renders as a link,
  * `fromFragment` on every address it reads, a reload and Back included.
  */
-const INLINE = 'inline:';
-
-function isInline(value: string): boolean {
-  return value.startsWith(INLINE);
-}
 
 /** The router's address to the browser's: inline layouts leave the query for the fragment. */
 export function toFragment(url: URL): URL {
@@ -23,7 +19,7 @@ export function toFragment(url: URL): URL {
   if (url.hash) return url;
   const fragment = new URLSearchParams();
   for (const [key, value] of [...url.searchParams]) {
-    if (!isInline(value)) continue;
+    if (!isInlineRef(value)) continue;
     url.searchParams.delete(key);
     fragment.set(key, value);
   }
@@ -50,7 +46,7 @@ export function fromFragment(url: URL): URL {
     params.delete('rulesSnapshot');
   const entries = [...params];
   // Anything else after the `#`, such as a guide section's, is an anchor and stays one.
-  if (entries.length === 0 || !entries.every(([, value]) => isInline(value))) return url;
+  if (entries.length === 0 || !entries.every(([, value]) => isInlineRef(value))) return url;
   for (const [key, value] of entries) url.searchParams.set(key, value);
   url.hash = '';
   return url;

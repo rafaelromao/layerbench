@@ -42,7 +42,8 @@ Global Privacy Control keeps them off.
   `analytics/` collects, aggregates and shows the analytics. Its Vitest tests are in
   `worker/server/`; the `.mjs` scripts' tests (`*.test.mjs`, run by `node --test`) sit beside them.
 - `apps/web/src/contract/`: what the page and the Workers send each other (the share target, the
-  analytics events, the sign-in server's answers), imported by both and importing nothing.
+  analytics events, the sign-in server's answers) and what both must have alike (where LayerBench is
+  published, `deployment.ts`, and base64url), imported by both and importing nothing.
 - `docs/guide`: the user guide, shown in the app under **Guide**. `docs/site`: the landing page.
 
 `apps/web/src/build/boundaries.test.ts` holds these parts to their places, from the imports: core

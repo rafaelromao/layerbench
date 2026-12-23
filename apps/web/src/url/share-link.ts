@@ -1,6 +1,7 @@
 import { bundledLayout } from '@layerbench/core';
+import { isCommunityRef } from '../community/ref.js';
 import {
-  isInlineRef,
+  inlineBlob,
   MAX_SHARE_TARGET_CHARS,
   MAX_STORED_TARGET_CHARS,
   parseShareTarget,
@@ -116,8 +117,9 @@ async function layerCount(
   ref: string,
   name: string,
 ): Promise<{ count: number | null } | { error: string }> {
-  if (isInlineRef(ref)) {
-    const decoded = await decodeInline(ref.slice('inline:'.length), MAX_INLINE_BYTES, true);
+  const blob = inlineBlob(ref);
+  if (blob !== null) {
+    const decoded = await decodeInline(blob, MAX_INLINE_BYTES, true);
     if (decoded.ok) return { count: decoded.layout.layers.length };
     return {
       error:
@@ -126,7 +128,7 @@ async function layerCount(
           : `The snapshot of ${name} is not a layout this site can open.`,
     };
   }
-  if (ref.startsWith('community:')) return { count: null };
+  if (isCommunityRef(ref)) return { count: null };
   const layout = bundledLayout(ref);
   return layout
     ? { count: layout.layers.length }

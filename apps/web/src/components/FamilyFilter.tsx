@@ -1,19 +1,23 @@
+import { type Family, RULE_FAMILIES } from '@layerbench/core';
 import { useSession } from '../state/session.js';
 import { Switch, SwitchGroup } from './FeatureSwitches.js';
 
+const FAMILY_TITLE: Record<Family, string> = {
+  bigram: 'Bigrams',
+  skipgram: 'Skipgrams',
+  trigram: 'Trigrams',
+  usage: 'Usage',
+  effort: 'Effort',
+  layer: 'Layers',
+  other: 'Other',
+};
+
 /**
- * The families a report's metrics are grouped in, in the order their sections are drawn. Other is
- * a rule's that names none of the rest, or none at all, as the engine reports it.
+ * The families a report's metrics and a set's rules are grouped in, in the order their sections are
+ * drawn. Other is a rule's that names none of the rest, or none at all, as the engine reports it.
  */
-export const METRIC_FAMILIES: readonly (readonly [family: string, title: string])[] = [
-  ['bigram', 'Bigrams'],
-  ['skipgram', 'Skipgrams'],
-  ['trigram', 'Trigrams'],
-  ['usage', 'Usage'],
-  ['effort', 'Effort'],
-  ['layer', 'Layers'],
-  ['other', 'Other'],
-];
+export const METRIC_FAMILIES: readonly (readonly [family: Family, title: string])[] =
+  RULE_FAMILIES.map((family) => [family, FAMILY_TITLE[family]]);
 
 /** Whether a family's metrics are shown: the choice its box made, here or in the other view. */
 export function useFamilyShown(): (family: string) => boolean {

@@ -7,6 +7,7 @@ import {
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { track } from '../analytics/client.js';
+import { isCommunityRef } from '../community/ref.js';
 import { Collapsible } from '../components/Collapsible.js';
 import { ErrorAlert } from '../components/ErrorAlert.js';
 import { FamilyFilter, useFamilyShown } from '../components/FamilyFilter.js';
@@ -20,6 +21,7 @@ import { LanguageChips } from '../components/LanguageChips.js';
 import { LegendButton, type LegendEntry } from '../components/LegendDialog.js';
 import { BandBadge, isHeadline, SummaryStrip } from '../components/Metrics.js';
 import { PreviewBoard } from '../components/PreviewBoard.js';
+import { isInlineRef } from '../contract/share-contract.js';
 import { customRef } from '../custom/ref.js';
 import { useAnalysisClient } from '../engine/client-context.js';
 import {
@@ -37,6 +39,7 @@ import { type ShareImage, ShareImageDialog } from '../export/ShareImageDialog.js
 import { compareImage, unsavedVersion } from '../export/share-image.js';
 import { HELP, rulerShown } from '../guide/help.js';
 import { tabDrafts } from '../layout-session/drafts.js';
+import { isLocalDraft } from '../layout-session/local-draft.js';
 import { layoutSnapshot, snapshotRef } from '../layout-session/open.js';
 import { freezeLink } from '../sharing/link-choice.js';
 import { useRememberSelection } from '../state/selection.js';
@@ -60,13 +63,13 @@ const DEFAULT_B = 'qwerty';
 /** Capture a side only when it belongs to the reference currently selected. */
 async function capturedLayoutRef(ref: string, loaded: LayoutState): Promise<string | null> {
   if (!loaded.layout || !loaded.compiled || loaded.ref !== ref) return null;
-  if (ref.startsWith('local-draft:')) {
+  if (isLocalDraft(ref)) {
     const { id: _own, ...rest } = loaded.layout;
     return (
       await layoutSnapshot(loaded.storedId === null ? rest : { ...rest, id: loaded.storedId })
     ).ref;
   }
-  if (loaded.storedId === null || ref.startsWith('inline:')) return ref;
+  if (loaded.storedId === null || isInlineRef(ref)) return ref;
   return snapshotRef(loaded.layout, loaded.storedId);
 }
 
@@ -144,7 +147,7 @@ function ComparePage({ search }: { search: RawSearch }) {
     const kind = (ref: string) =>
       BUNDLED_IDS.some((id) => id === ref)
         ? 'bundled'
-        : ref.startsWith('community:')
+        : isCommunityRef(ref)
           ? 'community'
           : 'custom';
     const aType = kind(a.ref),

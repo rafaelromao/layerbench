@@ -19,6 +19,7 @@
  * Built on Web APIs only (`fetch`, `crypto.subtle`), which both runtimes provide.
  */
 
+import { base64url } from '../../apps/web/src/contract/base64url.js';
 import {
   MAX_LAYOUT_BYTES,
   type SessionAnswer,
@@ -103,12 +104,6 @@ interface Config {
 
 // ---------------------------------------------------------------------------------------------
 // Encoding and encryption
-
-function base64url(bytes: Uint8Array): string {
-  let binary = '';
-  for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
 
 function fromBase64(text: string): Uint8Array<ArrayBuffer> {
   const binary = atob(text.replace(/-/g, '+').replace(/_/g, '/'));

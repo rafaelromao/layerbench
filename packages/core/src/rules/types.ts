@@ -17,6 +17,17 @@ export type Globals = Required<RuleSet['globals']>;
 
 export type RuleSource = NonNullable<Rule['source']>;
 
+/** The families a rule can name, in the order a view lists them. One that names none is `other`. */
+export const RULE_FAMILIES = [
+  'bigram',
+  'skipgram',
+  'trigram',
+  'usage',
+  'effort',
+  'layer',
+  'other',
+] as const;
+
 export type Family = NonNullable<Rule['family']>;
 
 export type Aggregate = NonNullable<Rule['aggregate']>;
@@ -69,6 +80,13 @@ export interface BandResult {
   quality: 'good' | 'ok' | 'bad' | 'neutral';
   goodness?: number;
 }
+
+/**
+ * How high each finger prefers to sit, the middle finger highest: the table a scissor rule carries.
+ * It has no thumb, so a rule set's document says nothing of one; the engine takes a thumb as lowest
+ * (`predicates.ts`).
+ */
+export const HEIGHT_PREFERENCE = { middle: 3, ring: 2, pinky: 1, index: 0 } as const;
 
 export const DEFAULT_GLOBALS: Globals = {
   universe: 'no_space',
