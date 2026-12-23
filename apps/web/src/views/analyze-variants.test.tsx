@@ -1,10 +1,15 @@
+import { bundledLayout, type Layout } from '@layerbench/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { bar, carried, freshStorage, key } from '../test/analyze-editing.js';
+import { setCommunitySource } from '../community/community.js';
+import { bar, carried, freshStorage, key, seed } from '../test/analyze-editing.js';
+import { branchWith, communityDoc } from '../test/community.js';
 import { keyNamed } from '../test/keys.js';
 import { renderRoute, toastShown } from '../test/render.js';
 import { seedVariant, variantsIn } from '../test/variants.js';
+import { encodeInline } from '../url/inline.js';
+import { inlineRef } from '../url/params.js';
 
 /** Analyze on `ref`, in `storage`, once its first analysis is in. */
 async function analyze(ref: string, storage = freshStorage()) {
@@ -44,6 +49,72 @@ describe('New variant', () => {
     await user.selectOptions(within(bar()).getByRole('combobox', { name: 'Layout' }), 'qwerty');
     await waitFor(() => expect(nameField()).toHaveValue('Qwerty'));
     expect(await screen.findByRole('button', { name: keyNamed('Key LHM: d') })).toBeInTheDocument();
+  }, 60_000);
+
+  it('makes one of a custom layout, whose saved document stays as it is', async () => {
+    const storage = freshStorage();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    const before = JSON.stringify(await storage.get('layouts', 'mine'));
+    const { user } = await analyze('custom:mine', storage);
+    key('Key LHM: d').focus();
+    await user.keyboard('ç{Enter}');
+    await user.click(button('New variant'));
+    await user.click(screen.getByRole('button', { name: 'Create variant' }));
+
+    await toastShown(/^Saved Mine variant$/);
+    expect(await variantsIn(storage)).toEqual([{ name: 'Mine variant', base: 'custom:mine' }]);
+    expect(JSON.stringify(await storage.get('layouts', 'mine'))).toBe(before);
+    expect((await storage.list('layouts')).map((e) => e.id)).toEqual(['mine']);
+  }, 60_000);
+
+  it('makes one of a community layout', async () => {
+    setCommunitySource(branchWith(communityDoc('breeze', 'Breeze')));
+    const { user, storage } = await analyze('community:breeze');
+    await user.click(button('New variant'));
+    await user.click(screen.getByRole('button', { name: 'Create variant' }));
+
+    await toastShown(/^Saved Breeze variant$/);
+    expect(await variantsIn(storage)).toEqual([
+      { name: 'Breeze variant', base: 'community:breeze' },
+    ]);
+    expect(await storage.list('layouts')).toEqual([]);
+  }, 60_000);
+
+  it('makes one beside the variant in hand, of the same layout, under a name no other of its variants has', async () => {
+    const storage = freshStorage();
+    await seedVariant(storage, 'v', { base: 'qwerty', name: 'Qwerty variant' });
+    const { user } = await analyze('variant:v', storage);
+    await user.click(button('New variant'));
+    const dialog = screen.getByRole('dialog', { name: 'New variant of Qwerty' });
+    const field = within(dialog).getByLabelText('Name of the variant');
+    await waitFor(() => expect(field).toHaveValue('Qwerty variant 2'));
+
+    await user.clear(field);
+    await user.type(field, 'qwerty  Variant');
+    expect(within(dialog).getByRole('status')).toHaveTextContent(
+      'A variant of Qwerty is already called Qwerty variant. Type another name.',
+    );
+    expect(within(dialog).getByRole('button', { name: 'Create variant' })).toBeDisabled();
+    await user.clear(field);
+    await user.type(field, 'Tighter');
+    await user.click(within(dialog).getByRole('button', { name: 'Create variant' }));
+
+    await toastShown(/^Saved Tighter$/);
+    expect(await variantsIn(storage)).toEqual([
+      { name: 'Qwerty variant', base: 'qwerty' },
+      { name: 'Tighter', base: 'qwerty' },
+    ]);
+  }, 60_000);
+
+  it('is not offered on a layout a link brought here, which is stored nowhere', async () => {
+    const blob = await encodeInline({
+      ...(bundledLayout('qwerty') as Layout),
+      id: 'someones',
+      name: 'Someone’s',
+    });
+    await analyze(inlineRef(blob));
+    expect(nameField()).toHaveValue('Someone’s');
+    expect(within(bar()).queryByRole('button', { name: 'New variant' })).toBeNull();
   }, 60_000);
 });
 

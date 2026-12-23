@@ -9,7 +9,6 @@ import {
   toCanonicalJson,
 } from '@layerbench/core';
 import { track } from '../analytics/client.js';
-import { sourceRef } from '../community/ref.js';
 import { customId, customRef } from '../custom/ref.js';
 import {
   idToStoreAt,
@@ -20,7 +19,7 @@ import {
 } from '../custom/save-new.js';
 import { forgetProposal } from '../proposals/proposals.js';
 import { syncOf } from '../storage/syncing.js';
-import { storedRef, variantId, variantRef } from '../variants/ref.js';
+import { baseRefOf, storedRef, variantId, variantRef } from '../variants/ref.js';
 import { createVariant, saveVariant } from '../variants/variants.js';
 import type { Drafts } from './drafts.js';
 import { forgetLocalDraft, isLocalDraft, keepLocalDraft } from './local-draft.js';
@@ -599,13 +598,6 @@ export function createLayoutSession(
     if (editor && !editor.unsaved) write(clean.ref, 'edit', storedRef(id), clean.tooLarge);
   };
 
-  /** What a new variant of the layout in hand is a variant of: a variant's own base, for one. */
-  const baseHere = (): string | null => {
-    if (base !== null) return base;
-    if (storedId !== null) return storedRef(storedId);
-    return source === null ? null : sourceRef(source);
-  };
-
   const linkSnapshot: LayoutSession['linkSnapshot'] = async (expectedOpening = state.opening) => {
     for (;;) {
       if (disposed || state.status !== 'open' || state.opening !== expectedOpening) return null;
@@ -824,7 +816,7 @@ export function createLayoutSession(
 
     newVariant: (layout) =>
       apart(async (): Promise<NewVariantResult> => {
-        const of = baseHere();
+        const of = baseRefOf({ base, storedId, source });
         if (of === null) return { ok: false, error: 'this layout is not saved here' };
         try {
           return { ok: true, id: await createVariant(ports.storage(), of, layout) };

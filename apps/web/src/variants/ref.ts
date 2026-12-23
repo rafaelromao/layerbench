@@ -1,4 +1,5 @@
 import { isDocumentId } from '@layerbench/core';
+import { sourceRef } from '../community/ref.js';
 import { customRef } from '../custom/ref.js';
 
 /**
@@ -26,4 +27,19 @@ export function variantId(ref: string): string | null {
  */
 export function storedRef(storedId: string): string {
   return variantId(storedId) === null ? customRef(storedId) : storedId;
+}
+
+/**
+ * What a new variant of a layout open would be a variant of, as a link names it: a variant's own
+ * base, or the layout itself where it is stored or listed somewhere. None for any other, such as one
+ * a link brought and nobody saved here.
+ */
+export function baseRefOf(open: {
+  base: string | null;
+  storedId: string | null;
+  source: Parameters<typeof sourceRef>[0] | null;
+}): string | null {
+  if (open.base !== null) return open.base;
+  if (open.storedId !== null) return storedRef(open.storedId);
+  return open.source && sourceRef(open.source);
 }

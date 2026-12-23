@@ -86,6 +86,8 @@ import {
 } from '../../url/params.js';
 import { publishedCatalog } from '../../url/published-catalog.js';
 import { captureShareOffer, type ShareOffer } from '../../url/share-offer.js';
+import { type Base, baseNow, useGroupedVariants } from '../../variants/base.js';
+import { baseRefOf } from '../../variants/ref.js';
 import { ComboInspector } from '../edit/inspector/ComboInspector.js';
 import { KeyHint, KeyInspector } from '../edit/inspector/KeyInspector.js';
 import {
@@ -248,6 +250,7 @@ export function Workbench({
   /** The custom layouts, and the variants, for the picker; read again after each save. */
   const customLayouts = useCollection('layouts');
   const variants = useCollection('variants');
+  const community = useCommunity((s) => s.layouts);
   const storage = useStorage();
   /** The change proposed from this layout, while its pull request is open: tagged in the bar. */
   const {
@@ -635,14 +638,25 @@ export function Workbench({
     [session.duplicate, state.layout, customLayouts.refresh, storage],
   );
 
-  /** Whether what is open can have variants: it is stored somewhere, or is a variant itself. */
-  const canVary = session.storedId !== null || session.source !== null;
-  const [varying, setVarying] = useState<{ name: string } | null>(null);
-  const variantName = freeName(`${state.layout.name} variant`, [
-    ...BUNDLED_LAYOUTS.map((l) => l.name),
-    ...customLayouts.entries.map((e) => e.name),
-    ...variants.entries.map((e) => e.name),
-  ]);
+  /**
+   * What a new variant would be a variant of: the layout open, where it is stored somewhere, or, for
+   * a variant, its own base, by its id where that is not listed. None for a layout stored nowhere.
+   */
+  const baseRef = baseRefOf(session);
+  const base = useMemo((): Base | null => {
+    if (baseRef === null) return null;
+    // One not listed goes by the name in hand or, for a variant's, by its reference.
+    const unlisted = { ref: baseRef, name: session.base === null ? state.layout.name : baseRef };
+    return baseNow(baseRef, { community, custom: customLayouts.entries }) ?? unlisted;
+  }, [baseRef, session.base, state.layout.name, community, customLayouts.entries]);
+  const grouped = useGroupedVariants(variants.entries, customLayouts.entries);
+  /** Its variants, whose names a new one cannot have. */
+  const siblings = useMemo(
+    () =>
+      base ? (grouped.of.get(base.ref) ?? grouped.alone.filter((v) => v.base === base.ref)) : [],
+    [grouped, base],
+  );
+  const [varying, setVarying] = useState(false);
   const makeVariant = async (name: string) => {
     const made = await session.newVariant({ ...state.layout, name });
     if (!made.ok) {
@@ -1488,7 +1502,7 @@ export function Workbench({
         onCancel={state.dirty && state.saved !== null ? discard : undefined}
         onSubmit={submitted ? () => void submit() : undefined}
         onSaveAsCopy={() => setDuplicating({ name: duplicateNamed ?? copyName, taken: null })}
-        onNewVariant={canVary ? () => setVarying({ name: variantName }) : undefined}
+        onNewVariant={base ? () => setVarying(true) : undefined}
         copiesOnSave={session.storedId === null}
         proposal={proposalUrl ?? undefined}
         proposalMerged={proposalMerged}
@@ -1594,18 +1608,22 @@ export function Workbench({
         />
       )}
 
-      {varying && (
+      {varying && base && (
         <NewVariantDialog
-          baseName={state.layout.name}
+          baseName={base.name}
           layoutName={state.layout.name}
           dirty={state.dirty}
-          initialName={varying.name}
-          siblings={[]}
+          initialName={freeName(`${base.name} variant`, [
+            ...BUNDLED_LAYOUTS.map((l) => l.name),
+            ...customLayouts.entries.map((e) => e.name),
+            ...variants.entries.map((e) => e.name),
+          ])}
+          siblings={siblings}
           onSubmit={(name) => {
-            setVarying(null);
+            setVarying(false);
             void makeVariant(name);
           }}
-          onClose={() => setVarying(null)}
+          onClose={() => setVarying(false)}
         />
       )}
 

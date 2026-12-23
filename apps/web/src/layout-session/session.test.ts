@@ -24,13 +24,13 @@ import {
 import { MemoryLink } from '../test/memory-link.js';
 import { memoryMarks } from '../test/memory-marks.js';
 import { MemoryStorage } from '../test/memory-storage.js';
-import { decodeInline, encodeInline } from '../url/inline.js';
+import { encodeInline } from '../url/inline.js';
 import { inlineRef } from '../url/params.js';
 import { type Drafts, webDrafts } from './drafts.js';
 import { keepLocalDraft } from './local-draft.js';
 import { openLayout } from './open.js';
 import { RouterLink } from './router-link.js';
-import { createLayoutSession, type LayoutSession, type SessionState } from './session.js';
+import { createLayoutSession } from './session.js';
 
 const ids = async (storage: MemoryStorage) =>
   (await storage.list('layouts')).map((e) => e.id).sort();
