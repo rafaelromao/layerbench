@@ -10,6 +10,7 @@ import { customError, readCustom } from '../custom/read.js';
 import { decodeInline, encodeInlineSnapshot } from '../url/inline.js';
 import { inlineRef, parseLayoutRef } from '../url/params.js';
 import { variantId, variantRef } from '../variants/ref.js';
+import { variantVersion } from '../variants/variants.js';
 import { isLocalDraft, readLocalDraft } from './local-draft.js';
 
 /** A layout of the Library's or of the community's, by its id: what a change can be proposed to. */
@@ -31,7 +32,7 @@ export type Opened =
       source: LayoutSource | null;
       /** For a variant, the layout it is a variant of, as a link names it. */
       base?: string;
-      /** The version of the custom layout that was read, which an edit of it is made on. */
+      /** The version that was read of the layout stored, which an edit of it is made on (for a variant, `variantVersion`). */
       sha?: string;
       /**
        * The layout carried is the custom layout `storedId` with changes not saved there: edits made
@@ -59,13 +60,12 @@ async function readStored(
   const variant = variantId(storedId);
   if (variant !== null) {
     const read = await readCustom(storage, 'variants', variant);
-    if (read.status !== 'read')
-      return { ok: false, error: customError('variants', variant, read) };
-    return { ok: true, stored: { storedId, ...read.doc, ...(read.sha && { sha: read.sha }) } };
+    if (read.status !== 'read') return { ok: false, error: customError('variants', variant, read) };
+    const sha = read.sha && (await variantVersion(read.sha, read.doc.layout));
+    return { ok: true, stored: { storedId, ...read.doc, ...(sha && { sha }) } };
   }
   const read = await readCustom(storage, 'layouts', storedId);
-  if (read.status !== 'read')
-    return { ok: false, error: customError('layouts', storedId, read) };
+  if (read.status !== 'read') return { ok: false, error: customError('layouts', storedId, read) };
   return { ok: true, stored: { storedId, layout: read.doc, ...(read.sha && { sha: read.sha }) } };
 }
 

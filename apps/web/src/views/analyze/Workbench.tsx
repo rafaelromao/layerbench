@@ -254,7 +254,7 @@ export function Workbench({
     url: proposalUrl,
     merged: proposalMerged,
     refresh: refreshProposals,
-  } = useProposalUrl(session.storedId);
+  } = useProposalUrl(session.base === null ? session.storedId : null);
 
   // ------------------------------------------------------------------ what is analyzed
 
@@ -478,6 +478,7 @@ export function Workbench({
       );
       setCopyNamed(null);
       void customLayouts.refresh();
+      void variants.refresh();
       if (saved.leftBehind) {
         toast.error(
           `Saved ${layout.name}; its copy under the old name was not removed and is still in the Library`,
@@ -510,6 +511,7 @@ export function Workbench({
       session.save,
       session.storedId,
       customLayouts.refresh,
+      variants.refresh,
       refreshProposals,
       storage,
       send,

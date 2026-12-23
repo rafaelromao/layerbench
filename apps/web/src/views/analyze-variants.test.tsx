@@ -1,10 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { bar, freshStorage, key } from '../test/analyze-editing.js';
+import { bar, carried, freshStorage, key } from '../test/analyze-editing.js';
 import { keyNamed } from '../test/keys.js';
 import { renderRoute, toastShown } from '../test/render.js';
-import { variantsIn } from '../test/variants.js';
+import { seedVariant, variantsIn } from '../test/variants.js';
 
 /** Analyze on `ref`, in `storage`, once its first analysis is in. */
 async function analyze(ref: string, storage = freshStorage()) {
@@ -44,5 +44,43 @@ describe('New variant', () => {
     await user.selectOptions(within(bar()).getByRole('combobox', { name: 'Layout' }), 'qwerty');
     await waitFor(() => expect(nameField()).toHaveValue('Qwerty'));
     expect(await screen.findByRole('button', { name: keyNamed('Key LHM: d') })).toBeInTheDocument();
+  }, 60_000);
+});
+
+describe('Save on a variant', () => {
+  it.each(['qwerty', 'custom:mine'])(
+    'writes over the variant of %s with nothing asked, and makes no custom layout',
+    async (base) => {
+      const storage = freshStorage();
+      await seedVariant(storage, 'v', { base, name: 'Looser' });
+      const { user, currentSearch } = await analyze('variant:v', storage);
+      key('Key LHM: d').focus();
+      await user.keyboard('ç{Enter}');
+      await screen.findByRole('button', { name: keyNamed('Key LHM: ç') });
+
+      await user.click(button('Save'));
+      await toastShown(/^Saved Looser$/);
+      expect(screen.queryByRole('dialog')).toBeNull();
+      await waitFor(() => expect(screen.queryByText('unsaved')).toBeNull());
+      expect(await storage.list('layouts')).toEqual([]);
+      expect(await variantsIn(storage)).toEqual([{ name: 'Looser', base }]);
+      expect(JSON.stringify((await storage.get('variants', 'v'))?.doc)).toContain('ç');
+      await waitFor(async () => expect((await carried(currentSearch()))?.id).toBe('variant:v'));
+    },
+    60_000,
+  );
+
+  it('has Cancel give back what was saved, which Undo takes back', async () => {
+    const storage = freshStorage();
+    await seedVariant(storage, 'v', { base: 'qwerty', name: 'Looser' });
+    const { user } = await analyze('variant:v', storage);
+    key('Key LHM: d').focus();
+    await user.keyboard('ç{Enter}');
+    await user.click(await within(bar()).findByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('button', { name: keyNamed('Key LHM: d') })).toBeInTheDocument();
+    expect(screen.queryByText('unsaved')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByRole('button', { name: keyNamed('Key LHM: ç') })).toBeInTheDocument();
+    expect(screen.getByText('unsaved')).toBeInTheDocument();
   }, 60_000);
 });

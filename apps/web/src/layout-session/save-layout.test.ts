@@ -159,6 +159,15 @@ describe('followSave', () => {
     expect(log).toEqual(['get proposals/plain']);
   });
 
+  it('has nothing to follow for a variant, which no change is proposed from, and asks nothing', async () => {
+    const log: string[] = [];
+    const { storage } = await storeWith(log, {});
+    const { ports } = followPorts(log, storage);
+    const id = 'variant:v';
+    expect(await followSave(ports, { id, storedAs: id, layout: plain })).toBeNull();
+    expect(log).toEqual([]);
+  });
+
   it('forgets nothing and follows nothing for a layout stored for the first time', async () => {
     const log: string[] = [];
     const { storage } = await storeWith(log, {});

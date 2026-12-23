@@ -8,6 +8,7 @@ import {
   type Proposal,
   type PullState,
 } from '../proposals/proposals.js';
+import { variantId } from '../variants/ref.js';
 import type { DuplicateResult, SaveResult } from './session.js';
 
 /**
@@ -87,6 +88,8 @@ export async function followSave(
   ports: FollowPorts,
   { id, storedAs, layout }: { id: string; storedAs: string | null; layout: Layout },
 ): Promise<Followed | null> {
+  // No change is proposed from a variant.
+  if (variantId(id) !== null) return null;
   const { storage } = ports;
   // Saved under another id than it was stored by, as a new custom layout or over another one: a
   // proposal kept under that id is not this layout's, and goes.

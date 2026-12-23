@@ -1,6 +1,6 @@
 // What the layout session's tests share: a session on a link and storage held in memory, and the
 // layouts it is opened on.
-import { bundledLayout, type Layout, toCanonicalJson } from '@layerbench/core';
+import { bundledLayout, type Layout, type StorageAdapter, toCanonicalJson } from '@layerbench/core';
 import { type Drafts, webDrafts } from '../layout-session/drafts.js';
 import {
   createLayoutSession,
@@ -38,7 +38,7 @@ export function session(
     storage = new MemoryStorage(),
     drafts = webDrafts(mapStore()),
   }: {
-    storage?: MemoryStorage;
+    storage?: StorageAdapter;
     drafts?: Drafts;
   } = {},
 ) {

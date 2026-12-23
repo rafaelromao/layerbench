@@ -8,6 +8,7 @@ import {
 } from '@layerbench/core';
 import { communityId } from '../community/ref.js';
 import { customId } from '../custom/ref.js';
+import { sha1Hex } from '../storage/indexeddb.js';
 import { variantRef } from './ref.js';
 
 /**
@@ -40,6 +41,44 @@ export function parseVariant(
 
 function variantDoc(id: string, { base, layout }: Variant): JsonObject {
   return { base, layout: toCanonicalJson({ ...layout, id: variantRef(id) }) };
+}
+
+/**
+ * The version of a variant an editor read, which a save of it is an edit of: its document's (`sha`),
+ * and beside it its layout's alone. Its document is also written again when its base moves, as when
+ * that is renamed, which is no edit of the variant: a save made on the version before one of those
+ * is told by the layout's to be an edit of what is stored now (`saveVariant`).
+ */
+export async function variantVersion(sha: string, layout: Layout): Promise<string> {
+  return `${sha}.${await layoutVersion(layout)}`;
+}
+
+const layoutVersion = (layout: Layout) => sha1Hex(JSON.stringify(toCanonicalJson(layout)));
+
+/**
+ * Save `layout` over the variant `id`, read at `version`, on the base it has by now. One deleted
+ * since is made again, on the base it had: `base`. Returns that base, and the version written.
+ */
+export async function saveVariant(
+  storage: StorageAdapter,
+  id: string,
+  layout: Layout,
+  { base, version }: { base: string | null; version: string | null },
+): Promise<{ base: string; version: string }> {
+  const there = await storage.get('variants', id).catch(() => null);
+  const parsed = there ? parseVariant(there.doc) : null;
+  const now = there && parsed?.ok ? { ...parsed.variant, sha: there.meta.sha } : null;
+  const of = now?.base ?? base;
+  if (of === null) throw new Error('the layout it is a variant of is not known');
+  const [readAt, readLayout] = version?.split('.') ?? [];
+  const onlyMoved = now !== null && readLayout === (await layoutVersion(now.layout));
+  const basedOn = onlyMoved ? now.sha : readAt;
+  const doc = variantDoc(id, { base: of, layout });
+  const { sha } = await storage.put('variants', id, doc, {
+    message: `Save variant ${layout.name}`,
+    ...(basedOn !== undefined && { basedOn }),
+  });
+  return { base: of, version: await variantVersion(sha, { ...layout, id: variantRef(id) }) };
 }
 
 /**

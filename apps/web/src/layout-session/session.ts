@@ -21,7 +21,7 @@ import {
 import { forgetProposal } from '../proposals/proposals.js';
 import { syncOf } from '../storage/syncing.js';
 import { storedRef, variantId, variantRef } from '../variants/ref.js';
-import { createVariant } from '../variants/variants.js';
+import { createVariant, saveVariant } from '../variants/variants.js';
 import type { Drafts } from './drafts.js';
 import { forgetLocalDraft, isLocalDraft, keepLocalDraft } from './local-draft.js';
 import {
@@ -156,7 +156,8 @@ export interface LayoutSession {
    * Store the layout, under the id its name gives, in place of the one this is, if any. Saves run one
    * after another. Once it resolves, the editor marks the layout saved, and reports it so. Where
    * another custom layout has the name, nothing is saved and it says which, unless `overwrite` is
-   * that one's id: the layout is then stored there, in place of it.
+   * that one's id: the layout is then stored there, in place of it. A variant is saved over itself,
+   * whatever its name: its id is not made from it, and no name of another's is refused.
    */
   save(layout: Layout, opts?: SaveOptions): Promise<SaveResult>;
   /**
@@ -289,7 +290,7 @@ export function createLayoutSession(
   /** What the link holds when nothing is unsaved. */
   let clean = { ref: '', tooLarge: false };
   let storedId: string | null = null;
-  /** The version of the custom layout the editor was opened at, or last saved: what an edit is made on. */
+  /** The version of what is stored the editor was opened at, or last saved: what an edit is made on. */
   let basedOn: string | null = null;
   let source: LayoutSource | null = null;
   let base: string | null = null;
@@ -578,6 +579,26 @@ export function createLayoutSession(
     return result;
   };
 
+  /**
+   * What is in hand is stored now by `id`, as `layout`, at `version`. Its link from now on carries
+   * it whole, so it can still be sent. A moment ago that may have been the link of a draft of it,
+   * which it no longer is.
+   */
+  const stored = async (id: string, layout: Layout, opening: number, version: string | null) => {
+    const saved = await layoutSnapshot({ ...layout, id });
+    if (state.opening !== opening) return;
+    drafts.forget(saved.ref);
+    clean = saved;
+    storedId = id;
+    // What was saved is what the next edit is an edit of.
+    basedOn = version;
+    // Saved here, it is a layout of one's own, whatever it was made from.
+    source = null;
+    // Saved with nothing unsaved, it is in the link at once; otherwise once the editor says the
+    // layout saved is the one it has.
+    if (editor && !editor.unsaved) write(clean.ref, 'edit', storedRef(id), clean.tooLarge);
+  };
+
   /** What a new variant of the layout in hand is a variant of: a variant's own base, for one. */
   const baseHere = (): string | null => {
     if (base !== null) return base;
@@ -710,6 +731,16 @@ export function createLayoutSession(
         saving = true;
         publish();
         try {
+          const variant = storedId === null ? null : variantId(storedId);
+          if (variant !== null) {
+            const written = await saveVariant(ports.storage(), variant, layout, {
+              base,
+              version: basedOn,
+            });
+            if (state.opening === opening) base = written.base;
+            await stored(variantRef(variant), layout, opening, written.version);
+            return { ok: true, id: variantRef(variant), leftBehind: false };
+          }
           let from = storedId;
           // A failed first save's copy is this layout's, even when another is overwritten now: it
           // is then the old copy of a rename, and goes.
@@ -751,21 +782,7 @@ export function createLayoutSession(
             },
           );
           if (state.opening === opening) attempted = null;
-          // Its link from now on carries it whole, so it can still be sent. A moment ago that may
-          // have been the link of a draft of it, which it no longer is.
-          const saved = await layoutSnapshot({ ...layout, id });
-          if (state.opening === opening) {
-            drafts.forget(saved.ref);
-            clean = saved;
-            storedId = id;
-            // What was saved is what the next edit is an edit of.
-            basedOn = sha;
-            // Saved here, it is a custom layout of its own, whatever it was made from.
-            source = null;
-            // Saved with nothing unsaved, it is in the link at once; otherwise once the editor says
-            // the layout saved is the one it has.
-            if (editor && !editor.unsaved) write(clean.ref, 'edit', customRef(id), clean.tooLarge);
-          }
+          await stored(id, layout, opening, sha);
           return { ok: true, id, leftBehind };
         } catch (e) {
           if (e instanceof NameTakenError) {
