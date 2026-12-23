@@ -30,6 +30,7 @@ import {
   readFailure,
   shownOf,
   summaryEntriesOf,
+  withVariants,
 } from './listing.js';
 
 /** A small layout of the test's own: Qwerty's letters, under the name given. */
@@ -104,6 +105,7 @@ describe('the key a listed layout is scored under', () => {
     expect(listKey('bundled', 'qwerty')).toBe('b:qwerty');
     expect(listKey('community', 'qwerty')).toBe('m:qwerty');
     expect(listKey('custom', 'qwerty')).toBe('c:qwerty');
+    expect(listKey('variant', 'qwerty')).toBe('v:qwerty');
   });
 });
 
@@ -598,5 +600,49 @@ describe('a language a layout cannot write', () => {
       language: 'Español',
       fromText: false,
     });
+  });
+});
+
+describe('a layout with variants', () => {
+  const listed = [
+    item('b:one', { ref: 'one' }),
+    item('c:two', { ref: 'custom:two', custom: true }),
+  ];
+  const of = new Map([['custom:two', [entry('v1'), entry('v2', { geometry: '3x6+3' })]]]);
+  /** The list with the variants `ranked`, whose documents are `layouts`. */
+  const ranking = (ranked: string[], layouts = new Map<string, Layout>()) => {
+    const { entries: _none, ...docs } = customDocs([], layouts);
+    return withVariants(listed, { of, ranked, ...docs });
+  };
+
+  it('knows its variants, and is itself until one is ranked', () => {
+    const [one, two] = ranking([]);
+    expect(one).toEqual(listed[0]);
+    expect(two).toMatchObject({ key: 'c:two', name: 'c:two', ref: 'custom:two' });
+    expect(two.variants?.map((v) => v.id)).toEqual(['v1', 'v2']);
+    expect(two.base).toBeUndefined();
+  });
+
+  it('is shown, scored and opened as the one ranked, and is still that layout', () => {
+    const wide = own('Wide', { geometry: { preset: '3x6+3' }, languages: ['es'] });
+    const list = ranking(['v2'], new Map([['v2', wide]]));
+    expect(list).toHaveLength(2);
+    expect(list[1]).toMatchObject({
+      key: 'v:v2',
+      name: 'Custom v2',
+      ref: 'variant:v2',
+      board: '3x6+3',
+      languages: ['es'],
+      layout: wide,
+      custom: true,
+      community: false,
+      id: listed[1].id,
+      base: { key: 'c:two', ref: 'custom:two' },
+    });
+    expect(summaryEntriesOf(list).map((e) => e.key)).toEqual(['b:one', 'v:v2']);
+  });
+
+  it('goes back to itself where the variant ranked is not among its own', () => {
+    expect(ranking(['gone']).map((l) => l.key)).toEqual(['b:one', 'c:two']);
   });
 });

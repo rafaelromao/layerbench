@@ -573,6 +573,16 @@ export function LibraryView() {
     () => [...variantsOf.values()].flatMap((list) => rankedOf(list, rankedVariants) ?? []),
     [variantsOf, rankedVariants],
   );
+  // One is ranked for each layout. One that gained the variants of another, as when the copy of a
+  // change proposed to it goes, may have two chosen: the latest stands and the other is dropped, so
+  // that with the latest gone the card goes back to the layout.
+  useEffect(() => {
+    for (const list of variantsOf.values()) {
+      const ids = list.map((v) => v.id);
+      const chosen = rankedVariants.filter((id) => ids.includes(id));
+      if (chosen.length > 1) rankVariant(ids, chosen[chosen.length - 1]);
+    }
+  }, [variantsOf, rankedVariants, rankVariant]);
   const { layouts: variantLayouts, unreadable: variantUnreadable } = useLayoutDocs(
     'variants',
     rankedEntries,

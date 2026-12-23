@@ -166,6 +166,14 @@ describe('Choosing which one is ranked', () => {
     await waitFor(() => expect(headings()).toEqual(['Wide']));
   }, 60_000);
 
+  it('is one for each layout: of two, as when a layout gains another’s variants, the latest stays', async () => {
+    useSession.setState({ rankedVariants: ['wide', 'of-another', 'looser'] });
+    renderRoute(LIBRARY, { storage: await mineWithTwo() });
+    await waitFor(() => expect(headings()).toEqual(['Looser']));
+    // So with that one gone the card goes back to the layout, not to the choice before it.
+    expect(useSession.getState().rankedVariants).toEqual(['of-another', 'looser']);
+  }, 60_000);
+
   it('goes back to the layout once the variant is gone', async () => {
     const user = userEvent.setup();
     const storage = await mineWithTwo();
