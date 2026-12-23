@@ -145,10 +145,8 @@ describe('Analyze on a phone, with a key selected', () => {
     expect(screen.getByRole('dialog', { name: /^Key metrics/ })).toBeInTheDocument();
   }, 60_000);
 
-  it('closes for an n-gram tapped in it, outlined on the board, which comes into view', async () => {
-    const user = userEvent.setup();
-    await openEdit();
-    await user.click(key('Key LHM: d'));
+  /** Tap the first n-gram of the first number that lists any, in LHM's popup. */
+  async function tapNgram(user: ReturnType<typeof userEvent.setup>) {
     await user.click(await screen.findByRole('button', { name: 'Key metrics' }));
     const popup = await screen.findByRole('dialog', { name: /^Key metrics/ });
     const parts = within(popup).getByRole('list', { name: /^Parts of LHM on / });
@@ -156,16 +154,47 @@ describe('Analyze on a phone, with a key selected', () => {
     const ngram = within(within(parts).getByRole('list', { name: / through LHM on / }))
       .getAllByRole('button')
       .find((b) => !b.hasAttribute('aria-haspopup')) as HTMLElement;
-    const outlined = () => document.querySelectorAll('#kb-analyze .lb-key-highlight').length;
+    await user.click(ngram);
+  }
+  const outlined = () => document.querySelectorAll('#kb-analyze .lb-key-highlight').length;
+
+  it('closes for an n-gram tapped in it, outlined on the board, which comes into view', async () => {
+    const user = userEvent.setup();
+    await openEdit();
+    await user.click(key('Key LHM: d'));
     expect(outlined()).toBe(0);
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
     onTestFinished(() => scrolled.mockRestore());
 
-    await user.click(ngram);
+    await tapNgram(user);
     expect(screen.queryByRole('dialog', { name: /^Key metrics/ })).toBeNull();
     expect(outlined()).toBeGreaterThan(0);
     expect(scrolled.mock.contexts.at(-1)).toBe(boardArea());
     expect(await inspector('LHM')).toBeInTheDocument();
+  }, 60_000);
+
+  it('outlines the n-gram in place of a word shown on the board', async () => {
+    const user = userEvent.setup();
+    await openEdit();
+    await user.click(key('Key LHM: d'));
+    await user.type(screen.getByLabelText('How is this typed?'), 'casa');
+    const word = await screen.findByRole('button', { name: /Pause|Play/ });
+    expect(word).toBeInTheDocument();
+
+    await tapNgram(user);
+    expect(outlined()).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('unfolds the board to outline the n-gram on it', async () => {
+    const user = userEvent.setup();
+    await openEdit();
+    await user.click(key('Key LHM: d'));
+    await user.click(within(card()).getByRole('button', { name: 'Board' }));
+    expect(boardArea()).not.toBeVisible();
+
+    await tapNgram(user);
+    expect(boardArea()).toBeVisible();
+    expect(outlined()).toBeGreaterThan(0);
   }, 60_000);
 
   it('opens what a layer key was pressed for from a pair in the popup, in its place', async () => {

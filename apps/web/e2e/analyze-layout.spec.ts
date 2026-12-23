@@ -479,6 +479,25 @@ test.describe('on a phone', () => {
     await expect(popup.getByRole('button', { name: /^Every number/ })).toBeInViewport({ ratio: 1 });
   });
 
+  test("the key's metrics never scroll sideways, at any width of a touch screen", async ({
+    page,
+  }) => {
+    await openEdit(page);
+    await page.getByRole('button', { name: /^Key LHI:/ }).tap();
+    await page.getByRole('button', { name: 'Key metrics' }).tap();
+    const popup = page.getByRole('dialog', { name: /^Key metrics/ });
+    await popup.getByRole('button', { name: /^Every number/ }).tap();
+    for (const width of TOUCH_WIDTHS) {
+      await page.setViewportSize({ width, height: 800 });
+      const wide = await popup
+        .locator('.modal-box')
+        .evaluate((box) =>
+          Math.max(...[box, ...box.children].map((el) => el.scrollWidth - el.clientWidth)),
+        );
+      expect.soft(wide, `${width}px`).toBeLessThanOrEqual(0);
+    }
+  });
+
   test('a move puts the selection away and brings the board back, focused on the key it landed on', async ({
     page,
   }) => {

@@ -33,7 +33,7 @@ function KeyStatsDialog({
       // not reach the key's editor, which it would close too.
       onKeyDown={(e) => e.stopPropagation()}
     >
-      <div className="modal-box max-w-xl flex flex-col gap-3 max-sm:p-4">
+      <div className="modal-box max-w-lg flex flex-col gap-3 max-sm:p-4">
         <div className="flex flex-wrap items-center gap-2">
           <h2 id={titleId} className="font-semibold text-base">
             Key metrics
