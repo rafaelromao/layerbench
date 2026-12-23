@@ -11,10 +11,9 @@ numbered keys in a popup; **Combos** and **Special Behaviors** draw that card to
 key to select it. The editor beside the board (under it, above the **Summary**, on a phone) says
 what the key does and lets you change it; what the key adds to the numbers is in the board's card,
 above the **Summary**, or in a popup on a phone, opened by **Key metrics** in the editor. Tap or
-click the
-board between the keys to put the selection away, cancel a swap or a [missing key](#missing-keys)
-tapped, or clear an outline; the end of a drag or a swipe does not, though a key dropped on another
-puts the selection away itself.
+click the board between the keys to put the selection away, cancel a swap or a
+[missing key](#missing-keys) tapped, or clear an outline; the end of a drag or a swipe does not,
+though a key dropped on another puts the selection away itself.
 
 1. **Select a key** on the board.
 2. **Choose what it does** from the tiles: *Symbol*, *Layer*, *Modifier*, *Tap-hold* and so on.

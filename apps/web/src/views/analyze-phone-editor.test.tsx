@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { useSession } from '../state/session.js';
 import {
+  freshStorage,
   inspector,
   key,
   openComboEdit,
@@ -10,15 +11,16 @@ import {
   openMagicRomak,
   svgKey,
 } from '../test/analyze-editing.js';
+import { renderRoute, testClient } from '../test/render.js';
 import { setPointerKind, setViewportWidth } from '../test/setup.js';
 
 const follows = (a: Element, b: Element) =>
   Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-/** The Board card's own parts, top to bottom: the board, then what is under it. */
+/** The Board card, and the two parts of it the editor goes between on a phone. */
 const card = () => screen.getByRole('region', { name: 'Board' });
-const summary = () => within(card()).getByRole('region', { name: 'Summary' });
 const boardArea = () => document.querySelector('.lb-board-area') as Element;
+const summary = () => within(card()).getByRole('region', { name: 'Summary' });
 
 describe('Analyze on a phone, with a key selected', () => {
   beforeEach(() => {
@@ -89,6 +91,20 @@ describe('Analyze on a phone, with a key selected', () => {
     await user.click(within(popup).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog', { name: /^Key metrics/ })).toBeNull();
     expect(await inspector('R0')).toBeInTheDocument();
+  }, 60_000);
+
+  it('has no button before there are numbers to show', async () => {
+    const user = userEvent.setup();
+    const client = testClient();
+    // The first analysis never ends.
+    vi.spyOn(client, 'analyze').mockImplementation(() => new Promise(() => {}));
+    renderRoute('/analyze?layout=qwerty&corpus=en-general&sample=20000', {
+      client,
+      storage: freshStorage(),
+    });
+    await user.click(await screen.findByRole('button', { name: /^Key LHM: d/ }));
+    expect(await inspector('LHM')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Key metrics' })).toBeNull();
   }, 60_000);
 
   it('has no button for the numbers of one key while several are selected', async () => {
@@ -176,6 +192,27 @@ describe('Analyze on a phone, with a key selected', () => {
     const breakdown = screen.getByRole('dialog', { name: new RegExp(`^${pair?.textContent}`) });
     expect(within(breakdown).getByRole('list', { name: 'Keys pressed next' })).toBeInTheDocument();
   }, 60_000);
+});
+
+describe('Analyze, as wide as a tablet', () => {
+  it.each([
+    [820, true],
+    [1023, true],
+    [1024, false],
+  ])(
+    'at %ipx has the editor in the card: %s',
+    async (width, inCard) => {
+      setViewportWidth(width);
+      const user = userEvent.setup();
+      await openEdit();
+      await user.click(key('Key LHM: d'));
+      const editor = await inspector('LHM');
+      expect(card().contains(editor)).toBe(inCard);
+      expect(screen.queryAllByRole('button', { name: 'Key metrics' })).toHaveLength(inCard ? 1 : 0);
+      expect(screen.queryAllByRole('region', { name: 'Key numbers' })).toHaveLength(inCard ? 0 : 1);
+    },
+    60_000,
+  );
 });
 
 describe('Analyze at a desk, with a key selected', () => {

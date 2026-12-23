@@ -1380,7 +1380,9 @@ export function Workbench({
   const showBoard = onBoard || state.panel === 'combos' || state.panel === 'behaviors';
   /**
    * The editor of the key, the keys or the combo selected: beside the board's card at a desk, and in
-   * the card on a phone, between the board and the Summary. Its slot is hidden while it is empty.
+   * the card on a phone, between the board and the Summary. Its slot is hidden while it is empty. It
+   * is drawn afresh when the window crosses from one to the other, as a tablet turned on its side
+   * does: the selection and every edit made stay, and a field still being typed in starts over.
    */
   const editor = (
     // biome-ignore lint/a11y/noStaticElementInteractions: Escape anywhere in the inspector closes it, the way it would a dialog; the controls inside handle everything else.

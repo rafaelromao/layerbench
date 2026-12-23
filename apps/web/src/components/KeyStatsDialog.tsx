@@ -44,7 +44,7 @@ function KeyStatsDialog({
           </h2>
           <KeyStatsExtra updating={props.updating} />
         </div>
-        {/* As tall as the popup may be, the heading and Close staying put while the numbers scroll. */}
+        {/* The numbers scroll inside the popup, so the heading and Close stay in sight. */}
         <div className="flex-1 min-w-0 min-h-0 overflow-y-auto">
           <KeyStatsBody
             {...props}
@@ -82,7 +82,12 @@ export function KeyStatsButton(props: KeyStatsProps) {
         type="button"
         className="btn btn-xs"
         aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
+        onClick={(e) => {
+          // Closed, the dialog hands focus back to what had it, and Safari gives a button none for a
+          // tap or a click.
+          e.currentTarget.focus({ preventScroll: true });
+          setOpen(true);
+        }}
       >
         Key metrics
       </button>
