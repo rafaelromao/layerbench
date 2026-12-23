@@ -32,7 +32,7 @@ export function NewVariantDialog({
       intro={
         dirty
           ? `Keeps this layout, with its unsaved changes, as a variant of ${baseName}, and opens it. ${layoutName} stays as it was.`
-          : `Keeps a copy of this layout as a variant of ${baseName}, and opens it.`
+          : `Keeps this layout as a variant of ${baseName}, and opens it.`
       }
       nameLabel="Name of the variant"
       initialName={initialName}

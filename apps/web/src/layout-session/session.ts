@@ -116,8 +116,8 @@ export type SessionState =
       layout: Layout;
       compiled: CompiledLayout;
       /**
-       * A draft this tab made, opened from its own link, or a custom layout carried whole with
-       * changes not saved in it, from another tab or browser: its edits are still unsaved.
+       * A draft this tab made, opened from its own link, or a custom layout or variant carried whole
+       * with changes not saved in it, from another tab or browser: its edits are still unsaved.
        */
       startsUnsaved: boolean;
       /**
@@ -182,10 +182,10 @@ export interface LayoutSession {
    */
   newVariant(layout: Layout): Promise<NewVariantResult>;
   /**
-   * Look again for the custom layout this layout was carried as. A link opened before storage could
-   * answer (signed out, the account not read yet, a new browser) makes a layout of its own of one
-   * whose id names a custom layout; once storage has it, this makes it that layout, so Save saves
-   * over it rather than asking for a copy's name. Resolves the id it is stored under, or null.
+   * Look again for the custom layout or variant this layout was carried as. A link opened before
+   * storage could answer (signed out, the account not read yet, a new browser) makes a layout of its
+   * own of one whose id names one of those; once storage has it, this makes it that one, so Save
+   * saves over it rather than asking for a copy's name. Resolves the id it is stored under, or null.
    */
   recognize(): Promise<string | null>;
   /** Open another layout, or the same one afresh: a layout picked. */
@@ -281,11 +281,11 @@ async function store(
 }
 
 /**
- * The layout session: the layout open in Analyze, from the moment it is opened until another is.
- * It opens the layout the link names, knows which custom layout it is, keeps the link holding the
- * layout as it is — its clean reference, or a draft of its unsaved edits — and saves it. The link
- * reports external reference changes, which reopen that reference, including Back, Forward, and
- * followed links.
+ * The layout session: the layout open in Analyze, from the moment it is opened until another is. It
+ * opens the layout the link names, knows which custom layout or variant it is, keeps the link
+ * holding the layout as it is — its clean reference, or a draft of its unsaved edits — and saves
+ * it. The link reports external reference changes, which reopen that reference, including Back,
+ * Forward, and followed links.
  */
 export function createLayoutSession(
   ports: SessionPorts,
@@ -431,9 +431,9 @@ export function createLayoutSession(
   };
 
   /**
-   * Write the layout in the editor as a draft of the custom layout it is an edit of. The draft
-   * carries that layout's id, and no other: opened in another tab or browser, a link with a custom
-   * layout's id is that layout, and Save there saves over it. The editor's own may be an id a
+   * Write the layout in the editor as a draft of the custom layout or variant it is an edit of. The
+   * draft carries that one's id, and no other: opened in another tab or browser, a link with the id
+   * of one is that one, and Save there saves over it. The editor's own may be an id a
    * first save or a rename has since changed, or a bundled or community layout's, which a custom
    * layout may have too, so a layout never saved here carries none.
    */
@@ -476,7 +476,7 @@ export function createLayoutSession(
       publish();
       return;
     }
-    // A draft this tab made, or a custom layout carried whole with changes not saved in it.
+    // A draft this tab made, or one stored here carried whole with changes not saved in it.
     const draft = origin !== undefined;
     const startsUnsaved = draft || result.unsaved === true;
     storedId = draft ? origin : result.storedId;
@@ -485,7 +485,7 @@ export function createLayoutSession(
     source = draft ? drafts.sourceOf(ref) : result.source;
     base = result.base ?? (draft ? drafts.baseOf(ref) : null);
     attempted = null;
-    // A custom layout opened by its id gets the link that carries it whole, which opens anywhere.
+    // One stored here opened by its id gets the link that carries it whole, which opens anywhere.
     const carried = startsUnsaved
       ? { ref, tooLarge: false }
       : (prepared?.carried ?? (await carriedLayout(ref, { layout: result.layout, storedId })));
@@ -860,7 +860,7 @@ export function createLayoutSession(
         storedId = carried.storedId;
         base = carried.base ?? null;
         basedOn = carried.sha ?? null;
-        // As on opening, what differs from that custom layout is it with changes not saved in it.
+        // As on opening, what differs from what is stored is it with changes not saved in it.
         // Two things stay as they are, as the editor reads them once, when it mounts: its unsaved
         // mark does not appear for a layout found later, and `pickedRef` becomes the custom layout's
         // own once the editor has said nothing is unsaved.

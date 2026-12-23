@@ -38,7 +38,7 @@ export type Opened =
        */
       sha?: string;
       /**
-       * The layout carried is the custom layout `storedId` with changes not saved there: edits made
+       * The layout carried is the one stored by `storedId` with changes not saved there: edits made
        * in another tab or browser, or the saved one changed since the link was made.
        */
       unsaved?: true;
@@ -177,8 +177,9 @@ export async function layoutSnapshot(layout: Layout): Promise<{ ref: string; too
 }
 
 /**
- * What a link should carry for a layout `ref` opened: a custom layout named by its id travels whole,
- * its id inside, as an id opens only where the layout is saved; anything else as it is.
+ * What a link should carry for a layout `ref` opened: a custom layout or a variant named by its id
+ * travels whole, its id inside, as an id opens only where the layout is saved; anything else as it
+ * is.
  */
 export async function carriedLayout(
   ref: string,

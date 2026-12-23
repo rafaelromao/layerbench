@@ -60,7 +60,7 @@ does not open, and nothing opens in its place. A link with `saved:<id>` does not
 set saved with a problem, something it says that would be reported wrongly or could not be counted,
 opens only in Rules, with the problem named, to be fixed; nothing is analyzed on it until it is. What is
 kept beside a custom layout for a proposed change is stored the same way, but is not a custom
-document of its own: nothing opens it.
+document of its own: nothing opens it. Nor is a variant, a layout kept beside another one.
 _Avoid_: saved document, stored document, saved item
 
 **Custom layout**:
@@ -131,8 +131,8 @@ well in: its Effort on the language's news text is in the better half of the bun
 _Avoid_: locales, tags
 
 **Layout session**:
-The layout open in Analyze, from the moment it is opened until another is: which custom layout it
-is, if any, or which bundled or community layout it came from, its draft, and the link that carries
+The layout open in Analyze, from the moment it is opened until another is: which custom layout or
+variant it is, if any, or which bundled or community layout it came from, its draft, and the link that carries
 it. Its own changes to the link never open it again; any other link does, even one naming the same
 layout.
 _Avoid_: open layout, editor state
@@ -257,12 +257,13 @@ A layout like a Standard one, but with at least one thumb alpha.
 _Avoid_: thumb-letter layout
 
 **Variant**:
-A whole layout its owner keeps beside another one, its base, stored as a document of its own that names
-the base. Making one, or saving one, makes no custom layout: only Promote does. A link names it by
-`variant:<id>`, which is also the id it carries when a link carries it whole, so it is never taken for
-a custom layout: where it is stored the link opens it, and elsewhere a layout of its own. The Library
-lists it on its base's card, where it can be the one ranked, and nowhere else. It follows its base
-through a rename, is deleted with a custom one, and outlives a bundled or community one that is removed.
+A whole layout its owner keeps beside another one, its base, stored as a document of its own that
+names the base. Making one, or saving one, makes no custom layout: only Promote does. A link names it
+by `variant:<id>`, which opens only where it is stored, and a link that carries it whole has that as
+its id, so it is never taken for a custom layout: where it is stored that link opens it, and
+elsewhere a layout of its own. The Library lists it on its base's card, where it can be the one
+ranked, and nowhere else. It follows its base through a rename, is deleted with a custom one, and
+outlives a bundled or community one that is removed.
 _Avoid_: version, copy, alternative, fork
 
 **ZMK module**:

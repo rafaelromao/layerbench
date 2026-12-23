@@ -6,7 +6,8 @@ names the base by (`qwerty`, `community:<id>` or `custom:<id>`). A list of varia
 document was the other way: that document is what a link carries, Export prints and Submit and Propose
 change send, so each of them would have had to take the variants out, and a bundled or community base
 has no document of the user's to hold them. With the reference on the variant's side, nothing sent of a
-base can say it has variants, and no code has to see to it.
+base can say it has variants, and no code has to see to it. So a variant is the one layout a user keeps
+that is no custom document (ADR 0003): it is listed with its base alone, and links name it otherwise.
 
 **The id.** Its document id is random and never changes, so a rename moves nothing and two browsers
 never give two variants the same one. A link names it `variant:<id>`, and its layout, stored or
@@ -31,4 +32,5 @@ are kept and nothing is asked (`withMove`).
 
 **The choice.** Which variant the Library ranks in its base's place is kept in this browser, by the
 variant's id and not by the base, so it follows the variant through all of the above with nothing to
-move. Of two chosen for one base, which only a move can make, the latest stands.
+move. Of two chosen for one base, which a move, or a community layout bundled, can make, the latest
+stands.

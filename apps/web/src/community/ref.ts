@@ -21,7 +21,7 @@ export function communityId(ref: string): string | null {
   return isDocumentId(id) ? id : null;
 }
 
-/** How a link names a layout of the Library's or the community's, given which it is and its id. */
+/** How a link names a bundled or a community layout, given which it is and its id. */
 export function sourceRef({ kind, id }: { kind: 'bundled' | 'community'; id: string }): string {
   return kind === 'community' ? communityRef(id) : id;
 }

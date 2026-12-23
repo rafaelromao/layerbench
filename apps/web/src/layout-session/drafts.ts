@@ -10,11 +10,11 @@ import type { LayoutSource } from './open.js';
  * (`recognize`).
  */
 export interface Drafts {
-  /** The custom layout a draft is an edit of, null for one never saved; undefined if not a draft. */
+  /** The custom layout or variant a draft is an edit of, null for one never saved; undefined if not a draft. */
   originOf(ref: string): string | null | undefined;
   /** The bundled or community layout a draft of one never saved was made from; null if none. */
   sourceOf(ref: string): LayoutSource | null;
-  /** The version of the custom layout a draft was made from, which saving it is weighed against. */
+  /** The version of what is stored a draft was made from, which saving it is weighed against. */
   shaOf(ref: string): string | null;
   /** For a draft of a variant, the layout it is a variant of; null for any other. */
   baseOf(ref: string): string | null;
@@ -25,7 +25,7 @@ export interface Drafts {
     sha?: string | null,
     base?: string | null,
   ): void;
-  /** No longer a draft: what it holds was saved, so opening it again is opening the custom layout. */
+  /** No longer a draft: what it holds was saved, so opening it again is opening what is stored. */
   forget(ref: string): void;
 }
 

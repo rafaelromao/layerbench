@@ -11,7 +11,7 @@ export interface TakenLayout {
  * (`children`): New layout's board, Save a copy's none. It is a native `<dialog>`, as the settings
  * dialogs are, so Escape and a tap on the dimmed page around it are a change of mind and call
  * `onClose`. Mount it while it is open: it opens as it mounts, with the name selected to be typed
- * over, and an empty name is refused. So is a name `taken` says another custom layout has, as
+ * over, and an empty name is refused. So is a name `taken` says another layout has, as
  * saving under it would make a second: it offers instead to overwrite that one, where its caller can
  * (`onOverwrite`), or to type another name.
  */
@@ -36,7 +36,7 @@ export function NameDialog({
   nameLabel: string;
   initialName: string;
   submitLabel: string;
-  /** The custom layout that already goes by a name, if any. */
+  /** The custom layout, or the variant, that already goes by a name, if any. */
   taken?: (name: string) => TakenLayout | null;
   /** What a name taken is said to be taken by, where it is no custom layout. */
   takenBy?: string;

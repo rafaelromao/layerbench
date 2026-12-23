@@ -15,7 +15,7 @@ A layout of your own starts in **Library**, in one of these ways:
 - Press **Save as copy** (**Copy** on a phone), beside **Save** in **Analyze**, on any layout: it
   asks what to call the copy, keeps it among your custom layouts and opens it. See
   [Saving as a copy](#saving-as-a-copy) below.
-- To keep another version of a layout beside it, rather than a layout of its own, press **New
+- To keep another arrangement beside a layout, rather than as a layout of its own, press **New
   variant**. See [Variants](#variants) below.
 - **New layout** starts one on the board you choose, empty or from Qwerty to rearrange, and
   **Create and edit** saves it and opens it. **Add the default layers** gives it Numbers, Symbols,
@@ -92,7 +92,7 @@ name you gave.
 ### Variants
 
 A variant is a whole layout you keep beside another one, its base: another arrangement of a thumb
-cluster, say, or the version you are trying this week. It is yours alone: it is not one of your custom
+cluster, say, or the one you are trying this week. It is yours alone: it is not one of your custom
 layouts, **Library** lists it on its base's card and nowhere else, and nothing you share, export,
 submit or propose of the base says it has any. Any layout can have variants: one that comes with the
 app, a community layout or one of yours.
@@ -110,9 +110,10 @@ it, as *Looser (of Qwerty)*. A variant is edited like any layout, with **Undo**,
 - **Promote**, in the place of **Save as copy**, makes a custom layout of it, as the editor shows it,
   under a name you give, and opens that. Two custom layouts never share a name, so one another has is
   refused. Choose whether to keep the variant, as it was last saved, or to remove it: it is removed
-  only once the custom layout is stored, in your account too when you are signed in, and a message
-  says so if it could not be. The custom layout keeps no tie to the variant or its base.
-- **Delete variant** (**Delete** on a phone) asks first, and then opens the base.
+  only once the custom layout is stored, in your account too when you are signed in, and not if
+  another tab saved it since you opened it; a message says so when it stays. The custom layout keeps no tie to the variant or its base.
+- **Delete variant** (**Delete** on a phone) asks first, and then opens the base, or **Library** where
+  the base is gone. A variant that will not open can be deleted too, from the page that says so.
 
 A variant cannot be submitted or proposed: promote it first.
 
@@ -130,14 +131,14 @@ What happens to its base leaves a variant as you made it:
 
 - Edited, or changed in the Library, the base does not change its variants.
 - A custom layout you rename takes its variants along.
-- **Save as copy** and **Save a copy** make a copy with no variants: they stay with the original.
+- **Save as copy** and **Save a copy** make a copy with no variants: they stay with the layout copied.
 - A custom layout you delete takes its variants with it. The question says how many there are; promote
-  one first to keep it.
+  one first to keep it. While your account cannot say which variants it has, nothing is deleted.
 - When a [change you proposed](#proposing-a-change) is merged and your copy goes, the copy's variants
   become the variants of the layout you proposed it to.
 - A community layout that joins the ones that come with the app keeps its variants.
 - A bundled or community layout taken out of the Library leaves its variants to you: the pickers list
-  them under **Variants without their layout**, where you can still open, promote and delete them.
+  them under **Variants of layouts not listed**, where you can still open, promote and delete them.
 
 ### Proposing a change
 
@@ -446,7 +447,7 @@ from there. One tab sends at a time.
   an account that signs in becomes the browser's at once, and the comparison can then mark documents
   whose ids collide with that account's.
 - A variant made or edited on one browser, and not sent yet when its base is renamed or deleted on
-  another, may be left with the base's old name. It is kept, under **Variants without their layout**
+  another, may be left with the base's old name. It is kept, under **Variants of layouts not listed**
   in the pickers.
 - A rename done while signed out is a new document and a deletion that is not sent, so the old name
   stays in your account. Signed in, a rename whose new copy could not be sent yet, or is asked about,
