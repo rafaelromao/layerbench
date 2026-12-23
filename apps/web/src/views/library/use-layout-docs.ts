@@ -23,6 +23,10 @@ export function useLayoutDocs(
   const storage = useStorage();
   const [docs, setDocs] = useState(NONE);
   useEffect(() => {
+    if (entries.length === 0) {
+      setDocs(NONE);
+      return;
+    }
     let cancelled = false;
     const read = async (id: string) => {
       if (collection === 'layouts') return readCustom(storage, 'layouts', id);

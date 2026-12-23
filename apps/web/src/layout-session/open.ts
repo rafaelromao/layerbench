@@ -27,12 +27,15 @@ export type Opened =
   | {
       ok: true;
       layout: Layout;
-      /** The id it is stored by, which its link carries: a custom layout's, or a variant's `variant:<id>`. */
+      /** The id it is stored by, which its link carries: a custom layout's, or `variant:<id>`. */
       storedId: string | null;
       source: LayoutSource | null;
       /** For a variant, the layout it is a variant of, as a link names it. */
       base?: string;
-      /** The version that was read of the layout stored, which an edit of it is made on (for a variant, `variantVersion`). */
+      /**
+       * The version that was read of the layout stored, which an edit of it is made on; for a
+       * variant, `variantVersion`.
+       */
       sha?: string;
       /**
        * The layout carried is the custom layout `storedId` with changes not saved there: edits made
@@ -101,16 +104,16 @@ export async function readCarried(
 }
 
 /**
- * Open a reference: a bundled layout's id, `custom:<id>`, `community:<id>`, an id alone, which names a custom layout when
- * no bundled one has it (how short links work), `variant:<id>`, or `inline:` and the layout itself. Each says which
- * custom layout it is: a custom one is itself, and a layout carried whole is the one saved here under
- * the id it carries — its owner's link, opened in another tab, browser or device. Where the contents
- * differ, edits not saved or the saved one changed since, it is that layout with changes not saved,
- * and saving it saves over that layout (the owner's decision, 2026-11-13). A layout carried whole
- * whose id names nothing saved here, or that has none, is a layout of its own, as is one when storage
- * cannot be read; the session looks again (`recognize`) before Save asks for a copy's name, and
- * when the storage under it changes, as storage may have it by then. Drafts are the layout session's
- * to know: this does not.
+ * Open a reference: a bundled layout's id, `custom:<id>`, `variant:<id>`, `community:<id>`, an id
+ * alone, which names a custom layout when no bundled one has it (how short links work), or `inline:`
+ * and the layout itself. Each says which custom layout, or variant, it is: a stored one is itself,
+ * and a layout carried whole is the one saved here under the id it carries — its owner's link, opened
+ * in another tab, browser or device. Where the contents differ, edits not saved or the saved one
+ * changed since, it is that layout with changes not saved, and saving it saves over that layout (the
+ * owner's decision, 2026-11-13). A layout carried whole whose id names nothing saved here, or that has
+ * none, is a layout of its own, as is one when storage cannot be read; the session looks again
+ * (`recognize`) before Save asks for a copy's name, and when the storage under it changes, as storage
+ * may have it by then. Drafts are the layout session's to know: this does not.
  */
 export async function openLayout(ref: string, storage: StorageAdapter): Promise<Opened> {
   if (isLocalDraft(ref)) {

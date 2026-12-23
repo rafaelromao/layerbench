@@ -320,9 +320,10 @@ export class CompositeStorage implements StorageAdapter, Syncing {
     // Recorded again once read: a delete followed meanwhile, in another tab, forgets what is on record
     // of the document, which this save, not marked yet, is still an edit of.
     if (recorded) this.marks.setBase(collection, id, opts.basedOn as string);
-    // Saved new: no copy here, and no edit of a version read (an edit of a layout or a variant says which, with
-    // `basedOn`; one of a rule set or a text is of the version this browser last read). It is a
-    // document of its own until it is sent, so a deletion the gists record of its id is not of it.
+    // Saved new: no copy here, and no edit of a version read (an edit of a layout or a variant says
+    // which, with `basedOn`; one of a rule set or a text is of the version this browser last read).
+    // It is a document of its own until it is sent, so a deletion the gists record of its id is not
+    // of it.
     const madeNew =
       !waiting &&
       before === null &&
@@ -816,8 +817,9 @@ export class CompositeStorage implements StorageAdapter, Syncing {
     removed: Removed[],
   ): Promise<void> {
     const remote = this.remote;
-    // A layout or a variant this browser does not hold has nothing to follow: one saved new under its id is sent
-    // all the same, as `put` marks it made here new, which a recorded deletion does not count against.
+    // A layout or a variant this browser does not hold has nothing to follow: one saved new under its
+    // id is sent all the same, as `put` marks it made here new, which a recorded deletion does not
+    // count against.
     if (!remote?.deleted || (here.length === 0 && saysVersion(collection))) return;
     let deletions: Deletion[];
     try {
