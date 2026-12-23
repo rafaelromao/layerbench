@@ -14,6 +14,16 @@ const reasonText: Record<LongLinkReason, string> = {
   unpublished: 'The public page for this view is not published yet.',
 };
 
+/** The drawing of the joined dots Share shows on a phone. */
+const SHARE = (
+  <>
+    <circle cx="18" cy="5" r="3" />
+    <circle cx="6" cy="12" r="3" />
+    <circle cx="18" cy="19" r="3" />
+    <path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4" />
+  </>
+);
+
 /**
  * The one Share entry point. An unchanged public layout (or two) on its first layer is copied as its
  * public address at once; any other view opens the dialog, where its regular link is always at
@@ -86,7 +96,7 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
         title="Copy a link to these layouts"
         onClick={() => void open()}
       >
-        <IconOrWords icon="share">{sharing ? 'Copying…' : 'Share link'}</IconOrWords>
+        <IconOrWords icon={SHARE}>{sharing ? 'Copying…' : 'Share link'}</IconOrWords>
       </button>
       <dialog
         ref={dialog}

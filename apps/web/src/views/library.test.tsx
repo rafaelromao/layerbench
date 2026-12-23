@@ -936,7 +936,7 @@ describe('Rank and filter', () => {
     const user = userEvent.setup();
     renderRoute(LIBRARY, { storage: freshStorage() });
     const button = await screen.findByRole('button', { name: 'Rank and filter' });
-    expect(button.querySelector('[data-icon="gear"]')).toBeInTheDocument();
+    expect(button).toHaveTextContent('\u2699\uFE0E');
     expect(button).not.toHaveTextContent('Rank and filter');
     expect(button).toHaveAttribute('title', 'Rank and filter');
 

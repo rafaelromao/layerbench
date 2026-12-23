@@ -15,6 +15,7 @@ import {
   BAR_BUTTON,
   BAR_BUTTON_NEXT,
   BAR_ICON_BUTTON,
+  BAR_SETTINGS,
   IconOrWords,
 } from '../../components/bar-button.js';
 import { Switch, SwitchGroup } from '../../components/FeatureSwitches.js';
@@ -238,7 +239,7 @@ export function LayoutBar({
             disabled={saving}
             onClick={onNewVariant}
           >
-            <IconOrWords icon="plus">New variant</IconOrWords>
+            <IconOrWords icon={<path d="M12 5v14M5 12h14" />}>New variant</IconOrWords>
           </button>
         )}
       </div>
@@ -269,7 +270,7 @@ export function LayoutBar({
         </label>
         <div className="flex shrink-0 items-center gap-1 max-sm:ml-auto sm:min-w-min sm:flex-1 sm:gap-2">
           <div className="sm:min-w-min sm:flex-1">
-            <SettingsDialog summary={settingsSummary(settings, corpora)} compact>
+            <SettingsDialog summary={settingsSummary(settings, corpora)} bar={BAR_SETTINGS}>
               <fieldset className="grid gap-2">
                 <legend className="float-left col-span-full text-xs font-semibold">
                   This layout
@@ -342,7 +343,9 @@ export function LayoutBar({
             title="Compare"
             onClick={onCompare}
           >
-            <IconOrWords icon="swap">Compare</IconOrWords>
+            <IconOrWords icon={<path d="M4 8h16m-4-4 4 4-4 4M20 16H4m4-4-4 4 4 4" />}>
+              Compare
+            </IconOrWords>
           </button>
           <ShareButton createTarget={onShareLink} />
         </div>

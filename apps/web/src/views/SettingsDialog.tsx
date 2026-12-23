@@ -1,6 +1,5 @@
 import type { CorpusManifest, TextClass } from '@layerbench/core';
 import { type ReactNode, useId, useRef } from 'react';
-import { BAR_ICON_BUTTON, Icon, IconOrWords } from '../components/bar-button.js';
 import { featureList } from '../components/FeatureSwitches.js';
 import { sampleLabel } from './AnalysisSelects.js';
 import { textName } from './text-of.js';
@@ -29,6 +28,16 @@ export function settingsSummary(
   return parts.join(' · ');
 }
 
+/** The gear a settings button shows in place of its words. */
+function Gear() {
+  return (
+    <span className="text-xl leading-none" aria-hidden="true">
+      {/* Text presentation, so no phone draws it as a coloured emoji. */}
+      {'\u2699\uFE0E'}
+    </span>
+  );
+}
+
 /**
  * The choices behind a view's numbers, in a dialog of their own so the bar keeps to the layouts:
  * a button, and beside it a line that says what is chosen, so nothing is hidden by being tucked
@@ -40,7 +49,7 @@ export function SettingsDialog({
   title = 'Settings',
   buttonLabel = title,
   summary,
-  compact = false,
+  bar,
   icon = false,
   children,
 }: {
@@ -50,38 +59,31 @@ export function SettingsDialog({
   buttonLabel?: string;
   summary?: string;
   /**
-   * A button of the bar over a view, looking as the others there do: on a phone, where the bar must
-   * keep to one line, a gear and no summary.
+   * How the button looks in the bar over a view, as the others there do, with no summary on a phone,
+   * where the bar must keep to one line. Given by the views that have a bar (`BAR_SETTINGS`), so the
+   * Library, which loads as the app opens, does not load what draws it.
    */
-  compact?: boolean;
+  bar?: { className: string; face: ReactNode };
   /** A gear at every width, its words left to its name and tooltip. */
   icon?: boolean;
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
-  const look = compact ? BAR_ICON_BUTTON : `btn btn-sm shrink-0 ${icon ? 'btn-square' : ''}`;
+  const square = icon ? 'btn-square' : '';
   return (
     <div className="flex min-w-0 items-center gap-2">
       <button
         type="button"
         aria-label={buttonLabel}
         title={buttonLabel}
-        className={look}
+        className={bar?.className ?? `btn btn-sm shrink-0 ${square}`}
         onClick={() => dialog.current?.showModal()}
       >
-        {icon ? (
-          <Icon name="gear" />
-        ) : compact ? (
-          <IconOrWords icon="gear">{buttonLabel}</IconOrWords>
-        ) : (
-          buttonLabel
-        )}
+        {bar?.face ?? (icon ? <Gear /> : buttonLabel)}
       </button>
       {summary !== undefined && (
-        <span
-          className={`text-xs opacity-70 min-w-0 line-clamp-2 ${compact ? 'max-sm:hidden' : ''}`}
-        >
+        <span className={`text-xs opacity-70 min-w-0 line-clamp-2 ${bar ? 'max-sm:hidden' : ''}`}>
           {summary}
         </span>
       )}
