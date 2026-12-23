@@ -153,16 +153,19 @@ export function RulesView() {
   const rules = useRuleSet(ref);
   // The set to edit: one read, or one saved with problems, as it was written, to be fixed here.
   // Nothing else opens one of those, so nothing analyzes it until it is fixed and saved.
-  const opened =
+  const read =
     rules.status === 'read'
-      ? rules.ruleSet
+      ? { ruleSet: rules.ruleSet, renumbered: rules.renumbered }
       : rules.status === 'failed' && rules.failure.status === 'faulty'
-        ? rules.failure.written
+        ? { ruleSet: rules.failure.written, renumbered: rules.failure.renumbered }
         : null;
+  const opened = read?.ruleSet ?? null;
+  /** The rules it was given with an id of their own, each saved with that of another. */
+  const renumbered = read?.renumbered ?? [];
 
   // Nothing is edited until a set is read: a custom one opens on itself, never on a stand-in.
   const [state, send] = useReducer(rulesReducer, null, () =>
-    opened ? initialRulesState(opened, ref) : initialRulesState(layoutsDoc(), null),
+    opened ? initialRulesState(opened, ref, renumbered) : initialRulesState(layoutsDoc(), null),
   );
   const [saveName, setSaveName] = useState('My rules');
 
@@ -175,8 +178,9 @@ export function RulesView() {
   useEffect(() => {
     if (!opened) return;
     const other = state.sourceRef !== rules.ref;
-    const changed = !other && !state.dirty && !sameStored(opened, state.ruleSet);
-    if (other || changed) send({ type: 'load', ruleSet: opened, ref: rules.ref });
+    const same = sameStored(opened, state.ruleSet) && sameStored(renumbered, state.renumbered);
+    const changed = !other && !state.dirty && !same;
+    if (other || changed) send({ type: 'load', ruleSet: opened, ref: rules.ref, renumbered });
   }, [rules]);
   /** The set just saved, which the link names a moment later: it stays shown meanwhile. */
   const justSaved = useRef<string | null>(null);
@@ -343,6 +347,26 @@ export function RulesView() {
                   {problems.map((p, i) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: two problems may read alike
                     <li key={i}>{p.text}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+
+          {state.renumbered.length > 0 && (
+            <div role="note" aria-label="Rules given a new id" className="alert text-sm">
+              <div>
+                <p>
+                  Each rule needs an id of its own, and this set was saved with some that had the id
+                  of another. They have a new one here; what is saved keeps the old ones until you
+                  save the set over it:
+                </p>
+                <ul className="list-disc pl-5">
+                  {state.renumbered.map(({ from, to, label }) => (
+                    <li key={to}>
+                      {label !== undefined && `${label}: `}
+                      {from} is now {to}
+                    </li>
                   ))}
                 </ul>
               </div>

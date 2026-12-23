@@ -269,6 +269,43 @@ describe('rule set editing', () => {
     expect(next.composerError).toBeNull();
   });
 
+  it('says which rules of a saved set were given an id, until each is removed or the set saved', () => {
+    const [a, b] = [
+      { from: 'custom_1', to: 'custom_2' },
+      { from: 'custom_1', to: 'custom_3', label: 'Mine' },
+    ];
+    const ruleSet = {
+      globals: {},
+      rules: ['custom_1', 'custom_2', 'custom_3'].map((id) => ({ id })),
+    };
+    const loaded = rulesReducer(start(), {
+      type: 'load',
+      ruleSet,
+      ref: 'custom:x',
+      renumbered: [a, b],
+    });
+    expect(start().renumbered).toEqual([]);
+    expect(loaded.renumbered).toEqual([a, b]);
+    expect(loaded.dirty).toBe(false);
+
+    const removed = rulesReducer(loaded, { type: 'removeRule', index: 1 });
+    expect(removed.renumbered).toEqual([b]);
+    // One composed later takes the id left free: it was never another rule's.
+    const composed = rulesReducer(removed, { type: 'composerAddRule' });
+    expect(composed.ruleSet.rules.map((r) => r.id)).toContain('custom_2');
+    expect(composed.renumbered).toEqual([b]);
+    // Another rule, turned off or removed, changes none of it.
+    expect(rulesReducer(loaded, { type: 'removeRule', index: 0 }).renumbered).toEqual([a, b]);
+    expect(rulesReducer(loaded, { type: 'toggleRule', index: 1 }).renumbered).toEqual([a, b]);
+
+    expect(rulesReducer(loaded, { type: 'saved', ref: 'custom:x' }).renumbered).toEqual([]);
+    const other = getPreset('cyanophage');
+    expect(rulesReducer(loaded, { type: 'importJson', ruleSet: other }).renumbered).toEqual([]);
+    expect(
+      rulesReducer(loaded, { type: 'load', ruleSet: other, ref: 'cyanophage' }).renumbered,
+    ).toEqual([]);
+  });
+
   it('changes and removes a rule by its place, so either of two of one id goes alone', () => {
     const preset = getPreset('layouts_doc');
     const sfb = at('sfb');

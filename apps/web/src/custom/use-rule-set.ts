@@ -1,4 +1,9 @@
-import { getPreset, type RenumberedRule, type RuleSet, type StorageAdapter } from '@layerbench/core';
+import {
+  getPreset,
+  type RenumberedRule,
+  type RuleSet,
+  type StorageAdapter,
+} from '@layerbench/core';
 import { useEffect, useMemo, useState } from 'react';
 import { sameStored } from '../storage/same-stored.js';
 import { useSettled, useStorage } from '../storage/use-storage.js';

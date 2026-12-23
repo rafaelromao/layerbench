@@ -59,6 +59,12 @@ async function withChanged(
 const steepSfb = (r: Rule): Rule =>
   r.id === 'sfb' ? { ...r, bands: { direction: 'lower_is_better', bounds: [1, 0.5] } } : r;
 
+/** A rule as the Composer once made it on two visits, `custom_1` each time: SFB on one hand. */
+const composedTwice = (r: Rule): Rule[] =>
+  r.id === 'sfb'
+    ? [r, { ...r, id: 'custom_1', label: 'custom_1' }, { ...r, id: 'custom_1', label: 'Mine' }]
+    : [r];
+
 /**
  * The engine, answering until told to `hold`: from then on every analysis waits until the view
  * gives it up, and nothing kept stands in for one.
@@ -221,6 +227,16 @@ describe('A custom rule set named by a link', () => {
     expect(client.analyses).toHaveLength(0);
   });
 
+  it('is analyzed when two of its composed rules were numbered alike', async () => {
+    const { storage } = await withChanged('twice', composedTwice);
+    const client = new RecordingClient();
+    renderRoute('/analyze?layout=qwerty&rules=custom:twice', { client, storage });
+    await waitFor(() => expect(client.analyses).toHaveLength(1));
+    const ids = client.analyses[0].settings.rules.rules.map((r) => r.id);
+    expect(ids.filter((id) => id.startsWith('custom_'))).toEqual(['custom_1', 'custom_2']);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('that needs fixing is said so in Compare and the Library, and nothing is analyzed', async () => {
     const { storage } = await withChanged('steep', steepSfb);
     const compareClient = new RecordingClient();
@@ -377,6 +393,49 @@ describe('The Rules page', () => {
     const fixed = await storage.get('rulesets', 'steep');
     const rules = fixed?.doc.rules as Rule[];
     expect(rules.find((r) => r.id === 'sfb')?.bands?.bounds).toEqual([0.5, 1]);
+  });
+
+  it('opens a set whose composed rules were numbered alike, and says which id each has now', async () => {
+    const user = userEvent.setup();
+    const { storage } = await withChanged('twice', composedTwice);
+    const saved = await storage.get('rulesets', 'twice');
+    renderRoute('/rules?rules=custom:twice', { storage });
+    await screen.findByText('Mine');
+
+    // Nothing to fix, nothing edited, and nothing written: only told.
+    expect(screen.queryByRole('alert', { name: 'Problems to fix' })).not.toBeInTheDocument();
+    expect(screen.queryByText('unsaved changes')).not.toBeInTheDocument();
+    const note = screen.getByRole('note', { name: 'Rules given a new id' });
+    expect(
+      within(note)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Mine: custom_1 is now custom_2']);
+    expect(await storage.get('rulesets', 'twice')).toEqual(saved);
+
+    const name = screen.getByLabelText('Rule set name');
+    await user.clear(name);
+    await user.type(name, 'twice');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await toastShown(/^Saved rule set twice$/);
+    expect(screen.queryByRole('note', { name: 'Rules given a new id' })).not.toBeInTheDocument();
+    const rules = (await storage.get('rulesets', 'twice'))?.doc.rules as Rule[];
+    expect(rules.filter((r) => r.id.startsWith('custom_')).map((r) => [r.id, r.label])).toEqual([
+      ['custom_1', 'custom_1'],
+      ['custom_2', 'Mine'],
+    ]);
+  });
+
+  it('says so of a set that has something else to fix too', async () => {
+    const { storage } = await withChanged('both', (r) => composedTwice(steepSfb(r)));
+    renderRoute('/rules?rules=custom:both', { storage });
+    await screen.findByText('Mine');
+    expect(screen.getByRole('note', { name: 'Rules given a new id' })).toHaveTextContent(
+      'Mine: custom_1 is now custom_2',
+    );
+    const problems = screen.getByRole('alert', { name: 'Problems to fix' });
+    expect(problems).toHaveTextContent('0.5 is not above 1');
+    expect(problems).not.toHaveTextContent('already');
   });
 
   it('opens a set with two rules of one id, either of which is changed or removed alone', async () => {
