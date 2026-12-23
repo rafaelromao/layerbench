@@ -11,6 +11,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { HELP, helpHref } from '../guide/help.js';
 import { qwertyAsWritten } from '../test/qwerty.js';
+import { buildRule, NEW_COMPOSER } from '../views/rules/composer.js';
 import { MetricCard } from './MetricCard.js';
 
 /** Words with every kind of pair and trigram a card lists on Qwerty. */
@@ -69,14 +70,9 @@ describe('a metric card’s ?', () => {
 
   it('explains a rule composed in a set of one’s own, by what it reads', async () => {
     const preset = getPreset('layouts_doc');
-    const composed = {
-      id: 'custom_1',
-      label: 'Left pairs',
-      ngram: { n: 2 },
-      where: { hand: 'L' },
-    } as RuleSet['rules'][number];
+    const composed = buildRule({ ...NEW_COMPOSER, label: 'Left pairs' });
     const ruleSet = { ...preset, id: 'mine', rules: [composed] };
-    render(<MetricCard result={resultOf('custom_1', ruleSet)} ruleSet={ruleSet} />);
+    render(<MetricCard result={resultOf(composed.id, ruleSet)} ruleSet={ruleSet} />);
     await userEvent.setup().click(screen.getByRole('button', { name: 'About Left pairs' }));
     expect(screen.getByText('The pairs that match its rule.')).toBeInTheDocument();
   });

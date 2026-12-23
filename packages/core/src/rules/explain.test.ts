@@ -7,7 +7,13 @@ import { catalogRules } from './catalog.js';
 import { explainRule } from './explain.js';
 import { allPresets, cyanophage, layoutsDoc } from './presets.js';
 import { parseRuleSet } from './serialize.js';
-import type { Globals, Rule, RuleResult, RuleSet } from './types.js';
+import {
+  COMPOSED_DESCRIPTION,
+  type Globals,
+  type Rule,
+  type RuleResult,
+  type RuleSet,
+} from './types.js';
 
 const kp = (symbol: string): Binding => ({ kind: 'kp', symbol });
 
@@ -242,6 +248,9 @@ describe('what the number is said to be', () => {
     expect(result.value).toBeCloseTo(100 / 3);
     expect(words.number).toMatch(/^The gap between the most used hand and the least used/);
     expect(words.breakdown).toContain('The number is the gap between them');
+    // The thumbs are left out of the columns' gap alone: here theirs is the least used row.
+    const rows = { ...rule, aggregate: 'per_col', breakdown_by: 'row' } as Rule;
+    expect(number(rows)).not.toContain('thumbs');
     const none = read(made({ ngram: { n: 1 }, aggregate: 'per_row' }), 'ffj');
     expect(none.result.value).toBeNull();
     expect(none.words.number).toContain('so it has no number');
@@ -387,6 +396,11 @@ describe('what the list, the breakdown and the badge are said to be', () => {
     expect(runs.result.breakdown).toEqual({ 1: 1, 3: 1 });
     expect(runs.words.breakdown).toContain('how many runs there are of each length');
     expect(of('layer_taps_per_100').breakdown).toContain('not of the layer taps');
+    // Keys pressed from home move nothing: no finger has a bar, and the card writes the distances.
+    const still = read(catalog('finger_travel'), 'asdf');
+    expect(bars(still.result)).toEqual({});
+    expect(Object.values(still.result.breakdown).every((d) => d === 0)).toBe(true);
+    expect(still.words.breakdown).toContain('how far each finger moves');
     expect(of('macro_usage').breakdown).toBeNull();
   });
 
@@ -459,6 +473,11 @@ describe('what a metric is said to count', () => {
   it('is a rule’s own description, where it has one', () => {
     const own = { ...catalog('sfb'), where: { same_hand: true }, description: 'Mine.' };
     expect(counts(own, setOf([own]))).toBe('Mine.');
+  });
+
+  it('is what its rule reads, and not the description the Composer gives every rule', () => {
+    const rule = made({ ngram: { n: 2 }, where: { hand: 'L' }, description: COMPOSED_DESCRIPTION });
+    expect(counts(rule, setOf([rule]))).toBe('The pairs that match its rule.');
   });
 
   it('is what its rule reads, for one composed with no description', () => {

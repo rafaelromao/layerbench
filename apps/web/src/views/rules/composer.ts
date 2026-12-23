@@ -1,5 +1,5 @@
 import type { Aggregate, Family, FingerName, Globals, Predicate, Rule } from '@layerbench/core';
-import { DEFAULT_GLOBALS, HEIGHT_PREFERENCE, slug } from '@layerbench/core';
+import { COMPOSED_DESCRIPTION, DEFAULT_GLOBALS, HEIGHT_PREFERENCE, slug } from '@layerbench/core';
 
 /** How a predicate's value is entered. */
 export type WidgetKind =
@@ -170,7 +170,7 @@ export function buildRule(c: ComposerState, ids: readonly string[] = []): Rule {
     where,
     aggregate: c.aggregate,
     score: { weight: parseNumber(c.weight, 0) },
-    description: 'Custom rule',
+    description: COMPOSED_DESCRIPTION,
   };
 }
 

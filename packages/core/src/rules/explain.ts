@@ -6,7 +6,14 @@
 import { catalogRule, FINGER_PRESSES } from './catalog.js';
 import { sameFingerPairs } from './predicates.js';
 import { hasPresetDescription, wordedAs } from './references.js';
-import { DEFAULT_GLOBALS, type Globals, type Rule, type RuleSet, type StatKey } from './types.js';
+import {
+  COMPOSED_DESCRIPTION,
+  DEFAULT_GLOBALS,
+  type Globals,
+  type Rule,
+  type RuleSet,
+  type StatKey,
+} from './types.js';
 
 /**
  * What the card of a rule's number shows, in words, one part for each thing that can be on it: null
@@ -269,7 +276,7 @@ function ngramNumber(rule: Rule, globals: Globals): string {
       const by = rule.breakdown_by;
       if (!by)
         return 'A gap between the parts of a breakdown. This rule has none, so it has no number.';
-      return `${gap(BREAKDOWNS[by])}${rule.aggregate === 'per_col' ? ' Nor are the thumbs.' : ''}`;
+      return `${gap(BREAKDOWNS[by])}${rule.aggregate === 'per_col' && by === 'col' ? ' Nor are the thumbs.' : ''}`;
     }
     case 'per_hand':
       return 'The gap between the left hand’s share and the right’s, in percentage points.';
@@ -324,6 +331,9 @@ function numberOf(rule: Rule, ruleSet: RuleSet, globals: Globals): string {
 }
 
 function breakdownOf(rule: Rule): string | null {
+  // Only where no finger moves, as the bars are drawn in its place otherwise.
+  if (rule.source === 'travel')
+    return 'Under the number is how far each finger moves, in key widths (U).';
   if (rule.source === 'run' && !isStrings(rule))
     return 'Under the number is how many runs there are of each length, in keys.';
   if (rule.source === 'stat' && rule.stat === 'layer_taps_per_100')
@@ -421,10 +431,12 @@ function readsOf(rule: Rule): string {
 
 /**
  * What a rule counts: in its own words where it has some, and in the preset's where it is still
- * defined as the preset's rule. A description left from a preset in a rule since changed is neither.
+ * defined as the preset's rule. A description left from a preset in a rule since changed is neither,
+ * nor is the one the Composer gives every rule it makes.
  */
 function countsOf(rule: Rule, ruleSet: RuleSet): string {
-  if (rule.description && !hasPresetDescription(rule)) return rule.description;
+  const own = rule.description !== COMPOSED_DESCRIPTION && !hasPresetDescription(rule);
+  if (rule.description && own) return rule.description;
   const preset = wordedAs(rule, ruleSet);
   return (preset && (preset.description ?? UNDESCRIBED[preset.id])) || readsOf(rule);
 }
