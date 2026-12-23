@@ -565,7 +565,10 @@ function ComparePage({ search }: { search: RawSearch }) {
             {!wide && <SwapButton className="ml-auto min-h-6" swapped={swapped} onClick={swap} />}
           </div>
         </div>
-        <div className="grid gap-4 md:grid-cols-2" {...(wide ? {} : swipe)}>
+        <div
+          className={`grid gap-4 md:grid-cols-2 ${wide ? '' : 'lb-swipe-swaps'}`}
+          {...(wide ? {} : swipe)}
+        >
           {(swapped ? [...sides].reverse() : sides).map(
             ([side, name, compiled, typed, report, heat, other, chosen, setLayer]) => {
               // A layer past the end, for a moment after the layout changes, is its base.
