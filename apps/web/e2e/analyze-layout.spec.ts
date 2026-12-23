@@ -2,6 +2,9 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const EDIT = '/analyze?layout=magic-romak&corpus=pt-br-general&sample=20000';
 
+/** Phones upright, from the narrowest, phones on their side, and a tablet. */
+const TOUCH_WIDTHS = [320, 360, 384, 412, 640, 667, 740, 768];
+
 async function openEdit(page: Page): Promise<void> {
   await page.goto(EDIT);
   await expect(page.getByRole('list', { name: 'Summary metrics' })).toBeVisible({
@@ -236,6 +239,60 @@ test("the bar's buttons look alike, none narrower than it is tall", async ({ pag
   await page.getByRole('dialog').getByRole('button', { name: 'Create variant' }).click();
   await expect(bar.getByRole('button', { name: 'Promote' })).toBeVisible({ timeout: 20_000 });
   await check('a variant', []);
+});
+
+test("no width draws the bar's controls over each other, however long a name in it", async ({
+  page,
+}) => {
+  test.slow();
+  // A text of the user's own, whose name is one long word: Settings' summary leads with it.
+  await page.goto('/corpus');
+  await page.getByLabel('Corpus name').fill('my_team_chat_export_2026');
+  await page
+    .getByLabel('Corpus text')
+    .fill('the quick brown fox jumps over the lazy dog. '.repeat(400));
+  await page.getByRole('button', { name: 'Build corpus' }).click();
+  await page.getByRole('link', { name: 'Analyze with it' }).click();
+  await expect(page.getByRole('list', { name: 'Summary metrics' })).toBeVisible({
+    timeout: 45_000,
+  });
+  const bar = page.getByRole('region', { name: 'Layout', exact: true });
+  await bar.getByRole('button', { name: 'New variant' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('textbox').fill('Magic Romak with a rather long name of its own');
+  await dialog.getByRole('button', { name: 'Create variant' }).click();
+  await expect(bar.getByRole('button', { name: 'Promote' })).toBeVisible({ timeout: 20_000 });
+  for (const width of [320, 360, 412, 640, 667, 700, 768, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const wrong = await bar.evaluate((el) => {
+      const edge = el.getBoundingClientRect();
+      const all = [...el.querySelectorAll('button, select, input')]
+        .filter((c) => !c.closest('dialog'))
+        .map((c) => ({
+          name: c.getAttribute('aria-label') ?? c.textContent?.trim() ?? '',
+          box: c.getBoundingClientRect(),
+        }));
+      return all.flatMap((a, i) => [
+        ...(a.box.left < edge.left || a.box.right > edge.right ? [`${a.name} out of the bar`] : []),
+        ...all
+          .slice(i + 1)
+          .filter(
+            (b) =>
+              Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left) > 0.5 &&
+              Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) > 0.5,
+          )
+          .map((b) => `${a.name} over ${b.name}`),
+      ]);
+    });
+    expect.soft(wrong, `${width}px`).toEqual([]);
+    expect.soft(await overflow(page), `${width}px`).toBeLessThanOrEqual(0);
+  }
+  expect(
+    await bar
+      .getByText(/my_team_chat_export_2026/)
+      .first()
+      .isVisible(),
+  ).toBe(true);
 });
 
 test('Undo and Redo share the language row, to the right and above the metrics', async ({
@@ -555,7 +612,7 @@ test.describe('on a phone', () => {
     }
   });
 
-  test("a custom layout's buttons stay where they are when it is edited, at every phone width", async ({
+  test("a custom layout's buttons stay where they are when it is edited, at every width of a touch screen", async ({
     page,
   }) => {
     test.slow();
@@ -580,9 +637,11 @@ test.describe('on a phone', () => {
           save: of('Save'),
           copy: of('Save as copy'),
           submit: of('Submit'),
+          variant: of('New variant'),
+          settings: of('Settings'),
         };
       });
-    for (const width of [320, 360, 384, 412]) {
+    for (const width of TOUCH_WIDTHS) {
       await page.setViewportSize({ width, height: 800 });
       await page.evaluate(() => window.scrollTo(0, 0));
       const before = await places();
@@ -598,7 +657,7 @@ test.describe('on a phone', () => {
     }
   });
 
-  test("a variant's buttons stay where they are when it is edited, at every phone width", async ({
+  test("a variant's buttons stay where they are when it is edited, at every width of a touch screen", async ({
     page,
   }) => {
     test.slow();
@@ -621,7 +680,7 @@ test.describe('on a phone', () => {
           return r ? [name, Math.round(r.x - at.x), Math.round(r.y - at.y)] : [name];
         });
       });
-    for (const width of [320, 360, 384, 412]) {
+    for (const width of TOUCH_WIDTHS) {
       await page.setViewportSize({ width, height: 800 });
       await page.evaluate(() => window.scrollTo(0, 0));
       const before = await places();
@@ -696,45 +755,6 @@ test.describe('on a phone', () => {
 
 test.describe('at a desk', () => {
   test.skip(({ isMobile }) => isMobile, 'desktop layout only');
-
-  test("no width draws the bar's controls over each other, however long a variant's name", async ({
-    page,
-  }) => {
-    await openEdit(page);
-    const bar = page.getByRole('region', { name: 'Layout' });
-    await bar.getByRole('button', { name: 'New variant' }).click();
-    const dialog = page.getByRole('dialog');
-    await dialog.getByRole('textbox').fill('Magic Romak with a rather long name of its own');
-    await dialog.getByRole('button', { name: 'Create variant' }).click();
-    await expect(bar.getByRole('button', { name: 'Promote' })).toBeVisible({ timeout: 20_000 });
-    for (const width of [640, 700, 768, 1024, 1280]) {
-      await page.setViewportSize({ width, height: 800 });
-      const wrong = await bar.evaluate((el) => {
-        const edge = el.getBoundingClientRect();
-        const all = [...el.querySelectorAll('button, select, input')]
-          .filter((c) => !c.closest('dialog'))
-          .map((c) => ({
-            name: c.getAttribute('aria-label') ?? c.textContent?.trim() ?? '',
-            box: c.getBoundingClientRect(),
-          }));
-        return all.flatMap((a, i) => [
-          ...(a.box.left < edge.left || a.box.right > edge.right
-            ? [`${a.name} out of the bar`]
-            : []),
-          ...all
-            .slice(i + 1)
-            .filter(
-              (b) =>
-                Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left) > 0.5 &&
-                Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top) > 0.5,
-            )
-            .map((b) => `${a.name} over ${b.name}`),
-        ]);
-      });
-      expect.soft(wrong, `${width}px`).toEqual([]);
-      expect.soft(await overflow(page), `${width}px`).toBeLessThanOrEqual(0);
-    }
-  });
 
   test('the inspector docks beside the board', async ({ page }) => {
     await openEdit(page);

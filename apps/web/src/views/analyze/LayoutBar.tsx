@@ -121,11 +121,7 @@ export function LayoutBar({
 }) {
   // Where the name has a line to itself, over the buttons, which then share out theirs.
   const own = onSubmit || onDeleteVariant;
-  const nameLine = proposal
-    ? 'max-md:basis-full'
-    : own
-      ? 'max-sm:basis-full'
-      : 'max-[22.5rem]:basis-full';
+  const nameLine = proposal || own ? 'max-md:basis-full' : 'max-[22.5rem]:basis-full';
   const share = own ? 'max-sm:grow' : 'max-[22.5rem]:grow';
   return (
     <section
@@ -135,9 +131,9 @@ export function LayoutBar({
       {/* The name and the ways to keep it, and what comes with an edit takes room from the name,
           never moving a button. On a phone the unsaved badge is a dot and Save as copy says Copy. A
           layout that comes with the app has its buttons beside its name but on the narrowest phone;
-          a custom layout has Submit too, and a variant Promote and Delete, so on a phone theirs take
-          a line of their own under the name, edited or not, and share it out. A change proposed
-          takes more room still, which only a desk has. */}
+          a custom layout has Submit too, and a variant Promote and Delete, so theirs take a line of
+          their own under the name, edited or not, on a phone upright, where they share it out, or on
+          its side: buttons sized for a finger leave no room there for what an edit brings. */}
       <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
         <div className={`flex flex-1 items-center gap-1 sm:gap-2 ${nameLine}`}>
           <TextField

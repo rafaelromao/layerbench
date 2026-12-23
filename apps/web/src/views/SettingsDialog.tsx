@@ -83,7 +83,11 @@ export function SettingsDialog({
         {bar?.face ?? (icon ? <Gear /> : buttonLabel)}
       </button>
       {summary !== undefined && (
-        <span className={`text-xs opacity-70 min-w-0 line-clamp-2 ${bar ? 'max-sm:hidden' : ''}`}>
+        // A text's name is the user's own, and may be one long word: it breaks rather than take the
+        // room of what is beside it.
+        <span
+          className={`text-xs opacity-70 min-w-16 wrap-anywhere line-clamp-2 ${bar ? 'max-sm:hidden' : ''}`}
+        >
           {summary}
         </span>
       )}
