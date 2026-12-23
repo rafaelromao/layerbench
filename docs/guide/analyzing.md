@@ -650,6 +650,7 @@ LayerBench could not count; remove a stat rule whose stat LayerBench does not co
 
 Two saved rules with one id are a problem only where LayerBench reads a number by that id: a
 built-in rule's, or one a ratio of the set names. Any others, such as two rules composed with no id
-on different visits, need nothing from you. The set opens and is analyzed, with the first rule as it
-was and each later one given an id of its own: a second `custom_1` becomes `custom_2`. **Rules** says
-which rule has which id, and what is saved keeps the old ones until you **Save** the set over it.
+on different visits, need nothing from you. Unless it has another problem, the set opens and is
+analyzed, with the first rule as it was and each later one given an id of its own: a second
+`custom_1` becomes `custom_2`. **Rules** says which rule has which id, and what is saved keeps the
+old ones until you **Save** the set over it.

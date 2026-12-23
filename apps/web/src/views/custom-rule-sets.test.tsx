@@ -426,6 +426,22 @@ describe('The Rules page', () => {
     ]);
   });
 
+  it('says so no more once storage has the set saved with the new ids', async () => {
+    const { storage } = await withChanged('twice', composedTwice);
+    // The copy signed in to, saved from another browser: the same rules, each with its own id.
+    const { storage: account } = await withChanged('twice', (r) =>
+      composedTwice(r).map((c) => (c.label === 'Mine' ? { ...c, id: 'custom_2' } : c)),
+    );
+    const { swapStorage } = renderRoute('/rules?rules=custom:twice', { storage });
+    await screen.findByRole('note', { name: 'Rules given a new id' });
+    swapStorage(account);
+    await screen.findByText('Mine');
+    await waitFor(() =>
+      expect(screen.queryByRole('note', { name: 'Rules given a new id' })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText('Mine')).toBeInTheDocument();
+  });
+
   it('says so of a set that has something else to fix too', async () => {
     const { storage } = await withChanged('both', (r) => composedTwice(steepSfb(r)));
     renderRoute('/rules?rules=custom:both', { storage });

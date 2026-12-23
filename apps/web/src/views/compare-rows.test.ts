@@ -93,7 +93,7 @@ describe('comparing two reports', () => {
     });
     if (!read.ok) throw new Error(read.error);
     const { ruleSet } = read;
-    const [a, b] = ['qwerty', 'colemak'].map(
+    const [a, b] = ['qwerty', 'romak'].map(
       (id) =>
         analyze(bundledLayout(id) as Layout, 'the quick brown fox jumps over the lazy dog', {
           ruleSet,

@@ -112,19 +112,20 @@ describe('a saved rule set with two rules of one id', () => {
   });
 
   it('is still refused for two of an id a number is read by, as it is when imported', () => {
-    const ratio = (enabled: boolean, numerator?: string) => ({
+    const ratio = (enabled: boolean, parts: object) => ({
       id: 'q',
       enabled,
       aggregate: 'ratio',
-      aggregate_opts: { numerator, denominator: 'd' },
+      aggregate_opts: parts,
     });
     const sets = [
       [{ id: 'sfb' }, { id: 'sfb' }],
-      [{ id: 'x' }, { id: 'x' }, ratio(true, 'x')],
+      [{ id: 'x' }, { id: 'x' }, ratio(true, { numerator: 'x', denominator: 'd' })],
       // Off, it can be ticked on.
-      [{ id: 'x' }, { id: 'x' }, ratio(false, 'x')],
+      [{ id: 'x' }, { id: 'x' }, ratio(false, { numerator: 'd', denominator: 'x' })],
       // A part it does not give is read as the rule of no name.
-      [{ id: '' }, { id: '' }, ratio(true)],
+      [{ id: '' }, { id: '' }, ratio(true, { denominator: 'd' })],
+      [{ id: '' }, { id: '' }, ratio(true, { numerator: 'd' })],
     ];
     for (const rules of sets) {
       const read = readSavedRuleSet({ rules });
