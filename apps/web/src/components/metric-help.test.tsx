@@ -67,6 +67,20 @@ describe('a metric card’s ?', () => {
     }
   });
 
+  it('explains a rule composed in a set of one’s own, by what it reads', async () => {
+    const preset = getPreset('layouts_doc');
+    const composed = {
+      id: 'custom_1',
+      label: 'Left pairs',
+      ngram: { n: 2 },
+      where: { hand: 'L' },
+    } as RuleSet['rules'][number];
+    const ruleSet = { ...preset, id: 'mine', rules: [composed] };
+    render(<MetricCard result={resultOf('custom_1', ruleSet)} ruleSet={ruleSet} />);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'About Left pairs' }));
+    expect(screen.getByText('The pairs that match its rule.')).toBeInTheDocument();
+  });
+
   it('is on the enlarged copy too, which stays as it was under it', async () => {
     const user = userEvent.setup();
     const ruleSet = getPreset('layouts_doc');

@@ -182,6 +182,7 @@ test("a metric's ? costs its card nothing, and explains it from the keyboard and
 }) => {
   await openEdit(page);
   const cards = page.locator('section[id^="metric-"]');
+  await expect(cards.first()).toBeVisible();
   const screen = page.viewportSize() ?? { width: 1280, height: 800 };
   // On every card, at the widths where names wrap: a target of its size, clear of the number and
   // of the card's other controls, on a card that is as tall without it.

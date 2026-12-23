@@ -61,12 +61,26 @@ describe('whose the bars and the hands are said to be', () => {
     expect(bars(result)).toEqual({ LR: 100 });
     expect(words.fingers).toContain('for the finger that made both presses');
     expect(words.fingers).toContain('other fingers get none of it');
-    expect(words.hands).toContain('of those fingers');
+    expect(words.hands).toContain('by the hand of the finger that made both presses');
   });
 
   it('is the one its outer keys share, for a trigram that asks for that', () => {
-    const { words } = read(catalog('alt_sfs'), 'dke');
-    expect(words.fingers).toContain('for the finger that made two of its presses');
+    // The middle finger's `d` and `e` around the other hand's `k`.
+    const { result, words } = read(catalog('alt_sfs'), 'dke');
+    expect(bars(result)).toEqual({ LM: 100 });
+    expect(words.fingers).toContain('for the finger that made more than one of its presses');
+  });
+
+  it('splits a combo that ends a pair between its fingers, and leaves one of both hands out', () => {
+    const pairs = made({ ngram: { n: 2 }, where: { same_key: false } });
+    const left = read(pairs, 'añ');
+    expect(bars(left.result)).toEqual({ LR: 50, LM: 50 });
+    expect(left.result.per_hand).toEqual({ L: 100 });
+    expect(left.words.fingers).toContain('a combo that ends it is split between its fingers');
+    const both = read(pairs, 'aç');
+    expect(bars(both.result)).toEqual({ LI: 50, RI: 50 });
+    expect(both.result.per_hand).toEqual({});
+    expect(both.words.hands).toContain('A combo of both hands is in neither');
   });
 
   it('is each press’s own, for single keys, a combo split between its fingers', () => {
@@ -112,7 +126,7 @@ describe('where the bars are not shares of the number', () => {
   it.each(['sum_distance', 'mean_distance'] as const)(
     'says that %s’s are of the pairs',
     (aggregate) => {
-      // `my` is two rows apart and `hu` one: one bar each finger they end on, both the same.
+      // `my` is two rows apart and `de` one: a bar for the finger of each, both the same.
       const { result, words } = read({ ...catalog('sfb_distance'), aggregate }, 'my de');
       expect(bars(result)).toEqual({ RI: 50, LM: 50 });
       expect(words.fingers).toContain('not of the distance');
@@ -146,7 +160,10 @@ describe('what the number is said to be', () => {
     expect(number(ngram({ ngram: { n: 2, skip: 1 } }))).toContain('with one key between them');
     expect(number(ngram({ ngram: { n: 2, skip: 2 } }))).toContain('with two keys between them');
     expect(number(ngram({ ngram: { n: 3 } }))).toBe('A percentage of all the trigrams pressed.');
-    expect(number(ngram({ ngram: { n: 1 } }))).toBe('A percentage of all the presses counted.');
+    expect(number(ngram({ ngram: { n: 2, skip: [1] } }))).toContain('with one key between them');
+    expect(number(ngram({ ngram: { n: 1 } }))).toBe(
+      'A percentage of all the presses the analysis counts.',
+    );
     expect(inPreset(layoutsDoc(), 'redirect')).toBe(
       'A percentage of the trigrams typed by fingers alone, no thumb or space in them.',
     );
@@ -189,7 +206,7 @@ describe('what the number is said to be', () => {
 
   it('counts, or counts for every hundred, where the rule does', () => {
     const rule = (attrs: Partial<Rule>) => number(ngram({ ngram: { n: 2 }, ...attrs }));
-    expect(rule({ aggregate: 'count' })).toBe('How many pairs there are in the text analyzed.');
+    expect(rule({ aggregate: 'count' })).toBe('How many pairs it counts in the text analyzed.');
     expect(rule({ aggregate: 'per100' })).toContain('100 characters typed');
     expect(rule({ aggregate: 'per100', aggregate_opts: { per: 'words' } })).toContain('100 words');
     expect(rule({ aggregate: 'per100', aggregate_opts: { per: 'keystrokes' } })).toContain(
@@ -200,14 +217,34 @@ describe('what the number is said to be', () => {
   it('is a distance by the set’s model, in key widths where it is one', () => {
     const rule = catalog('sfb_distance');
     expect(number(rule)).toBe(
-      'The distance between the two keys of each pair, added up, for every 100 of the text’s pairs of keys. It is in key widths (U).',
+      'The distance between the two keys of each pair it counts, added up, for every 100 of the text’s pairs of keys. It is in key widths (U).',
     );
     expect(number(rule, { distance_model: 'manhattan' })).toContain('across plus up or down');
     expect(number(rule, { distance_model: 'squared' })).toContain('It is squared');
     expect(number({ ...rule, aggregate: 'mean_distance' })).toMatch(
-      /^The average distance between the two keys of a pair counted\./,
+      /^The average distance between the two keys of a pair it counts\./,
     );
+    // Of three letters, two pairs, neither of one finger: nothing is added.
+    expect(read(rule, 'sad').result.value).toBe(0);
+    // A pair of both hands is counted with no distance, as one across the board has none.
+    const any = made({ ngram: { n: 2 }, where: { same_key: false }, aggregate: 'mean_distance' });
+    const across = read(any, 'dk');
+    expect([across.result.items.length, across.result.value]).toEqual([1, 0]);
+    expect(across.words.number).toContain('A pair with a key on each hand adds none');
+    expect(number(rule)).not.toContain('each hand');
     expect(inPreset(layoutsDoc(), 'finger_speed')).toContain('count 0.5, 0.25 and 0.125, in');
+  });
+
+  it('is a gap between the parts the rule breaks its number into, whatever its name', () => {
+    // Two presses of the left hand to one of the right, all in one row.
+    const rule = made({ ngram: { n: 1 }, aggregate: 'per_row', breakdown_by: 'hand' });
+    const { result, words } = read(rule, 'ffj');
+    expect(result.value).toBeCloseTo(100 / 3);
+    expect(words.number).toMatch(/^The gap between the most used hand and the least used/);
+    expect(words.breakdown).toContain('The number is the gap between them');
+    const none = read(made({ ngram: { n: 1 }, aggregate: 'per_row' }), 'ffj');
+    expect(none.result.value).toBeNull();
+    expect(none.words.number).toContain('so it has no number');
   });
 
   it('is a gap for rows, columns and layers, the thumbs out of the columns’', () => {
@@ -222,6 +259,13 @@ describe('what the number is said to be', () => {
     );
     expect(inPreset(cyanophage(), 'effort')).toContain('and those the layout cannot type');
     expect(number({ ...catalog('effort'), scale: 1 })).not.toContain('times');
+    // Only what the rule counts costs: the left hand's `q`, and not the right's `p`.
+    const left = { ...catalog('effort'), where: { hand: 'L' } } as Rule;
+    const [half, all] = [left, catalog('effort')].map((rule) => read(rule, 'pq'));
+    expect(half.result.value).toBeCloseTo((all.result.value as number) / 2);
+    expect(half.words.number).toMatch(/^The cost of the keys it counts/);
+    const pairs = { ...catalog('effort'), ngram: { n: 2 } } as Rule;
+    expect(explainRule(pairs, setOf([pairs])).fingers).toContain('shares of the pairs, not of the');
   });
 
   it('is one number of the set over another, by the names the set gives them', () => {
@@ -255,12 +299,32 @@ describe('what the number is said to be', () => {
     for (const id of ['macro_usage', 'combo_usage'])
       expect(of(id), id).toBe('A percentage of all the presses, the space bar’s included.');
     expect(of('extra_keystrokes')).toContain('less one');
+    for (const stat of ['hold_pct', 'repeat_pct'])
+      expect(number(made({ source: 'stat', stat })), stat).toBe(of('macro_usage'));
+    expect(number(made({ source: 'stat', stat: 'keystrokes' }))).toMatch(/^How many/);
+  });
+
+  it('is of travel from the last key pressed, or from home at each word, as the rule says', () => {
+    const still = read(catalog('finger_travel'), 'q q');
+    const home = read({ ...catalog('finger_travel'), travel_mode: 'reset_at_word' }, 'q q');
+    expect(still.words.number).toContain('stays where it last pressed');
+    // Both words' `q` is a reach from home, where the second is none from the first's.
+    expect(home.result.value as number).toBeGreaterThan(still.result.value as number);
+    expect(home.words.number).toContain('starts every word from its home key');
+    expect(home.words.counts).not.toContain('last key');
   });
 });
 
 describe('what the list, the breakdown and the badge are said to be', () => {
   const of = (id: string, set: RuleSet = layoutsDoc()) =>
     explainRule(set.rules.find((r) => r.id === id)!, set);
+
+  it('is of what the rule counts, not of all that is typed', () => {
+    // Three presses of `e`, and one of `q`, which is off a pinky's home key.
+    const { result, words } = read(catalog('pinky_off'), 'eeeq');
+    expect(result.items.map((i) => i.label)).toEqual(['q']);
+    expect(words.list).toMatch(/^The keys it counts most/);
+  });
 
   it('is a list of shares of what is counted over, whatever the number is over', () => {
     expect(of('redirect').list).toBe(
@@ -282,9 +346,10 @@ describe('what the list, the breakdown and the badge are said to be', () => {
   });
 
   it('says that a list is not of the effort, nor of the distance', () => {
-    expect(of('effort').list).toContain('percentage of all the presses counted, not of the effort');
+    expect(of('effort').list).toContain(
+      'percentage of all the presses the analysis counts, not of the effort',
+    );
     expect(of('sfb_distance').list).toContain('not of the distance');
-    expect(of('finger_usage').list).toMatch(/^The keys pressed most/);
   });
 
   it('is what each other source lists, and nothing for counters, travel and ratios', () => {
@@ -300,10 +365,14 @@ describe('what the list, the breakdown and the badge are said to be', () => {
     expect(of('row_usage').breakdown).toBe(
       'Each bar is a row’s share of the presses counted. The number is the gap between them.',
     );
+    const kinds = made({ ngram: { n: 1 }, breakdown_by: 'key_kind' });
+    expect(explainRule(kinds, setOf([kinds])).breakdown).toContain(
+      'Each bar is a key kind’s share',
+    );
     expect(of('column_usage').breakdown).toContain('The thumbs’ presses are apart, as Thumb');
     expect(of('layer_distribution').breakdown).toContain('a layer’s share');
     const pairs = made({ ngram: { n: 2 }, where: { same_hand: true }, breakdown_by: 'hand' });
-    // Each pair ends on the other row and hand than it starts on.
+    // The one pair starts on the home row and ends on the top one.
     const byRow = read({ ...pairs, where: undefined, breakdown_by: 'row' }, 'fr');
     expect(byRow.result.breakdown).toEqual({ 0: 100 });
     expect(byRow.words.breakdown).toBe(
@@ -397,8 +466,19 @@ describe('what a metric is said to count', () => {
     expect(of({ ngram: { n: 3 }, where: { hand_pattern: 'aba' } })).toBe(
       'The trigrams that match its rule.',
     );
-    expect(of({ ngram: { n: 1 } })).toBe('Every press.');
-    expect(of({ ngram: { n: 1 }, breakdown_by: 'row' })).toBe('Every press, by its row.');
+    expect(of({ ngram: { n: 1 } })).toBe('All the presses the analysis counts.');
+    expect(of({ ngram: { n: 1 }, breakdown_by: 'row' })).toBe(
+      'All the presses the analysis counts, by row.',
+    );
+    expect(of({ ngram: { n: 2 } })).toBe('All the pairs the analysis counts.');
+    expect(of({ ngram: { n: 2, skip: [1] }, aggregate: 'percent_of_ngrams' })).not.toContain(
+      '1 keys',
+    );
+    // Strings under four keys are never kept, whatever the rule asks for.
+    const strings = { source: 'run', aggregate: 'top_strings', run: { min_len: 3 } } as const;
+    expect(read(made(strings), 'sad').result.items).toEqual([]);
+    expect(of(strings)).toContain('4 keys or more');
+    expect(of({ ...strings, run: { min_len: 6 } })).toContain('6 keys or more');
     expect(of({ source: 'stat', stat: 'hold_pct' })).toContain('held down');
     expect(of({ source: 'word', min_length: 6 })).toContain('6 characters or more');
   });

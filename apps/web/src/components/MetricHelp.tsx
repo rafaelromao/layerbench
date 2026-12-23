@@ -4,7 +4,7 @@ import { useEffect, useId, useRef } from 'react';
 import { HELP } from '../guide/help.js';
 import { HelpWord } from './HelpLink.js';
 
-/** Which of the things a card may draw it draws. */
+/** The parts a card draws, of those it can. */
 export interface CardParts {
   badge: boolean;
   fingers: boolean;
@@ -74,7 +74,7 @@ export function MetricHelp({
           ))}
         </dl>
         <p className="text-xs">
-          <HelpWord help={HELP.cardParts} word="Reading a card, in the guide" className="link" />
+          <HelpWord help={HELP.cardParts} word="What a card shows, in the guide" className="link" />
         </p>
         <div className="modal-action mt-0">
           <button

@@ -16,8 +16,7 @@ export function FingerBars({
   /** Drawn at twice the height, for a card shown enlarged. */
   tall?: boolean;
 }) {
-  const max = Math.max(0, ...Object.values(values).map((v) => v ?? 0));
-  if (!(max > 0)) return null;
+  const max = Math.max(...Object.values(values).map((v) => v ?? 0));
   return (
     <div
       className={`flex items-end gap-1 ${tall ? 'h-28' : 'h-14'}`}
@@ -109,8 +108,7 @@ function BreakdownBars({
   /** Drawn at twice the height, for a card shown enlarged. */
   tall?: boolean;
 }) {
-  const max = Math.max(0, ...bars.map((b) => b.value));
-  if (!(max > 0)) return null;
+  const max = Math.max(...bars.map((b) => b.value));
   const small = tall ? 'text-xs' : 'text-[9px]';
   return (
     <div
@@ -150,8 +148,8 @@ interface MetricProps {
 }
 
 /**
- * What a card draws of a result, worked out once: the card draws it, and what its **?** opens says
- * a part for each.
+ * What a card draws of a result, decided in one place: the card draws it, and what its **?** opens
+ * says a part for each.
  */
 function drawnOf(result: RuleResult): CardParts {
   const any = (values: Partial<Record<string, number>>) =>
@@ -280,7 +278,7 @@ function MetricBody({
   const breakdown = Object.entries(result.breakdown).slice(0, large ? undefined : 12);
   const maxItem = Math.max(0, ...result.items.map((i) => i.percent ?? i.count ?? 0));
   const text = large ? 'text-sm' : 'text-xs';
-  // What goes before the name, in the heading and in the Enlarge button's name alike.
+  // What goes before the name in the heading, apart from it.
   const code = metricCode(result.id, result.label);
   const prefix = code === null ? null : `${code} -`;
 

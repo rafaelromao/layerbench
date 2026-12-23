@@ -455,12 +455,14 @@ names it. Each bar gives its share.
 
 Whose a bar is, and whose **L** and **R** are, depends on what the number counts:
 
-| Number | Each one it counts is |
+| Number | Each one counts for |
 |---|---|
-| Single keys: **Finger usage**, both hand balances, **Pinky off home**, **Effort** | the finger's that pressed it |
-| Same-finger numbers: **SFB**, **SFS**, **Repeated keys**, **Alternation with SFS** | the finger's that made both presses: a combo's other fingers get none of it |
-| Any other pair or trigram: stretches, scissors, alternation, rolls, redirects | the finger's that *ends* it, not every finger's in it |
-| **Finger travel** | not counted but measured: each finger's part of the distance moved |
+| Single keys: **Finger usage**, both hand balances, **Pinky off home**, **Effort** | the finger that pressed it |
+| Same-finger numbers: **SFB**, **SFS**, **Repeated keys** | the finger that made both presses: a combo's other fingers get none of it |
+| **Alternation with SFS** | the finger its first and last keys share |
+| Any other pair or trigram: stretches, scissors, alternation, rolls, redirects | the finger that *ends* it, not every finger in it |
+
+**Finger travel** counts nothing: its bars and hands are shares of the distance moved.
 
 So a tall right ring bar on **Redirects** says that many redirects end on that finger, not that it
 makes them alone: the heat of the number, and its part of [a key's numbers](#a-keys-numbers), split

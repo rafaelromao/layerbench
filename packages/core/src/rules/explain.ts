@@ -46,6 +46,10 @@ const isPercentOfCounted = (rule: Rule) =>
 const countsNgrams = (rule: Rule) =>
   (rule.source ?? 'ngram') === 'ngram' && rule.aggregate !== 'ratio';
 
+/** The finger a rule that asks for one is about (`sharedFingers`). */
+const sharedFinger = (n: 1 | 2 | 3) =>
+  `the finger that made ${n === 2 ? 'both presses' : 'more than one of its presses'}`;
+
 /** Whose the finger bars are, as the engine credits them (`evalNgram`, `evalTravel`). */
 function fingersOf(rule: Rule): string | null {
   if (rule.source === 'travel') return 'Each bar is a finger’s share of the distance moved.';
@@ -57,12 +61,12 @@ function fingersOf(rule: Rule): string | null {
     n === 1
       ? 'A combo is split between its fingers.'
       : paired
-        ? `A ${one} counts for the finger that made ${n === 2 ? 'both presses' : 'two of its presses'}: a combo’s other fingers get none of it.`
+        ? `A ${one} counts for ${sharedFinger(n)}: a combo’s other fingers get none of it.`
         : `A ${one} counts for the finger that ends it, not for every finger in it, and a combo that ends it is split between its fingers.`;
   // The bars share out what was counted, whatever the number then makes of it.
   const not =
     rule.aggregate === 'weighted_sum'
-      ? ' They are shares of the presses, not of the effort: a finger that presses little has a low bar, however much its keys cost.'
+      ? ` They are shares of the ${many}, not of the effort.`
       : isDistance(rule)
         ? ` They are shares of the ${many}, not of the distance.`
         : '';
@@ -76,7 +80,8 @@ function handsOf(rule: Rule): string | null {
   const n = keysOf(rule);
   const [, many] = SEQUENCES[n];
   const share = `L and R are each hand’s share of the ${many} counted`;
-  if (sameFingerPairs(rule.where, n).length > 0) return `${share}, by the hand of those fingers.`;
+  if (sameFingerPairs(rule.where, n).length > 0)
+    return `${share}, by the hand of ${sharedFinger(n)}.`;
   const both =
     rule.aggregate === 'per_hand' && rule.aggregate_opts?.split_two_hand_combos
       ? 'A combo of both hands counts half for each.'
@@ -84,7 +89,7 @@ function handsOf(rule: Rule): string | null {
   return `${share}${n === 1 ? '' : ', by the hand that ends it'}. ${both}`;
 }
 
-const COUNTS = ['no', 'one', 'two', 'three'];
+const NUMBER_WORDS = ['no', 'one', 'two', 'three'];
 /** `1, 2 and 3`. */
 const listed = (items: readonly (string | number)[]): string =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
@@ -92,10 +97,11 @@ const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringif
 
 /** How far apart the keys of a pair are, for a rule that skips the keys between them. */
 function apart(rule: Rule): string {
-  const skip = rule.ngram?.skip ?? 0;
-  if (Array.isArray(skip)) return ` with ${listed(skip)} keys between them`;
+  const skips = [rule.ngram?.skip ?? 0].flat();
+  if (skips.length > 1) return ` with ${listed(skips)} keys between them`;
+  const [skip = 0] = skips;
   if (skip === 0) return '';
-  return ` with ${COUNTS[skip] ?? skip} key${skip === 1 ? '' : 's'} between them`;
+  return ` with ${NUMBER_WORDS[skip] ?? skip} key${skip === 1 ? '' : 's'} between them`;
 }
 
 /** What an n-gram rule counts over: what `percent_of_ngrams` is a percentage of. */
@@ -108,7 +114,7 @@ function countedOver(rule: Rule): string {
     case 1:
       return fingers
         ? 'the finger keys’ presses, no thumb or space among them'
-        : 'all the presses counted';
+        : 'all the presses the analysis counts';
     case 3:
       return fingers
         ? 'the trigrams typed by fingers alone, no thumb or space in them'
@@ -129,7 +135,7 @@ function weighing(rule: Rule, globals: Globals): string {
     // Over the pairs, the total is weighed alike; over anything else only what is counted is.
     const both = isPercentOfCounted(rule) || isDistance(rule);
     parts.push(
-      `Pairs with ${listed(skip)} keys between them count ${weights}${both ? ', in what is counted and in the total' : ''}.`,
+      `Pairs${apart(rule)} count ${weights}${both ? ', in what is counted and in the total' : ''}.`,
     );
   }
   const w = rule.weight;
@@ -152,8 +158,8 @@ const DISTANCES: Record<Globals['distance_model'], string> = {
   squared: 'It is squared, so a long reach counts for more than its length.',
 };
 
-/** What each counter counts, and what its number is over (`evalStat`). */
 const ALL_PRESSES = 'A percentage of all the presses, the space bar’s included.';
+/** What each counter counts, and what its number is over (`evalStat`). */
 const STATS: Record<StatKey, { counts: string; number: string }> = {
   layer_taps_per_100: {
     counts:
@@ -161,7 +167,7 @@ const STATS: Record<StatKey, { counts: string; number: string }> = {
     number: 'How many there are for every 100 characters typed, spaces left out.',
   },
   one_shots_per_word: {
-    counts: 'Taps on a one-shot layer key, which brings its layer on for the next key.',
+    counts: 'One-shot layers brought on, each for the next key alone.',
     number: 'How many there are for each word of the text.',
   },
   wasted_one_shots_pct: {
@@ -201,6 +207,18 @@ const RUNS = {
 
 const isStrings = (rule: Rule) => rule.source === 'run' && rule.aggregate === 'top_strings';
 
+/** What a breakdown is by, as the card's own label names it. */
+const BREAKDOWNS: Record<NonNullable<Rule['breakdown_by']>, string> = {
+  row: 'row',
+  col: 'column',
+  layer: 'layer',
+  key_kind: 'key kind',
+  hand: 'hand',
+};
+/** Whether the number is a gap between the parts of the rule's breakdown, whichever those are. */
+const isBreakdownGap = (rule: Rule) =>
+  rule.aggregate === 'per_row' || rule.aggregate === 'per_col' || rule.aggregate === 'per_layer';
+
 /** What an n-gram rule's number is, by its aggregate. */
 function ngramNumber(rule: Rule, globals: Globals): string {
   const [one, many] = SEQUENCES[keysOf(rule)];
@@ -221,7 +239,7 @@ function ngramNumber(rule: Rule, globals: Globals): string {
         : `${each}: one for each character, ${more.join(', ')}.`;
     }
     case 'count':
-      return `How many ${many} there are in the text analyzed.`;
+      return `How many ${many} it counts in the text analyzed.`;
     case 'per100': {
       const per = rule.aggregate_opts?.per ?? 'symbols';
       const hundred =
@@ -230,31 +248,41 @@ function ngramNumber(rule: Rule, globals: Globals): string {
           : per === 'keystrokes'
             ? '100 presses, the space bar’s included'
             : '100 characters typed, spaces left out';
-      return `How many ${many} there are for every ${hundred}.`;
+      return `How many ${many} it counts for every ${hundred}.`;
     }
     case 'sum_distance':
     case 'mean_distance': {
       const between = keysOf(rule) === 3 ? 'first and last keys' : 'two keys';
       const what =
         rule.aggregate === 'sum_distance'
-          ? `The distance between the ${between} of each ${one}, added up, for every 100 of ${countedOver(rule)}.`
-          : `The average distance between the ${between} of a ${one} counted.`;
-      return `${what} ${DISTANCES[globals.distance_model]}`;
+          ? `The distance between the ${between} of each ${one} it counts, added up, for every 100 of ${countedOver(rule)}.`
+          : `The average distance between the ${between} of a ${one} it counts.`;
+      // The engine has no distance from one hand to the other: such a pair is counted with none.
+      const across = sameFingerPairs(rule.where, keysOf(rule)).length > 0;
+      return `${what} ${DISTANCES[globals.distance_model]}${across ? '' : ` A ${one} with a key on each hand adds none.`}`;
     }
     case 'per_finger':
       return gap('finger');
     case 'per_row':
-      return gap('row');
     case 'per_layer':
-      return gap('layer');
-    case 'per_col':
-      return `${gap('column')} Nor are the thumbs.`;
+    case 'per_col': {
+      const by = rule.breakdown_by;
+      if (!by)
+        return 'A gap between the parts of a breakdown. This rule has none, so it has no number.';
+      return `${gap(BREAKDOWNS[by])}${rule.aggregate === 'per_col' ? ' Nor are the thumbs.' : ''}`;
+    }
     case 'per_hand':
       return 'The gap between the left hand’s share and the right’s, in percentage points.';
     case 'weighted_sum': {
       const over = `the characters typed, spaces included${globals.untyped_in_keystrokes ? ', and those the layout cannot type' : ''}`;
       const scale = rule.scale ?? 1;
-      return `The cost of every key pressed, added up and divided by ${over}${scale === 1 ? '' : `, times ${scale}`}.`;
+      const what =
+        keysOf(rule) > 1
+          ? `the keys of the ${many} it counts`
+          : rule.where
+            ? 'the keys it counts'
+            : 'every key pressed';
+      return `The cost of ${what}, added up and divided by ${over}${scale === 1 ? '' : `, times ${scale}`}.`;
     }
     default:
       return `A percentage of ${countedOver(rule)}.`;
@@ -287,7 +315,7 @@ function numberOf(rule: Rule, ruleSet: RuleSet, globals: Globals): string {
     case 'travel':
       return `The distance the fingers move, added up and divided by all the presses, the space bar’s included. It is in key widths (U).${
         rule.travel_mode === 'reset_at_word'
-          ? ' A finger’s first key in a word adds none.'
+          ? ' Each finger starts every word from its home key.'
           : ' A finger stays where it last pressed.'
       }`;
     default:
@@ -295,24 +323,7 @@ function numberOf(rule: Rule, ruleSet: RuleSet, globals: Globals): string {
   }
 }
 
-/** What a breakdown is by, as the words name it. */
-const BREAKDOWNS: Record<NonNullable<Rule['breakdown_by']>, string> = {
-  row: 'row',
-  col: 'column',
-  layer: 'layer',
-  key_kind: 'kind of key',
-  hand: 'hand',
-};
-/** The breakdown each gap is between the parts of. */
-const GAPS: Partial<Record<NonNullable<Rule['aggregate']>, Rule['breakdown_by']>> = {
-  per_row: 'row',
-  per_col: 'col',
-  per_layer: 'layer',
-};
-
 function breakdownOf(rule: Rule): string | null {
-  if (rule.source === 'travel')
-    return 'Under the number is how far each finger moves, in key widths (U).';
   if (rule.source === 'run' && !isStrings(rule))
     return 'Under the number is how many runs there are of each length, in keys.';
   if (rule.source === 'stat' && rule.stat === 'layer_taps_per_100')
@@ -321,12 +332,12 @@ function breakdownOf(rule: Rule): string | null {
   if (!countsNgrams(rule) || !by) return null;
   const n = keysOf(rule);
   const noun = BREAKDOWNS[by];
-  const gap = rule.aggregate !== undefined && GAPS[rule.aggregate] === by;
+  const gap = isBreakdownGap(rule);
   return [
     `Each bar is a ${noun}’s share of the ${SEQUENCES[n][1]} counted${n === 1 ? '' : `, by the ${noun} of the last press`}.`,
     gap ? 'The number is the gap between them.' : '',
     by === 'col'
-      ? `The thumbs’ presses are apart, as Thumb${gap ? ', and not in the gap' : ''}.`
+      ? `The thumbs’ presses are apart, as Thumb${rule.aggregate === 'per_col' ? ', and not in the gap' : ''}.`
       : '',
   ]
     .filter((part) => part !== '')
@@ -342,10 +353,7 @@ function listOf(rule: Rule, globals: Globals): string | null {
       ? 'The ones that add up to the most keys, each with how many there are for every 100 words of the text.'
       : 'Each length of a run, in keys, with its share of the runs.';
   if (!countsNgrams(rule)) return null;
-  const most =
-    keysOf(rule) === 1
-      ? 'The keys pressed most'
-      : `The ${SEQUENCES[keysOf(rule)][1]} it counts most`;
+  const most = `The ${keysOf(rule) === 1 ? 'keys' : SEQUENCES[keysOf(rule)][1]} it counts most`;
   const weighed = weighing(rule, globals) === '' ? '' : ', weighted the same way';
   if (rule.aggregate === 'percent_of_symbols' || isPercentOfCounted(rule))
     return `${most}, each with its percentage of the same total${weighed}.`;
@@ -382,6 +390,9 @@ const UNDESCRIBED: Readonly<Record<string, string>> = {
   onehand_out: 'All three keys on one hand, moving toward the pinky at both steps.',
 };
 
+/** The fewest keys the simulation keeps a string of (`flushHandRun`), whatever a rule asks for. */
+const STORED_STRING = 4;
+
 /** What a rule counts, read from the rule alone: general where only its condition says it. */
 function readsOf(rule: Rule): string {
   // A built-in rule that is not the built-in's any more says so; one composed is all its own.
@@ -393,17 +404,17 @@ function readsOf(rule: Rule): string {
     case 'word':
       return `Words of ${rule.min_length ?? 4} characters or more, typed at least ${rule.min_count ?? 2} times, by effort for each character.`;
     case 'travel':
-      return 'How far each finger moves from the last key it pressed.';
+      return 'How far each finger moves to the keys it presses.';
     case 'run':
       return isStrings(rule)
-        ? `What one hand types in a row, of ${rule.run?.min_len ?? 4} keys or more.`
+        ? `What one hand types in a row, of ${Math.max(STORED_STRING, rule.run?.min_len ?? STORED_STRING)} keys or more.`
         : `Runs: the keys ${RUNS[rule.run?.by ?? 'hand'].replace(/^are /, '')}.`;
     default: {
-      const [one, many] = SEQUENCES[keysOf(rule)];
+      const [, many] = SEQUENCES[keysOf(rule)];
       if (rule.where) return `The ${many} that match its rule${changed}.`;
       const by =
-        rule.breakdown_by && keysOf(rule) === 1 ? `, by its ${BREAKDOWNS[rule.breakdown_by]}` : '';
-      return `Every ${one}${by}.`;
+        rule.breakdown_by && keysOf(rule) === 1 ? `, by ${BREAKDOWNS[rule.breakdown_by]}` : '';
+      return `All the ${many} the analysis counts${by}.`;
     }
   }
 }
