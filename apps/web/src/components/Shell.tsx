@@ -7,7 +7,7 @@ import { useCarried } from '../state/selection.js';
 import { useSession } from '../state/session.js';
 import type { ThemeChoice } from '../state/theme.js';
 import { useToasts } from '../state/toasts.js';
-import { ConflictDialog } from '../storage/ConflictDialog.js';
+import { ConflictReview } from '../storage/ConflictReview.js';
 import { StorageSettings } from '../storage/StorageSettings.js';
 import { StillWorking } from './StillWorking.js';
 import { useDismiss } from './use-dismiss.js';
@@ -251,7 +251,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="mx-auto max-w-[1600px] space-y-4">{children}</div>
       </main>
       <ToastRegion />
-      <ConflictDialog />
+      <ConflictReview />
     </>
   );
 }

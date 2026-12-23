@@ -532,6 +532,50 @@ test.describe('on a phone', () => {
     }
   });
 
+  test("a variant's buttons stay where they are when it is edited, at every phone width", async ({
+    page,
+  }) => {
+    test.slow();
+    await openEdit(page);
+    const bar = page.getByRole('region', { name: 'Layout' });
+    await bar.getByRole('button', { name: 'New variant' }).tap();
+    await page.getByRole('dialog').getByRole('button', { name: 'Create variant' }).tap();
+    const promote = bar.getByRole('button', { name: 'Promote' });
+    await expect(promote).toBeVisible({ timeout: 20_000 });
+    const picker = bar.getByRole('combobox', { name: 'Layout' });
+    const places = () =>
+      bar.evaluate((b) => {
+        const at = b.getBoundingClientRect();
+        const names = ['Save', 'Promote', 'Delete variant', 'New variant', 'Compare'];
+        return names.map((name) => {
+          const el = [...b.querySelectorAll('button')].find(
+            (e) => (e.getAttribute('aria-label') ?? e.textContent?.trim()) === name,
+          );
+          const r = el?.getBoundingClientRect();
+          return r ? [name, Math.round(r.x - at.x), Math.round(r.y - at.y)] : [name];
+        });
+      });
+    for (const width of [320, 360, 384, 412]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const before = await places();
+      for (const place of before) expect.soft(place, `${width}px`).toHaveLength(3);
+      await page.getByRole('button', { name: /^Key LHI:/ }).press('Delete');
+      const cancel = bar.getByRole('button', { name: 'Cancel' });
+      await expect(cancel).toBeVisible();
+      expect.soft(await places(), `${width}px`).toEqual(before);
+      const name = await bar.getByRole('textbox', { name: 'Name', exact: true }).boundingBox();
+      expect.soft(name?.width ?? 0, `${width}px`).toBeGreaterThanOrEqual(64);
+      expect
+        .soft((await picker.boundingBox())?.width ?? 0, `${width}px`)
+        .toBeGreaterThanOrEqual(144);
+      expect.soft(await overflow(page), `${width}px`).toBeLessThanOrEqual(0);
+      await cancel.tap();
+      await expect(cancel).toBeHidden();
+    }
+    expect(await smallTargets(page, '#analyze-toolbar')).toEqual([]);
+  });
+
   test('a word typed takes the row on a phone, its presses inside its card', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await openEdit(page);

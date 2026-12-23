@@ -36,7 +36,6 @@ import { HelpLink, HelpWord } from '../components/HelpLink.js';
 import { LanguageChips, type PageText } from '../components/LanguageChips.js';
 import { BandBadge } from '../components/Metrics.js';
 import { NameDialog, type TakenLayout } from '../components/NameDialog.js';
-import { readCustom } from '../custom/read.js';
 import { customRef } from '../custom/ref.js';
 import { retryingSaver, type SaveOptions } from '../custom/save-new.js';
 import { effectiveHeat, type HeatSource } from '../engine/heat.js';
@@ -64,6 +63,9 @@ import {
   settingsOf,
   toSearch,
 } from '../url/params.js';
+import { useGroupedVariants, variantName } from '../variants/base.js';
+import { variantCount, variantId } from '../variants/ref.js';
+import { deleteVariants, listVariantsOf, savedSince } from '../variants/variants.js';
 import { AnalyzeDestination } from './AnalyzeDestination.js';
 import { ChangeDialog } from './library/ChangeDialog.js';
 import { HeatControls } from './library/HeatControls.js';
@@ -85,11 +87,13 @@ import {
   noLanguageTicked,
   poolOf,
   rankedLayouts,
-  readFailure,
+  rankedOf,
   shownOf,
   summaryEntriesOf,
+  withVariants,
 } from './library/listing.js';
 import { RankFilters, SORTS } from './library/RankFilters.js';
+import { useLayoutDocs } from './library/use-layout-docs.js';
 import { type NewLayoutSpec, newLayout } from './new-layout.js';
 import { SettingsDialog } from './SettingsDialog.js';
 import { textLanguage, textName } from './text-of.js';
@@ -206,9 +210,41 @@ function Ranking({
   );
 }
 
+/** How many variants a layout has, and which of them, or the layout itself, its card and its place are of. */
+function RankedChoice({
+  item,
+  variants,
+  onRank,
+}: {
+  item: Listed;
+  variants: NonNullable<Listed['variants']>;
+  onRank: (variant: string | null) => void;
+}) {
+  const base = item.base ?? item;
+  return (
+    <label className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+      <span className="opacity-70">{variantCount(variants.length)}, ranking</span>
+      <select
+        aria-label={`Ranked for ${base.name}`}
+        className="select select-xs select-bordered w-auto max-w-full"
+        value={item.base ? (variantId(item.ref) ?? '') : ''}
+        onChange={(e) => onRank(e.target.value || null)}
+      >
+        <option value="">{base.name}</option>
+        {variants.map((v) => (
+          <option key={v.id} value={v.id}>
+            {variantName(v, variants)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 /** One card, the same for every layout; a custom or community one says so. */
 function LayoutCard({
   item,
+  onRank,
   typed,
   summary,
   bands,
@@ -223,6 +259,8 @@ function LayoutCard({
   hold,
 }: {
   item: Listed;
+  /** Rank one of its variants, by id, or, for null, the layout itself. */
+  onRank: (variant: string | null) => void;
   /** The layout as it is ranked, features left out, whose combos the board draws. */
   typed: CompiledLayout | undefined;
   summary: LayoutSummary | undefined;
@@ -267,7 +305,19 @@ function LayoutCard({
                 />
               )}
             </div>
+            {item.base && <p className="text-xs opacity-70">variant of {item.base.name}</p>}
             {item.meta && <p className="text-xs opacity-60">{item.meta}</p>}
+            {item.variants && (
+              <RankedChoice
+                item={item}
+                variants={item.variants}
+                // Held as a language chip holds it: the list is ranked again around the card.
+                onRank={(variant) => {
+                  hold(card.current);
+                  onRank(variant);
+                }}
+              />
+            )}
             {/* What the layout can write: a language it is for but cannot fully type is marked,
                 the difference between "supports Spanish" and "supports Spanish except ñ". */}
             {item.compiled && (
@@ -297,6 +347,8 @@ function LayoutCard({
         )}
         {item.compiled && (
           <LayerPreview
+            // Another layout in the card is looked at from its first layer.
+            key={item.key}
             id={
               item.custom
                 ? `kb-custom-${item.id}`
@@ -505,33 +557,38 @@ export function LibraryView() {
   const sortBy = useSession((s) => s.librarySort);
   const setSortBy = useSession((s) => s.setLibrarySort);
 
-  // Custom layouts are listed from their index; ranking needs the documents themselves.
-  const [customLayouts, setCustomLayouts] = useState<Map<string, Layout>>(() => new Map());
-  // Why each that would not open did not: its card says so, and every other layout is listed.
-  const [customUnreadable, setCustomUnreadable] = useState<Map<string, string>>(() => new Map());
+  // Custom layouts are listed from their index; ranking needs the documents themselves. Of the
+  // variants only those ranked in their layouts' place are read, as only they are scored.
+  const { layouts: customLayouts, unreadable: customUnreadable } = useLayoutDocs(
+    'layouts',
+    custom.entries,
+  );
+  const variants = useCollection('variants');
+  const variantsOf = useGroupedVariants(variants.entries, custom.entries).of;
+  const rankedVariants = useSession((s) => s.rankedVariants);
+  const rankVariant = useSession((s) => s.rankVariant);
+  const rankedEntries = useMemo(
+    () => [...variantsOf.values()].flatMap((list) => rankedOf(list, rankedVariants) ?? []),
+    [variantsOf, rankedVariants],
+  );
+  // One is ranked for each layout. One that gained the variants of another, as when the copy of a
+  // change proposed to it goes, may have two chosen: the latest stands and the other is dropped, so
+  // that with the latest gone the card goes back to the layout.
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      // All at once: from GitHub, each is a round trip of its own.
-      const read = await Promise.all(
-        custom.entries.map(
-          async (entry) => [entry.id, await readCustom(storage, 'layouts', entry.id)] as const,
-        ),
-      );
-      if (cancelled) return;
-      const layouts = new Map<string, Layout>();
-      const unreadable = new Map<string, string>();
-      for (const [id, got] of read) {
-        if (got.status === 'read') layouts.set(id, got.doc);
-        else if (got.status === 'unreadable') unreadable.set(id, readFailure(got));
-      }
-      setCustomLayouts(layouts);
-      setCustomUnreadable(unreadable);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [custom.entries, storage]);
+    for (const list of variantsOf.values()) {
+      const ids = list.map((v) => v.id);
+      const chosen = rankedVariants.filter((id) => ids.includes(id));
+      if (chosen.length > 1) rankVariant(ids, rankedOf(list, rankedVariants)?.id ?? null);
+    }
+  }, [variantsOf, rankedVariants, rankVariant]);
+  const { layouts: variantLayouts, unreadable: variantUnreadable } = useLayoutDocs(
+    'variants',
+    rankedEntries,
+  );
+  const { compiled: variantCompiled, failed: variantUncompiled } = useMemo(
+    () => compileCustom(variantLayouts),
+    [variantLayouts],
+  );
 
   const { compiled: customCompiled, failed: customUncompiled } = useMemo(
     () => compileCustom(customLayouts),
@@ -554,11 +611,11 @@ export function LibraryView() {
       typedOnce.current.set(compiled, { off, typed: fresh });
       return fresh;
     };
-    return rankedLayouts(bundled, community, customCompiled, typed);
-  }, [bundled, community, customCompiled, without]);
+    return rankedLayouts(bundled, community, customCompiled, typed, variantCompiled);
+  }, [bundled, community, customCompiled, variantCompiled, without]);
 
   // Bundled, community and custom layouts are one list, ranked together.
-  const listed = useMemo(
+  const layoutsListed = useMemo(
     () =>
       listLayouts(bundled, community, {
         entries: custom.entries,
@@ -575,6 +632,27 @@ export function LibraryView() {
       customUnreadable,
       customCompiled,
       customUncompiled,
+    ],
+  );
+  // Each once, whatever variants it has: one of them ranked is shown in its layout's place.
+  const listed = useMemo(
+    () =>
+      withVariants(layoutsListed, {
+        of: variantsOf,
+        ranked: rankedVariants,
+        layouts: variantLayouts,
+        unreadable: variantUnreadable,
+        compiled: variantCompiled,
+        uncompiled: variantUncompiled,
+      }),
+    [
+      layoutsListed,
+      variantsOf,
+      rankedVariants,
+      variantLayouts,
+      variantUnreadable,
+      variantCompiled,
+      variantUncompiled,
     ],
   );
 
@@ -767,6 +845,7 @@ export function LibraryView() {
   // the deploy that follows the merge: until then the copy stays, and is told as merged.
   const landing = useSettleProposals(storage, useSettled(), () => {
     custom.refresh();
+    variants.refresh();
     proposals.refresh();
   });
 
@@ -816,20 +895,52 @@ export function LibraryView() {
           : { kind: 'failed', error: 'the layout could not be read' },
     });
 
+  /**
+   * Delete a custom layout, and its variants with it: the layout first, so none goes without it, and
+   * then those that are of it still. They are read when it is asked for, as this page may have listed
+   * them before another tab renamed it, and nothing is deleted while they are not known to be all, or
+   * while one was saved, in another browser say, since this page listed it.
+   */
   const remove = useCallback(
-    async (id: string, name: string) => {
-      if (!window.confirm(`Delete ${name}?`)) return;
+    async ({ id, name }: Listed) => {
+      const ref = customRef(id);
       try {
+        const its = await listVariantsOf(storage, ref);
+        if (!its.whole) {
+          toast.error(
+            `${name} was not deleted: your GitHub account did not say which variants it has. Try again.`,
+          );
+          return;
+        }
+        if (savedSince(variants.entries, its.variants)) {
+          variants.refresh();
+          toast.error(
+            `${name} was not deleted: a variant of it was saved since this page listed them. Look at them and try again.`,
+          );
+          return;
+        }
+        const n = its.variants.length;
+        const what = n === 0 ? name : `${name} and its ${variantCount(n)}`;
+        if (!window.confirm(`Delete ${what}?`)) return;
         await storage.delete('layouts', id);
-        toast.info(`Deleted ${name}`);
+        const left = await deleteVariants(storage, its.variants, ref);
+        if (left.length === 0) toast.info(`Deleted ${what}`);
+        else {
+          const names = left.map((v) => v.name);
+          const [noun, are] = left.length === 1 ? ['variant', 'is'] : ['variants', 'are'];
+          toast.error(
+            `Deleted ${name}, but not its ${noun} ${names.join(', ')}, which ${are} still in the layout lists`,
+          );
+        }
         custom.refresh();
+        variants.refresh();
         // A change proposed from it goes with it: no layout saved there later inherits it.
         if (await forgetProposal(storage, id).catch(() => false)) proposals.refresh();
       } catch (e) {
         toast.error(`Delete failed: ${messageOf(e)}`);
       }
     },
-    [storage, custom, proposals],
+    [storage, custom, variants, proposals],
   );
 
   return (
@@ -974,59 +1085,70 @@ export function LibraryView() {
           </p>
         )}
         <div className="-mx-2 sm:mx-0 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {sorted.map((item) => (
-            <LayoutCard
-              key={item.key}
-              item={item}
-              typed={ranked.get(item.key)}
-              summary={summaries.get(item.key)}
-              bands={bands}
-              lacking={lacking.get(item.key)}
-              // A rule set that will not open scores nothing, and so has no heat to wait for.
-              heat={settings.status === 'failed' ? null : heats.get(item.key)}
-              heatMode={heatOn ? heatMode : null}
-              proposal={item.custom ? proposalUrls.get(item.id) : undefined}
-              merged={item.custom && landing.has(item.id)}
-              text={params}
-              onText={rankOn}
-              hold={hold}
-              actions={
-                <>
-                  {maintainer && (item.custom || item.community) && (
-                    <button
-                      type="button"
-                      aria-label={`Bundle ${item.name}`}
-                      className="btn btn-xs"
-                      onClick={() => bundle(item)}
-                    >
-                      Bundle
-                    </button>
-                  )}
-                  {maintainer && !item.custom && (
-                    <button
-                      type="button"
-                      aria-label={`Delete ${item.name} from the Library`}
-                      className="btn btn-xs"
-                      onClick={() => deleteFromLibrary(item)}
-                    >
-                      Delete
-                    </button>
-                  )}
-                  {item.custom && (
-                    <button
-                      type="button"
-                      aria-label={`Delete ${item.name}`}
-                      className="btn btn-xs"
-                      onClick={() => remove(item.id, item.name)}
-                    >
-                      Delete
-                    </button>
-                  )}
-                  {analyzeCard(item.ref, item.name)}
-                </>
-              }
-            />
-          ))}
+          {sorted.map((item) => {
+            // What the card's actions but Analyze act on, whichever of its variants is ranked.
+            const own = item.base ?? item;
+            return (
+              <LayoutCard
+                // The card stays the layout's own whichever of its variants is ranked in its place.
+                key={own.key}
+                item={item}
+                onRank={(variant) =>
+                  rankVariant(
+                    (item.variants ?? []).map((v) => v.id),
+                    variant,
+                  )
+                }
+                typed={ranked.get(item.key)}
+                summary={summaries.get(item.key)}
+                bands={bands}
+                lacking={lacking.get(item.key)}
+                // A rule set that will not open scores nothing, and so has no heat to wait for.
+                heat={settings.status === 'failed' ? null : heats.get(item.key)}
+                heatMode={heatOn ? heatMode : null}
+                proposal={item.custom ? proposalUrls.get(item.id) : undefined}
+                merged={item.custom && landing.has(item.id)}
+                text={params}
+                onText={rankOn}
+                hold={hold}
+                actions={
+                  <>
+                    {maintainer && (item.custom || item.community) && (
+                      <button
+                        type="button"
+                        aria-label={`Bundle ${own.name}`}
+                        className="btn btn-xs"
+                        onClick={() => bundle(own)}
+                      >
+                        Bundle
+                      </button>
+                    )}
+                    {maintainer && !item.custom && (
+                      <button
+                        type="button"
+                        aria-label={`Delete ${own.name} from the Library`}
+                        className="btn btn-xs"
+                        onClick={() => deleteFromLibrary(own)}
+                      >
+                        Delete
+                      </button>
+                    )}
+                    {item.custom && (
+                      <button
+                        type="button"
+                        aria-label={`Delete ${own.name}`}
+                        className="btn btn-xs"
+                        onClick={() => remove(own)}
+                      >
+                        Delete
+                      </button>
+                    )}
+                    {analyzeCard(item.ref, item.name)}
+                  </>
+                }
+              />
+            );
+          })}
         </div>
       </section>
       {change && (

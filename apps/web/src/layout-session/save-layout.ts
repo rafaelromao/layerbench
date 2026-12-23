@@ -8,13 +8,16 @@ import {
   type Proposal,
   type PullState,
 } from '../proposals/proposals.js';
+import { syncOf } from '../storage/syncing.js';
+import { variantId } from '../variants/ref.js';
+import { deleteVariant } from '../variants/variants.js';
 import type { DuplicateResult, SaveResult } from './session.js';
 
 /**
- * Analyze's Save and Save as copy, apart from what the page shows of them: each returns what came of
- * it, and Analyze tells it, marks the editor saved and asks again for a name. Save is two steps,
- * with the editor marked saved and the save told between them, before any proposal is followed
- * over the network: `saveLayout`, then `followSave`.
+ * Analyze's Save, Save as copy and Promote, apart from what the page shows of them: each returns
+ * what came of it, and Analyze tells it, marks the editor saved and asks again for a name. Save is
+ * two steps, with the editor marked saved and the save told between them, before any proposal is
+ * followed over the network: `saveLayout`, then `followSave`.
  */
 
 /** The custom layout that already goes by a name. */
@@ -87,6 +90,8 @@ export async function followSave(
   ports: FollowPorts,
   { id, storedAs, layout }: { id: string; storedAs: string | null; layout: Layout },
 ): Promise<Followed | null> {
+  // No change is proposed from a variant.
+  if (variantId(id) !== null) return null;
   const { storage } = ports;
   // Saved under another id than it was stored by, as a new custom layout or over another one: a
   // proposal kept under that id is not this layout's, and goes.
@@ -129,10 +134,58 @@ export async function duplicateLayout(
   { layout, name }: { layout: Layout; name: string },
 ): Promise<DuplicateOutcome> {
   const result = await ports.duplicate({ ...layout, name });
-  if (!result.ok) {
-    return result.reason === 'name-taken'
-      ? { kind: 'name-taken', taken: result.taken }
-      : { kind: 'failed', error: result.error };
+  return result.ok ? { kind: 'saved' } : refusalOf(result);
+}
+
+/** Why the session made no custom layout, as Analyze tells it. */
+function refusalOf(
+  result: Extract<DuplicateResult, { ok: false }>,
+): Exclude<DuplicateOutcome, { kind: 'saved' }> {
+  return result.reason === 'name-taken'
+    ? { kind: 'name-taken', taken: result.taken }
+    : { kind: 'failed', error: result.error };
+}
+
+/** What Promote did: as Save as copy, and what became of the variant. */
+export type PromoteOutcome =
+  | Exclude<DuplicateOutcome, { kind: 'saved' }>
+  /** `left`: it was to go, and could not, or not yet; it is as it was. */
+  | { kind: 'saved'; variant: 'kept' | 'removed' | 'left' };
+
+/**
+ * Make a custom layout, under `name`, of the variant open, which the session then opens in its
+ * place, and, where asked, remove the variant (`storedId`), but only once the custom layout is
+ * stored: signed in, not while the account lacks it, as a renamed layout's old copy stays until then.
+ * Nor is a variant that another tab saved since, whose edits the custom layout has not.
+ */
+export async function promoteVariant(
+  ports: { duplicate: (layout: Layout) => Promise<DuplicateResult>; storage: StorageAdapter },
+  {
+    layout,
+    name,
+    storedId,
+    version,
+    remove,
+  }: {
+    layout: Layout;
+    name: string;
+    storedId: string;
+    /** The version of the variant the editor has, which the custom layout is made of. */
+    version: string | null;
+    remove: boolean;
+  },
+): Promise<PromoteOutcome> {
+  const { storage } = ports;
+  const result = await ports.duplicate({ ...layout, name });
+  if (!result.ok) return refusalOf(result);
+  const variant = variantId(storedId);
+  if (!remove || variant === null) return { kind: 'saved', variant: 'kept' };
+  if (syncOf(storage)?.unsentToAccount('layouts', result.id))
+    return { kind: 'saved', variant: 'left' };
+  try {
+    await deleteVariant(storage, variant, { name: layout.name, version });
+    return { kind: 'saved', variant: 'removed' };
+  } catch {
+    return { kind: 'saved', variant: 'left' };
   }
-  return { kind: 'saved' };
 }

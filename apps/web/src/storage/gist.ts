@@ -19,6 +19,7 @@ import { sha1Hex } from './indexeddb.js';
 
 const DESCRIPTIONS: Record<Collection, string> = {
   layouts: 'LayerBench: saved layouts',
+  variants: 'LayerBench: layout variants',
   rulesets: 'LayerBench: saved rule sets',
   corpora: 'LayerBench: saved corpora',
   proposals: 'LayerBench: proposed changes',

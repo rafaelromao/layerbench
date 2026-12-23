@@ -9,13 +9,16 @@ import {
   safeParseRuleSet,
 } from '@layerbench/core';
 import { readProposal } from '../proposals/proposals.js';
+import { parseVariant, type Variant } from '../variants/variants.js';
 
 /** What a custom document of each collection is read as. A text is handed to the engine as it is. */
 export type CustomDoc<C extends Collection> = C extends 'layouts'
   ? Layout
-  : C extends 'rulesets'
-    ? RuleSet
-    : JsonObject;
+  : C extends 'variants'
+    ? Variant
+    : C extends 'rulesets'
+      ? RuleSet
+      : JsonObject;
 
 /**
  * A custom document read: there and readable, not saved here, there but not readable, or there and
@@ -39,6 +42,10 @@ function parse(
     case 'layouts': {
       const parsed = safeParseLayout(doc);
       return parsed.ok ? { ok: true, doc: parsed.layout } : parsed;
+    }
+    case 'variants': {
+      const parsed = parseVariant(doc);
+      return parsed.ok ? { ok: true, doc: parsed.variant } : parsed;
     }
     case 'rulesets': {
       const parsed = safeParseRuleSet(doc);
@@ -94,6 +101,7 @@ export async function readCustom<C extends Collection>(
 
 const NOUN: Record<Collection, string> = {
   layouts: 'layout',
+  variants: 'variant',
   rulesets: 'rule set',
   corpora: 'text',
   proposals: 'proposed change',

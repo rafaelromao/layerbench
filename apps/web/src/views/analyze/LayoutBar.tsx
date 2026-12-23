@@ -43,12 +43,16 @@ export function LayoutBar({
   onCancel,
   onSubmit,
   onSaveAsCopy,
+  onPromote,
+  onDeleteVariant,
+  onNewVariant,
   copiesOnSave,
   proposal,
   proposalMerged,
   layoutRef,
   onPick,
   custom,
+  variants,
   corpora,
   params,
   settings,
@@ -79,6 +83,12 @@ export function LayoutBar({
   onSubmit?: () => void;
   /** Save a copy of it, as it is now, under a name asked for, and open that. */
   onSaveAsCopy: () => void;
+  /** Make a custom layout of the variant open, which is asked for in place of a copy; absent for any other. */
+  onPromote?: () => void;
+  /** Delete the variant open; absent for any other layout. */
+  onDeleteVariant?: () => void;
+  /** Keep it, as it is now, as a variant; absent for a layout stored nowhere, which can have none. */
+  onNewVariant?: () => void;
   /** Saving makes a copy, as this layout is not one of the user's custom layouts yet. */
   copiesOnSave: boolean;
   /** The pull request of the change proposed from this custom layout, while it is open. */
@@ -90,6 +100,8 @@ export function LayoutBar({
   onPick: (layoutRef: string) => void;
   /** The custom layouts in the Library, offered beside the bundled ones. */
   custom: IndexEntry[];
+  /** The variants kept here, each listed with the layout it is of. */
+  variants: IndexEntry[];
   corpora: CorpusManifest[];
   params: Params;
   /** What the numbers are made on, as far as their rule set is read. */
@@ -108,12 +120,17 @@ export function LayoutBar({
       {/* One line, the name and the ways to save it, on a phone too, and what comes with an
           edit takes room from the name, never moving a button. On a phone the unsaved badge is a
           dot and Save as copy says Copy. A custom layout has Submit too, and room for the name
-          beside it all only from 24rem, or, with a change proposed, at a desk: narrower, its
-          buttons take a line of their own under the name, edited or not. */}
+          beside it all only from 24rem, or, with a change proposed, at a desk, as a variant has with
+          Promote and Delete: narrower, its buttons take a line of their own under the name, edited
+          or not. */}
       <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
         <div
           className={`flex flex-1 items-center gap-1 sm:gap-2 ${
-            proposal ? 'max-sm:basis-full' : onSubmit ? 'max-[24rem]:basis-full' : ''
+            proposal || onDeleteVariant
+              ? 'max-sm:basis-full'
+              : onSubmit
+                ? 'max-[24rem]:basis-full'
+                : ''
           }`}
         >
           <TextField
@@ -157,17 +174,29 @@ export function LayoutBar({
           Save
         </button>
         {/* Second to Save, which keeps the edits in the layout itself. */}
-        <button
-          type="button"
-          className="btn btn-sm btn-outline shrink-0 max-sm:px-2"
-          title="Save a copy of it under a new name, and open the copy"
-          disabled={saving}
-          onClick={onSaveAsCopy}
-          aria-label="Save as copy"
-        >
-          <span className="max-sm:hidden">Save as copy</span>
-          <span className="sm:hidden">Copy</span>
-        </button>
+        {onPromote ? (
+          <button
+            type="button"
+            className="btn btn-sm btn-outline shrink-0 max-sm:px-2"
+            title="Make a custom layout of its own of this variant, and open it"
+            disabled={saving}
+            onClick={onPromote}
+          >
+            Promote
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-sm btn-outline shrink-0 max-sm:px-2"
+            title="Save a copy of it under a new name, and open the copy"
+            disabled={saving}
+            onClick={onSaveAsCopy}
+            aria-label="Save as copy"
+          >
+            <span className="max-sm:hidden">Save as copy</span>
+            <span className="sm:hidden">Copy</span>
+          </button>
+        )}
         {onSubmit && (
           <button
             type="button"
@@ -176,6 +205,20 @@ export function LayoutBar({
             onClick={onSubmit}
           >
             Submit
+          </button>
+        )}
+        {/* In Submit's place, which a variant has not: one is submitted once it is promoted. */}
+        {onDeleteVariant && (
+          <button
+            type="button"
+            className="btn btn-sm btn-outline shrink-0 max-sm:px-2"
+            aria-label="Delete variant"
+            title="Delete this variant, and open the layout it is a variant of"
+            disabled={saving}
+            onClick={onDeleteVariant}
+          >
+            <span className="max-sm:hidden">Delete variant</span>
+            <span className="sm:hidden">Delete</span>
           </button>
         )}
       </div>
@@ -195,9 +238,30 @@ export function LayoutBar({
             value={layoutRef}
             onChange={(e) => onPick(e.target.value)}
           >
-            <LayoutOptions custom={custom} current={layoutRef} currentName={layout.name} />
+            <LayoutOptions
+              custom={custom}
+              variants={variants}
+              current={layoutRef}
+              currentName={layout.name}
+            />
           </select>
         </label>
+        {/* Beside the picker, which lists what it makes. */}
+        {onNewVariant && (
+          <button
+            type="button"
+            className="btn btn-sm btn-outline shrink-0 max-sm:px-2"
+            aria-label="New variant"
+            title="Keep this layout as it is now as a variant, beside the layout itself, and open it"
+            disabled={saving}
+            onClick={onNewVariant}
+          >
+            <span aria-hidden="true" className="sm:hidden">
+              ＋
+            </span>
+            <span className="max-sm:hidden">New variant</span>
+          </button>
+        )}
         <div className="flex shrink-0 items-center gap-2 max-sm:ml-auto max-sm:gap-1 sm:min-w-0 sm:flex-1">
           <div className="sm:min-w-0 sm:flex-1">
             <SettingsDialog summary={settingsSummary(settings, corpora)} compact>

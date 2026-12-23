@@ -463,6 +463,18 @@ const ROWS: Row[] = [
     },
   },
   {
+    name: 'a draft of a variant too long falls back to the variant the address names',
+    prev: { ...PREV, layout: 'variant:v' },
+    write: { ref: 'inline:A', how: 'edit' },
+    tooLong: layout('inline:A'),
+    expected: {
+      search: { ...PREV, layout: 'variant:v' },
+      ref: 'variant:v',
+      calls: ['say LOCAL_ONLY'],
+      fallback: 'variant:v',
+    },
+  },
+  {
     name: 'a draft too long whose custom layout does not fit either is refused',
     prev: PREV,
     write: { ref: 'inline:A', how: 'edit', savedRef: 'custom:saved' },
@@ -531,6 +543,18 @@ const ROWS: Row[] = [
       ref: 'custom:other',
       calls: [],
       fallback: 'custom:other',
+    },
+  },
+  {
+    name: 'a variant written becomes the one to fall back to',
+    prev: PREV,
+    opened: 'custom:saved',
+    write: { ref: 'variant:v', how: 'edit' },
+    expected: {
+      search: { ...PREV, layout: 'variant:v' },
+      ref: 'variant:v',
+      calls: [],
+      fallback: 'variant:v',
     },
   },
   {

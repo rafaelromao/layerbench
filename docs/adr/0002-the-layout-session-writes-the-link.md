@@ -17,11 +17,11 @@ following (`subscribe`). `RouterLink` is the router's link and `MemoryLink` (`te
 the one in memory; the memory link refuses checkpoints unless it is made with `checkpoints: true`,
 as the session's own tests were written against a link that keeps none. What one write puts in
 Analyze's address both decide with one pure rule, `nextAnalyzeSearch` in
-`layout-session/analyze-search.ts`: from the search before, the write, the custom layout a draft too
+`layout-session/analyze-search.ts`: from the search before, the write, the layout stored, a custom one or a variant, that a draft too
 long for the address falls back to, and the address budget, it gives the search to put there (the
 one before when the write is refused), the reference the link then holds, what to tell the user and
 the layer a paired selection settled on, in their order, whether the draft was published, and the
-custom layout to fall back to next. Beside it, `fallbackForWrite` updates that fallback before the
+layout stored to fall back to next. Beside it, `fallbackForWrite` updates that fallback before the
 address is read and `tell` tells what the write told, in order. Its table tests run it alone and
 through the router's link; `link-port.test.tsx` holds both links to the port's contract, and
 `link.test.tsx` both under the session. The session takes a `SessionLink`, the port with only

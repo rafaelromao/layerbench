@@ -1,22 +1,22 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { customRef } from '../custom/ref.js';
 import { useDocumentsChanged } from '../state/documents-changed.js';
 import { useStorage } from '../storage/use-storage.js';
+import { storedKey, storedRef } from '../variants/ref.js';
 import { tabDrafts } from './drafts.js';
 import { useRouterLink } from './router-link.js';
 import { createLayoutSession, type LayoutSession, type SessionState } from './session.js';
 
 /**
  * Whether a layout replaced in storage under an editor is to be opened again in it: only one with
- * nothing unsaved, which is the custom layout's own link. Opened over unsaved edits it would drop
+ * nothing unsaved, which is the custom layout's, or the variant's, own link. Opened over unsaved edits it would drop
  * them; left, they are weighed against the version they were made on when they are saved.
  */
 export function reopenAfterReplace(state: SessionState, changed: readonly string[]): boolean {
   return (
     state.status === 'open' &&
     state.storedId !== null &&
-    changed.includes(`layouts/${state.storedId}`) &&
-    state.pickedRef === customRef(state.storedId)
+    changed.includes(storedKey(state.storedId)) &&
+    state.pickedRef === storedRef(state.storedId)
   );
 }
 
@@ -27,6 +27,7 @@ export type LayoutSessionView = SessionState &
     | 'restoreClean'
     | 'save'
     | 'duplicate'
+    | 'newVariant'
     | 'recognize'
     | 'open'
     | 'isCurrentOpening'
@@ -86,7 +87,7 @@ export function useLayoutSession(): LayoutSessionView {
     const now = session.getState();
     const { changed } = useDocumentsChanged.getState();
     if (reopenAfterReplace(now, changed) && now.status === 'open' && now.storedId) {
-      void session.open(customRef(now.storedId));
+      void session.open(storedRef(now.storedId));
     }
   }, [replaced]);
 
@@ -103,6 +104,7 @@ export function useLayoutSession(): LayoutSessionView {
             restoreClean: session.restoreClean,
             save: session.save,
             duplicate: session.duplicate,
+            newVariant: session.newVariant,
             recognize: session.recognize,
             open: session.open,
             isCurrentOpening: session.isCurrentOpening,
@@ -118,6 +120,7 @@ export function useLayoutSession(): LayoutSessionView {
             save: async () => ({ ok: false, reason: 'failed', error: 'nothing open' }) as const,
             duplicate: async () =>
               ({ ok: false, reason: 'failed', error: 'nothing open' }) as const,
+            newVariant: async () => ({ ok: false, error: 'nothing open' }) as const,
             recognize: async () => null,
             open: async () => {},
             isCurrentOpening: () => false,

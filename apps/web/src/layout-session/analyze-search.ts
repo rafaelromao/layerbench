@@ -1,6 +1,6 @@
 import { isInlineRef } from '../contract/share-contract.js';
-import { customId } from '../custom/ref.js';
 import { DEFAULT_PARAMS, parseParams, type RawSearch, toSearch } from '../url/params.js';
+import { isStoredRef } from '../variants/ref.js';
 import { isLocalDraft } from './local-draft.js';
 import type { DraftUpdate } from './session.js';
 
@@ -27,7 +27,7 @@ export interface AnalyzeWrite {
   ref: string;
   /** `edit` leaves the rest of the page as it is; `open` is a layout picked, on its first layer. */
   how: 'edit' | 'open';
-  /** The custom layout the snapshot is of, kept current while an oversized one is local-only. */
+  /** The layout stored that the snapshot is of, kept current while an oversized one is local-only. */
   savedRef?: string;
   /** Whether the snapshot exceeds the reader's inflated limit, however long its address. */
   tooLarge?: boolean;
@@ -36,7 +36,7 @@ export interface AnalyzeWrite {
   localDraft?: () => string;
 }
 
-/** A write, with the custom layout the link falls back to when the address is read. */
+/** A write, with the layout stored that the link falls back to when the address is read. */
 export interface AnalyzeRequest extends AnalyzeWrite {
   fallback: string | null;
 }
@@ -57,21 +57,21 @@ export interface NextAnalyzeSearch {
   told: Told[];
   /** Whether to tell the draft, after the rest, that the address took it. */
   published: boolean;
-  /** The custom layout to fall back to from now on. */
+  /** The layout stored to fall back to from now on. */
   fallback: string | null;
 }
 
 /**
- * The custom layout a link falls back to once `write` is asked of it, before the address is read. A
- * link falls back to none until it has opened, restored or kept local only a custom layout; then a
- * custom layout given replaces it, a custom layout written replaces it too, and a layout picked
- * forgets it.
+ * The layout stored, a custom layout or a variant, that a link falls back to once `write` is asked of
+ * it, before the address is read. A link falls back to none until it has opened, restored or kept
+ * local only one of those; then one given replaces it, one written replaces it too, and a layout
+ * picked forgets it.
  */
 export function fallbackForWrite(fallback: string | null, write: AnalyzeWrite): string | null {
   let next = fallback;
   if (next !== null && write.savedRef !== undefined) next = write.savedRef;
-  if (next !== null && (write.how === 'open' || customId(write.ref) !== null)) {
-    next = customId(write.ref) !== null ? write.ref : null;
+  if (next !== null && (write.how === 'open' || isStoredRef(write.ref))) {
+    next = isStoredRef(write.ref) ? write.ref : null;
   }
   return next;
 }
@@ -122,11 +122,10 @@ export function nextAnalyzeSearch(
   const paired = selection?.current() ?? false;
   const draftLayer = paired ? undefined : draft?.resolveLayer?.(previousLayer);
   const previousLayout = typeof prev.layout === 'string' ? prev.layout : null;
-  // The custom layout a draft that does not fit is kept under: the one the link falls back to, or
+  // The layout stored a draft that does not fit is kept under: the one the link falls back to, or
   // the one the address names.
   const savedLayout =
-    fallback ??
-    (previousLayout !== null && customId(previousLayout) !== null ? previousLayout : null);
+    fallback ?? (previousLayout !== null && isStoredRef(previousLayout) ? previousLayout : null);
   let candidate: RawSearch = { ...prev, layout: ref };
   if ((tooLarge || tooLong(candidate)) && localDraft) {
     const local = localDraft();

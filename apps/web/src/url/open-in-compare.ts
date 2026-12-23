@@ -1,11 +1,11 @@
-import { customRef } from '../custom/ref.js';
+import { storedRef } from '../variants/ref.js';
 import { addressTooLong } from './address-budget.js';
 import { type Params, type RawSearch, toSearch } from './params.js';
 
 /**
  * Where Analyze's Compare goes: the layout as edited, as Layout A, beside Qwerty, on the same texts
  * and rules, with the layer on show. An address too long to open, or a layout too large to carry
- * whole, opens Compare on this device only, by the custom layout it is saved as or by a snapshot
+ * whole, opens Compare on this device only, by the custom layout, or the variant, it is saved as or by a snapshot
  * kept in this tab; and where even that will not fit, Compare does not open.
  */
 export type CompareHandoff =
@@ -54,7 +54,7 @@ export function openInCompare(
   if (!(tooLarge || addressTooLong('compare', destination, origin))) {
     return { kind: 'open', search: destination };
   }
-  const localRef = !dirty && storedId !== null ? customRef(storedId) : localSnapshot();
+  const localRef = !dirty && storedId !== null ? storedRef(storedId) : localSnapshot();
   if (localRef === null) return { kind: 'refused', why: tooLarge ? 'too-large' : 'too-long' };
   const localOnly: RawSearch = { ...destination, layout: localRef };
   if (addressTooLong('compare', localOnly, origin))

@@ -12,83 +12,25 @@ import { CompositeStorage } from '../storage/composite.js';
 import type { Syncing } from '../storage/syncing.js';
 import { branchWith, communityDoc } from '../test/community.js';
 import { fakeSync, syncingStorage } from '../test/fake-sync.js';
+import {
+  carried,
+  mapStore,
+  opened,
+  seed,
+  session,
+  settled,
+  withCedilla,
+} from '../test/layout-session.js';
 import { MemoryLink } from '../test/memory-link.js';
 import { memoryMarks } from '../test/memory-marks.js';
 import { MemoryStorage } from '../test/memory-storage.js';
-import { decodeInline, encodeInline } from '../url/inline.js';
+import { encodeInline } from '../url/inline.js';
 import { inlineRef } from '../url/params.js';
 import { type Drafts, webDrafts } from './drafts.js';
 import { keepLocalDraft } from './local-draft.js';
 import { openLayout } from './open.js';
 import { RouterLink } from './router-link.js';
-import { createLayoutSession, type LayoutSession, type SessionState } from './session.js';
-
-function mapStore() {
-  const items = new Map<string, string>();
-  return {
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => void items.set(key, value),
-  };
-}
-
-/** A custom copy of a bundled layout, under its own id and name. */
-async function seed(storage: MemoryStorage, from: string, id: string, extra: Partial<Layout> = {}) {
-  const layout = bundledLayout(from) as Layout;
-  await storage.put('layouts', id, toCanonicalJson({ ...layout, id, ...extra }));
-}
-
-/** A session on the link `ref`, in a tab with `drafts`, on `storage`. */
-function session(
-  ref: string,
-  {
-    storage = new MemoryStorage(),
-    drafts = webDrafts(mapStore()),
-  }: {
-    storage?: MemoryStorage;
-    drafts?: Drafts;
-  } = {},
-) {
-  const link = new MemoryLink(ref);
-  const s = createLayoutSession({ storage: () => storage, drafts, link }, { linkDelayMs: 5 });
-  return { s, link, storage, drafts };
-}
-
-/** The state once the layout asked for has opened, or failed to. */
-function settled(s: LayoutSession): Promise<SessionState> {
-  return new Promise((resolve) => {
-    const check = () => {
-      const state = s.getState();
-      if (state.status === 'opening') return;
-      unsubscribe();
-      resolve(state);
-    };
-    const unsubscribe = s.subscribe(check);
-    check();
-  });
-}
-
-async function opened(s: LayoutSession) {
-  const state = await settled(s);
-  if (state.status !== 'open') throw new Error(state.status === 'failed' ? state.error : 'opening');
-  return state;
-}
-
-/** The layout a link carries whole, read back. */
-async function carried(ref: string): Promise<Layout | null> {
-  if (!ref.startsWith('inline:')) return null;
-  const decoded = await decodeInline(ref.slice('inline:'.length));
-  return decoded.ok ? decoded.layout : null;
-}
-
-/** The layout with `ç` on its left home-row middle finger. */
-function withCedilla(layout: Layout): Layout {
-  return {
-    ...layout,
-    layers: layout.layers.map((l, i) =>
-      i === 0 ? { ...l, bindings: { ...l.bindings, LHM: { kind: 'kp', symbol: 'ç' } } } : l,
-    ),
-  };
-}
+import { createLayoutSession } from './session.js';
 
 const ids = async (storage: MemoryStorage) =>
   (await storage.list('layouts')).map((e) => e.id).sort();

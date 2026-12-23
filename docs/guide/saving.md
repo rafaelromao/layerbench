@@ -1,6 +1,6 @@
 # Saving and sharing
 
-Everything you save — your custom layouts, rule sets and texts — is kept in this browser. To have it on every
+Everything you save — your custom layouts, the variants of layouts, your rule sets and texts — is kept in this browser. To have it on every
 browser you use, sign in with GitHub, and it is kept in your GitHub account as well, by itself: see
 [Syncing](#syncing).
 
@@ -15,6 +15,8 @@ A layout of your own starts in **Library**, in one of these ways:
 - Press **Save as copy** (**Copy** on a phone), beside **Save** in **Analyze**, on any layout: it
   asks what to call the copy, keeps it among your custom layouts and opens it. See
   [Saving as a copy](#saving-as-a-copy) below.
+- To keep another arrangement beside a layout, rather than as a layout of its own, press **New
+  variant**. See [Variants](#variants) below.
 - **New layout** starts one on the board you choose, empty or from Qwerty to rearrange, and
   **Create and edit** saves it and opens it. **Add the default layers** gives it Numbers, Symbols,
   Accents and, where the board needs it, Extras, described under [Default layers](editing.md#default-layers).
@@ -25,7 +27,7 @@ A layout of your own starts in **Library**, in one of these ways:
   [Importing and exporting](importing.md).
 
 Saved, it is a custom layout: listed in **Library** among the layouts that come with the app, marked *custom* and
-ranked with them, and **Delete**, on its card, removes it. Edit it in **Analyze**, then press
+ranked with them, and **Delete**, on its card, removes it, with its variants if it has any. Edit it in **Analyze**, then press
 **Save**, beside its name at the top, to keep the edits. Until you do, the name is marked
 *unsaved* (a dot, on a phone), and your edits normally live in the page's link and in this tab. Opened in another tab or
 browser where the layout is saved, the same link is that layout with your edits, still marked
@@ -87,6 +89,59 @@ name is taken while the dialog is open, in another tab say, the dialog asks agai
 cannot be saved, a message says so and the layout stays open; the next **Save as copy** offers the
 name you gave.
 
+### Variants
+
+A variant is a whole layout you keep beside another one, its base: another arrangement of a thumb
+cluster, say, or the one you are trying this week. It is yours alone: it is not one of your custom
+layouts, **Library** lists it on its base's card and nowhere else, and nothing you share, export,
+submit or propose of the base says it has any. Any layout can have variants: one that comes with the
+app, a community layout or one of yours.
+
+**New variant**, beside **Layout** in **Analyze** (a **＋** on a phone), asks what to call it,
+offering the layout's name with *variant* after it, numbered if that is taken, and keeps the layout as
+the editor shows it, unsaved edits included. The variant opens; the base stays as it was last saved.
+On a variant, **New variant** makes another of the same base. A layout a link brought here has to be
+saved before it can have variants.
+
+**Layout**, in **Analyze**, and both of **Compare**'s pickers list the variants of each layout after
+it, as *Looser (of Qwerty)*. A variant is edited like any layout, with **Undo**, **Cancel** and
+*unsaved*, and **Save** saves over it, whatever its base is, asking nothing. While one is open:
+
+- **Promote**, in the place of **Save as copy**, makes a custom layout of it, as the editor shows it,
+  under a name you give, and opens that. Two custom layouts never share a name, so one another has is
+  refused. Choose whether to keep the variant, as it was last saved, or to remove it: it is removed
+  only once the custom layout is stored, in your account too when you are signed in, and not if
+  another tab or browser saved it since you opened it; a message says so when it stays. The custom layout keeps no tie to the variant or its base.
+- **Delete variant** (**Delete** on a phone) asks first, and then opens the base, or **Library** where
+  the base is gone. One saved since you opened it, in another tab or another browser, is not deleted:
+  a message says so. A variant that will not open can be deleted too, from the page that says so.
+
+A variant cannot be submitted or proposed: promote it first.
+
+In **Library**, the card of a layout with variants says how many it has, with a choice of which is
+ranked, the layout itself or one of them. The card is then of the one you choose: its name beside
+the base's, its board, numbers, languages and category, and **Analyze** opens it. It is still one
+card, in one place in the ranking, and only the one chosen is scored. The choice is kept in this
+browser, not in the Library's link nor in your account, and goes back to the base if that variant is
+deleted. **Delete**, on the card, is the base's, whichever is ranked.
+
+A variant is shared as a custom layout is, by **Share link** or **Export** while it is open. Whoever
+opens the link gets a layout of their own, with nothing that says what it was a variant of.
+
+What happens to its base leaves a variant as you made it:
+
+- Edited, or changed in the Library, the base does not change its variants.
+- A custom layout you rename takes its variants along.
+- **Save as copy** and **Save a copy** make a copy with no variants: they stay with the layout copied.
+- A custom layout you delete takes its variants with it. The question says how many there are; promote
+  one first to keep it. While your account cannot say which variants it has, or where one was saved
+  since the page listed it, as in another browser, nothing is deleted.
+- When a [change you proposed](#proposing-a-change) is merged and your copy goes, the copy's variants
+  become the variants of the layout you proposed it to.
+- A community layout that joins the ones that come with the app keeps its variants.
+- A bundled or community layout taken out of the Library leaves its variants to you: the pickers list
+  them under **Variants of layouts not listed**, where you can still open, promote and delete them.
+
 ### Proposing a change
 
 **Propose change**, which **Save** offers on a layout that comes with the app or a community
@@ -141,7 +196,7 @@ LayerBench keeps in it, the sign-in and any work saved only in this browser. In 
 work in GitHub.
 
 **Storage** says where your work is going: secret gists in your account, one for layouts, one for
-rule sets, one for corpora and one for the changes you proposed. Secret gists are unlisted, not
+their variants, one for rule sets, one for corpora and one for the changes you proposed. Secret gists are unlisted, not
 private: anyone with a gist's address can read it.
 
 ## Syncing
@@ -216,7 +271,8 @@ account held it before (a recorded version is what tells it; on a browser that h
 more than one account it may have been another). Each row has **Send**, which sends that one and no
 other (one your account records as deleted is asked about instead, and neither sent nor deleted until
 you choose, as below), and **Delete**, which asks first, in the row, and then deletes it from this browser alone:
-nothing is asked of your account, and one it holds under the same id stays there. A document saved
+nothing is asked of your account, and one it holds under the same id stays there. A layout's goes with
+those of its variants that are listed too, and says how many. A document saved
 again since, or deleted elsewhere in the app, comes off the list. **Send them** sends all of them, in
 the same way.
 **Storage** does not show a ✓ until the list is empty. If the comparison cannot finish, it says so,
@@ -273,6 +329,10 @@ A layout with the same name as another one in your account, under a different id
 it but another layout: it stays in this browser, and the status says so. Rename it, or open it and
 save to overwrite the other one.
 
+A variant is weighed as a layout is, against the version **Analyze** opened. That its base was renamed,
+or that it was moved to another, is no edit of it: where one browser did that and another edited the
+variant, both are kept and nothing is asked.
+
 **Deleting** a document while signed in is checked against your account first: if another browser saved
 it since this one last held it, nothing is deleted, and with no record of which version this one held, a copy that differs
 from your account's is not deleted either; open it first. If your account cannot be reached, nothing is
@@ -285,7 +345,7 @@ not, your version is sent again.
 ### Deleted on another browser
 
 A document deleted while signed in, from **Library**'s **Delete** or by renaming a layout (which
-saves it under its new name and deletes the old one), is deleted from your account, and your account
+saves it under its new name and deletes the old one), or a variant deleted, is deleted from your account, and your account
 records which document it was, and its version. Each of your other browsers follows that record the
 next time it syncs: when the page is opened or reloaded, when you come back to its tab, and when it
 comes back online, whether or not anything waits to be sent, and before each attempt to send; not
@@ -388,6 +448,9 @@ from there. One tab sends at a time.
 - Which account this browser belongs to is only asked about for documents with unsent edits. With none,
   an account that signs in becomes the browser's at once, and the comparison can then mark documents
   whose ids collide with that account's.
+- A variant made or edited on one browser, and not sent yet when its base is renamed or deleted on
+  another, may be left with the base's old name. It is kept, under **Variants of layouts not listed**
+  in the pickers.
 - A rename done while signed out is a new document and a deletion that is not sent, so the old name
   stays in your account. Signed in, a rename whose new copy could not be sent yet, or is asked about,
   leaves the old copy where it is, here and in your account, and says so.

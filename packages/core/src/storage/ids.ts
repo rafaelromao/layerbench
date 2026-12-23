@@ -4,11 +4,12 @@
  */
 
 /**
- * The kinds of document a user saves: layouts, rule sets and texts, their custom documents; and
- * the changes they proposed to the Library, each kept beside the custom layout that holds it, under
- * its id, until its pull request is merged or closed.
+ * The kinds of document a user saves: layouts, rule sets and texts, their custom documents; the
+ * variants they keep beside a layout, each naming it as its base; and the changes they proposed to
+ * the Library, each kept beside the custom layout that holds it, under its id, until its pull
+ * request is merged or closed.
  */
-export const COLLECTIONS = ['layouts', 'rulesets', 'corpora', 'proposals'] as const;
+export const COLLECTIONS = ['layouts', 'variants', 'rulesets', 'corpora', 'proposals'] as const;
 
 export type Collection = (typeof COLLECTIONS)[number];
 
@@ -22,6 +23,8 @@ export interface IndexEntry {
   languages?: string[];
   geometry?: string;
   layers?: number;
+  /** A variant's: the layout it is a variant of, as a link names it. */
+  base?: string;
   description?: string;
   rules?: number;
   language?: string;
@@ -242,6 +245,11 @@ export function indexPath(collection: Collection): string {
 
 /** The index row for a document: enough to list a library without fetching every file. */
 export function indexSummary(collection: Collection, id: string, doc: JsonObject): IndexEntry {
+  // A variant's row is its layout's, with the base it is of.
+  if (collection === 'variants') {
+    const row = indexSummary('layouts', id, (doc.layout ?? {}) as JsonObject);
+    return typeof doc.base === 'string' ? { ...row, base: doc.base } : row;
+  }
   const base: IndexEntry = {
     id,
     name: (doc.name as string) ?? id,

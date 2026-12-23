@@ -52,6 +52,8 @@ export interface Missing {
   id: string;
   /** As it was saved here when the look was made. */
   name: string;
+  /** For a variant, the layout it is a variant of, as a link names it. */
+  base?: string;
   /**
    * Whether the version both stores last held the same of is on record: if it is, some GitHub
    * account held the document once (not known which, for a browser has had more than one), and does

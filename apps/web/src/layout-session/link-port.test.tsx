@@ -200,6 +200,20 @@ describe.each([
     expect(h.told()).toEqual([LAYOUT_TOO_LARGE_MESSAGE]);
   });
 
+  it('opens a variant too large to carry by its reference, and keeps an edit of it under that', async () => {
+    const h = await harness('qwerty');
+    expect(h.link.openSaved('variant:v', { ref: 'inline:v', tooLarge: true })).toBe(true);
+    expect((await h.address()).layout).toBe('variant:v');
+    h.link.write('inline:draft', 'edit', undefined, true);
+    expect(h.link.current()).toBe('variant:v');
+    expect((await h.address()).layout).toBe('variant:v');
+    // Another layout picked, there is no variant to keep an edit under.
+    h.link.write('qwerty', 'open');
+    await h.address();
+    h.link.write('inline:draft', 'edit', undefined, true);
+    expect(h.link.current()).toBe('qwerty');
+  });
+
   it('refuses a custom layout no address can take, saying so', async () => {
     const h = await harness('qwerty');
     expect(h.link.openSaved(UNFITTING, { ref: 'inline:mine', tooLarge: true })).toBe(false);

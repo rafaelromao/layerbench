@@ -355,6 +355,41 @@ describe('the list of documents the account lacks, over the sync a storage says 
     expect(useSync.getState().missing).toEqual([other]);
   });
 
+  it('deletes a layout with those of its variants the account lacks too, saying how many', async () => {
+    const user = userEvent.setup();
+    const deleteHere = vi.fn<Syncing['deleteHere']>(async (collection, id) => [
+      `${collection}/${id}`,
+    ]);
+    const variant = (id: string, name: string, base: string): Missing => ({
+      collection: 'variants',
+      id,
+      name,
+      base,
+      sent: false,
+    });
+    listed(syncingStorage(fakeSync({ deleteHere })), [
+      mine,
+      variant('v', 'Looser', 'custom:mine'),
+      variant('x', 'Of another', 'custom:other'),
+    ]);
+    const rows = () => within(list()).getAllByRole('listitem');
+    expect(rows()[1]).toHaveTextContent('Looser · variant');
+    await user.click(screen.getByRole('button', { name: 'Delete Mine from this browser' }));
+    expect(rows()[0]).toHaveTextContent(
+      'Delete Mine and its 1 variant listed here from this browser?',
+    );
+    await user.click(screen.getByRole('button', { name: 'Delete Mine for good' }));
+
+    await waitFor(() =>
+      expect(texts()).toContain('Deleted Mine and its 1 variant from this browser'),
+    );
+    expect(deleteHere.mock.calls).toEqual([
+      ['layouts', 'mine', ['proposals']],
+      ['variants', 'v'],
+    ]);
+    expect(useSync.getState().missing?.map((m) => m.id)).toEqual(['x']);
+  });
+
   it('says why a delete failed, and keeps the row as it was', async () => {
     const user = userEvent.setup();
     const deleteHere = vi.fn<Syncing['deleteHere']>(async () => {

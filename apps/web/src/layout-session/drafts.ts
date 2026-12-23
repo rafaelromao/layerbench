@@ -1,33 +1,44 @@
 import type { LayoutSource } from './open.js';
 
 /**
- * The drafts this tab made: each inline link of unsaved edits it wrote, and the custom layout it is an
- * edit of, or null for a layout never saved. Saving a draft saves that layout rather than a copy
- * beside it, and opening the link again — a reload, Back — still shows the edits as unsaved. Only
- * this tab knows, and it keeps knowing across a reload. Anywhere else the link is known by the id
- * it carries, the custom layout's (`writeDraft`): where that layout is saved, it is that layout
- * with edits not saved; elsewhere, a layout of its own, until storage has it (`recognize`).
+ * The drafts this tab made: each inline link of unsaved edits it wrote, and the custom layout or
+ * the variant it is an edit of, or null for a layout never saved. Saving a draft saves that layout
+ * rather than a copy beside it, and opening the link again — a reload, Back — still shows the edits
+ * as unsaved. Only this tab knows, and it keeps knowing across a reload. Anywhere else the link is
+ * known by the id it carries, the custom layout's (`writeDraft`): where that layout is saved, it is
+ * that layout with edits not saved; elsewhere, a layout of its own, until storage has it
+ * (`recognize`).
  */
 export interface Drafts {
-  /** The custom layout a draft is an edit of, null for one never saved; undefined if not a draft. */
+  /** The custom layout or variant a draft is an edit of, null for one never saved; undefined if not a draft. */
   originOf(ref: string): string | null | undefined;
   /** The bundled or community layout a draft of one never saved was made from; null if none. */
   sourceOf(ref: string): LayoutSource | null;
-  /** The version of the custom layout a draft was made from, which saving it is weighed against. */
+  /** The version of what is stored a draft was made from, which saving it is weighed against. */
   shaOf(ref: string): string | null;
+  /** For a draft of a variant, the layout it is a variant of; null for any other. */
+  baseOf(ref: string): string | null;
   remember(
     ref: string,
     storedId: string | null,
     source?: LayoutSource | null,
     sha?: string | null,
+    base?: string | null,
   ): void;
-  /** No longer a draft: what it holds was saved, so opening it again is opening the custom layout. */
+  /** No longer a draft: what it holds was saved, so opening it again is opening what is stored. */
   forget(ref: string): void;
 }
 
 const STORE_KEY = 'layerbench:origins';
 
-type Kept = string | null | { storedId: string | null; source: LayoutSource | null; sha?: string };
+interface Origin {
+  storedId: string | null;
+  source: LayoutSource | null;
+  sha?: string;
+  base?: string;
+}
+
+type Kept = string | null | Origin;
 /** Drafts kept; the oldest are forgotten first. */
 const KEEP = 30;
 
@@ -46,9 +57,7 @@ export function webDrafts(store: Store | null, keep = KEEP): Drafts {
   } catch {
     // Nothing readable was kept: no drafts.
   }
-  const kept = (
-    ref: string,
-  ): { storedId: string | null; source: LayoutSource | null; sha?: string } => {
+  const kept = (ref: string): Origin => {
     const k = byRef[ref];
     return k !== null && typeof k === 'object' ? k : { storedId: k ?? null, source: null };
   };
@@ -63,9 +72,13 @@ export function webDrafts(store: Store | null, keep = KEEP): Drafts {
     originOf: (ref) => (ref in byRef ? kept(ref).storedId : undefined),
     sourceOf: (ref) => (ref in byRef ? kept(ref).source : null),
     shaOf: (ref) => (ref in byRef ? (kept(ref).sha ?? null) : null),
-    remember(ref, storedId, source = null, sha = null) {
+    baseOf: (ref) => (ref in byRef ? (kept(ref).base ?? null) : null),
+    remember(ref, storedId, source = null, sha = null, base = null) {
       const { [ref]: _old, ...rest } = byRef;
-      const value: Kept = source || sha ? { storedId, source, ...(sha && { sha }) } : storedId;
+      const value: Kept =
+        source || sha || base
+          ? { storedId, source, ...(sha && { sha }), ...(base && { base }) }
+          : storedId;
       byRef = Object.fromEntries(Object.entries({ ...rest, [ref]: value }).slice(-keep));
       save();
     },
