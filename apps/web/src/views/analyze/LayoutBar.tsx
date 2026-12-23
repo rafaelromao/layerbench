@@ -43,6 +43,7 @@ export function LayoutBar({
   onCancel,
   onSubmit,
   onSaveAsCopy,
+  onPromote,
   onNewVariant,
   copiesOnSave,
   proposal,
@@ -81,6 +82,8 @@ export function LayoutBar({
   onSubmit?: () => void;
   /** Save a copy of it, as it is now, under a name asked for, and open that. */
   onSaveAsCopy: () => void;
+  /** Make a custom layout of the variant open, which is asked for in place of a copy; absent for any other. */
+  onPromote?: () => void;
   /** Keep it, as it is now, as a variant; absent for a layout stored nowhere, which can have none. */
   onNewVariant?: () => void;
   /** Saving makes a copy, as this layout is not one of the user's custom layouts yet. */
@@ -163,17 +166,29 @@ export function LayoutBar({
           Save
         </button>
         {/* Second to Save, which keeps the edits in the layout itself. */}
-        <button
-          type="button"
-          className="btn btn-sm btn-outline shrink-0 max-sm:px-2"
-          title="Save a copy of it under a new name, and open the copy"
-          disabled={saving}
-          onClick={onSaveAsCopy}
-          aria-label="Save as copy"
-        >
-          <span className="max-sm:hidden">Save as copy</span>
-          <span className="sm:hidden">Copy</span>
-        </button>
+        {onPromote ? (
+          <button
+            type="button"
+            className="btn btn-sm btn-outline shrink-0 max-sm:px-2"
+            title="Make a custom layout of its own of this variant, and open it"
+            disabled={saving}
+            onClick={onPromote}
+          >
+            Promote
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-sm btn-outline shrink-0 max-sm:px-2"
+            title="Save a copy of it under a new name, and open the copy"
+            disabled={saving}
+            onClick={onSaveAsCopy}
+            aria-label="Save as copy"
+          >
+            <span className="max-sm:hidden">Save as copy</span>
+            <span className="sm:hidden">Copy</span>
+          </button>
+        )}
         {onSubmit && (
           <button
             type="button"

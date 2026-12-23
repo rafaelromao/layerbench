@@ -208,3 +208,74 @@ describe('The Layout picker', () => {
     expect(optionsOf('Bundled')).toContain('Same (of Qwerty, bbbb)');
   }, 60_000);
 });
+
+describe('Promote', () => {
+  /** The dialog Promote opens for `name`. */
+  const promoting = (name: string) => screen.getByRole('dialog', { name: `Promote ${name}` });
+
+  it('stands in the place of Save as copy while a variant is open, and only then', async () => {
+    const storage = freshStorage();
+    await seedVariant(storage, 'v', { base: 'qwerty', name: 'Looser' });
+    const { user } = await analyze('variant:v', storage);
+    const names = () =>
+      within(bar())
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim());
+    expect(names()[names().indexOf('Save') + 1]).toBe('Promote');
+    expect(names()).not.toContain('Save as copy');
+
+    await user.selectOptions(within(bar()).getByRole('combobox', { name: 'Layout' }), 'qwerty');
+    await waitFor(() => expect(nameField()).toHaveValue('Qwerty'));
+    expect(names()).toContain('Save as copy');
+    expect(names()).not.toContain('Promote');
+  }, 60_000);
+
+  it('makes a custom layout of what the editor shows and opens it, the variant kept as it was saved', async () => {
+    const storage = freshStorage();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    const before = JSON.stringify(await storage.get('variants', 'v'));
+    const { user } = await analyze('variant:v', storage);
+    key('Key LHM: d').focus();
+    await user.keyboard('ç{Enter}');
+    await screen.findByRole('button', { name: keyNamed('Key LHM: ç') });
+
+    await user.click(button('Promote'));
+    const dialog = promoting('Looser');
+    const field = within(dialog).getByLabelText('Name of the custom layout');
+    expect(field).toHaveValue('Looser');
+    expect(within(dialog).getByRole('radio', { name: 'Keep the variant' })).toBeChecked();
+    // A name another custom layout has is refused.
+    await user.clear(field);
+    await user.type(field, 'mine');
+    expect(within(dialog).getByRole('status')).toHaveTextContent(
+      'A custom layout is already called Mine. Type another name.',
+    );
+    expect(within(dialog).getByRole('button', { name: 'Promote' })).toBeDisabled();
+    await user.clear(field);
+    await user.type(field, 'On its own');
+    await user.click(within(dialog).getByRole('button', { name: 'Promote' }));
+
+    await toastShown(/^Saved On its own$/);
+    await waitFor(() => expect(nameField()).toHaveValue('On its own'));
+    expect(await screen.findByRole('button', { name: keyNamed('Key LHM: ç') })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'On its own', selected: true })).toBeInTheDocument();
+    const made = await storage.get('layouts', 'on-its-own');
+    expect(JSON.stringify(made?.doc)).toContain('ç');
+    // It is a layout of its own: nothing in it says it was a variant, or of which layout.
+    expect(JSON.stringify(made?.doc)).not.toMatch(/variant|mine/i);
+    expect(JSON.stringify(await storage.get('variants', 'v'))).toBe(before);
+  }, 60_000);
+
+  it('offers a name no layout has', async () => {
+    const storage = freshStorage();
+    await seed(storage, 'qwerty', 'looser', { name: 'Looser' });
+    await seedVariant(storage, 'v', { base: 'qwerty', name: 'Looser' });
+    const { user } = await analyze('variant:v', storage);
+    await screen.findByRole('option', { name: 'Looser' });
+    await user.click(button('Promote'));
+    expect(within(promoting('Looser')).getByLabelText('Name of the custom layout')).toHaveValue(
+      'Looser 2',
+    );
+  }, 60_000);
+});

@@ -1,5 +1,6 @@
 import { type IndexEntry, nameTaken } from '@layerbench/core';
-import { NameDialog } from '../../components/NameDialog.js';
+import { useId, useState } from 'react';
+import { NameDialog, type TakenLayout } from '../../components/NameDialog.js';
 
 /**
  * New variant: what to call it. What goes into it is what the editor shows, so edits not saved go
@@ -42,5 +43,61 @@ export function NewVariantDialog({
       onSubmit={onSubmit}
       onClose={onClose}
     />
+  );
+}
+
+/**
+ * Promote: what to call the custom layout the variant becomes, and whether the variant stays beside
+ * it. What goes into it is what the editor shows.
+ */
+export function PromoteDialog({
+  variantName,
+  dirty,
+  initialName,
+  taken,
+  onSubmit,
+  onClose,
+}: {
+  variantName: string;
+  dirty: boolean;
+  initialName: string;
+  taken: (name: string) => TakenLayout | null;
+  onSubmit: (name: string, remove: boolean) => void;
+  onClose: () => void;
+}) {
+  const group = useId();
+  const [remove, setRemove] = useState(false);
+  const choice = (label: string, value: boolean) => (
+    <label className="label cursor-pointer justify-start gap-2 py-0.5">
+      <input
+        type="radio"
+        name={group}
+        className="radio radio-sm"
+        checked={remove === value}
+        onChange={() => setRemove(value)}
+      />
+      <span className="label-text text-xs">{label}</span>
+    </label>
+  );
+  return (
+    <NameDialog
+      title={`Promote ${variantName}`}
+      intro={`Makes a custom layout of its own of this variant${
+        dirty ? ', with its unsaved changes' : ''
+      }, and opens it.`}
+      nameLabel="Name of the custom layout"
+      initialName={initialName}
+      submitLabel="Promote"
+      taken={taken}
+      neverOverwrites
+      onSubmit={(name) => onSubmit(name, remove)}
+      onClose={onClose}
+    >
+      <fieldset>
+        <legend className="label-text text-xs">And the variant</legend>
+        {choice('Keep the variant', false)}
+        {choice('Remove the variant', true)}
+      </fieldset>
+    </NameDialog>
   );
 }

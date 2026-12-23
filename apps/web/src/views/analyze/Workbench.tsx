@@ -112,7 +112,7 @@ import { ProposeDialog } from './ProposeDialog.js';
 import { playFrames } from './playback.js';
 import { SubmitDialog } from './SubmitDialog.js';
 import { useShownReport } from './use-shown-report.js';
-import { NewVariantDialog } from './VariantDialogs.js';
+import { NewVariantDialog, PromoteDialog } from './VariantDialogs.js';
 
 /** Built once: a reducer rebuilt on every render would reset the editor's history. */
 const undoableEditReducer = undoable(editReducer);
@@ -656,6 +656,21 @@ export function Workbench({
       base ? (grouped.of.get(base.ref) ?? grouped.alone.filter((v) => v.base === base.ref)) : [],
     [grouped, base],
   );
+  /** `name`, numbered while a layout listed, or one of `others`, goes by it. */
+  const freeLayoutName = (name: string, others: readonly string[] = []) =>
+    freeName(name, [
+      ...BUNDLED_LAYOUTS.map((l) => l.name),
+      ...customLayouts.entries.map((e) => e.name),
+      ...others,
+    ]);
+  /**
+   * The custom layout that has a name a new one is asked under: the one storage just refused it for
+   * (`refused`), even before the list is read again, or another listed.
+   */
+  const takenBy = (refused: TakenLayout | null) => (name: string) =>
+    refused && sameName(refused.name, name)
+      ? refused
+      : nameTaken(customLayouts.entries, name, null);
   const [varying, setVarying] = useState(false);
   const makeVariant = async (name: string) => {
     const made = await session.newVariant({ ...state.layout, name });
@@ -666,6 +681,31 @@ export function Workbench({
     }
     track('layout_saved', { destination: saveDestination(storage) });
     void variants.refresh();
+    toast.info(`Saved ${name}`);
+  };
+
+  // Promote makes a custom layout of the variant as the editor shows it, under a name asked for as
+  // Save as copy asks for one, and opens it.
+  const [promoting, setPromoting] = useState<{ name: string; taken: TakenLayout | null } | null>(
+    null,
+  );
+  const promote = async (name: string) => {
+    const made = await duplicateLayout(
+      { duplicate: session.duplicate },
+      { layout: state.layout, name },
+    );
+    void customLayouts.refresh();
+    if (made.kind === 'name-taken') {
+      setPromoting({ name, taken: made.taken });
+      return;
+    }
+    if (made.kind === 'failed') {
+      track('operation_failed', { operation: 'save', category: 'other' });
+      toast.error(`Promote failed: ${made.error}`);
+      return;
+    }
+    track('layout_created', { template: 'copy' });
+    track('layout_saved', { destination: saveDestination(storage) });
     toast.info(`Saved ${name}`);
   };
 
@@ -1502,6 +1542,11 @@ export function Workbench({
         onCancel={state.dirty && state.saved !== null ? discard : undefined}
         onSubmit={submitted ? () => void submit() : undefined}
         onSaveAsCopy={() => setDuplicating({ name: duplicateNamed ?? copyName, taken: null })}
+        onPromote={
+          session.base === null
+            ? undefined
+            : () => setPromoting({ name: freeLayoutName(state.layout.name), taken: null })
+        }
         onNewVariant={base ? () => setVarying(true) : undefined}
         copiesOnSave={session.storedId === null}
         proposal={proposalUrl ?? undefined}
@@ -1591,12 +1636,7 @@ export function Workbench({
           initialName={duplicating.name}
           submitLabel="Save copy"
           // Two custom layouts never share a name, and a duplicate does not take another's place.
-          // The one storage just refused the name for is taken even before the list is read again.
-          taken={(name) =>
-            duplicating.taken && sameName(duplicating.taken.name, name)
-              ? duplicating.taken
-              : nameTaken(customLayouts.entries, name, null)
-          }
+          taken={takenBy(duplicating.taken)}
           neverOverwrites
           onSubmit={(name) => {
             setDuplicating(null);
@@ -1609,16 +1649,29 @@ export function Workbench({
         />
       )}
 
+      {promoting && (
+        <PromoteDialog
+          variantName={state.layout.name}
+          dirty={state.dirty}
+          initialName={promoting.name}
+          taken={takenBy(promoting.taken)}
+          onSubmit={(name) => {
+            setPromoting(null);
+            void promote(name);
+          }}
+          onClose={() => setPromoting(null)}
+        />
+      )}
+
       {varying && base && (
         <NewVariantDialog
           baseName={base.name}
           layoutName={state.layout.name}
           dirty={state.dirty}
-          initialName={freeName(`${base.name} variant`, [
-            ...BUNDLED_LAYOUTS.map((l) => l.name),
-            ...customLayouts.entries.map((e) => e.name),
-            ...variants.entries.map((e) => e.name),
-          ])}
+          initialName={freeLayoutName(
+            `${base.name} variant`,
+            variants.entries.map((e) => e.name),
+          )}
           siblings={siblings}
           onSubmit={(name) => {
             setVarying(false);
