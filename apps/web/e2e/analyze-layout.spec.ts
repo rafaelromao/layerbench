@@ -27,6 +27,15 @@ function placesInBar(bar: Locator): Promise<{ height: number; at: Record<string,
   });
 }
 
+/** The bar's buttons and its picker, by name, in the order they are read and tabbed. */
+function orderInBar(bar: Locator): Promise<string[]> {
+  return bar.evaluate((el) =>
+    [...el.querySelectorAll('button, select')]
+      .filter((c) => !c.closest('dialog'))
+      .map((c) => c.getAttribute('aria-label') ?? c.textContent?.trim() ?? ''),
+  );
+}
+
 async function openEdit(page: Page): Promise<void> {
   await page.goto(EDIT);
   await expect(page.getByRole('list', { name: 'Summary metrics' })).toBeVisible({
@@ -246,13 +255,7 @@ test("the bar's buttons look alike, none narrower than it is tall", async ({ pag
   expect(icons(own)).toEqual(isMobile ? ['Settings', 'New variant', 'Compare', 'Share link'] : []);
   // In the order they are read and tabbed: Settings with the ways to keep the layout, New variant
   // beside the picker, which lists what it makes.
-  const order = () =>
-    bar.evaluate((el) =>
-      [...el.querySelectorAll('button, select')]
-        .filter((c) => !c.closest('dialog'))
-        .map((c) => c.getAttribute('aria-label') ?? c.textContent?.trim() ?? ''),
-    );
-  expect(await order()).toEqual([
+  expect(await orderInBar(bar)).toEqual([
     'Save',
     'Save as copy',
     'Settings',
@@ -272,7 +275,7 @@ test("the bar's buttons look alike, none narrower than it is tall", async ({ pag
   await page.getByRole('dialog').getByRole('button', { name: 'Create variant' }).click();
   await expect(bar.getByRole('button', { name: 'Promote' })).toBeVisible({ timeout: 20_000 });
   await check('a variant', []);
-  expect(await order()).toEqual([
+  expect(await orderInBar(bar)).toEqual([
     'Save',
     'Promote',
     'Delete variant',
@@ -356,11 +359,14 @@ test("no width draws the bar's controls over each other, however long a name in 
 
     // What the numbers are made with is said between them at a desk, and left out on a phone. The
     // dialog behind Settings has the text's name too, in its list of texts.
-    const said = bar.locator('#analyze-toolbar').getByText(/^my_team_chat_export_2026 · /);
+    const said = bar.getByText(/^my_team_chat_export_2026 · /);
     await expect.soft(said, `${width}px`).toHaveCount(1);
     await expect.soft(said, `${width}px`).toBeVisible({ visible: width >= 640 });
     if (width >= 640) {
       const line = await box(said);
+      // Its long word breaks to fit, rather than be cut off at the side.
+      const cut = await said.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect.soft(cut, `${width}px`).toBeLessThanOrEqual(0);
       expect.soft(line.x, `${width}px`).toBeGreaterThanOrEqual(variant.right);
       expect.soft(line.right, `${width}px`).toBeLessThanOrEqual(compare.x);
     }
@@ -694,6 +700,16 @@ test.describe('on a phone', () => {
     await bar.getByRole('button', { name: 'Save as copy' }).tap();
     await page.getByRole('dialog').getByRole('button', { name: 'Save copy' }).tap();
     await expect(bar.getByRole('button', { name: 'Submit' })).toBeVisible({ timeout: 20_000 });
+    expect(await orderInBar(bar)).toEqual([
+      'Save',
+      'Save as copy',
+      'Submit',
+      'Settings',
+      'Layout',
+      'New variant',
+      'Compare',
+      'Share link',
+    ]);
     for (const width of TOUCH_WIDTHS) {
       await page.setViewportSize({ width, height: 800 });
       await page.evaluate(() => window.scrollTo(0, 0));
