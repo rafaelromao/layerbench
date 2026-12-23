@@ -30,7 +30,8 @@ import {
 } from 'react';
 import { track } from '../../analytics/client.js';
 import { proposeChange } from '../../auth/github-session.js';
-import { communityByNow, useCommunity } from '../../community/community.js';
+import { communityByNow } from '../../community/by-now.js';
+import { useCommunity } from '../../community/community.js';
 import { Board } from '../../components/Board.js';
 import { Collapsible } from '../../components/Collapsible.js';
 import { ErrorAlert } from '../../components/ErrorAlert.js';
@@ -92,13 +93,8 @@ import {
 } from '../../url/params.js';
 import { publishedCatalog } from '../../url/published-catalog.js';
 import { captureShareOffer, type ShareOffer } from '../../url/share-offer.js';
-import {
-  type Base,
-  baseNow,
-  baseToCompare,
-  unlistedName,
-  useGroupedVariants,
-} from '../../variants/base.js';
+import { type Base, baseNow, unlistedName, useGroupedVariants } from '../../variants/base.js';
+import { baseToCompare } from '../../variants/base-by-now.js';
 import { baseRefOf, variantId } from '../../variants/ref.js';
 import { ComboInspector } from '../edit/inspector/ComboInspector.js';
 import { KeyHint, KeyInspector } from '../edit/inspector/KeyInspector.js';

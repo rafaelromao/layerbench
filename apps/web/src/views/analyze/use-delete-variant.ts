@@ -3,7 +3,8 @@ import { useCallback } from 'react';
 import { useCommunity } from '../../community/community.js';
 import { toast } from '../../state/toasts.js';
 import { useCollection, useStorage } from '../../storage/use-storage.js';
-import { type Base, baseNow, listBase } from '../../variants/base.js';
+import { type Base, baseNow } from '../../variants/base.js';
+import { listBase } from '../../variants/base-by-now.js';
 import { deleteVariant } from '../../variants/variants.js';
 
 /**
