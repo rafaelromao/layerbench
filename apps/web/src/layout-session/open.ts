@@ -88,8 +88,9 @@ export interface Carried {
 
 /**
  * The custom layout saved under the id a layout carries whole, or the variant a `variant:<id>`
- * names, if one is there and can be read: the layout is that one, however it differs. Null where the layout has no id, or one that names
- * nothing saved here, or storage cannot be read: a layout of its own.
+ * names, if one is there and can be read: the layout is that one, however it differs. Null where
+ * the layout has no id, or one that names nothing saved here, or storage cannot be read: a layout
+ * of its own.
  */
 export async function readCarried(
   layout: Layout,

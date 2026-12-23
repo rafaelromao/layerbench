@@ -14,10 +14,10 @@ import { deleteVariants } from '../variants/variants.js';
 import type { DuplicateResult, SaveResult } from './session.js';
 
 /**
- * Analyze's Save, Save as copy and Promote, apart from what the page shows of them: each returns what came of
- * it, and Analyze tells it, marks the editor saved and asks again for a name. Save is two steps,
- * with the editor marked saved and the save told between them, before any proposal is followed
- * over the network: `saveLayout`, then `followSave`.
+ * Analyze's Save, Save as copy and Promote, apart from what the page shows of them: each returns
+ * what came of it, and Analyze tells it, marks the editor saved and asks again for a name. Save is
+ * two steps, with the editor marked saved and the save told between them, before any proposal is
+ * followed over the network: `saveLayout`, then `followSave`.
  */
 
 /** The custom layout that already goes by a name. */
