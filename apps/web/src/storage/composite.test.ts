@@ -1604,7 +1604,7 @@ describe('a document with fields it leaves undefined, which no store keeps', () 
   const text = (sample = 'the quick brown fox') =>
     corpusToDoc({ ...customCorpus(sample, { name: 'Notes' }), license: undefined });
 
-  const saved: [Collection, JsonObject][] = [
+  const documents: [Collection, JsonObject][] = [
     ['corpora', text()],
     [
       'layouts',
@@ -1614,7 +1614,7 @@ describe('a document with fields it leaves undefined, which no store keeps', () 
     ['proposals', { name: 'Gust', target: { kind: 'bundled', id: 'gust' }, url: undefined }],
   ];
 
-  it.each(saved)('has no mark left once it is sent, in %s', async (collection, doc) => {
+  it.each(documents)('has no mark left once it is sent, in %s', async (collection, doc) => {
     const marks = memoryMarks();
     const remote = contentRemote();
     await new CompositeStorage(localAdapter(), remote, marks).put(collection, 'mine', doc);
@@ -1623,16 +1623,19 @@ describe('a document with fields it leaves undefined, which no store keeps', () 
     expect(marks.marked(collection)).toEqual([]);
   });
 
-  it.each(saved)('is kept by both stores as the JSON of what was saved, in %s', async (c, doc) => {
-    const local = localAdapter();
-    const remote = contentRemote();
-    await new CompositeStorage(local, remote, memoryMarks()).put(c, 'mine', doc);
+  it.each(documents)(
+    'is kept by both stores as the JSON of what was saved, in %s',
+    async (c, doc) => {
+      const local = localAdapter();
+      const remote = contentRemote();
+      await new CompositeStorage(local, remote, memoryMarks()).put(c, 'mine', doc);
 
-    // A version is the hash of the text a store keeps, so the same one is the same text, byte for byte.
-    const version = await sha1Hex(JSON.stringify(doc));
-    expect((await local.get(c, 'mine'))?.meta.sha).toBe(version);
-    expect((await remote.get(c, 'mine'))?.meta.sha).toBe(version);
-  });
+      // A version is the hash of the JSON a store keeps: the same one is the same JSON, byte for byte.
+      const version = await sha1Hex(JSON.stringify(doc));
+      expect((await local.get(c, 'mine'))?.meta.sha).toBe(version);
+      expect((await remote.get(c, 'mine'))?.meta.sha).toBe(version);
+    },
+  );
 
   it('is not sent again, nor left marked, where the account holds the same', async () => {
     const marks = memoryMarks();
