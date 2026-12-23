@@ -1142,7 +1142,7 @@ export class CompositeStorage implements StorageAdapter, Syncing {
       // What is sent is what the user chose: not an edit made here since they were shown the two.
       if (!sameStored(stored.doc, conflict.mine.doc)) return 'edited';
       if (!this.remote) throw new Error('GitHub is not set up here');
-      const doc = await this.keptAs(conflict, stored.doc);
+      const doc = await this.onLiveBase(collection, stored.doc, conflict.theirs?.doc);
       try {
         const meta = await this.remote.put(collection, id, doc, {
           expectedSha: conflict.theirs?.sha ?? null,
@@ -1163,14 +1163,19 @@ export class CompositeStorage implements StorageAdapter, Syncing {
   }
 
   /**
-   * What keeping this browser's version keeps: itself, but for a variant of a custom layout that is
-   * no more, renamed or deleted by the other browser, which the gists' version says the layout of.
+   * What keeping one version, `kept`, keeps: itself, but for a variant of a custom layout that is no
+   * more, renamed or deleted since: that is of the layout the version let go (`other`) is of.
    */
-  private async keptAs({ collection, theirs }: Conflict, mine: JsonObject): Promise<JsonObject> {
-    if (collection !== 'variants' || !theirs || mine.base === theirs.doc.base) return mine;
-    const own = customId(String(mine.base));
-    if (own === null || this.marks.has('layouts', own)) return mine;
-    return (await this.remote?.get('layouts', own)) ? mine : { ...mine, base: theirs.doc.base };
+  private async onLiveBase(
+    collection: Collection,
+    kept: JsonObject,
+    other: JsonObject | undefined,
+  ): Promise<JsonObject> {
+    if (collection !== 'variants' || !other || kept.base === other.base) return kept;
+    const own = customId(String(kept.base));
+    // One saved here and not sent yet is there too, though the gists lack it.
+    if (own === null || this.marks.has('layouts', own)) return kept;
+    return (await this.remote?.get('layouts', own)) ? kept : { ...kept, base: other.base };
   }
 
   /**
@@ -1191,8 +1196,19 @@ export class CompositeStorage implements StorageAdapter, Syncing {
       // An edit made here since the user was shown the two is not one they chose to throw away.
       const mine = await this.local.get(collection, id);
       if (mine && !sameStored(mine.doc, conflict.mine.doc)) return 'edited';
+      const doc = await this.onLiveBase(collection, seen.doc, mine?.doc);
+      let sha = seen.meta.sha;
+      if (doc !== seen.doc) {
+        try {
+          const opts = { expectedSha: sha, message: `Move ${collection} ${conflict.name}` };
+          ({ sha } = await this.remote.put(collection, id, doc, opts));
+        } catch (e) {
+          if (e instanceof StorageConflictError) return 'changed';
+          throw e;
+        }
+      }
       try {
-        await this.local.put(collection, id, seen.doc, {
+        await this.local.put(collection, id, doc, {
           message: `Keep GitHub's ${collection} ${conflict.name}`,
           // Only over the copy the user was shown, even if one is saved between the look and the write.
           expectedSha: mine?.meta.sha ?? null,
@@ -1201,7 +1217,7 @@ export class CompositeStorage implements StorageAdapter, Syncing {
         if (e instanceof StorageConflictError) return 'edited';
         throw e;
       }
-      await this.settled(collection, id, seen.meta.sha, seen.doc);
+      await this.settled(collection, id, sha, doc);
       return 'kept';
     });
   }

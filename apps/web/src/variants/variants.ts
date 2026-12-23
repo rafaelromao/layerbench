@@ -55,6 +55,10 @@ export async function variantVersion(sha: string, layout: Layout): Promise<strin
   return `${sha}.${await layoutVersion(layout)}`;
 }
 
+/** The two versions one holds, as `variantVersion` writes it. */
+const documentRead = (version: string | null) => version?.split('.')[0];
+const layoutRead = (version: string | null) => version?.split('.')[1];
+
 const layoutVersion = (layout: Layout) => sha1Hex(JSON.stringify(toCanonicalJson(layout)));
 
 /** The variant `id` as storage has it now, or null where it has none that can be read. */
@@ -80,9 +84,8 @@ export async function saveVariant(
   const now = await storedVariant(storage, id);
   const of = now?.base ?? base;
   if (of === null) throw new Error('the layout it is a variant of is not known');
-  const [readAt, readLayout] = version?.split('.') ?? [];
-  const onlyMoved = now !== null && readLayout === (await layoutVersion(now.layout));
-  const basedOn = onlyMoved ? now.sha : readAt;
+  const onlyMoved = now !== null && layoutRead(version) === (await layoutVersion(now.layout));
+  const basedOn = onlyMoved ? now.sha : documentRead(version);
   const doc = variantDoc(id, { base: of, layout });
   const { sha } = await storage.put('variants', id, doc, {
     message: `Save variant ${layout.name}`,
@@ -109,14 +112,36 @@ export async function createVariant(
   return id;
 }
 
-/** Delete the variants `ids`, each by itself: those that could not be, which are as they were. */
+/** What the variant `id` is a variant of by now, as a link names it; null where it cannot be read. */
+export async function storedBase(storage: StorageAdapter, id: string): Promise<string | null> {
+  return (await storedVariant(storage, id))?.base ?? null;
+}
+
+/**
+ * The variants of `base` there are now, and whether those are known to be all: not where the account
+ * could not be listed, which may hold more of them.
+ */
+export async function listVariantsOf(
+  storage: StorageAdapter,
+  base: string,
+): Promise<{ variants: IndexEntry[]; whole: boolean }> {
+  const variants = (await storage.list('variants')).filter((v) => v.base === base);
+  return { variants, whole: syncOf(storage)?.listedWhole('variants') ?? true };
+}
+
+/**
+ * Delete the variants `ids`, each by itself, but for one that is of another layout than `base` by
+ * now, where that is given: those that could not be, which are as they were.
+ */
 export async function deleteVariants(
   storage: StorageAdapter,
   ids: readonly string[],
+  base?: string,
 ): Promise<string[]> {
   const left: string[] = [];
   for (const id of ids) {
     try {
+      if (base !== undefined && (await storage.get('variants', id))?.doc.base !== base) continue;
       await storage.delete('variants', id, { message: 'Delete variant' });
     } catch {
       left.push(id);
@@ -126,24 +151,38 @@ export async function deleteVariants(
 }
 
 /**
+ * Delete the variant `id`, read at `version`, whose layout is kept elsewhere now: not one another tab
+ * saved since, whose edits are nowhere else. Whether it is gone.
+ */
+export async function deleteVariantRead(
+  storage: StorageAdapter,
+  id: string,
+  version: string | null,
+): Promise<boolean> {
+  const now = await storedVariant(storage, id);
+  if (now && layoutRead(version) !== (await layoutVersion(now.layout))) return false;
+  return (await deleteVariants(storage, [id])).length === 0;
+}
+
+/**
  * Make every variant of `from` one of `to`, as when the layout they are of is renamed, or gives way
  * to the one it was proposed to: each is written as it is but for that. Whether every one was: false
- * where one could not be, or where the account could not be listed, which may hold more of them; the
- * layout they were of is not to be deleted then.
+ * where one could not be, or where they are not known to be all; the layout they were of is not to
+ * be deleted then.
  */
 export async function moveVariants(
   storage: StorageAdapter,
   from: string,
   to: string,
 ): Promise<boolean> {
-  let own: IndexEntry[];
+  let own: Awaited<ReturnType<typeof listVariantsOf>>;
   try {
-    own = (await storage.list('variants')).filter((v) => v.base === from);
+    own = await listVariantsOf(storage, from);
   } catch {
     return false;
   }
-  let all = syncOf(storage)?.listedWhole('variants') ?? true;
-  for (const { id, name } of own) {
+  let all = own.whole;
+  for (const { id, name } of own.variants) {
     try {
       const there = await storage.get('variants', id);
       if (there?.doc.base !== from) continue;

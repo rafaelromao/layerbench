@@ -63,9 +63,9 @@ import {
   settingsOf,
   toSearch,
 } from '../url/params.js';
-import { useGroupedVariants, variantName } from '../variants/base.js';
+import { useGroupedVariants, variantCount, variantName } from '../variants/base.js';
 import { variantId } from '../variants/ref.js';
-import { deleteVariants } from '../variants/variants.js';
+import { deleteVariants, listVariantsOf } from '../variants/variants.js';
 import { AnalyzeDestination } from './AnalyzeDestination.js';
 import { ChangeDialog } from './library/ChangeDialog.js';
 import { HeatControls } from './library/HeatControls.js';
@@ -223,9 +223,7 @@ function RankedChoice({
   const base = item.base ?? item;
   return (
     <label className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-      <span className="opacity-70">
-        {variants.length} variant{variants.length === 1 ? '' : 's'}, ranking
-      </span>
+      <span className="opacity-70">{variantCount(variants.length)}, ranking</span>
       <select
         aria-label={`Ranked for ${base.name}`}
         className="select select-xs select-bordered w-auto max-w-full"
@@ -580,7 +578,7 @@ export function LibraryView() {
     for (const list of variantsOf.values()) {
       const ids = list.map((v) => v.id);
       const chosen = rankedVariants.filter((id) => ids.includes(id));
-      if (chosen.length > 1) rankVariant(ids, chosen[chosen.length - 1]);
+      if (chosen.length > 1) rankVariant(ids, rankedOf(list, rankedVariants)?.id ?? null);
     }
   }, [variantsOf, rankedVariants, rankVariant]);
   const { layouts: variantLayouts, unreadable: variantUnreadable } = useLayoutDocs(
@@ -897,28 +895,38 @@ export function LibraryView() {
           : { kind: 'failed', error: 'the layout could not be read' },
     });
 
-  /** Delete a custom layout, and its variants with it: the layout first, so none goes without it. */
+  /**
+   * Delete a custom layout, and its variants with it: the layout first, so none goes without it, and
+   * then those that are of it still. They are read when it is asked for, as this page may have listed
+   * them before another tab renamed it, and nothing is deleted while they are not known to be all.
+   */
   const remove = useCallback(
-    async ({ id, name, variants: its = [] }: Listed) => {
-      const count = its.length === 1 ? 'variant' : 'variants';
-      const what = its.length === 0 ? name : `${name} and its ${its.length} ${count}`;
-      if (!window.confirm(`Delete ${what}?`)) return;
+    async ({ id, name }: Listed) => {
+      const ref = customRef(id);
       try {
+        const its = await listVariantsOf(storage, ref);
+        if (!its.whole) {
+          toast.error(
+            `${name} was not deleted: your GitHub account did not say which variants it has. Try again.`,
+          );
+          return;
+        }
+        const n = its.variants.length;
+        const what = n === 0 ? name : `${name} and its ${variantCount(n)}`;
+        if (!window.confirm(`Delete ${what}?`)) return;
         await storage.delete('layouts', id);
-        const left = await deleteVariants(
-          storage,
-          its.map((v) => v.id),
-        );
+        const ids = its.variants.map((v) => v.id);
+        const left = await deleteVariants(storage, ids, ref);
         if (left.length === 0) toast.info(`Deleted ${what}`);
         else {
-          const names = its.filter((v) => left.includes(v.id)).map((v) => v.name);
+          const names = its.variants.filter((v) => left.includes(v.id)).map((v) => v.name);
           const [noun, are] = left.length === 1 ? ['variant', 'is'] : ['variants', 'are'];
           toast.error(
             `Deleted ${name}, but not its ${noun} ${names.join(', ')}, which ${are} still in the layout lists`,
           );
         }
         custom.refresh();
-        if (its.length > 0) variants.refresh();
+        variants.refresh();
         // A change proposed from it goes with it: no layout saved there later inherits it.
         if (await forgetProposal(storage, id).catch(() => false)) proposals.refresh();
       } catch (e) {

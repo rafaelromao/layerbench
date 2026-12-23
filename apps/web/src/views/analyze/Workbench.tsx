@@ -7,7 +7,6 @@ import {
   type LanguageCoverage,
   languagesToJudge,
   layoutLanguageCoverage,
-  messageOf,
   nameTaken,
   producibleSymbols,
   type RuleItem,
@@ -93,7 +92,7 @@ import {
 } from '../../url/params.js';
 import { publishedCatalog } from '../../url/published-catalog.js';
 import { captureShareOffer, type ShareOffer } from '../../url/share-offer.js';
-import { type Base, baseNow, useGroupedVariants } from '../../variants/base.js';
+import { type Base, baseNow, unlistedName, useGroupedVariants } from '../../variants/base.js';
 import { baseRefOf, variantId } from '../../variants/ref.js';
 import { ComboInspector } from '../edit/inspector/ComboInspector.js';
 import { KeyHint, KeyInspector } from '../edit/inspector/KeyInspector.js';
@@ -118,6 +117,7 @@ import { MissingKeysTray } from './MissingKeysTray.js';
 import { ProposeDialog } from './ProposeDialog.js';
 import { playFrames } from './playback.js';
 import { SubmitDialog } from './SubmitDialog.js';
+import { useDeleteVariant } from './use-delete-variant.js';
 import { useShownReport } from './use-shown-report.js';
 import { NewVariantDialog, PromoteDialog } from './VariantDialogs.js';
 
@@ -655,15 +655,13 @@ export function Workbench({
    * a variant, its own base, by its id where that is not listed. None for a layout stored nowhere.
    */
   const baseRef = baseRefOf(session);
-  const listedBase = useMemo(
-    () => baseRef && baseNow(baseRef, { community, custom: customLayouts.entries }),
-    [baseRef, community, customLayouts.entries],
-  );
   const base = useMemo((): Base | null => {
-    if (listedBase || !baseRef) return listedBase || null;
-    // One not listed goes by the name in hand or, for a variant's, by its reference.
-    return { ref: baseRef, name: session.base === null ? state.layout.name : baseRef };
-  }, [listedBase, baseRef, session.base, state.layout.name]);
+    if (baseRef === null) return null;
+    // One not listed goes by the name in hand or, for a variant's, by its id.
+    const name = session.base === null ? state.layout.name : unlistedName(baseRef);
+    const listed = baseNow(baseRef, { community, custom: customLayouts.entries });
+    return listed ?? { ref: baseRef, name };
+  }, [baseRef, session.base, state.layout.name, community, customLayouts.entries]);
   const grouped = useGroupedVariants(variants.entries, customLayouts.entries);
   /** Its variants, whose names a new one cannot have. */
   const siblings = useMemo(
@@ -710,7 +708,13 @@ export function Workbench({
     if (session.storedId === null) return;
     const made = await promoteVariant(
       { duplicate: session.duplicate, storage },
-      { layout: state.layout, name, storedId: session.storedId, remove },
+      {
+        layout: state.layout,
+        name,
+        storedId: session.storedId,
+        version: session.version,
+        remove,
+      },
     );
     void customLayouts.refresh();
     void variants.refresh();
@@ -732,22 +736,13 @@ export function Workbench({
     } else toast.info(`Saved ${name}`);
   };
 
-  // Delete variant asks first, and opens the layout it was of, or, where that is gone, the Library.
+  // Delete variant opens the layout it was of, or, where that is gone, the Library.
+  const askToDelete = useDeleteVariant();
   const deleteVariant = async (id: string) => {
-    const { name } = state.layout;
-    const stays = listedBase ? ` ${listedBase.name} stays as it is.` : '';
-    if (!window.confirm(`Delete ${name}?${stays}`)) return;
-    const opening = session.opening;
-    try {
-      await storage.delete('variants', id, { message: `Delete variant ${name}` });
-    } catch (e) {
-      toast.error(`Delete failed: ${messageOf(e)}`);
-      return;
-    }
-    void variants.refresh();
-    toast.info(`Deleted ${name}`);
-    if (!session.isCurrentOpening(opening)) return;
-    if (listedBase) await session.open(listedBase.ref);
+    const { opening } = session;
+    const deleted = await askToDelete(id, state.layout.name, session.base);
+    if (!deleted || !session.isCurrentOpening(opening)) return;
+    if (deleted.base) await session.open(deleted.base.ref);
     else navigate({ to: '/library', search: carried() });
   };
 

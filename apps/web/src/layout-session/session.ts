@@ -101,7 +101,13 @@ export type SessionLink = Pick<LinkPort, 'current' | 'write' | 'subscribe'> & Pa
 
 export type SessionState =
   | { status: 'opening'; opening: number }
-  | { status: 'failed'; opening: number; error: string }
+  | {
+      status: 'failed';
+      opening: number;
+      error: string;
+      /** What is stored that would not open, as `storedId` below; null where that is not known. */
+      storedId: string | null;
+    }
   | {
       status: 'open';
       /** Which opening this is: a new one each time a layout is opened, even the same one again. */
@@ -119,6 +125,8 @@ export type SessionState =
        * `variant:<id>` (`storedRef` names either in a link); null for one never saved.
        */
       storedId: string | null;
+      /** The version of what is stored that an edit here is of; null for one never saved. */
+      version: string | null;
       /** For a variant, the layout it is a variant of, as a link names it; null for any other. */
       base: string | null;
       /** The bundled or community layout this is, or a draft of, while it is not saved here. */
@@ -327,6 +335,7 @@ export function createLayoutSession(
       const next = {
         ...state,
         storedId,
+        version: basedOn,
         base,
         source,
         startsUnsaved: opened?.startsUnsaved ?? state.startsUnsaved,
@@ -335,6 +344,7 @@ export function createLayoutSession(
       };
       if (
         next.storedId !== state.storedId ||
+        next.version !== state.version ||
         next.base !== state.base ||
         next.source !== state.source ||
         next.startsUnsaved !== state.startsUnsaved ||
@@ -453,7 +463,8 @@ export function createLayoutSession(
     const result = prepared?.result ?? (await openLayout(ref, ports.storage()));
     if (state.opening !== opening || disposed) return;
     if (!result.ok) {
-      state = { status: 'failed', opening, error: result.error };
+      const variant = variantId(ref) === null ? null : ref;
+      state = { status: 'failed', opening, error: result.error, storedId: variant };
       publish();
       return;
     }
@@ -461,7 +472,7 @@ export function createLayoutSession(
     try {
       compiled = compileLayout(result.layout);
     } catch (e) {
-      state = { status: 'failed', opening, error: messageOf(e) };
+      state = { status: 'failed', opening, error: messageOf(e), storedId: result.storedId };
       publish();
       return;
     }
@@ -489,6 +500,7 @@ export function createLayoutSession(
       compiled,
       startsUnsaved,
       storedId,
+      version: basedOn,
       base,
       source,
       pickedRef: '',

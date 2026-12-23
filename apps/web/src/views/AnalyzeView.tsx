@@ -5,6 +5,7 @@ import { useAnalysisClient } from '../engine/client-context.js';
 import { useLayoutSession } from '../layout-session/use-layout-session.js';
 import { useCarried, useRememberSelection } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
+import { useCollection } from '../storage/use-storage.js';
 import { updateSearch } from '../url/navigate.js';
 import {
   DEFAULT_PARAMS,
@@ -14,6 +15,9 @@ import {
   settingsOf,
   toSearch,
 } from '../url/params.js';
+import type { Base } from '../variants/base.js';
+import { variantId } from '../variants/ref.js';
+import { useDeleteVariant } from './analyze/use-delete-variant.js';
 import { Workbench } from './analyze/Workbench.js';
 import { useAnalysisSettings } from './useAnalysisSettings.js';
 import { useCorporaState } from './useCorpora.js';
@@ -94,9 +98,18 @@ function AnalyzeWorkbench({
         <div role="alert" className="alert alert-error text-sm flex flex-col items-start gap-2">
           <p className="font-semibold">This layout cannot be opened.</p>
           <p className="whitespace-pre-line [overflow-wrap:anywhere]">{session.error}</p>
-          <Link to="/library" search={carried()} className="btn btn-sm">
-            Open another layout
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/library" search={carried()} className="btn btn-sm">
+              Open another layout
+            </Link>
+            <DeleteUnopened
+              storedId={session.storedId}
+              onDeleted={(base) => {
+                if (base) void session.open(base.ref);
+                else navigate({ to: '/library', search: carried() });
+              }}
+            />
+          </div>
         </div>
       ) : (
         <>
@@ -108,6 +121,32 @@ function AnalyzeWorkbench({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * Delete variant for one that will not open, which has no editor to be deleted from: nothing where
+ * what will not open is no variant kept here. A custom layout is deleted from its card in the Library.
+ */
+function DeleteUnopened({
+  storedId,
+  onDeleted,
+}: {
+  storedId: string | null;
+  onDeleted: (base: Base | null) => void;
+}) {
+  const id = storedId === null ? null : variantId(storedId);
+  const variant = useCollection('variants').entries.find((v) => v.id === id);
+  const askToDelete = useDeleteVariant();
+  if (!variant) return null;
+  const remove = async () => {
+    const deleted = await askToDelete(variant.id, variant.name, variant.base ?? null);
+    if (deleted) onDeleted(deleted.base);
+  };
+  return (
+    <button type="button" className="btn btn-sm" onClick={() => void remove()}>
+      Delete variant
+    </button>
   );
 }
 

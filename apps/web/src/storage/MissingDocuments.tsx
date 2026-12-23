@@ -3,6 +3,7 @@ import { messageOf } from '@layerbench/core';
 import { useEffect, useRef, useState } from 'react';
 import { customRef } from '../custom/ref.js';
 import { toast } from '../state/toasts.js';
+import { variantCount } from '../variants/base.js';
 import { deleteMissing, sendMissing, useSync } from './auto-sync.js';
 import { syncOf } from './syncing.js';
 import type { Missing } from './unsynced.js';
@@ -15,9 +16,6 @@ const NOUN: Record<Collection, string> = {
   corpora: 'text',
   proposals: 'proposed change',
 };
-
-/** `1 variant`, `2 variants`. */
-const countOf = (n: number) => `${n} variant${n === 1 ? '' : 's'}`;
 
 /** The collections to list again once `keys` (`collection/id`) are gone. */
 function collectionsOf(keys: readonly string[]): Collection[] {
@@ -75,7 +73,7 @@ function Row({
           <legend className="sr-only">Delete {name}?</legend>
           <p className="min-w-0 flex-1 basis-48 [overflow-wrap:anywhere]">
             Delete <span className="font-semibold">{name}</span>
-            {variants > 0 && ` and its ${countOf(variants)} listed here`} from this browser?{' '}
+            {variants > 0 && ` and its ${variantCount(variants)} listed here`} from this browser?{' '}
             {variants > 0
               ? 'They are not in your GitHub account as last checked, so they will be gone for good.'
               : 'It is not in your GitHub account as last checked, so it will be gone for good.'}
@@ -177,7 +175,7 @@ export function MissingDocuments() {
       const variantsGone = gone.filter((key) => key.startsWith('variants/')).length;
       const its =
         document.collection === 'layouts' && variantsGone > 0
-          ? ` and its ${countOf(variantsGone)}`
+          ? ` and its ${variantCount(variantsGone)}`
           : '';
       toast.info(`Deleted ${document.name}${its} from this browser`);
       refresh(collectionsOf(gone));

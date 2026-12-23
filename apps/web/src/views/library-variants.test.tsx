@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initGitHubSession, useGitHubSession } from '../auth/github-session.js';
 import { useSession } from '../state/session.js';
+import { fakeSync, syncingStorage } from '../test/fake-sync.js';
 import { opened, session } from '../test/layout-session.js';
 import { MemoryStorage } from '../test/memory-storage.js';
 import { qwertyAsWritten } from '../test/qwerty.js';
@@ -99,7 +100,7 @@ describe('The card of a layout with variants', () => {
 });
 
 describe('Choosing which one is ranked', () => {
-  /** Mine and Plain, on Qwerty's letters, and a variant of Mine typed in Dvorak's order. */
+  /** Mine and Plain, on Qwerty's letters, and a variant of Mine typed in Colemak's order. */
   async function mineAndPlain(): Promise<MemoryStorage> {
     const storage = await mineWithTwo();
     await saveOwn(storage, 'plain', 'Plain');
@@ -288,6 +289,39 @@ describe('With a variant ranked, the actions of its card', () => {
 
     await user.click(within(card('Plain')).getByRole('button', { name: 'Delete Plain' }));
     expect(asked).toHaveBeenLastCalledWith('Delete Plain and its 1 variant?');
+  }, 60_000);
+
+  it('Delete goes by the variants there are when it is pressed, and leaves those moved to another layout', async () => {
+    const user = userEvent.setup();
+    const storage = await mineWithTwo();
+    renderRoute(LIBRARY, { storage });
+    await choice('Mine');
+    // Renamed in another tab, which took its variants along: this page has not read the lists again.
+    const { s } = session('custom:mine', { storage });
+    await s.save({ ...(await opened(s)).layout, name: 'Ours' });
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await user.click(within(card('Mine')).getByRole('button', { name: 'Delete Mine' }));
+    await waitFor(() => expect(asked).toHaveBeenLastCalledWith('Delete Mine?'));
+    await toastShown(/^Deleted Mine$/);
+    expect((await storage.list('variants')).map((v) => v.base)).toEqual([
+      'custom:ours',
+      'custom:ours',
+    ]);
+  }, 60_000);
+
+  it('Delete deletes nothing while the account’s variants cannot be listed, and says why', async () => {
+    const user = userEvent.setup();
+    const listedWhole = (collection: string) => collection !== 'variants';
+    const storage = syncingStorage(fakeSync({ listedWhole }));
+    await saveOwn(storage, 'mine', 'Mine');
+    renderRoute(LIBRARY, { storage });
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await user.click(await screen.findByRole('button', { name: 'Delete Mine' }));
+    await toastShown(
+      /^Mine was not deleted: your GitHub account did not say which variants it has/,
+    );
+    expect(asked).not.toHaveBeenCalled();
+    expect(await storage.list('layouts')).toHaveLength(1);
   }, 60_000);
 
   it('Delete says which variants could not be deleted, which are kept', async () => {

@@ -1,4 +1,4 @@
-import { bundledLayout, type Layout } from '@layerbench/core';
+import { bundledLayout, type Layout, toCanonicalJson } from '@layerbench/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +6,7 @@ import { setCommunitySource } from '../community/community.js';
 import { bar, carried, freshStorage, key, seed } from '../test/analyze-editing.js';
 import { branchWith, communityDoc } from '../test/community.js';
 import { keyNamed } from '../test/keys.js';
+import { opened, session } from '../test/layout-session.js';
 import { renderRoute, toastShown } from '../test/render.js';
 import { seedVariant, variantsIn } from '../test/variants.js';
 import { encodeInline } from '../url/inline.js';
@@ -20,6 +21,9 @@ async function analyze(ref: string, storage = freshStorage()) {
   await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
   return { ...route, storage, user: userEvent.setup() };
 }
+
+/** Qwerty as storage keeps it. */
+const qwertyDoc = toCanonicalJson(bundledLayout('qwerty') as Layout);
 
 const nameField = () => within(bar()).getByLabelText('Name');
 const button = (name: string) => within(bar()).getByRole('button', { name });
@@ -205,7 +209,7 @@ describe('The Layout picker', () => {
     await seedVariant(storage, 'v', { base: 'community:gone', name: 'Lost' });
     const { user } = await analyze('qwerty', storage);
     await within(picker()).findByRole('option', { name: 'Lost (of gone)' });
-    expect(optionsOf('Variants without their layout')).toEqual(['Lost (of gone)']);
+    expect(optionsOf('Variants of layouts not listed')).toEqual(['Lost (of gone)']);
     await user.selectOptions(picker(), 'Lost (of gone)');
     await waitFor(() => expect(nameField()).toHaveValue('Lost'));
   }, 60_000);
@@ -355,6 +359,62 @@ describe('Delete variant', () => {
     expect(await variantsIn(storage)).toEqual([]);
   }, 60_000);
 
+  it('opens the layout it is of by now, renamed in another tab since', async () => {
+    const storage = freshStorage();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    const { user } = await analyze('variant:v', storage);
+    const { s } = session('custom:mine', { storage });
+    await s.save({ ...(await opened(s)).layout, name: 'Ours' });
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await user.click(button('Delete variant'));
+    await waitFor(() =>
+      expect(asked).toHaveBeenLastCalledWith('Delete Looser? Ours stays as it is.'),
+    );
+    await waitFor(() => expect(nameField()).toHaveValue('Ours'));
+    expect(await variantsIn(storage)).toEqual([]);
+  }, 60_000);
+
+  it.each([
+    ['is no layout', { base: 'qwerty', layout: { name: 'Broken' } }],
+    [
+      'will not compile',
+      {
+        base: 'qwerty',
+        layout: { ...qwertyDoc, name: 'Broken', geometry: { preset: 'no-such-board' } },
+      },
+    ],
+  ])(
+    'is offered for one that %s too, which will not open',
+    async (_why, doc) => {
+      const storage = freshStorage();
+      await storage.put('variants', 'v', doc);
+      renderRoute('/analyze?layout=variant%3Av&sample=1000', { storage });
+      expect(await screen.findByText('This layout cannot be opened.')).toBeInTheDocument();
+      const asked = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      await userEvent.click(await screen.findByRole('button', { name: 'Delete variant' }));
+      await waitFor(() =>
+        expect(asked).toHaveBeenLastCalledWith('Delete Broken? Qwerty stays as it is.'),
+      );
+      await toastShown(/^Deleted Broken$/);
+      expect(await storage.list('variants')).toEqual([]);
+      await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+      await waitFor(() => expect(nameField()).toHaveValue('Qwerty'), { timeout: 25_000 });
+    },
+    60_000,
+  );
+
+  it('is not offered for a variant that is not here, nor for any other layout that will not open', async () => {
+    const { push } = renderRoute('/analyze?layout=variant%3Agone&sample=1000', {
+      storage: freshStorage(),
+    });
+    expect(await screen.findByText('variant gone is not saved here')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete variant' })).toBeNull();
+    push('/analyze?layout=custom%3Agone&sample=1000');
+    expect(await screen.findByText('layout gone is not saved here')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete variant' })).toBeNull();
+  }, 60_000);
+
   it('stays on it, saying why, where it cannot be deleted', async () => {
     const storage = freshStorage();
     await seedVariant(storage, 'v', { base: 'qwerty', name: 'Looser' });
@@ -408,6 +468,10 @@ describe('A variant of a layout the Library has changed', () => {
       await within(picker()).findByRole('option', { name: 'Lost (of gone)' }),
     );
     await waitFor(() => expect(nameField()).toHaveValue('Lost'));
+    await user.click(button('New variant'));
+    const another = screen.getByRole('dialog', { name: 'New variant of gone' });
+    expect(within(another).getByLabelText('Name of the variant')).toHaveValue('gone variant');
+    await user.click(within(another).getByRole('button', { name: 'Cancel' }));
     await user.click(button('Promote'));
     const dialog = screen.getByRole('dialog', { name: 'Promote Lost' });
     await user.click(within(dialog).getByRole('radio', { name: 'Remove the variant' }));

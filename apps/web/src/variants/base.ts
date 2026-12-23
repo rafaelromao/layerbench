@@ -58,8 +58,20 @@ export function groupVariants(variants: readonly IndexEntry[], layouts: Layouts)
   return { of, alone };
 }
 
-const byName = (a: IndexEntry, b: IndexEntry) =>
-  a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) || a.id.localeCompare(b.id);
+/** The order the pickers list layouts and variants in: by name, then by id. */
+export const byName = (a: Named, b: Named) =>
+  a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) ||
+  (a.id ?? '').localeCompare(b.id ?? '');
+
+/** What to call a variant's base that is not listed: its id, all that is known of it. */
+export function unlistedName(ref: string): string {
+  return customId(ref) ?? communityId(ref) ?? ref;
+}
+
+/** `1 variant`, `2 variants`. */
+export function variantCount(n: number): string {
+  return `${n} variant${n === 1 ? '' : 's'}`;
+}
 
 /**
  * What a list calls a variant: its own name first, which a narrow field has room for, and the name of
@@ -71,8 +83,7 @@ export function variantLabel(
   baseName: string | null,
   siblings: readonly IndexEntry[],
 ): string {
-  const ref = variant.base ?? '';
-  const of = baseName ?? customId(ref) ?? communityId(ref) ?? ref;
+  const of = baseName ?? unlistedName(variant.base ?? '');
   const mark = twinMark(variant, siblings);
   return `${variant.name} (of ${of}${mark ? `, ${mark}` : ''})`;
 }

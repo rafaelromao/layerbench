@@ -10,7 +10,7 @@ import {
 } from '../proposals/proposals.js';
 import { syncOf } from '../storage/syncing.js';
 import { variantId } from '../variants/ref.js';
-import { deleteVariants } from '../variants/variants.js';
+import { deleteVariantRead } from '../variants/variants.js';
 import type { DuplicateResult, SaveResult } from './session.js';
 
 /**
@@ -156,6 +156,7 @@ export type PromoteOutcome =
  * Make a custom layout, under `name`, of the variant open, which the session then opens in its
  * place, and, where asked, remove the variant (`storedId`), but only once the custom layout is
  * stored: signed in, not while the account lacks it, as a renamed layout's old copy stays until then.
+ * Nor is a variant that another tab saved since, whose edits the custom layout has not.
  */
 export async function promoteVariant(
   ports: { duplicate: (layout: Layout) => Promise<DuplicateResult>; storage: StorageAdapter },
@@ -163,8 +164,16 @@ export async function promoteVariant(
     layout,
     name,
     storedId,
+    version,
     remove,
-  }: { layout: Layout; name: string; storedId: string; remove: boolean },
+  }: {
+    layout: Layout;
+    name: string;
+    storedId: string;
+    /** The version of the variant the editor has, which the custom layout is made of. */
+    version: string | null;
+    remove: boolean;
+  },
 ): Promise<PromoteOutcome> {
   const { storage } = ports;
   const result = await ports.duplicate({ ...layout, name });
@@ -173,6 +182,6 @@ export async function promoteVariant(
   if (!remove || variant === null) return { kind: 'saved', variant: 'kept' };
   if (syncOf(storage)?.unsentToAccount('layouts', result.id))
     return { kind: 'saved', variant: 'left' };
-  const left = await deleteVariants(storage, [variant]);
-  return { kind: 'saved', variant: left.length === 0 ? 'removed' : 'left' };
+  const gone = await deleteVariantRead(storage, variant, version);
+  return { kind: 'saved', variant: gone ? 'removed' : 'left' };
 }

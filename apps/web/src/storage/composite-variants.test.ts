@@ -178,6 +178,26 @@ describe('A variant whose layout changed in one browser while another edited it'
     expect(await phone.storage.keepMine(own[0])).toBe('kept');
     expect(await variantsIn(account)).toEqual([{ name: 'Looser', base: 'custom:ours' }]);
   });
+
+  it('keeps the account’s edit on the layout that is there with Keep theirs, where it was moved here', async () => {
+    const { account, laptop, phone, id } = await shared();
+    await account.put('layouts', 'mine', { ...qwerty, id: 'mine', name: 'Mine' });
+    await (await editing(phone.storage, id))(phone.offline, 'phone');
+    await (await editing(laptop.storage, id))(laptop.storage, 'laptop');
+    // Renamed on the phone while its edit of the variant waits: the account's is still of Mine.
+    await phone.storage.put('layouts', 'ours', { ...qwerty, id: 'ours', name: 'Ours' });
+    await moveVariants(phone.storage, 'custom:mine', 'custom:ours');
+    await phone.storage.delete('layouts', 'mine');
+
+    const { conflicts } = await phone.storage.copyUp();
+    expect(conflicts).toHaveLength(1);
+    expect(await phone.storage.keepTheirs(conflicts[0])).toBe('kept');
+    for (const store of [account, phone.local]) {
+      expect(await described(store, id)).toBe('laptop');
+      expect(await variantsIn(store)).toEqual([{ name: 'Looser', base: 'custom:ours' }]);
+    }
+    expect(phone.marks.has('variants', id)).toBe(false);
+  });
 });
 
 describe('The variants the account lacks', () => {

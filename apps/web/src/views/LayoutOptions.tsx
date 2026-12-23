@@ -3,12 +3,8 @@ import { Fragment, type ReactNode, useEffect } from 'react';
 import { readCommunityOnce, useCommunity } from '../community/community.js';
 import { communityRef } from '../community/ref.js';
 import { customRef } from '../custom/ref.js';
-import { useGroupedVariants, variantLabel } from '../variants/base.js';
+import { byName, useGroupedVariants, variantLabel } from '../variants/base.js';
 import { variantRef } from '../variants/ref.js';
-
-const byName = (a: { name: string; id?: string }, b: { name: string; id?: string }) =>
-  a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) ||
-  (a.id ?? '').localeCompare(b.id ?? '');
 
 /** The bundled layouts in the order a picker lists them: by name. */
 const BUNDLED_BY_NAME = [...BUNDLED_LAYOUTS].sort((a, b) =>
@@ -17,7 +13,7 @@ const BUNDLED_BY_NAME = [...BUNDLED_LAYOUTS].sort((a, b) =>
 
 /**
  * The options of a layout picker: the bundled layouts, the community ones, then the custom ones,
- * each group by name, with the variants of each right after it; those of a layout that is not there,
+ * each group by name, with the variants of each right after it; those of a layout that is not listed,
  * in a group of their own; and the layout the link names when it is none of these (one carried
  * inline, or not stored).
  */
@@ -92,7 +88,7 @@ export function LayoutOptions({
         </optgroup>
       )}
       {alone.length > 0 && (
-        <optgroup label="Variants without their layout">{options(alone, null)}</optgroup>
+        <optgroup label="Variants of layouts not listed">{options(alone, null)}</optgroup>
       )}
       {!listed && <option value={current}>{currentName}</option>}
     </>
