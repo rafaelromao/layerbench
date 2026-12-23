@@ -1,9 +1,14 @@
+import type { StorageAdapter } from '@layerbench/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
-import { carried, freshStorage } from '../test/analyze-editing.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setCommunitySource } from '../community/community.js';
+import { bar, carried, freshStorage, key, seed } from '../test/analyze-editing.js';
+import { branchWith, communityDoc } from '../test/community.js';
+import { opened, session } from '../test/layout-session.js';
 import { renderRoute } from '../test/render.js';
 import { seedVariant } from '../test/variants.js';
+import { moveVariants } from '../variants/variants.js';
 
 const side = (which: 'A' | 'B') => screen.getByRole('combobox', { name: `Layout ${which}` });
 
@@ -43,4 +48,157 @@ describe('Variants in Compare', () => {
     push(`/compare?layout=${encodeURIComponent(ref)}&b=qwerty&sample=1000`);
     await waitFor(() => expect(side('A')).toHaveValue('variant:v'), { timeout: 25_000 });
   }, 60_000);
+});
+
+describe('Compare on a variant in Analyze', () => {
+  /** Analyze on `ref`, in `storage`, once its first analysis is in. */
+  async function analyze(ref: string, storage: StorageAdapter, historyEntries?: string[]) {
+    const route = renderRoute(
+      `/analyze?layout=${encodeURIComponent(ref)}&corpus=en-general&sample=1000`,
+      { storage, ...(historyEntries && { historyEntries }) },
+    );
+    await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
+    return { ...route, user: userEvent.setup() };
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  const compare = () => within(bar()).getByRole('button', { name: 'Compare' });
+  /** Compare open, once both of its layouts are: what each side is picked as. */
+  async function compared(): Promise<{ a: string; b: string }> {
+    for (const of of ['A', 'B'])
+      await screen.findByRole('group', { name: `Layers of ${of}` }, { timeout: 25_000 });
+    const picked = (which: 'A' | 'B') => (side(which) as HTMLSelectElement).value;
+    return { a: picked('A'), b: picked('B') };
+  }
+
+  it('opens it beside its base', async () => {
+    const storage = freshStorage();
+    await seedVariant(storage, 'v', { base: 'colemak', name: 'Looser', from: 'colemak' });
+    const { user } = await analyze('variant:v', storage);
+    await user.click(compare());
+    expect(await compared()).toEqual({ a: 'variant:v', b: 'colemak' });
+  }, 60_000);
+
+  it('opens it as edited beside its base as saved', async () => {
+    const storage = freshStorage();
+    await seed(storage, 'colemak', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    const { user, currentSearch } = await analyze('variant:v', storage);
+    key('Key LHM: d').focus();
+    await user.keyboard('ç{Enter}');
+    await screen.findByText('unsaved');
+    await user.click(compare());
+    expect((await compared()).b).toBe('custom:mine');
+    const edited = await carried(currentSearch());
+    expect(edited?.id).toBe('variant:v');
+    expect(JSON.stringify(edited)).toContain('ç');
+  }, 60_000);
+
+  it('opens it beside the layout it is of by now, renamed in another tab since', async () => {
+    const storage = freshStorage();
+    await seed(storage, 'colemak', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    const { user } = await analyze('variant:v', storage);
+    const { s } = session('custom:mine', { storage });
+    await s.save({ ...(await opened(s)).layout, name: 'Ours' });
+    await user.click(compare());
+    expect(await compared()).toEqual({ a: 'variant:v', b: 'custom:ours' });
+    expect(screen.queryByRole('alert')).toBeNull();
+  }, 60_000);
+
+  it('opens it beside the community layout its base was proposed as, merged since', async () => {
+    // The community has it only once Analyze has read the list: Compare must have it read again.
+    setCommunitySource(branchWith());
+    const storage = freshStorage();
+    await seed(storage, 'colemak', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    const { user } = await analyze('variant:v', storage);
+    setCommunitySource(branchWith(communityDoc('breeze', 'Breeze')));
+    await moveVariants(storage, 'custom:mine', 'community:breeze');
+    await storage.delete('layouts', 'mine');
+    await user.click(compare());
+    expect(await compared()).toEqual({ a: 'variant:v', b: 'community:breeze' });
+  }, 60_000);
+
+  it.each([
+    ['a community layout', 'community:breeze', 'community:breeze'],
+    ['a community layout that comes with the app now', 'community:colemak', 'colemak'],
+  ])(
+    'opens one of %s beside it, waiting for no list of what is stored',
+    async (_of, base, b) => {
+      setCommunitySource(branchWith(communityDoc('breeze', 'Breeze')));
+      const storage = freshStorage();
+      await seedVariant(storage, 'v', { base, name: 'Looser' });
+      const { user, currentSearch, currentPath } = await analyze('variant:v', storage);
+      const list = vi.spyOn(storage, 'list').mockReturnValue(new Promise(() => {}));
+      await user.click(compare());
+      await waitFor(() => expect(currentPath()).toBe('/compare'));
+      expect(new URLSearchParams(currentSearch()).get('b')).toBe(b);
+      list.mockRestore();
+    },
+    60_000,
+  );
+
+  it('opens it beside Qwerty where its base is gone from the Library', async () => {
+    setCommunitySource(branchWith());
+    const storage = freshStorage();
+    await seedVariant(storage, 'v', { base: 'community:gone', name: 'Lost', from: 'colemak' });
+    const { user } = await analyze('variant:v', storage);
+    await user.click(compare());
+    expect(await compared()).toEqual({ a: 'variant:v', b: 'qwerty' });
+    expect(screen.queryByRole('alert')).toBeNull();
+  }, 60_000);
+
+  it('opens it beside Qwerty where its base was deleted since, and it with that', async () => {
+    const storage = freshStorage();
+    await seed(storage, 'colemak', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Lost', from: 'colemak' });
+    const { user, currentSearch } = await analyze('variant:v', storage);
+    await storage.delete('variants', 'v');
+    await storage.delete('layouts', 'mine');
+    await user.click(compare());
+    expect((await compared()).b).toBe('qwerty');
+    expect((await carried(currentSearch()))?.name).toBe('Lost');
+    expect(screen.queryByRole('alert')).toBeNull();
+  }, 60_000);
+
+  it('opens nothing where Back was pressed while its base was looked up', async () => {
+    const storage = freshStorage();
+    await seed(storage, 'colemak', 'mine', { name: 'Mine' });
+    await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+    const on = (ref: string) => `/analyze?layout=${ref}&corpus=en-general&sample=1000`;
+    const { user, back, currentPath, currentSearch } = await analyze('variant:v', storage, [
+      on('dvorak'),
+      on('variant%3Av'),
+    ]);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const listed = storage.list.bind(storage);
+    const list = vi.spyOn(storage, 'list').mockImplementation(async (collection) => {
+      await held;
+      return listed(collection);
+    });
+    await user.click(compare());
+    expect(list).toHaveBeenCalled();
+    back();
+    await waitFor(() => expect(new URLSearchParams(currentSearch()).get('layout')).toBe('dvorak'));
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(currentPath()).toBe('/analyze');
+  }, 60_000);
+
+  it.each(['colemak', 'custom:mine'])(
+    'still opens %s, which is no variant, beside Qwerty',
+    async (ref) => {
+      const storage = freshStorage();
+      await seed(storage, 'colemak', 'mine', { name: 'Mine' });
+      await seedVariant(storage, 'v', { base: ref, name: 'Looser' });
+      const { user } = await analyze(ref, storage);
+      await user.click(compare());
+      expect(await compared()).toEqual({ a: ref, b: 'qwerty' });
+    },
+    60_000,
+  );
 });

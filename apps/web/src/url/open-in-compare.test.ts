@@ -24,6 +24,7 @@ const handoff = (
       layer: 0,
       dirty: false,
       storedId: 'mine',
+      base: null,
       origin: ORIGIN,
       ...over,
     },
@@ -50,6 +51,39 @@ describe('openInCompare', () => {
       },
     });
   });
+
+  it.each([
+    ['its link', {}, { kind: 'open', search: { layout: 'custom:mine' } }],
+    [
+      'what it is stored as, its link too long',
+      { ref: LONG_REF, storedId: 'variant:v' },
+      { kind: 'local', search: { layout: 'variant:v' }, tooLarge: false },
+    ],
+    [
+      'what it is stored as, too large to carry',
+      { ref: 'inline:whole', storedId: 'variant:v', tooLarge: true },
+      { kind: 'local', search: { layout: 'variant:v' }, tooLarge: true },
+    ],
+    [
+      'the draft kept in this tab',
+      { ref: LONG_REF, storedId: 'variant:v', dirty: true },
+      { kind: 'local', search: { layout: 'local-draft:kept' }, tooLarge: false },
+    ],
+  ])(
+    'opens a variant beside its base, by %s, the layer on show Layout A’s alone',
+    (_by, over, to) => {
+      expect(handoff({ ...over, base: 'custom:theirs', layer: 2 })).toEqual({
+        ...to,
+        search: {
+          ...to.search,
+          corpus: 'en-general',
+          heat: 'effort',
+          b: 'custom:theirs',
+          layerA: '2',
+        },
+      });
+    },
+  );
 
   it('opens a clean custom layout by its id on this device, when its link is too long', () => {
     const localSnapshot = vi.fn(() => 'local-draft:kept');
