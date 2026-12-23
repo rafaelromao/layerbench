@@ -97,11 +97,11 @@ layouts, **Library** lists it on its base's card and nowhere else, and nothing y
 submit or propose of the base says it has any. Any layout can have variants: one that comes with the
 app, a community layout or one of yours.
 
-**New variant**, at the end of **Save**'s row in **Analyze** (a **＋** on a phone), asks what to call it,
-offering the layout's name with *variant* after it, numbered if that is taken, and keeps the layout as
-the editor shows it, unsaved edits included. The variant opens; the base stays as it was last saved.
-On a variant, **New variant** makes another of the same base. A layout a link brought here has to be
-saved before it can have variants.
+**New variant**, beside the picker in **Analyze** (a **＋** on a phone), asks what to call it,
+offering the layout's name with *variant* after it, numbered if that is taken, and keeps the layout
+as the editor shows it, unsaved edits included. The variant opens; the base stays as it was last
+saved. On a variant, **New variant** makes another of the same base. A layout a link brought here
+has to be saved before it can have variants.
 
 **Layout**, in **Analyze**, and both of **Compare**'s pickers list the variants of each layout after
 it, as *Looser (of Qwerty)*. A variant is edited like any layout, with **Undo**, **Cancel** and
@@ -612,8 +612,8 @@ picture about as high as one layout's. It also holds:
   its band's name after a dot coloured by how the band rates it, so colour is never the only way to
   read it. A metric the rule set does not have is left out, as on the page; in **Compare** each
   layout has its own table.
-- **What the numbers were made on.** The text, the rule set and the switches, as the line beside
-  **Settings** says them, so a picture of one text is not read as a picture of another.
+- **What the numbers were made on.** The text, the rule set and the switches, as the line in the bar
+  at the top says them, so a picture of one text is not read as a picture of another.
 - **A link, if you choose one.** The footer names LayerBench and, when you tick **Print the link to
   this view**, the address of the view the image was made from, in the preview and in every
   downloaded or copied picture. It is one of the links **Share link** gives for that view

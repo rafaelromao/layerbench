@@ -128,12 +128,13 @@ export function LayoutBar({
       className="lb-editor-bar card bg-base-100 border border-base-300 gap-1 sm:gap-3 px-2 sm:px-3 py-2"
       aria-label="Layout"
     >
-      {/* The name and the ways to keep it, and what comes with an edit takes room from the name,
-          never moving a button. On a phone the unsaved badge is a dot and Save as copy says Copy. A
-          layout that comes with the app has its buttons beside its name but on the narrowest phone;
-          a custom layout has Submit too, and a variant Promote and Delete, so theirs take a line of
-          their own under the name, edited or not, on a phone upright, where they share it out, or on
-          its side: buttons sized for a finger leave no room there for what an edit brings. */}
+      {/* The name, the ways to keep it and Settings, and what comes with an edit takes room from the
+          name, never moving a button. On a phone the unsaved badge is a dot and Save as copy says
+          Copy. A layout that comes with the app has its buttons beside its name but on the narrowest
+          phone; a custom layout has Submit too, and a variant Promote and Delete, so theirs take a
+          line of their own under the name, edited or not, on a phone upright, where they share it
+          out, or on its side: buttons sized for a finger leave no room there for what an edit
+          brings. */}
       <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
         <div className={`flex flex-1 items-center gap-1 sm:gap-2 ${nameLine}`}>
           <TextField
@@ -224,20 +225,67 @@ export function LayoutBar({
             <span className="sm:hidden">Delete</span>
           </button>
         )}
-        {/* Another way to keep it, beside it rather than over it. Last, so on a phone its square is
-            over the ones of the row below. */}
-        {onNewVariant && (
-          <button
-            type="button"
-            className={BAR_ICON_BUTTON}
-            aria-label="New variant"
-            title="Keep this layout as it is now as a variant, beside the layout itself, and open it"
-            disabled={saving}
-            onClick={onNewVariant}
-          >
-            <IconOrWords icon={<path d="M12 5v14M5 12h14" />}>New variant</IconOrWords>
-          </button>
-        )}
+        {/* Last, so on a phone its square is over the ones of the row below. */}
+        <SettingsDialog bar={BAR_SETTINGS}>
+          <fieldset className="grid gap-2">
+            <legend className="float-left col-span-full text-xs font-semibold">This layout</legend>
+            <div className="form-control min-w-0 sm:max-w-xs">
+              <span className="label-text text-xs" aria-hidden="true">
+                Author
+              </span>
+              <TextField
+                label="Author"
+                value={layout.author ?? ''}
+                mono={false}
+                className="w-full"
+                onCommit={(author) => onMeta({ author })}
+              />
+            </div>
+            <div className="form-control min-w-0">
+              <span className="label-text text-xs" aria-hidden="true">
+                Description
+              </span>
+              <TextAreaField
+                label="Description"
+                value={layout.description ?? ''}
+                className="w-full"
+                onCommit={(description) => onMeta({ description })}
+              />
+            </div>
+            {/* A layout opened anew is a Workbench, and so a Link field, of its own. */}
+            <LinkField link={layout.link ?? ''} onChange={(link) => onMeta({ link })} />
+            <LanguagesField
+              layout={layout}
+              languages={layout.languages ?? []}
+              onChange={(languages) => onMeta({ languages })}
+              onMeasure={onMeasureLanguages}
+            />
+          </fieldset>
+          <h3 className="text-xs font-semibold">What the numbers are made with</h3>
+          <div className="lb-toolbar flex flex-row flex-wrap items-end gap-3">
+            <SettingsFields
+              params={params}
+              onChange={onParams}
+              corpora={corpora}
+              verb="Analyze"
+              afterCounts={
+                <SampleSelect value={params.sample} onChange={(sample) => onParams({ sample })} />
+              }
+              afterSwitches={
+                showCombos && (
+                  <SwitchGroup legend="On the board">
+                    <Switch
+                      label="Combos"
+                      title="Draw the combos that type on the board"
+                      checked={showCombos.on}
+                      onChange={showCombos.onChange}
+                    />
+                  </SwitchGroup>
+                )
+              }
+            />
+          </div>
+        </SettingsDialog>
       </div>
       {/* Where what was just saved is: kept in this browser only, or not sent for a reason. */}
       <SyncNote />
@@ -265,73 +313,23 @@ export function LayoutBar({
           </select>
         </label>
         <div className="flex shrink-0 items-center gap-1 max-sm:ml-auto sm:min-w-min sm:flex-1 sm:gap-2">
-          <div className="sm:min-w-min sm:flex-1">
-            <SettingsDialog summary={settingsSummary(settings, corpora)} bar={BAR_SETTINGS}>
-              <fieldset className="grid gap-2">
-                <legend className="float-left col-span-full text-xs font-semibold">
-                  This layout
-                </legend>
-                <div className="form-control min-w-0 sm:max-w-xs">
-                  <span className="label-text text-xs" aria-hidden="true">
-                    Author
-                  </span>
-                  <TextField
-                    label="Author"
-                    value={layout.author ?? ''}
-                    mono={false}
-                    className="w-full"
-                    onCommit={(author) => onMeta({ author })}
-                  />
-                </div>
-                <div className="form-control min-w-0">
-                  <span className="label-text text-xs" aria-hidden="true">
-                    Description
-                  </span>
-                  <TextAreaField
-                    label="Description"
-                    value={layout.description ?? ''}
-                    className="w-full"
-                    onCommit={(description) => onMeta({ description })}
-                  />
-                </div>
-                {/* A layout opened anew is a Workbench, and so a Link field, of its own. */}
-                <LinkField link={layout.link ?? ''} onChange={(link) => onMeta({ link })} />
-                <LanguagesField
-                  layout={layout}
-                  languages={layout.languages ?? []}
-                  onChange={(languages) => onMeta({ languages })}
-                  onMeasure={onMeasureLanguages}
-                />
-              </fieldset>
-              <h3 className="text-xs font-semibold">What the numbers are made with</h3>
-              <div className="lb-toolbar flex flex-row flex-wrap items-end gap-3">
-                <SettingsFields
-                  params={params}
-                  onChange={onParams}
-                  corpora={corpora}
-                  verb="Analyze"
-                  afterCounts={
-                    <SampleSelect
-                      value={params.sample}
-                      onChange={(sample) => onParams({ sample })}
-                    />
-                  }
-                  afterSwitches={
-                    showCombos && (
-                      <SwitchGroup legend="On the board">
-                        <Switch
-                          label="Combos"
-                          title="Draw the combos that type on the board"
-                          checked={showCombos.on}
-                          onChange={showCombos.onChange}
-                        />
-                      </SwitchGroup>
-                    )
-                  }
-                />
-              </div>
-            </SettingsDialog>
-          </div>
+          {/* Beside the picker, which lists what it makes. */}
+          {onNewVariant && (
+            <button
+              type="button"
+              className={BAR_ICON_BUTTON}
+              aria-label="New variant"
+              title="Keep this layout as it is now as a variant, beside the layout itself, and open it"
+              disabled={saving}
+              onClick={onNewVariant}
+            >
+              <IconOrWords icon={<path d="M12 5v14M5 12h14" />}>New variant</IconOrWords>
+            </button>
+          )}
+          {/* What Settings chose, which has no room beside it in the row above. Not on a phone. */}
+          <span className="text-xs opacity-70 min-w-16 wrap-anywhere line-clamp-2 max-sm:hidden sm:flex-1">
+            {settingsSummary(settings, corpora)}
+          </span>
           <button
             type="button"
             className={BAR_ICON_BUTTON}

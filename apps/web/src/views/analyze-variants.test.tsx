@@ -122,6 +122,18 @@ describe('New variant', () => {
     await analyze(inlineRef(blob));
     expect(nameField()).toHaveValue('Someone’s');
     expect(within(bar()).queryByRole('button', { name: 'New variant' })).toBeNull();
+    // The rest of the bar is as on any layout, Settings still after the ways to keep it.
+    const controls = [...bar().querySelectorAll('button, select')].filter(
+      (it) => !it.closest('dialog'),
+    );
+    expect(controls.map((it) => it.getAttribute('aria-label') ?? it.textContent)).toEqual([
+      'Save',
+      'Save as copy',
+      'Settings',
+      'Layout',
+      'Compare',
+      'Share link',
+    ]);
   }, 60_000);
 });
 
