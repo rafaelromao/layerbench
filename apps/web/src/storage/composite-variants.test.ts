@@ -1,9 +1,9 @@
 import { bundledLayout, type Layout, type StorageAdapter } from '@layerbench/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { openLayout } from '../layout-session/open.js';
 import { twoBrowsers } from '../test/two-browsers.js';
 import { variantsIn } from '../test/variants.js';
-import { createVariant, moveVariants, saveVariant } from '../variants/variants.js';
+import { createVariant, deleteVariants, moveVariants, saveVariant } from '../variants/variants.js';
 
 const qwerty = bundledLayout('qwerty') as Layout;
 
@@ -79,6 +79,20 @@ describe('A variant in two browsers of one account', () => {
     expect(await described(account, id)).toBe('laptop');
     expect(await phone.storage.keepMine(conflicts[0])).toBe('kept');
     expect(await described(account, id)).toBe('phone');
+  });
+
+  it('is not deleted with its layout where the other saves it once it was weighed', async () => {
+    const { account, laptop, phone, id } = await shared();
+    const listed = await phone.storage.list('variants');
+    const save = await editing(laptop.storage, id);
+    const list = phone.storage.list.bind(phone.storage);
+    vi.spyOn(phone.storage, 'list').mockImplementationOnce(async (collection) => {
+      const rows = await list(collection);
+      await save(laptop.storage, 'edited');
+      return rows;
+    });
+    expect(await deleteVariants(phone.storage, listed, 'custom:mine')).toEqual(listed);
+    expect(await described(account, id)).toBe('edited');
   });
 
   it('is asked about where one deleted it and the other edited it', async () => {

@@ -127,9 +127,10 @@ export async function listVariantsOf(
 
 /**
  * Delete `variants`, as they were listed, each by itself, but for those of another layout than `base`
- * by now: those that could not be, or were saved since, which are as they were. They are listed again
- * and not read, as with one read the account's version is the one this browser holds, and a save
- * another browser made is then deleted unseen (`CompositeStorage.delete`).
+ * by now: those that could not be, or were saved since, which are as they were. Each is read first,
+ * as this browser may last have held an older version than the one listed, for which storage refuses
+ * to delete it; and only then are they listed again. A save made before that listing shows in it, and
+ * one made after is refused by storage: neither is deleted unseen.
  */
 export async function deleteVariants(
   storage: StorageAdapter,
@@ -137,6 +138,7 @@ export async function deleteVariants(
   base: string,
 ): Promise<IndexEntry[]> {
   const left: IndexEntry[] = [];
+  for (const { id } of variants) await storage.get('variants', id).catch(() => null);
   const now = await listVariantsOf(storage, base).catch(() => null);
   if (!now?.whole) return [...variants];
   for (const variant of variants) {

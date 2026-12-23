@@ -383,6 +383,33 @@ describe('With a variant ranked, the actions of its card', () => {
     60_000,
   );
 
+  it.each([
+    ['edited', 'custom:mine', 'Mine'],
+    ['moved with its layout, renamed', 'custom:ours', 'Ours'],
+  ])(
+    'Delete deletes a variant opened here once and since %s in another browser, listed as it is now',
+    async (_how, base, name) => {
+      const user = userEvent.setup();
+      const { account, laptop, phone } = twoBrowsers();
+      await saveMineWithTwo(laptop.storage);
+      await phone.storage.get('variants', 'wide');
+      if (name === 'Mine') await seedVariant(laptop.storage, 'wide', { base, name: 'Wider' });
+      else {
+        const { s } = session('custom:mine', { storage: laptop.storage });
+        await s.save({ ...(await opened(s)).layout, name });
+      }
+      renderRoute(LIBRARY, { storage: phone.storage });
+      await choice(name);
+      const asked = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      await user.click(within(card(name)).getByRole('button', { name: `Delete ${name}` }));
+      await waitFor(() => expect(asked).toHaveBeenCalledTimes(1));
+      await toastShown(new RegExp(`^Deleted ${name} and its 2 variants$`));
+      expect(await account.list('layouts')).toEqual([]);
+      expect(await account.list('variants')).toEqual([]);
+    },
+    60_000,
+  );
+
   it('Delete keeps a variant another browser saves while it is asked, and says so', async () => {
     const user = userEvent.setup();
     const { account, laptop, phone } = twoBrowsers();
