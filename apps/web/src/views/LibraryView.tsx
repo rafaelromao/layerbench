@@ -65,6 +65,7 @@ import {
 } from '../url/params.js';
 import { useGroupedVariants, variantName } from '../variants/base.js';
 import { variantId } from '../variants/ref.js';
+import { deleteVariants } from '../variants/variants.js';
 import { AnalyzeDestination } from './AnalyzeDestination.js';
 import { ChangeDialog } from './library/ChangeDialog.js';
 import { HeatControls } from './library/HeatControls.js';
@@ -885,20 +886,35 @@ export function LibraryView() {
           : { kind: 'failed', error: 'the layout could not be read' },
     });
 
+  /** Delete a custom layout, and its variants with it: the layout first, so none goes without it. */
   const remove = useCallback(
-    async (id: string, name: string) => {
-      if (!window.confirm(`Delete ${name}?`)) return;
+    async ({ id, name, variants: its = [] }: Listed) => {
+      const count = its.length === 1 ? 'variant' : 'variants';
+      const what = its.length === 0 ? name : `${name} and its ${its.length} ${count}`;
+      if (!window.confirm(`Delete ${what}?`)) return;
       try {
         await storage.delete('layouts', id);
-        toast.info(`Deleted ${name}`);
+        const left = await deleteVariants(
+          storage,
+          its.map((v) => v.id),
+        );
+        if (left.length === 0) toast.info(`Deleted ${what}`);
+        else {
+          const names = its.filter((v) => left.includes(v.id)).map((v) => v.name);
+          const [noun, are] = left.length === 1 ? ['variant', 'is'] : ['variants', 'are'];
+          toast.error(
+            `Deleted ${name}, but not its ${noun} ${names.join(', ')}, which ${are} still in the layout lists`,
+          );
+        }
         custom.refresh();
+        if (its.length > 0) variants.refresh();
         // A change proposed from it goes with it: no layout saved there later inherits it.
         if (await forgetProposal(storage, id).catch(() => false)) proposals.refresh();
       } catch (e) {
         toast.error(`Delete failed: ${messageOf(e)}`);
       }
     },
-    [storage, custom, proposals],
+    [storage, custom, variants, proposals],
   );
 
   return (
@@ -1043,66 +1059,70 @@ export function LibraryView() {
           </p>
         )}
         <div className="-mx-2 sm:mx-0 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {sorted.map((item) => (
-            <LayoutCard
-              // The card stays the layout's own whichever of its variants is ranked in its place.
-              key={item.base?.key ?? item.key}
-              item={item}
-              onRank={(variant) =>
-                rankVariant(
-                  (item.variants ?? []).map((v) => v.id),
-                  variant,
-                )
-              }
-              typed={ranked.get(item.key)}
-              summary={summaries.get(item.key)}
-              bands={bands}
-              lacking={lacking.get(item.key)}
-              // A rule set that will not open scores nothing, and so has no heat to wait for.
-              heat={settings.status === 'failed' ? null : heats.get(item.key)}
-              heatMode={heatOn ? heatMode : null}
-              proposal={item.custom ? proposalUrls.get(item.id) : undefined}
-              merged={item.custom && landing.has(item.id)}
-              text={params}
-              onText={rankOn}
-              hold={hold}
-              actions={
-                <>
-                  {maintainer && (item.custom || item.community) && (
-                    <button
-                      type="button"
-                      aria-label={`Bundle ${item.name}`}
-                      className="btn btn-xs"
-                      onClick={() => bundle(item)}
-                    >
-                      Bundle
-                    </button>
-                  )}
-                  {maintainer && !item.custom && (
-                    <button
-                      type="button"
-                      aria-label={`Delete ${item.name} from the Library`}
-                      className="btn btn-xs"
-                      onClick={() => deleteFromLibrary(item)}
-                    >
-                      Delete
-                    </button>
-                  )}
-                  {item.custom && (
-                    <button
-                      type="button"
-                      aria-label={`Delete ${item.name}`}
-                      className="btn btn-xs"
-                      onClick={() => remove(item.id, item.name)}
-                    >
-                      Delete
-                    </button>
-                  )}
-                  {analyzeCard(item.ref, item.name)}
-                </>
-              }
-            />
-          ))}
+          {sorted.map((item) => {
+            // What the card's actions but Analyze act on, whichever of its variants is ranked.
+            const own = item.base ?? item;
+            return (
+              <LayoutCard
+                // The card stays the layout's own whichever of its variants is ranked in its place.
+                key={own.key}
+                item={item}
+                onRank={(variant) =>
+                  rankVariant(
+                    (item.variants ?? []).map((v) => v.id),
+                    variant,
+                  )
+                }
+                typed={ranked.get(item.key)}
+                summary={summaries.get(item.key)}
+                bands={bands}
+                lacking={lacking.get(item.key)}
+                // A rule set that will not open scores nothing, and so has no heat to wait for.
+                heat={settings.status === 'failed' ? null : heats.get(item.key)}
+                heatMode={heatOn ? heatMode : null}
+                proposal={item.custom ? proposalUrls.get(item.id) : undefined}
+                merged={item.custom && landing.has(item.id)}
+                text={params}
+                onText={rankOn}
+                hold={hold}
+                actions={
+                  <>
+                    {maintainer && (item.custom || item.community) && (
+                      <button
+                        type="button"
+                        aria-label={`Bundle ${own.name}`}
+                        className="btn btn-xs"
+                        onClick={() => bundle(own)}
+                      >
+                        Bundle
+                      </button>
+                    )}
+                    {maintainer && !item.custom && (
+                      <button
+                        type="button"
+                        aria-label={`Delete ${own.name} from the Library`}
+                        className="btn btn-xs"
+                        onClick={() => deleteFromLibrary(own)}
+                      >
+                        Delete
+                      </button>
+                    )}
+                    {item.custom && (
+                      <button
+                        type="button"
+                        aria-label={`Delete ${own.name}`}
+                        className="btn btn-xs"
+                        onClick={() => remove(own)}
+                      >
+                        Delete
+                      </button>
+                    )}
+                    {analyzeCard(item.ref, item.name)}
+                  </>
+                }
+              />
+            );
+          })}
         </div>
       </section>
       {change && (

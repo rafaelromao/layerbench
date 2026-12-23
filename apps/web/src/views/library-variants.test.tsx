@@ -1,12 +1,20 @@
-import { toCanonicalJson } from '@layerbench/core';
+import { bundledLayout, toCanonicalJson } from '@layerbench/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { initGitHubSession, useGitHubSession } from '../auth/github-session.js';
 import { useSession } from '../state/session.js';
 import { MemoryStorage } from '../test/memory-storage.js';
 import { qwertyAsWritten } from '../test/qwerty.js';
 import { RecordingClient } from '../test/recording-client.js';
-import { customInLink, LIBRARY, rankingSays, renderRoute, testClient } from '../test/render.js';
+import {
+  customInLink,
+  LIBRARY,
+  rankingSays,
+  renderRoute,
+  testClient,
+  toastShown,
+} from '../test/render.js';
 import { seedVariant } from '../test/variants.js';
 
 // Each test's own layouts alone are listed, and no variant is ranked.
@@ -169,5 +177,139 @@ describe('Choosing which one is ranked', () => {
     renderRoute(LIBRARY, { storage });
     await waitFor(() => expect(headings()).toEqual(['Mine']));
     await waitFor(() => expect(card('Mine')).toHaveTextContent('1 variant,'));
+  }, 60_000);
+});
+
+describe('With a variant ranked, the actions of its card', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    useGitHubSession.setState({ status: 'unknown', login: null, maintainer: false });
+  });
+
+  const PULL = 'https://github.com/rafaelromao/layerbench/pull/200';
+
+  /** Signed in as a maintainer, on a sign-in server that keeps what it is asked to change. */
+  async function maintaining(): Promise<Record<string, unknown>[]> {
+    const sent: Record<string, unknown>[] = [];
+    localStorage.setItem('layerbench:github-session', 'sealed');
+    const reply = (body: unknown) =>
+      new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith('/api/auth/maintain')) {
+        sent.push(JSON.parse(String(init?.body)));
+        return reply({ url: PULL });
+      }
+      return reply({
+        available: true,
+        clientId: 'Iv1.client',
+        signedIn: true,
+        login: 'you',
+        maintainer: true,
+        token: 'ghu_one',
+        expiresAt: Date.now() + 3600_000,
+      });
+    });
+    await initGitHubSession();
+    return sent;
+  }
+
+  it('name the layout, and Bundle sends the layout, nothing of the variant', async () => {
+    const user = userEvent.setup();
+    const sent = await maintaining();
+    const storage = await mineWithTwo();
+    useSession.setState({ rankedVariants: ['wide'] });
+    renderRoute(LIBRARY, { storage });
+    await waitFor(() => expect(headings()).toEqual(['Wide']));
+
+    await user.click(await within(card('Wide')).findByRole('button', { name: 'Bundle Mine' }));
+    const dialog = screen.getByRole('dialog', { name: 'Bundle Mine' });
+    expect(dialog).toHaveTextContent('adds Mine to the layouts');
+    expect(dialog).not.toHaveTextContent('Wide');
+    await user.click(within(dialog).getByRole('button', { name: 'Open the pull request' }));
+    await within(dialog).findByRole('link', { name: PULL });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      target: { kind: 'custom', id: 'mine' },
+      layout: { id: 'mine', name: 'Mine', geometry: { preset: '3x5+2' } },
+    });
+    expect(JSON.stringify(sent[0])).not.toMatch(/wide|looser|variant|3x6/i);
+  }, 60_000);
+
+  it('Delete from the Library names the layout that comes with the app', async () => {
+    const user = userEvent.setup();
+    const sent = await maintaining();
+    const storage = new MemoryStorage();
+    await seedVariant(storage, 'v', { base: 'aptv3', name: 'Mine alone', from: 'aptv3' });
+    useSession.setState({ hideBundled: false, rankedVariants: ['v'] });
+    renderRoute(LIBRARY, { storage });
+    await screen.findByRole('heading', { name: 'Mine alone', level: 3 });
+    const name = bundledLayout('aptv3')?.name;
+    await user.click(
+      await within(card('Mine alone')).findByRole('button', {
+        name: `Delete ${name} from the Library`,
+      }),
+    );
+    const dialog = screen.getByRole('dialog', { name: `Delete ${name}` });
+    await user.click(within(dialog).getByRole('button', { name: 'Open the pull request' }));
+    await within(dialog).findByRole('link', { name: PULL });
+    expect(sent[0]).toMatchObject({ action: 'delete', target: { kind: 'bundled', id: 'aptv3' } });
+  }, 60_000);
+
+  it('Delete deletes the custom layout, and its variants with it, saying how many', async () => {
+    const user = userEvent.setup();
+    const storage = await mineWithTwo();
+    await saveOwn(storage, 'plain', 'Plain');
+    await seedVariant(storage, 'other', { base: 'custom:plain', name: 'Other' });
+    useSession.setState({ rankedVariants: ['wide'] });
+    renderRoute(LIBRARY, { storage });
+    await waitFor(() => expect(headings()).toEqual(['Plain', 'Wide']));
+    const asked = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+    const remove = () => within(card('Wide')).getByRole('button', { name: 'Delete Mine' });
+
+    await user.click(remove());
+    expect(asked).toHaveBeenLastCalledWith('Delete Mine and its 2 variants?');
+    expect(await storage.list('variants')).toHaveLength(3);
+
+    await user.click(remove());
+    await toastShown(/^Deleted Mine and its 2 variants$/);
+    expect((await storage.list('layouts')).map((e) => e.id)).toEqual(['plain']);
+    expect((await storage.list('variants')).map((e) => e.id)).toEqual(['other']);
+    await waitFor(() => expect(headings()).toEqual(['Plain']));
+
+    await user.click(within(card('Plain')).getByRole('button', { name: 'Delete Plain' }));
+    expect(asked).toHaveBeenLastCalledWith('Delete Plain and its 1 variant?');
+  }, 60_000);
+
+  it('Delete says which variants could not be deleted, which are kept', async () => {
+    const user = userEvent.setup();
+    const storage = await mineWithTwo();
+    renderRoute(LIBRARY, { storage });
+    await choice('Mine');
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const remove = storage.delete.bind(storage);
+    vi.spyOn(storage, 'delete').mockImplementation(async (collection, id) => {
+      if (id === 'wide') throw new Error('changed since');
+      return remove(collection, id);
+    });
+    await user.click(within(card('Mine')).getByRole('button', { name: 'Delete Mine' }));
+    await toastShown(
+      /^Deleted Mine, but not its variant Wide, which is still in the layout lists$/,
+    );
+    expect(await storage.list('layouts')).toEqual([]);
+    expect((await storage.list('variants')).map((e) => e.id)).toEqual(['wide']);
+  }, 60_000);
+
+  it('Delete leaves the variants alone where the layout could not be deleted', async () => {
+    const user = userEvent.setup();
+    const storage = await mineWithTwo();
+    renderRoute(LIBRARY, { storage });
+    await choice('Mine');
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.spyOn(storage, 'delete').mockRejectedValueOnce(new Error('changed since'));
+    await user.click(within(card('Mine')).getByRole('button', { name: 'Delete Mine' }));
+    await toastShown(/^Delete failed: changed since$/);
+    expect(await storage.list('layouts')).toHaveLength(1);
+    expect(await storage.list('variants')).toHaveLength(2);
   }, 60_000);
 });
