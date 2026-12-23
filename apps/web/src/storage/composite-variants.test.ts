@@ -1,30 +1,11 @@
 import { bundledLayout, type Layout, type StorageAdapter } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
 import { openLayout } from '../layout-session/open.js';
-import { memoryMarks } from '../test/memory-marks.js';
-import { MemoryStorage } from '../test/memory-storage.js';
+import { twoBrowsers } from '../test/two-browsers.js';
 import { variantsIn } from '../test/variants.js';
-import { createVariant, deleteVariants, moveVariants, saveVariant } from '../variants/variants.js';
-import { CompositeStorage } from './composite.js';
+import { createVariant, moveVariants, saveVariant } from '../variants/variants.js';
 
 const qwerty = bundledLayout('qwerty') as Layout;
-
-/** Two browsers signed in to one account, and what each does with its variants, as the app does it. */
-function twoBrowsers() {
-  const account = new MemoryStorage('github');
-  const browser = () => {
-    const local = new MemoryStorage();
-    const marks = memoryMarks();
-    return {
-      local,
-      marks,
-      storage: new CompositeStorage(local, account, marks),
-      /** The same browser with no connection: what it saves waits. */
-      offline: new CompositeStorage(local, null, marks),
-    };
-  };
-  return { account, laptop: browser(), phone: browser() };
-}
 
 /** A variant open in Analyze, to be saved with another description. */
 async function editing(storage: StorageAdapter, id: string) {
@@ -60,7 +41,7 @@ describe('A variant in two browsers of one account', () => {
     await phone.storage.whenIdle();
     expect(await described(phone.local, id)).toBe('edited');
 
-    expect(await deleteVariants(laptop.storage, [id])).toEqual([]);
+    await laptop.storage.delete('variants', id);
     expect(await phone.storage.followDeletions()).toEqual([
       { collection: 'variants', id, name: 'Looser' },
     ]);
@@ -78,7 +59,7 @@ describe('A variant in two browsers of one account', () => {
       },
     );
     const save = await editing(phone.storage, id);
-    await deleteVariants(laptop.storage, [id]);
+    await laptop.storage.delete('variants', id);
     await phone.storage.followDeletions();
 
     await save(phone.storage, 'edited on the phone');
@@ -103,7 +84,7 @@ describe('A variant in two browsers of one account', () => {
   it('is asked about where one deleted it and the other edited it', async () => {
     const { account, laptop, phone, id } = await shared();
     await (await editing(phone.storage, id))(phone.offline, 'phone');
-    await deleteVariants(laptop.storage, [id]);
+    await laptop.storage.delete('variants', id);
     const { conflicts } = await phone.storage.copyUp();
     expect(conflicts).toMatchObject([{ collection: 'variants', id, theirs: null }]);
     expect(await account.get('variants', id)).toBeNull();

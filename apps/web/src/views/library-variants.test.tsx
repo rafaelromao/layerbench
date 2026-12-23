@@ -1,4 +1,4 @@
-import { bundledLayout, toCanonicalJson } from '@layerbench/core';
+import { bundledLayout, type StorageAdapter, toCanonicalJson } from '@layerbench/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,6 +17,7 @@ import {
   testClient,
   toastShown,
 } from '../test/render.js';
+import { twoBrowsers } from '../test/two-browsers.js';
 import { seedVariant } from '../test/variants.js';
 
 // Each test's own layouts alone are listed, and no variant is ranked.
@@ -26,13 +27,12 @@ beforeEach(() => {
 });
 
 /** A small layout of the test's own, saved as the custom layout `id`. */
-async function saveOwn(storage: MemoryStorage, id: string, name: string, extra = {}) {
+async function saveOwn(storage: StorageAdapter, id: string, name: string, extra = {}) {
   await storage.put('layouts', id, toCanonicalJson({ ...qwertyAsWritten(), id, name, ...extra }));
 }
 
 /** Mine, a custom layout, with two variants: Looser, its own letters, and Wide, on another board. */
-async function mineWithTwo(): Promise<MemoryStorage> {
-  const storage = new MemoryStorage();
+async function saveMineWithTwo(storage: StorageAdapter): Promise<void> {
   await saveOwn(storage, 'mine', 'Mine');
   const own = qwertyAsWritten();
   await seedVariant(storage, 'looser', { base: 'custom:mine', name: 'Looser', from: own });
@@ -43,6 +43,11 @@ async function mineWithTwo(): Promise<MemoryStorage> {
     geometry: { preset: '3x6+3' },
     languages: ['es'],
   } as Parameters<typeof seedVariant>[2]);
+}
+
+async function mineWithTwo(): Promise<MemoryStorage> {
+  const storage = new MemoryStorage();
+  await saveMineWithTwo(storage);
   return storage;
 }
 
@@ -341,6 +346,60 @@ describe('With a variant ranked, the actions of its card', () => {
     );
     expect(await storage.list('layouts')).toEqual([]);
     expect((await storage.list('variants')).map((e) => e.id)).toEqual(['wide']);
+  }, 60_000);
+
+  it.each([
+    ['listed', []],
+    ['read, as it is ranked', ['wide']],
+  ])(
+    'Delete deletes nothing where another browser saved a variant since this page %s it, until it is seen',
+    async (_what, rankedVariants) => {
+      const user = userEvent.setup();
+      const { account, laptop, phone } = twoBrowsers();
+      await saveMineWithTwo(laptop.storage);
+      useSession.setState({ rankedVariants });
+      renderRoute(LIBRARY, { storage: phone.storage });
+      const title = rankedVariants.length > 0 ? 'Wide' : 'Mine';
+      await screen.findByRole('heading', { name: title, level: 3 });
+      await seedVariant(laptop.storage, 'wide', { base: 'custom:mine', name: 'Wider' });
+
+      const asked = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      await user.click(within(card(title)).getByRole('button', { name: 'Delete Mine' }));
+      await toastShown(
+        /^Mine was not deleted: a variant of it was saved since this page listed them/,
+      );
+      expect(asked).not.toHaveBeenCalled();
+      expect(await account.list('layouts')).toHaveLength(1);
+      expect(await account.list('variants')).toHaveLength(2);
+
+      const now = rankedVariants.length > 0 ? 'Wider' : 'Mine';
+      await waitFor(() =>
+        expect(within(card(now)).getByRole('option', { name: /^Wider/ })).toBeInTheDocument(),
+      );
+      await user.click(within(card(now)).getByRole('button', { name: 'Delete Mine' }));
+      await toastShown(/^Deleted Mine and its 2 variants$/);
+      expect(await account.list('variants')).toEqual([]);
+    },
+    60_000,
+  );
+
+  it('Delete keeps a variant another browser saves while it is asked, and says so', async () => {
+    const user = userEvent.setup();
+    const { account, laptop, phone } = twoBrowsers();
+    await saveMineWithTwo(laptop.storage);
+    renderRoute(LIBRARY, { storage: phone.storage });
+    await choice('Mine');
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const remove = phone.storage.delete.bind(phone.storage);
+    vi.spyOn(phone.storage, 'delete').mockImplementationOnce(async (...of) => {
+      await seedVariant(laptop.storage, 'wide', { base: 'custom:mine', name: 'Wider' });
+      return remove(...of);
+    });
+    await user.click(within(card('Mine')).getByRole('button', { name: 'Delete Mine' }));
+    await toastShown(
+      /^Deleted Mine, but not its variant Wide, which is still in the layout lists$/,
+    );
+    expect((await account.list('variants')).map((v) => v.name)).toEqual(['Wider']);
   }, 60_000);
 
   it('Delete leaves the variants alone where the layout could not be deleted', async () => {

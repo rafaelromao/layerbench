@@ -65,7 +65,7 @@ import {
 } from '../url/params.js';
 import { useGroupedVariants, variantName } from '../variants/base.js';
 import { variantCount, variantId } from '../variants/ref.js';
-import { deleteVariants, listVariantsOf } from '../variants/variants.js';
+import { deleteVariants, listVariantsOf, savedSince } from '../variants/variants.js';
 import { AnalyzeDestination } from './AnalyzeDestination.js';
 import { ChangeDialog } from './library/ChangeDialog.js';
 import { HeatControls } from './library/HeatControls.js';
@@ -898,7 +898,8 @@ export function LibraryView() {
   /**
    * Delete a custom layout, and its variants with it: the layout first, so none goes without it, and
    * then those that are of it still. They are read when it is asked for, as this page may have listed
-   * them before another tab renamed it, and nothing is deleted while they are not known to be all.
+   * them before another tab renamed it, and nothing is deleted while they are not known to be all, or
+   * while one was saved, in another browser say, since this page listed it.
    */
   const remove = useCallback(
     async ({ id, name }: Listed) => {
@@ -911,15 +912,21 @@ export function LibraryView() {
           );
           return;
         }
+        if (savedSince(variants.entries, its.variants)) {
+          variants.refresh();
+          toast.error(
+            `${name} was not deleted: a variant of it was saved since this page listed them. Look at them and try again.`,
+          );
+          return;
+        }
         const n = its.variants.length;
         const what = n === 0 ? name : `${name} and its ${variantCount(n)}`;
         if (!window.confirm(`Delete ${what}?`)) return;
         await storage.delete('layouts', id);
-        const ids = its.variants.map((v) => v.id);
-        const left = await deleteVariants(storage, ids, ref);
+        const left = await deleteVariants(storage, its.variants, ref);
         if (left.length === 0) toast.info(`Deleted ${what}`);
         else {
-          const names = its.variants.filter((v) => left.includes(v.id)).map((v) => v.name);
+          const names = left.map((v) => v.name);
           const [noun, are] = left.length === 1 ? ['variant', 'is'] : ['variants', 'are'];
           toast.error(
             `Deleted ${name}, but not its ${noun} ${names.join(', ')}, which ${are} still in the layout lists`,

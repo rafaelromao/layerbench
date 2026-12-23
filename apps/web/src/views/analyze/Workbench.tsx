@@ -739,8 +739,8 @@ export function Workbench({
   // Delete variant opens the layout it was of, or, where that is gone, the Library.
   const askToDelete = useDeleteVariant();
   const deleteVariant = async (id: string) => {
-    const { opening } = session;
-    const deleted = await askToDelete(id, state.layout.name, session.base);
+    const { opening, base: known, version } = session;
+    const deleted = await askToDelete(id, { name: state.layout.name, known, version });
     if (!deleted || !session.isCurrentOpening(opening)) return;
     if (deleted.base) await session.open(deleted.base.ref);
     else navigate({ to: '/library', search: carried() });

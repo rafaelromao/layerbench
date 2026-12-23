@@ -111,9 +111,10 @@ it, as *Looser (of Qwerty)*. A variant is edited like any layout, with **Undo**,
   under a name you give, and opens that. Two custom layouts never share a name, so one another has is
   refused. Choose whether to keep the variant, as it was last saved, or to remove it: it is removed
   only once the custom layout is stored, in your account too when you are signed in, and not if
-  another tab saved it since you opened it; a message says so when it stays. The custom layout keeps no tie to the variant or its base.
+  another tab or browser saved it since you opened it; a message says so when it stays. The custom layout keeps no tie to the variant or its base.
 - **Delete variant** (**Delete** on a phone) asks first, and then opens the base, or **Library** where
-  the base is gone. A variant that will not open can be deleted too, from the page that says so.
+  the base is gone. One saved since you opened it, in another tab or another browser, is not deleted:
+  a message says so. A variant that will not open can be deleted too, from the page that says so.
 
 A variant cannot be submitted or proposed: promote it first.
 
@@ -133,7 +134,8 @@ What happens to its base leaves a variant as you made it:
 - A custom layout you rename takes its variants along.
 - **Save as copy** and **Save a copy** make a copy with no variants: they stay with the layout copied.
 - A custom layout you delete takes its variants with it. The question says how many there are; promote
-  one first to keep it. While your account cannot say which variants it has, nothing is deleted.
+  one first to keep it. While your account cannot say which variants it has, or where one was saved
+  since the page listed it, as in another browser, nothing is deleted.
 - When a [change you proposed](#proposing-a-change) is merged and your copy goes, the copy's variants
   become the variants of the layout you proposed it to.
 - A community layout that joins the ones that come with the app keeps its variants.

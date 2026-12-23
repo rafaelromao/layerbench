@@ -4,6 +4,7 @@ import {
   type JsonObject,
   type Layout,
   type StorageAdapter,
+  StorageConflictError,
   safeParseLayout,
   toCanonicalJson,
 } from '@layerbench/core';
@@ -112,11 +113,6 @@ export async function createVariant(
   return id;
 }
 
-/** What the variant `id` is a variant of by now, as a link names it; null where it cannot be read. */
-export async function storedBase(storage: StorageAdapter, id: string): Promise<string | null> {
-  return (await storedVariant(storage, id))?.base ?? null;
-}
-
 /**
  * The variants of `base` there are now, and whether those are known to be all: not where the account
  * could not be listed, which may hold more of them.
@@ -130,38 +126,55 @@ export async function listVariantsOf(
 }
 
 /**
- * Delete the variants `ids`, each by itself, but for one that is of another layout than `base` by
- * now, where that is given: those that could not be, which are as they were.
+ * Delete `variants`, as they were listed, each by itself, but for those of another layout than `base`
+ * by now: those that could not be, or were saved since, which are as they were. They are listed again
+ * and not read, as with one read the account's version is the one this browser holds, and a save
+ * another browser made is then deleted unseen (`CompositeStorage.delete`).
  */
 export async function deleteVariants(
   storage: StorageAdapter,
-  ids: readonly string[],
-  base?: string,
-): Promise<string[]> {
-  const left: string[] = [];
-  for (const id of ids) {
+  variants: readonly IndexEntry[],
+  base: string,
+): Promise<IndexEntry[]> {
+  const left: IndexEntry[] = [];
+  const now = await listVariantsOf(storage, base).catch(() => null);
+  if (!now?.whole) return [...variants];
+  for (const variant of variants) {
+    const there = now.variants.find((v) => v.id === variant.id);
+    if (!there) continue;
     try {
-      if (base !== undefined && (await storage.get('variants', id))?.doc.base !== base) continue;
-      await storage.delete('variants', id, { message: 'Delete variant' });
+      if (savedSince([variant], [there])) throw new StorageConflictError();
+      await storage.delete('variants', variant.id, { message: `Delete variant ${variant.name}` });
     } catch {
-      left.push(id);
+      left.push(variant);
     }
   }
   return left;
 }
 
+/** Whether any of the variants listed `now` was made or saved since they were listed as `then`. */
+export function savedSince(then: readonly IndexEntry[], now: readonly IndexEntry[]): boolean {
+  const saved = new Map(then.map((v) => [v.id, v.updatedAt]));
+  return now.some((v) => saved.get(v.id) !== v.updatedAt);
+}
+
 /**
- * Delete the variant `id`, read at `version`, whose layout is kept elsewhere now: not one another tab
- * saved since, whose edits are nowhere else. Whether it is gone.
+ * Delete the variant `id`, which an editor read at `version`: refused where it was saved since, in
+ * another tab or another browser, as those edits are nowhere else, but not where it only moved to
+ * another layout. With no `version`, as for one that will not open, storage alone weighs it.
  */
-export async function deleteVariantRead(
+export async function deleteVariant(
   storage: StorageAdapter,
   id: string,
-  version: string | null,
-): Promise<boolean> {
-  const now = await storedVariant(storage, id);
-  if (now && layoutRead(version) !== (await layoutVersion(now.layout))) return false;
-  return (await deleteVariants(storage, [id])).length === 0;
+  { name, version }: { name: string; version: string | null },
+): Promise<void> {
+  const there = version === null ? null : await storage.get('variants', id);
+  if (there) {
+    const now = parseVariant(there.doc);
+    if (!now.ok || layoutRead(version) !== (await layoutVersion(now.variant.layout)))
+      throw new StorageConflictError();
+  }
+  await storage.delete('variants', id, { message: `Delete variant ${name}` });
 }
 
 /**

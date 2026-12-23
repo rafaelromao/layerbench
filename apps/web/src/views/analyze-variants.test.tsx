@@ -1,19 +1,22 @@
-import { bundledLayout, type Layout, toCanonicalJson } from '@layerbench/core';
+import { bundledLayout, type Layout, type StorageAdapter, toCanonicalJson } from '@layerbench/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setCommunitySource } from '../community/community.js';
+import { useToasts } from '../state/toasts.js';
 import { bar, carried, freshStorage, key, seed } from '../test/analyze-editing.js';
 import { branchWith, communityDoc } from '../test/community.js';
 import { keyNamed } from '../test/keys.js';
 import { opened, session } from '../test/layout-session.js';
 import { renderRoute, toastShown } from '../test/render.js';
+import { twoBrowsers } from '../test/two-browsers.js';
 import { seedVariant, variantsIn } from '../test/variants.js';
 import { encodeInline } from '../url/inline.js';
 import { inlineRef } from '../url/params.js';
+import { moveVariants } from '../variants/variants.js';
 
 /** Analyze on `ref`, in `storage`, once its first analysis is in. */
-async function analyze(ref: string, storage = freshStorage()) {
+async function analyze(ref: string, storage: StorageAdapter = freshStorage()) {
   const route = renderRoute(
     `/analyze?layout=${encodeURIComponent(ref)}&corpus=en-general&sample=1000`,
     { storage },
@@ -413,6 +416,57 @@ describe('Delete variant', () => {
     push('/analyze?layout=custom%3Agone&sample=1000');
     expect(await screen.findByText('layout gone is not saved here')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete variant' })).toBeNull();
+  }, 60_000);
+
+  it.each([
+    ['', {}],
+    [', in a way this version of the app cannot read', { geometry: { preset: 'of-tomorrow' } }],
+  ])(
+    'deletes nothing where another browser saved it since%s, however often it is asked',
+    async (_how, change) => {
+      const { account, laptop, phone } = twoBrowsers();
+      await seedVariant(laptop.storage, 'v', { base: 'qwerty', name: 'Looser' });
+      const { user } = await analyze('variant:v', phone.storage);
+      const edited = { base: 'qwerty', name: 'Looser', description: 'on the laptop', ...change };
+      await seedVariant(laptop.storage, 'v', edited as Parameters<typeof seedVariant>[2]);
+      const stored = await account.get('variants', 'v');
+      const asked = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      for (const times of [1, 2]) {
+        useToasts.setState({ toasts: [] });
+        await user.click(button('Delete variant'));
+        await toastShown(/^Delete failed: the stored document changed since it was read$/);
+        expect(asked).toHaveBeenCalledTimes(times);
+      }
+      expect(await account.get('variants', 'v')).toEqual(stored);
+      expect(nameField()).toHaveValue('Looser');
+    },
+    60_000,
+  );
+
+  it('deletes one another browser only moved to another layout, and opens that', async () => {
+    const { account, laptop, phone } = twoBrowsers();
+    await seedVariant(laptop.storage, 'v', { base: 'qwerty', name: 'Looser' });
+    const { user } = await analyze('variant:v', phone.storage);
+    await moveVariants(laptop.storage, 'qwerty', 'dvorak');
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await user.click(button('Delete variant'));
+    await toastShown(/^Deleted Looser$/);
+    expect(asked).toHaveBeenLastCalledWith('Delete Looser? Dvorak stays as it is.');
+    expect(await account.list('variants')).toEqual([]);
+    await waitFor(() => expect(nameField()).toHaveValue('Dvorak'));
+  }, 60_000);
+
+  it('deletes nothing that will not open where another browser saved it since', async () => {
+    const { account, laptop, phone } = twoBrowsers();
+    const doc = { base: 'qwerty', layout: { name: 'Broken' } };
+    await laptop.storage.put('variants', 'v', doc);
+    renderRoute('/analyze?layout=variant%3Av&sample=1000', { storage: phone.storage });
+    const remove = await screen.findByRole('button', { name: 'Delete variant' });
+    await laptop.storage.put('variants', 'v', { ...doc, layout: { name: 'Mended' } });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await userEvent.click(remove);
+    await toastShown(/^Delete failed: the stored document changed since it was read$/);
+    expect(await account.list('variants')).toHaveLength(1);
   }, 60_000);
 
   it('stays on it, saying why, where it cannot be deleted', async () => {

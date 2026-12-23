@@ -10,7 +10,7 @@ import {
 } from '../proposals/proposals.js';
 import { syncOf } from '../storage/syncing.js';
 import { variantId } from '../variants/ref.js';
-import { deleteVariantRead } from '../variants/variants.js';
+import { deleteVariant } from '../variants/variants.js';
 import type { DuplicateResult, SaveResult } from './session.js';
 
 /**
@@ -182,6 +182,10 @@ export async function promoteVariant(
   if (!remove || variant === null) return { kind: 'saved', variant: 'kept' };
   if (syncOf(storage)?.unsentToAccount('layouts', result.id))
     return { kind: 'saved', variant: 'left' };
-  const gone = await deleteVariantRead(storage, variant, version);
-  return { kind: 'saved', variant: gone ? 'removed' : 'left' };
+  try {
+    await deleteVariant(storage, variant, { name: layout.name, version });
+    return { kind: 'saved', variant: 'removed' };
+  } catch {
+    return { kind: 'saved', variant: 'left' };
+  }
 }

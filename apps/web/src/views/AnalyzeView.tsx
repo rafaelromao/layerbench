@@ -140,7 +140,8 @@ function DeleteUnopened({
   const askToDelete = useDeleteVariant();
   if (!variant) return null;
   const remove = async () => {
-    const deleted = await askToDelete(variant.id, variant.name, variant.base ?? null);
+    const { id, name, base: known = null } = variant;
+    const deleted = await askToDelete(id, { name, known, version: null });
     if (deleted) onDeleted(deleted.base);
   };
   return (
