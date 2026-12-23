@@ -224,7 +224,7 @@ function RankedChoice({
   return (
     <label className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
       <span className="opacity-70">
-        {variants.length} variant{variants.length === 1 ? '' : 's'}, ranked by
+        {variants.length} variant{variants.length === 1 ? '' : 's'}, ranking
       </span>
       <select
         aria-label={`Ranked for ${base.name}`}

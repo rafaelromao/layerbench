@@ -96,7 +96,7 @@ export function PromoteDialog({
       onSubmit={(name) => onSubmit(name, remove)}
       onClose={onClose}
     >
-      <fieldset>
+      <fieldset className="flex flex-col items-start">
         <legend className="label-text text-xs">And the variant</legend>
         {choice('Keep the variant', false)}
         {choice('Remove the variant', true)}
