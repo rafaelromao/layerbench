@@ -5,6 +5,8 @@ import type { Rule, RuleSet } from './types.js';
 export interface RenumberedRule {
   from: string;
   to: string;
+  /** What the rule is called, when that says more than its id. */
+  label?: string;
 }
 
 /** `id`, counted on from the number it ends in, or from 2, to the first that is not `taken`. */
@@ -29,7 +31,8 @@ function readById(ruleSet: RuleSet): Set<string> {
 
 /**
  * A rule set in which each rule after the first of one id has an id of its own, and which rules
- * those are. The rules keep their order, and the same set gives the same ids every time.
+ * those are. Two of an id a number is read by (`readById`) keep it, as which of them is meant is
+ * not known. The rules keep their order, and the same set gives the same ids every time.
  */
 export function withOwnIds(ruleSet: RuleSet): { ruleSet: RuleSet; renumbered: RenumberedRule[] } {
   const named = readById(ruleSet);
@@ -37,14 +40,16 @@ export function withOwnIds(ruleSet: RuleSet): { ruleSet: RuleSet; renumbered: Re
   const seen = new Set<string>();
   const renumbered: RenumberedRule[] = [];
   const rules = ruleSet.rules.map((rule): Rule => {
-    if (!seen.has(rule.id)) {
+    if (named.has(rule.id) || !seen.has(rule.id)) {
       seen.add(rule.id);
       return rule;
     }
     const id = nextId(rule.id, taken);
     taken.add(id);
-    renumbered.push({ from: rule.id, to: id });
-    return { ...rule, id };
+    // The Composer labels a rule given no label by its id.
+    const byId = rule.label === undefined || rule.label === rule.id;
+    renumbered.push({ from: rule.id, to: id, ...(!byId && { label: rule.label }) });
+    return { ...rule, id, ...(rule.label === rule.id && { label: id }) };
   });
   return { ruleSet: { ...ruleSet, rules }, renumbered };
 }

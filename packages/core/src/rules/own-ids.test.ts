@@ -7,7 +7,7 @@ import { simulate } from '../sim/resolver.js';
 import { catalogRule } from './catalog.js';
 import { evaluate } from './engine.js';
 import { getPreset } from './presets.js';
-import { readSavedRuleSet } from './serialize.js';
+import { readSavedRuleSet, safeParseRuleSet } from './serialize.js';
 import type { Rule } from './types.js';
 
 const OPTS = { caseMode: 'fold', crossWord: 'reset' } as const;
@@ -86,5 +86,77 @@ describe('a saved rule set with two rules of one id', () => {
       };
       expect(idsRead(['custom_1', 'custom_1'], [ratio])).toEqual(['custom_1', 'custom_3']);
     }
+  });
+
+  it('gives a label that was only the id the new one, and keeps any other', () => {
+    const read = readSavedRuleSet({
+      rules: [
+        { id: 'custom_1', label: 'custom_1' },
+        { id: 'custom_1', label: 'custom_1' },
+        { id: 'custom_1', label: 'Same finger' },
+        { id: 'custom_1' },
+      ],
+    });
+    expect(read.ok && read.ruleSet.rules).toEqual([
+      { id: 'custom_1', label: 'custom_1' },
+      { id: 'custom_2', label: 'custom_2' },
+      { id: 'custom_3', label: 'Same finger' },
+      { id: 'custom_4' },
+    ]);
+    // Told by what the rule is called, where that says more than its id.
+    expect(read.renumbered).toEqual([
+      { from: 'custom_1', to: 'custom_2' },
+      { from: 'custom_1', to: 'custom_3', label: 'Same finger' },
+      { from: 'custom_1', to: 'custom_4' },
+    ]);
+  });
+
+  it('is still refused for two of an id a number is read by, as it is when imported', () => {
+    const ratio = (enabled: boolean, numerator?: string) => ({
+      id: 'q',
+      enabled,
+      aggregate: 'ratio',
+      aggregate_opts: { numerator, denominator: 'd' },
+    });
+    const sets = [
+      [{ id: 'sfb' }, { id: 'sfb' }],
+      [{ id: 'x' }, { id: 'x' }, ratio(true, 'x')],
+      // Off, it can be ticked on.
+      [{ id: 'x' }, { id: 'x' }, ratio(false, 'x')],
+      // A part it does not give is read as the rule of no name.
+      [{ id: '' }, { id: '' }, ratio(true)],
+    ];
+    for (const rules of sets) {
+      const read = readSavedRuleSet({ rules });
+      expect(read.ok).toBe(false);
+      expect(read).toEqual(safeParseRuleSet({ rules }));
+    }
+  });
+
+  it('tells only what is left to fix, on the rules as they are numbered', () => {
+    const read = readSavedRuleSet({
+      rules: [
+        { id: 'custom_1' },
+        { id: 'sfb' },
+        { id: 'custom_1', bands: { bounds: [2, 1] } },
+        { id: 'sfb' },
+      ],
+    });
+    expect(read.ok).toBe(false);
+    if (read.ok) return;
+    expect(read.faults?.map((f) => f.path)).toEqual([
+      ['rules', 2, 'bands', 'bounds', 1],
+      ['rules', 3, 'id'],
+    ]);
+    expect(read.written?.rules.map((r) => r.id)).toEqual(['custom_1', 'sfb', 'custom_2', 'sfb']);
+    expect(read.renumbered).toEqual([{ from: 'custom_1', to: 'custom_2' }]);
+  });
+
+  it('is unreadable when it is not of the shape of a rule set, whatever its ids', () => {
+    const rules = [{ id: 'r' }, { id: 'r', family: 'nope' }];
+    const read = readSavedRuleSet({ rules });
+    expect(read).toEqual(safeParseRuleSet({ rules }));
+    expect(read).not.toHaveProperty('written');
+    expect(read).not.toHaveProperty('renumbered');
   });
 });
