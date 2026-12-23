@@ -30,7 +30,8 @@ import {
 } from 'react';
 import { track } from '../../analytics/client.js';
 import { proposeChange } from '../../auth/github-session.js';
-import { readCommunityOnce, useCommunity } from '../../community/community.js';
+import { communityByNow } from '../../community/by-now.js';
+import { useCommunity } from '../../community/community.js';
 import { Board } from '../../components/Board.js';
 import { Collapsible } from '../../components/Collapsible.js';
 import { ErrorAlert } from '../../components/ErrorAlert.js';
@@ -96,6 +97,7 @@ import {
 import { publishedCatalog } from '../../url/published-catalog.js';
 import { captureShareOffer, type ShareOffer } from '../../url/share-offer.js';
 import { type Base, baseNow, unlistedName, useGroupedVariants } from '../../variants/base.js';
+import { baseToCompare } from '../../variants/base-by-now.js';
 import { baseRefOf, variantId } from '../../variants/ref.js';
 import { ComboInspector } from '../edit/inspector/ComboInspector.js';
 import { KeyHint, KeyInspector } from '../edit/inspector/KeyInspector.js';
@@ -127,8 +129,6 @@ import { NewVariantDialog, PromoteDialog } from './VariantDialogs.js';
 /** Built once: a reducer rebuilt on every render would reset the editor's history. */
 const undoableEditReducer = undoable(editReducer);
 
-/** How long Submit waits for the community layouts to be read before it goes by the ones it has. */
-const COMMUNITY_WAIT_MS = 2500;
 /** How long each press of a played word stays lit, and the rest before it plays again. */
 const PLAY_STEP_MS = 750;
 const PLAY_REST_MS = 1200;
@@ -757,13 +757,7 @@ export function Workbench({
     // A bundled layout is known at once; the community's are read first, for as long as it takes
     // to be sure they are not slow to come, and the ones last read stand in after that.
     let source = libraryLayoutNamed(state.layout.name, []);
-    if (!source) {
-      await Promise.race([
-        readCommunityOnce().catch(() => {}),
-        new Promise((wait) => setTimeout(wait, COMMUNITY_WAIT_MS)),
-      ]);
-      source = libraryLayoutNamed(state.layout.name, useCommunity.getState().layouts);
-    }
+    if (!source) source = libraryLayoutNamed(state.layout.name, await communityByNow());
     if (source) setChoosing({ source, own: true });
     else setSubmitting(true);
   }, [state.layout.name]);
@@ -793,6 +787,15 @@ export function Workbench({
   const compare = async () => {
     const opening = session.opening;
     const history = historyRevision.current;
+    // Found before the link is written out, so an edit made meanwhile is in it.
+    const base =
+      openVariant === null
+        ? null
+        : await baseToCompare(storage, openVariant, {
+            known: session.base,
+            variants: variants.entries,
+            custom: customLayouts.entries,
+          });
     const snapshot = await session.linkSnapshot(opening);
     if (!snapshot || !session.isCurrentOpening(opening) || historyRevision.current !== history)
       return;
@@ -806,6 +809,7 @@ export function Workbench({
         layer: editorState.current.layer,
         dirty: editorState.current.dirty,
         storedId: session.storedId,
+        base,
         origin: window.location.origin,
       },
       () => session.localSnapshot(opening),
