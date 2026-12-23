@@ -47,6 +47,7 @@ import { MetricCard, SummaryStrip } from '../../components/Metrics.js';
 import { NameDialog, type TakenLayout } from '../../components/NameDialog.js';
 import { PairBreakdown } from '../../components/PairBreakdown.js';
 import { Tabs, tabId, tabPanelId } from '../../components/Tabs.js';
+import { SIDE_BY_SIDE, useMediaQuery } from '../../components/use-media-query.js';
 import { freeCopyName, type SaveOptions } from '../../custom/save-new.js';
 import type { useAnalysisClient } from '../../engine/client-context.js';
 import { expandPositions, heatMap, layerShare } from '../../engine/heat.js';
@@ -1370,10 +1371,48 @@ export function Workbench({
     revealBoard();
   };
 
+  /** A phone, or a tablet held upright: one column, with no room for the editor beside the board. */
+  const stacked = !useMediaQuery(SIDE_BY_SIDE);
   const onBoard = state.panel === 'board';
   // Combos draws the board under its strip of combos, to pick a combo's keys on. Special Behaviors
   // draws it under its own, to show the key or combo picked.
   const showBoard = onBoard || state.panel === 'combos' || state.panel === 'behaviors';
+  /**
+   * The editor of the key, the keys or the combo selected: beside the board's card at a desk, and in
+   * the card on a phone, between the board and the Summary. Its slot is hidden while it is empty.
+   */
+  const editor = (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape anywhere in the inspector closes it, the way it would a dialog; the controls inside handle everything else.
+    <div
+      className="lb-edit-inspector min-w-0 empty:hidden"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented || cancelWaiting(e)) return;
+        if (state.combo !== null) {
+          e.preventDefault();
+          send({ type: 'selectCombo', combo: null });
+          return;
+        }
+        if (state.selected === null) return;
+        e.preventDefault();
+        const keyId = state.selected;
+        send({ type: 'deselect' });
+        focusKey(keyId);
+      }}
+    >
+      {state.combo !== null ? (
+        // Remounts per combo, so a half-typed field never follows the editor to another one.
+        <ComboInspector
+          key={state.combo}
+          state={state}
+          send={send}
+          combo={state.combo}
+          revealBoard={revealBoard}
+        />
+      ) : (
+        <KeyInspector state={state} send={send} focusKey={focusKey} revealBoard={revealBoard} />
+      )}
+    </div>
+  );
   const editorPanel = (
     <div
       role="tabpanel"
@@ -1982,54 +2021,15 @@ export function Workbench({
                       </section>
                     )}
 
+                    {stacked && editor}
+
                     {summary}
                   </div>
                 </section>
               )}
             </div>
 
-            <div className="lb-edit-side">
-              {showBoard && (
-                <>
-                  {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape anywhere in the inspector
-              closes it, the way it would a dialog; the controls inside handle everything else. */}
-                  <div
-                    className="lb-edit-inspector min-w-0 empty:hidden"
-                    onKeyDown={(e) => {
-                      if (e.key !== 'Escape' || e.defaultPrevented || cancelWaiting(e)) return;
-                      if (state.combo !== null) {
-                        e.preventDefault();
-                        send({ type: 'selectCombo', combo: null });
-                        return;
-                      }
-                      if (state.selected === null) return;
-                      e.preventDefault();
-                      const keyId = state.selected;
-                      send({ type: 'deselect' });
-                      focusKey(keyId);
-                    }}
-                  >
-                    {state.combo !== null ? (
-                      // Remounts per combo, so a half-typed field never follows the editor to another one.
-                      <ComboInspector
-                        key={state.combo}
-                        state={state}
-                        send={send}
-                        combo={state.combo}
-                        revealBoard={revealBoard}
-                      />
-                    ) : (
-                      <KeyInspector
-                        state={state}
-                        send={send}
-                        focusKey={focusKey}
-                        revealBoard={revealBoard}
-                      />
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
+            {!stacked && <div className="lb-edit-side">{editor}</div>}
           </div>
         </div>
       )}

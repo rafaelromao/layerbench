@@ -358,22 +358,27 @@ test.describe('on a phone', () => {
     expect(pans).toBeLessThanOrEqual(1);
   });
 
-  test('the inspector opens in view under the Board card, and the board scrolls away with the page', async ({
+  test('the editor opens in view between the board and the Summary, and the board scrolls away with the page', async ({
     page,
   }) => {
     await openEdit(page);
     await page.getByRole('button', { name: /^Key LHI:/ }).tap();
     const inspector = page.getByRole('group', { name: 'Edit LHI' });
     await expect(inspector).toBeInViewport();
-    // Under the Board card, whose key numbers and Summary are between it and the board. Both
-    // boxes are read in one frame: the page is still scrolling to the editor, smoothly, and two
-    // reads apart would each catch it at another point.
-    const gap = await inspector.evaluate(
-      (el) =>
-        el.getBoundingClientRect().top -
-        (document.querySelector('.lb-edit-board') as Element).getBoundingClientRect().bottom,
-    );
-    expect(gap).toBeGreaterThanOrEqual(-1);
+    // As drawn, not as written: a style can put a part of the card after the next. The boxes are
+    // read in one frame: the page is still scrolling to the editor, smoothly, and two reads apart
+    // would each catch it at another point.
+    const gaps = await inspector.evaluate((el) => {
+      const box = (selector: string) =>
+        (document.querySelector(selector) as Element).getBoundingClientRect();
+      const editor = el.getBoundingClientRect();
+      return {
+        underBoard: editor.top - box('.lb-board-area').bottom,
+        overSummary: box('.lb-edit-summary').top - editor.bottom,
+      };
+    });
+    expect(gaps.underBoard).toBeGreaterThanOrEqual(0);
+    expect(gaps.overSummary).toBeGreaterThanOrEqual(0);
 
     // The board is not pinned, which on a phone would take most of the screen: scrolled far enough
     // down, it is gone, and the inspector has the room.
