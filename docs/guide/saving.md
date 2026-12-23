@@ -474,7 +474,7 @@ here until you sign in again. What you save while signed out is sent when you si
 ## Sharing a link
 
 **Share link** in **Analyze** or **Compare** shares layouts, and nothing else: the layout (or the
-two, in the order you see them in **Compare**), its contents if it is custom or edited, and the
+two of **Compare**, A then B, swapped or not), its contents if it is custom or edited, and the
 layer each is showing. It never carries the text, the rule set, the sample size, the case, the
 space, the heat or any switch. Whoever opens the link looks at your layouts on their own settings,
 or on the defaults if they have none, and may see different numbers than you do; send them the
