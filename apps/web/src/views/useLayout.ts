@@ -13,9 +13,9 @@ import { useStorage } from '../storage/use-storage.js';
 export interface LayoutState {
   layout: Layout | null;
   compiled: CompiledLayout | null;
-  /** The custom layout it is, if any (`openLayout`). */
+  /** What it is stored as, if anything: a custom layout's id, or a variant's (`openLayout`). */
   storedId: string | null;
-  /** It is that custom layout with changes not saved there, so it is not the one saved. */
+  /** It is that layout with changes not saved there, so it is not the one saved. */
   unsaved: boolean;
   error: string | null;
   /**

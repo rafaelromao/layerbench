@@ -22,7 +22,6 @@ import { LegendButton, type LegendEntry } from '../components/LegendDialog.js';
 import { BandBadge, isHeadline, SummaryStrip } from '../components/Metrics.js';
 import { PreviewBoard } from '../components/PreviewBoard.js';
 import { isInlineRef } from '../contract/share-contract.js';
-import { customRef } from '../custom/ref.js';
 import { useAnalysisClient } from '../engine/client-context.js';
 import {
   effectiveHeat,
@@ -49,6 +48,7 @@ import { writeSearch } from '../url/navigate.js';
 import { type Params, parseParams, type RawSearch, settingsOf, toSearch } from '../url/params.js';
 import { publishedCatalog } from '../url/published-catalog.js';
 import { captureShareOffer, type ShareOffer } from '../url/share-offer.js';
+import { storedRef } from '../variants/ref.js';
 import { SampleSelect, SettingsFields } from './AnalysisSelects.js';
 import { AnalyzeDestination } from './AnalyzeDestination.js';
 import { compareRows } from './compare-rows.js';
@@ -136,6 +136,7 @@ function ComparePage({ search }: { search: RawSearch }) {
   }, [client]);
 
   const custom = useCollection('layouts');
+  const variants = useCollection('variants');
   const storage = useStorage();
   const a = useLayout(params.layoutRef);
   const b = useLayout(refB);
@@ -264,13 +265,13 @@ function ComparePage({ search }: { search: RawSearch }) {
 
   const nameA = a.layout?.name ?? params.layoutRef;
   const nameB = b.layout?.name ?? refB;
-  // A layout carried whole that is a custom one here, as saved, is picked as that custom layout;
+  // A layout carried whole that is a custom one or a variant here, as saved, is picked as that one;
   // with changes not saved there, it is its own entry, so the saved one can be picked against it.
   const pickedA =
     a.ref === params.layoutRef && a.storedId && !a.unsaved
-      ? customRef(a.storedId)
+      ? storedRef(a.storedId)
       : params.layoutRef;
-  const pickedB = b.ref === refB && b.storedId && !b.unsaved ? customRef(b.storedId) : refB;
+  const pickedB = b.ref === refB && b.storedId && !b.unsaved ? storedRef(b.storedId) : refB;
 
   /**
    * The image of both layouts, while its dialog is open, made of what is on show when it is asked
@@ -397,7 +398,7 @@ function ComparePage({ search }: { search: RawSearch }) {
           >
             <LayoutOptions
               custom={custom.entries}
-              variants={[]}
+              variants={variants.entries}
               current={pickedA}
               currentName={nameA}
             />
@@ -414,7 +415,7 @@ function ComparePage({ search }: { search: RawSearch }) {
           >
             <LayoutOptions
               custom={custom.entries}
-              variants={[]}
+              variants={variants.entries}
               current={pickedB}
               currentName={nameB}
             />
