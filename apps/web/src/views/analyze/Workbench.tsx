@@ -43,7 +43,8 @@ import { comboPlace, type KeyboardHandle, typingCombos } from '../../components/
 import { type KeyItemSelection, KeyStats } from '../../components/KeyStats.js';
 import { LanguageChips } from '../../components/LanguageChips.js';
 import { LegendButton } from '../../components/LegendDialog.js';
-import { MetricCard, SummaryStrip } from '../../components/Metrics.js';
+import { MetricCard } from '../../components/MetricCard.js';
+import { SummaryStrip } from '../../components/Metrics.js';
 import { NameDialog, type TakenLayout } from '../../components/NameDialog.js';
 import { PairBreakdown } from '../../components/PairBreakdown.js';
 import { Tabs, tabId, tabPanelId } from '../../components/Tabs.js';
