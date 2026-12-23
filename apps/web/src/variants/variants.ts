@@ -156,3 +156,20 @@ export async function moveVariants(
   }
   return all;
 }
+
+/**
+ * What two versions of a variant come to, each changed apart since both were the version `was`, where
+ * one of them only moved it to another layout (`moveVariants`): the edit the other made, on the
+ * layout it is of now. Null where both edited it, which is for its owner to settle. Its documents
+ * are compared as the stores version them, by their text, which a move leaves but for the base.
+ */
+export async function withMove(
+  mine: JsonObject,
+  theirs: JsonObject,
+  was: string,
+): Promise<JsonObject | null> {
+  const isWhatItWas = async (doc: JsonObject) => (await sha1Hex(JSON.stringify(doc))) === was;
+  if (await isWhatItWas({ ...theirs, base: mine.base })) return { ...mine, base: theirs.base };
+  if (await isWhatItWas({ ...mine, base: theirs.base })) return { ...theirs, base: mine.base };
+  return null;
+}
