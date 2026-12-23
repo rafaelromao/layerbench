@@ -120,14 +120,15 @@ export function LayoutBar({
       {/* One line, the name and the ways to save it, on a phone too, and what comes with an
           edit takes room from the name, never moving a button. On a phone the unsaved badge is a
           dot and Save as copy says Copy. A custom layout has Submit too, and room for the name
-          beside it all only from 24rem, or, with a change proposed, at a desk: narrower, its
-          buttons take a line of their own under the name, edited or not. */}
+          beside it all only from 24rem, or, with a change proposed, at a desk, as a variant has with
+          Promote and Delete: narrower, its buttons take a line of their own under the name, edited
+          or not. */}
       <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
         <div
           className={`flex flex-1 items-center gap-1 sm:gap-2 ${
-            proposal
+            proposal || onDeleteVariant
               ? 'max-sm:basis-full'
-              : onSubmit || onDeleteVariant
+              : onSubmit
                 ? 'max-[24rem]:basis-full'
                 : ''
           }`}
