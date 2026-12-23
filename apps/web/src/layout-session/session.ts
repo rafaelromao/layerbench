@@ -9,7 +9,7 @@ import {
   toCanonicalJson,
 } from '@layerbench/core';
 import { track } from '../analytics/client.js';
-import { customId, customRef } from '../custom/ref.js';
+import { customRef } from '../custom/ref.js';
 import {
   idToStoreAt,
   retryingSaver,
@@ -19,7 +19,7 @@ import {
 } from '../custom/save-new.js';
 import { forgetProposal } from '../proposals/proposals.js';
 import { syncOf } from '../storage/syncing.js';
-import { baseRefOf, storedRef, variantId, variantRef } from '../variants/ref.js';
+import { baseRefOf, isStoredRef, storedRef, variantId, variantRef } from '../variants/ref.js';
 import { createVariant, saveVariant } from '../variants/variants.js';
 import type { Drafts } from './drafts.js';
 import { forgetLocalDraft, isLocalDraft, keepLocalDraft } from './local-draft.js';
@@ -206,9 +206,6 @@ export interface SessionPorts {
 }
 
 const LINK_DELAY_MS = 400;
-
-/** Whether `ref` names a layout stored here by its id, which its link then carries whole. */
-const isStored = (ref: string) => customId(ref) !== null || variantId(ref) !== null;
 
 /**
  * Store a layout. One not stored yet becomes a custom layout of its own, under a free id from its
@@ -510,7 +507,7 @@ export function createLayoutSession(
   let pick = 0;
   const openRef = async (ref: string) => {
     const sequence = ++pick;
-    if (link.openSaved && isStored(ref)) {
+    if (link.openSaved && isStoredRef(ref)) {
       const opening = state.opening;
       const revision = link.revision?.();
       const edit = editorRevision;

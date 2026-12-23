@@ -1,6 +1,6 @@
 import { isDocumentId } from '@layerbench/core';
 import { sourceRef } from '../community/ref.js';
-import { customRef } from '../custom/ref.js';
+import { customId, customRef } from '../custom/ref.js';
 
 /**
  * How a variant is named, by its id: `variant:<id>`. This is the only place that spells it. It is
@@ -27,6 +27,11 @@ export function variantId(ref: string): string | null {
  */
 export function storedRef(storedId: string): string {
   return variantId(storedId) === null ? customRef(storedId) : storedId;
+}
+
+/** Whether `ref` names a layout by the id it is stored by here: a custom layout, or a variant. */
+export function isStoredRef(ref: string): boolean {
+  return customId(ref) !== null || variantId(ref) !== null;
 }
 
 /**

@@ -61,6 +61,13 @@ describe('openInCompare', () => {
     expect(localSnapshot).not.toHaveBeenCalled();
   });
 
+  it('opens a clean variant by its own reference on this device, when its link is too long', () => {
+    expect(handoff({ ref: LONG_REF, storedId: 'variant:v' })).toMatchObject({
+      kind: 'local',
+      search: { layout: 'variant:v' },
+    });
+  });
+
   it('keeps the draft in this tab, and opens that, when its link is too long', () => {
     const localSnapshot = vi.fn(() => 'local-draft:kept');
     expect(handoff({ ref: LONG_REF, dirty: true }, localSnapshot)).toMatchObject({
