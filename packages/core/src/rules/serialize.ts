@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { messageOf } from '../layout/compile.js';
 import { tellIssues } from '../layout/issues.js';
 import { SHAPES } from '../presses/press-log.js';
+import { type RenumberedRule, withOwnIds } from './own-ids.js';
 import { layoutsDoc } from './presets.js';
 import { DEFAULT_GLOBALS, RULE_FAMILIES, type RuleSet, STAT_KEYS } from './types.js';
 
@@ -510,6 +511,21 @@ export function safeParseRuleSet(value: unknown): RuleSetRead {
     faults,
     ...(shape.success && { written: shape.data }),
   };
+}
+
+/** A saved rule set read, and the rules that were given an id of their own for it. */
+export type SavedRuleSetRead = RuleSetRead & { renumbered?: RenumberedRule[] };
+
+/**
+ * Read a rule set that was saved. One saved before two rules of one id were refused may have them,
+ * as the Composer once numbered its rules from 1 on every visit: each later one is given an id of
+ * its own (`withOwnIds`). What else is wrong with the set is told as `safeParseRuleSet` tells it.
+ */
+export function readSavedRuleSet(value: unknown): SavedRuleSetRead {
+  const read = safeParseRuleSet(value);
+  if (read.ok || !read.written) return read;
+  const { ruleSet, renumbered } = withOwnIds(read.written);
+  return renumbered.length === 0 ? read : { ...safeParseRuleSet(ruleSet), renumbered };
 }
 
 /** Parse rule-set JSON text, filling anything the document omits from the Layouts Doc set. */
