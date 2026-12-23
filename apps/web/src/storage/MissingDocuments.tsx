@@ -3,7 +3,7 @@ import { messageOf } from '@layerbench/core';
 import { useEffect, useRef, useState } from 'react';
 import { customRef } from '../custom/ref.js';
 import { toast } from '../state/toasts.js';
-import { variantCount } from '../variants/base.js';
+import { variantCount } from '../variants/ref.js';
 import { deleteMissing, sendMissing, useSync } from './auto-sync.js';
 import { syncOf } from './syncing.js';
 import type { Missing } from './unsynced.js';

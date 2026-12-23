@@ -68,11 +68,6 @@ export function unlistedName(ref: string): string {
   return customId(ref) ?? communityId(ref) ?? ref;
 }
 
-/** `1 variant`, `2 variants`. */
-export function variantCount(n: number): string {
-  return `${n} variant${n === 1 ? '' : 's'}`;
-}
-
 /**
  * What a list calls a variant: its own name first, which a narrow field has room for, and the name of
  * the layout it is of, or that layout's id where it is not listed. Two of one layout that share a

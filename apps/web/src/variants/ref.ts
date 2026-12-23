@@ -29,6 +29,11 @@ export function storedRef(storedId: string): string {
   return variantId(storedId) === null ? customRef(storedId) : storedId;
 }
 
+/** `1 variant`, `2 variants`. */
+export function variantCount(n: number): string {
+  return `${n} variant${n === 1 ? '' : 's'}`;
+}
+
 /** The document that is, as `collection/id`: how a change of what is stored is told. */
 export function storedKey(storedId: string): string {
   const variant = variantId(storedId);

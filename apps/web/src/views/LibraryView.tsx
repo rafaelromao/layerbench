@@ -63,8 +63,8 @@ import {
   settingsOf,
   toSearch,
 } from '../url/params.js';
-import { useGroupedVariants, variantCount, variantName } from '../variants/base.js';
-import { variantId } from '../variants/ref.js';
+import { useGroupedVariants, variantName } from '../variants/base.js';
+import { variantCount, variantId } from '../variants/ref.js';
 import { deleteVariants, listVariantsOf } from '../variants/variants.js';
 import { AnalyzeDestination } from './AnalyzeDestination.js';
 import { ChangeDialog } from './library/ChangeDialog.js';
