@@ -1379,7 +1379,6 @@ export function Workbench({
 
   /** A phone, or a tablet held upright: one column, with no room for the editor beside the board. */
   const stacked = !useMediaQuery(SIDE_BY_SIDE);
-  const unfoldGroup = useSession((s) => s.unfoldGroup);
   const onBoard = state.panel === 'board';
   // Combos draws the board under its strip of combos, to pick a combo's keys on. Special Behaviors
   // draws it under its own, to show the key or combo picked.
@@ -1434,7 +1433,8 @@ export function Workbench({
                   // not a word being played, whose keys are drawn in its place, nor the board folded
                   // or scrolled past.
                   setPlay(null);
-                  unfoldGroup('analyze.board');
+                  const { collapsedGroups, toggleGroup } = useSession.getState();
+                  if (collapsedGroups.includes('analyze.board')) toggleGroup('analyze.board');
                   keyStatsOf.onSelectItem?.(selection);
                   revealBoard();
                 }}

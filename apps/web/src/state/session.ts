@@ -86,8 +86,6 @@ interface SessionState {
   openedGroups: string[];
   /** Fold or open a group; `startsFolded` is for one that starts folded, which `openedGroups` keeps. */
   toggleGroup: (group: string, startsFolded?: boolean) => void;
-  /** Open a group that starts open, if it was folded. */
-  unfoldGroup: (group: string) => void;
 }
 
 export const useSession = create<SessionState>()(
@@ -146,8 +144,6 @@ export const useSession = create<SessionState>()(
           [key]: current.includes(group) ? current.filter((g) => g !== group) : [...current, group],
         });
       },
-      unfoldGroup: (group) =>
-        set({ collapsedGroups: get().collapsedGroups.filter((g) => g !== group) }),
     }),
     {
       name: 'layerbench:session',
