@@ -1,5 +1,5 @@
 import { type CompiledLayout, compileLayout, type Layout } from '@layerbench/core';
-import { type EditAction, type EditState, initialState } from './reducer.js';
+import { type EditAction, type EditState, initialState, selectionOf } from './reducer.js';
 
 /**
  * Undo, as a wrapper over the editor's reducer rather than a case in each of its actions: anything
@@ -8,36 +8,46 @@ import { type EditAction, type EditState, initialState } from './reducer.js';
  * Editing in place made this necessary rather than nice. Typing on a key, pressing Delete on one,
  * and dropping a copy over another all destroy what was there in a single gesture, with no dialog
  * in the way — which is the right feel only if the way back is one keystroke too.
+ *
+ * The history is the layout's. What is selected is the user's, and stays as it is: taking a move back
+ * opens no editor the move had put away, and closes none opened since.
  */
 export type UndoAction = EditAction | { type: 'undo' } | { type: 'redo' };
 
-/** The layout and where the user was in it. The compiled form is rebuilt, never stored. */
-type Snapshot = Pick<EditState, 'layout' | 'layer' | 'selected' | 'also' | 'combo'>;
+/** The layout, and the layer the board was on. The compiled form is rebuilt, never stored. */
+type Snapshot = Pick<EditState, 'layout' | 'layer'>;
 
 export interface UndoState extends EditState {
   past: Snapshot[];
   future: Snapshot[];
-  /**
-   * How many times Undo or Redo has put a layout back. A selection that changes along with a new
-   * count is the history's doing, a snapshot coming back, and not a key the user has just picked.
-   */
-  restores: number;
 }
 
 const LIMIT = 50;
 
 export function initialUndoState(layout: Layout, compiled: CompiledLayout, layer = 0): UndoState {
-  return { ...initialState(layout, compiled, layer), past: [], future: [], restores: 0 };
+  return { ...initialState(layout, compiled, layer), past: [], future: [] };
 }
 
 function snapshot(state: EditState): Snapshot {
-  return {
-    layout: state.layout,
-    layer: state.layer,
-    selected: state.selected,
-    also: state.also,
-    combo: state.combo,
-  };
+  return { layout: state.layout, layer: state.layer };
+}
+
+/**
+ * The place, in the list of `layout`, of the combo open now, or null where it has none or none is
+ * open. A combo is named by its place, which taking back another's removal moves: it is found as the
+ * very one, which an edit of another leaves alone, or by its place, where the list has the others in
+ * theirs: the edit changed the open one, or, as a layer's new name does, wrote every combo afresh.
+ */
+function comboIn(state: EditState, layout: Layout): number | null {
+  const place = state.combo;
+  if (place === null) return null;
+  const from = state.layout.combos ?? [];
+  const to = layout.combos ?? [];
+  const same = to.indexOf(from[place]);
+  if (same !== -1) return same;
+  const inPlace =
+    to.length === from.length && to.every((c, i) => i === place || c.id === from[i].id);
+  return inPlace ? place : null;
 }
 
 function restore(
@@ -53,16 +63,15 @@ function restore(
     // A snapshot only exists because it compiled once; if that ever stops holding, stay put.
     return state;
   }
+  const keys = selectionOf(state).filter((k) => compiled.keyIndex.has(k));
   return {
     ...state,
     layout: snap.layout,
     compiled,
     layer: Math.min(snap.layer, compiled.layers.length - 1),
-    selected: snap.selected,
-    also: snap.also,
-    // The combo open then, if the layout it comes back to still has it.
-    combo:
-      snap.combo !== null && snap.combo < (snap.layout.combos?.length ?? 0) ? snap.combo : null,
+    selected: keys[0] ?? null,
+    also: keys.slice(1),
+    combo: comboIn(state, snap.layout),
     swapFrom: null,
     // A character armed may be typed again in the layout come back to, and gone from the tray.
     placing: null,
@@ -76,7 +85,6 @@ function restore(
     dirty: snap.layout !== state.saved,
     past,
     future,
-    restores: state.restores + 1,
   };
 }
 

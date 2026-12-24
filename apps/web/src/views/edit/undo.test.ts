@@ -28,19 +28,6 @@ const symbolAt = (state: UndoState, keyId: string): unknown =>
   state.layout.layers[0].bindings[keyId];
 
 describe('undo', () => {
-  it('counts each layout it puts back, which an edit or a selection is not', () => {
-    const before = start();
-    const typed = reducer(before, bind('LHM', { kind: 'kp', symbol: 'ç' }));
-    const selected = reducer(typed, { type: 'keyClick', keyId: 'LHI' });
-    expect(selected.restores).toBe(0);
-
-    const undone = reducer(selected, { type: 'undo' });
-    expect(undone.restores).toBe(1);
-    expect(reducer(undone, { type: 'redo' }).restores).toBe(2);
-    // Nothing to take back is nothing put back.
-    expect(reducer(before, { type: 'undo' }).restores).toBe(0);
-  });
-
   it('takes back an edit and puts it forward again', () => {
     const before = start();
     const typed = reducer(before, bind('LHM', { kind: 'kp', symbol: 'ç' }));
@@ -78,12 +65,108 @@ describe('undo', () => {
     expect(reducer(selected, { type: 'undo' })).toBe(selected);
   });
 
-  it('restores where the user was, not only what the layout held', () => {
-    const typed = reducer(
-      reducer(start(), { type: 'keyClick', keyId: 'LHM' }),
-      bind('LHI', { kind: 'kp', symbol: 'ç' }),
-    );
-    expect(reducer(typed, { type: 'undo' }).selected).toBe('LHM');
+  it('turns back to the layer of the edit it takes back', () => {
+    const romak = bundledLayout('magic-romak') as Layout;
+    const typed = reducer(initialUndoState(romak, compileLayout(romak), 1), {
+      type: 'edit',
+      edit: {
+        kind: 'bind',
+        layer: romak.layers[1].id,
+        keys: ['LHM'],
+        binding: { kind: 'kp', symbol: 'ç' },
+      },
+    });
+    const elsewhere = reducer(typed, { type: 'selectLayer', layer: 0 });
+    expect(reducer(elsewhere, { type: 'undo' }).layer).toBe(1);
+  });
+
+  it('selects nothing that was not selected, however the edit it takes back was made', () => {
+    const picked = reducer(start(), { type: 'keyClick', keyId: 'LHM' });
+    // A move puts the selection away.
+    const swapped = reducer(picked, { type: 'dropKey', from: 'LHM', to: 'LHI', mode: 'swap' });
+    expect(swapped.selected).toBeNull();
+    const undone = reducer(swapped, { type: 'undo' });
+    expect(undone).toMatchObject({ selected: null, also: [], combo: null });
+    // Nor does putting it forward again.
+    const several = reducer(reducer(picked, { type: 'toggleSelect', keyId: 'LHI' }), {
+      type: 'edit',
+      edit: { kind: 'bind', layer: 'base', keys: ['LHM', 'LHI'], binding: { kind: 'none' } },
+    });
+    const closed = reducer(several, { type: 'deselect' });
+    const back = reducer(closed, { type: 'undo' });
+    expect(back).toMatchObject({ selected: null, also: [] });
+    expect(reducer(back, { type: 'redo' })).toMatchObject({ selected: null, also: [] });
+  });
+
+  it('leaves the keys selected as they are, less those the layout come back to has not', () => {
+    const typed = reducer(start(), bind('LHM', { kind: 'kp', symbol: 'ç' }));
+    const picked = reducer(reducer(typed, { type: 'keyClick', keyId: 'LHI' }), {
+      type: 'toggleSelect',
+      keyId: 'LHR',
+    });
+    const undone = reducer(picked, { type: 'undo' });
+    expect(undone).toMatchObject({ selected: 'LHI', also: ['LHR'] });
+    expect(reducer(undone, { type: 'redo' })).toMatchObject({ selected: 'LHI', also: ['LHR'] });
+
+    const gone = reducer({ ...picked, selected: 'nowhere' }, { type: 'undo' });
+    expect(gone).toMatchObject({ selected: 'LHR', also: [] });
+  });
+
+  describe('with a combo open', () => {
+    const two: Layout = {
+      ...layout,
+      combos: [
+        ...(layout.combos ?? []),
+        { ...accentsCombo('base', getGeometryPreset('3x5+2')), id: 'other', keys: ['LTR', 'LTM'] },
+      ],
+    };
+    const twoCombos = (): UndoState => initialUndoState(two, compileLayout(two));
+    const keysOpen = (state: UndoState) =>
+      state.combo === null ? null : state.layout.combos?.[state.combo]?.keys;
+
+    it('stays on the same one where the list come back to has it in another place', () => {
+      const removed = reducer(twoCombos(), {
+        type: 'edit',
+        edit: { kind: 'removeCombo', combo: 0 },
+      });
+      const open = reducer(removed, { type: 'selectCombo', combo: 0 });
+      expect(keysOpen(open)).toEqual(['LTR', 'LTM']);
+      const undone = reducer(open, { type: 'undo' });
+      expect(undone.combo).toBe(1);
+      expect(keysOpen(undone)).toEqual(['LTR', 'LTM']);
+      expect(keysOpen(reducer(undone, { type: 'redo' }))).toEqual(['LTR', 'LTM']);
+    });
+
+    it('stays on the one whose own change is taken back', () => {
+      const open = reducer(twoCombos(), { type: 'selectCombo', combo: 1 });
+      const changed = reducer(open, {
+        type: 'edit',
+        edit: { kind: 'updateCombo', combo: 1, keys: ['LTR', 'LTI'] },
+      });
+      expect(keysOpen(changed)).toEqual(['LTR', 'LTI']);
+      const undone = reducer(changed, { type: 'undo' });
+      expect(undone.combo).toBe(1);
+      expect(keysOpen(undone)).toEqual(['LTR', 'LTM']);
+    });
+
+    it('stays on the same one when an edit that rewrote every combo is taken back', () => {
+      const open = reducer(twoCombos(), { type: 'selectCombo', combo: 1 });
+      const renamed = reducer(open, {
+        type: 'edit',
+        edit: { kind: 'renameLayer', layer: 'base', name: 'Main' },
+      });
+      expect(renamed.layout.combos?.[0]).not.toBe(open.layout.combos?.[0]);
+      expect(reducer(renamed, { type: 'undo' }).combo).toBe(1);
+    });
+
+    it('closes where the list come back to does not have it, and opens none again', () => {
+      const open = reducer(twoCombos(), { type: 'selectCombo', combo: 1 });
+      const removed = reducer(open, { type: 'edit', edit: { kind: 'removeCombo', combo: 1 } });
+      const undone = reducer(removed, { type: 'undo' });
+      expect(undone.combo).toBeNull();
+      const reopened = reducer(undone, { type: 'selectCombo', combo: 1 });
+      expect(reducer(reopened, { type: 'redo' }).combo).toBeNull();
+    });
   });
 
   it('ends a combo pick, which names a combo by a place the list may no longer have', () => {

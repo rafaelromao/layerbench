@@ -444,10 +444,10 @@ describe('Edit', () => {
     expect(document.activeElement).toBe(svgKey('LHR'));
     expect(toEditor()).toBe(0);
 
-    // One Undo takes the copy back, and the key copied is selected again.
+    // One Undo takes the copy back, and opens no editor.
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByRole('button', { name: keyNamed('Key LHR: s') })).toBeInTheDocument();
-    expect(await inspector('LHI')).toBeInTheDocument();
+    expect(editing()).toBeNull();
   }, 90_000);
 
   /** The page scrolled to, in a run that spies on `scrollIntoView`: how many times each element. */
@@ -587,9 +587,9 @@ describe('Edit', () => {
     expect(scrolled.mock.contexts.at(-1)).toBe(document.querySelector('.lb-board-area'));
   }, 90_000);
 
-  it('leaves the page where it is when Undo or Redo bring a selection back', async () => {
-    // A phone: selecting a key brings its editor, under the board, into view. A tap on Undo or
-    // Redo in the Summary is no wish to be taken to the editor.
+  it('opens no editor, and leaves the page where it is, on Undo or Redo', async () => {
+    // A phone: the editor is above the Summary, where Undo and Redo are. One opened by them would
+    // push them away from under the finger.
     setPointerKind('touch');
     setViewportWidth(390);
     const user = userEvent.setup();
@@ -601,22 +601,29 @@ describe('Edit', () => {
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
     onTestFinished(() => scrolled.mockRestore());
 
-    // Undo takes the swap back and the key swapped is selected again, the page left alone.
+    // Undo takes the swap back, and the key swapped stays put away.
     scrolled.mockClear();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(await inspector('LHM')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: keyNamed('Key LHM: d') })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /^Edit / })).toBeNull();
     expect(scrolled).not.toHaveBeenCalled();
 
-    // Redo puts it forward again: nothing selected, and the page left alone as well.
+    // Redo puts it forward again, the same way.
     await user.click(screen.getByRole('button', { name: 'Redo' }));
     expect(await screen.findByRole('button', { name: keyNamed('Key LHI: d') })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: /^Edit / })).toBeNull();
     expect(scrolled).not.toHaveBeenCalled();
 
-    // A key picked after that is the user's own pick, and its editor is brought into view as ever.
+    // A key picked after that has its editor brought into view as ever, and Undo leaves it open, the
+    // page where it is.
     await user.click(key('Key LHM: f'));
     expect(await inspector('LHM')).toBeInTheDocument();
     expect(scrollsTo(scrolled, '.lb-edit-inspector')).toBeGreaterThan(0);
+    scrolled.mockClear();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByRole('button', { name: keyNamed('Key LHM: d') })).toBeInTheDocument();
+    expect(await inspector('LHM')).toBeInTheDocument();
+    expect(scrolled).not.toHaveBeenCalled();
   }, 90_000);
 
   it('brings the key back into view on a phone once a move lands, though it had focus all along', async () => {
