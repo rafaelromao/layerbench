@@ -51,6 +51,7 @@ export const HELP = {
     topic: 'the cyanophage-like ruler',
   },
   corpus: { page: 'analyzing', section: 'the-text-itself', topic: 'corpora' },
+  cardParts: { page: 'analyzing', section: 'what-a-card-shows', topic: 'what a card shows' },
   keyNumbers: { page: 'analyzing', section: 'a-keys-numbers', topic: "a key's numbers" },
   storage: { page: 'saving', topic: 'saving to GitHub' },
 } as const satisfies Record<string, HelpTopic>;

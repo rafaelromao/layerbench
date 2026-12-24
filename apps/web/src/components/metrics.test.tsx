@@ -11,7 +11,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { rulerHelp } from '../guide/help.js';
 import { qwertyAsWritten } from '../test/qwerty.js';
-import { MetricCard, SummaryStrip } from './Metrics.js';
+import { MetricCard } from './MetricCard.js';
+import { SummaryStrip } from './Metrics.js';
 
 const KEYS = 'L1 (Repeat) → L0 (space / Numb) · same finger, LT';
 
