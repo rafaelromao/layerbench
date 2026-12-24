@@ -787,8 +787,9 @@ test.describe('on a phone', () => {
     }
 
     // The place is measured once, and tapped there again: what is under the finger is the button.
-    const undo = page.getByRole('button', { name: 'Undo' });
-    const redo = page.getByRole('button', { name: 'Redo' });
+    // By the whole name: a word the metrics list can hold it, as "mundo." does "Undo".
+    const undo = page.getByRole('button', { name: 'Undo', exact: true });
+    const redo = page.getByRole('button', { name: 'Redo', exact: true });
     await undo.scrollIntoViewIfNeeded();
     for (const button of [undo, redo]) {
       const box = await button.boundingBox();

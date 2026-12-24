@@ -205,8 +205,9 @@ Changes, Features, Bug Fixes, Performance Improvements, Reverts and Other Change
 excludes the types hidden by `changelog-sections`. Release Please runs for a feature, fix, performance gain,
 revert, breaking change, or its own release pull request; non-breaking docs, tests and workflow-only
 changes do not create releases. Merging the release pull request tags `vX.Y.Z` and publishes a
-GitHub release. The release pull request is the one that also runs the end-to-end checks (`e2e`
-in `.github/workflows/ci.yml`, README → Develop), in a real browser, which takes many minutes. A
+GitHub release. The release pull request also runs the end-to-end checks (`e2e` in
+`.github/workflows/ci.yml`, README → Develop), in a real browser, which takes many minutes, as every
+pull request into `develop` does; no other pull request into `main` runs them. On the release's, a
 run checks it merged into `main` as `main` was when Release Please last pushed to it, and a change
 it writes no changelog line for (a refactor, a dependency) pushes nothing to it: before merging the
 release, close the pull request and reopen it to check `main` as it is now (re-running the old run
