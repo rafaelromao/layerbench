@@ -1177,7 +1177,7 @@ export function Workbench({
     state.selected !== null ? (state.compiled.keyIndex.get(state.selected) ?? null) : null;
   const keyStats = useKeyStats(shown, selectedPos, state.layer);
   const keyStatsOf: KeyStatsProps | null =
-    shown && state.selected !== null
+    shown && state.selected !== null && selectedPos !== null
       ? {
           compiled: state.compiled,
           typed: typedCompiled,
@@ -1418,31 +1418,7 @@ export function Workbench({
           revealBoard={revealBoard}
         />
       ) : (
-        <KeyInspector
-          state={state}
-          send={send}
-          focusKey={focusKey}
-          revealBoard={revealBoard}
-          metrics={
-            stacked &&
-            onBoard &&
-            keyStatsOf && (
-              <KeyStatsButton
-                {...keyStatsOf}
-                onSelectItem={(selection) => {
-                  // The popup has closed on the board for its outline: nothing may stand in its way,
-                  // not a word being played, whose keys are drawn in its place, nor the board folded
-                  // or scrolled past.
-                  setPlay(null);
-                  const { collapsedGroups, toggleGroup } = useSession.getState();
-                  if (collapsedGroups.includes('analyze.board')) toggleGroup('analyze.board');
-                  keyStatsOf.onSelectItem?.(selection);
-                  revealBoard();
-                }}
-              />
-            )
-          }
-        />
+        <KeyInspector state={state} send={send} focusKey={focusKey} revealBoard={revealBoard} />
       )}
     </div>
   );
@@ -1587,6 +1563,27 @@ export function Workbench({
   // tabs that draw the board; on the others, which draw none, it is a card of its own.
   const summary = (
     <SummaryCard
+      // The selected key's numbers, where the page has no section for them: one key's alone.
+      keyMetrics={
+        stacked &&
+        onBoard &&
+        state.also.length === 0 &&
+        keyStatsOf && (
+          <KeyStatsButton
+            {...keyStatsOf}
+            onSelectItem={(selection) => {
+              // The popup has closed on the board for its outline: nothing may stand in its way, not
+              // a word being played, whose keys are drawn in its place, nor the board folded or
+              // scrolled past.
+              setPlay(null);
+              const { collapsedGroups, toggleGroup } = useSession.getState();
+              if (collapsedGroups.includes('analyze.board')) toggleGroup('analyze.board');
+              keyStatsOf.onSelectItem?.(selection);
+              revealBoard();
+            }}
+          />
+        )
+      }
       shown={shown}
       provisional={provisional}
       stale={stale || (loading && !provisional)}
@@ -2106,6 +2103,7 @@ export function Workbench({
  * its own: the Board card holds it, and a tab with no board puts it in one.
  */
 function SummaryCard({
+  keyMetrics,
   shown,
   provisional,
   stale,
@@ -2120,6 +2118,8 @@ function SummaryCard({
   ruler,
   failed,
 }: {
+  /** The button of the selected key's numbers, at the right of the heading, if there is one. */
+  keyMetrics: ReactNode;
   shown: ReportDTO | null;
   provisional: boolean;
   stale: boolean;
@@ -2146,8 +2146,21 @@ function SummaryCard({
         extra={
           <>
             <HelpLink help={HELP.headline} />
-            {provisional && <span className="text-xs opacity-70">estimate after swap</span>}
+            {/* The narrowest phones have no room for all of it beside the key's button, which would go
+                to a row of its own until the numbers land. It is read out whole. */}
+            {provisional && (
+              <span className="text-xs opacity-70">
+                {keyMetrics ? (
+                  <>
+                    estimate<span className="max-[374.98px]:sr-only"> after swap</span>
+                  </>
+                ) : (
+                  'estimate after swap'
+                )}
+              </span>
+            )}
             {stale && !provisional && <span className="text-xs opacity-70">updating…</span>}
+            {keyMetrics}
           </>
         }
       >

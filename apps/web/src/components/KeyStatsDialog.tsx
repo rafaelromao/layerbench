@@ -73,14 +73,14 @@ function KeyStatsDialog({
   );
 }
 
-/** The button of a key's numbers, for the row of what can be done with the key, and their dialog. */
+/** The button of a key's numbers, for the right of the Summary's heading, and the dialog it opens. */
 export function KeyStatsButton(props: KeyStatsProps) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <button
         type="button"
-        className="btn btn-xs"
+        className="btn btn-xs btn-outline shrink-0 ml-auto"
         aria-haspopup="dialog"
         onClick={(e) => {
           // Closed, the dialog hands focus back to what had it, and Safari gives a button none for a

@@ -65,14 +65,16 @@ describe('Analyze on a phone, with a key selected', () => {
     expect(editor).toBeVisible();
   }, 60_000);
 
-  it("opens the key's numbers in a popup, by a button in its editor, and has none on the page", async () => {
+  it("opens the key's numbers in a popup, by a button of the Summary, and has none on the page", async () => {
     // Folded at a desk, in this browser: the popup is not.
     useSession.setState({ collapsedGroups: ['analyze.keyNumbers'] });
     const user = userEvent.setup();
     await openMagicRomak();
     expect(screen.queryByRole('button', { name: 'Key metrics' })).toBeNull();
     await user.click(svgKey('R0'));
-    const button = within(await inspector('R0')).getByRole('button', { name: 'Key metrics' });
+    // With the metrics, and not among what edits the key.
+    const button = await within(summary()).findByRole('button', { name: 'Key metrics' });
+    expect(within(await inspector('R0')).queryByRole('button', { name: 'Key metrics' })).toBeNull();
     expect(button).toHaveAttribute('aria-haspopup', 'dialog');
     expect(screen.queryByRole('region', { name: 'Key numbers' })).toBeNull();
     expect(screen.queryByRole('list', { name: /^Parts of / })).toBeNull();
@@ -91,6 +93,15 @@ describe('Analyze on a phone, with a key selected', () => {
     await user.click(within(popup).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog', { name: /^Key metrics/ })).toBeNull();
     expect(await inspector('R0')).toBeInTheDocument();
+  }, 60_000);
+
+  it('keeps the button with the Summary folded', async () => {
+    const user = userEvent.setup();
+    await openEdit();
+    await user.click(key('Key LHM: d'));
+    await user.click(within(summary()).getByRole('button', { name: 'Summary' }));
+    await user.click(within(summary()).getByRole('button', { name: 'Key metrics' }));
+    expect(await screen.findByRole('dialog', { name: /^Key metrics/ })).toBeInTheDocument();
   }, 60_000);
 
   it('has no button before there are numbers to show', async () => {
