@@ -12,7 +12,8 @@ not: it is a button at the right of the **Board** heading in **Analyze**, and of
 heading in **Compare**, and opens a popup. In **Compare** the popup lists both layouts' keys, each
 under its layout and the layer its board shows, so one is read against the other. It lists the keys
 of the layer the board is showing when you open it; **Close**, **Escape** or a tap beside it closes
-it. The **Summary** is in the board's card in **Analyze**, as in each layout's card in **Compare**.
+it. The **Summary** is beside the board in **Analyze**, or under it on a phone, and in each layout's
+card in **Compare**.
 
 Two numbers lead: **Effort**, how far the fingers move to type the text, and **SFB**, how often
 one finger presses two keys in a row. Lower is better for both. Both, and some other numbers, also
@@ -425,11 +426,12 @@ force, and one you choose or save there is what the **Library** ranks with, and 
 **Compare** count with, from then on. Changes to a rule set count once it is saved. A text chosen in
 **Corpus** is analyzed alone, any text mixed in taken off.
 
-A link still opens exactly what it names, and a new visit starts from its link.
+A link still opens exactly what it names, and a new visit starts from its link. One that names no
+text opens on English news, in every view.
 
 ## A key's numbers
 
-Select a key and a section of its own opens right above the **Summary**, **Its numbers on** the
+Select a key and a section of its own opens under the board, **Its numbers on** the
 layer shown: what the key adds to the analysis there. On a phone, or a tablet held upright, it is a
 popup instead, which **Key metrics**, at the right of the **Summary** heading, opens. Either has:
 

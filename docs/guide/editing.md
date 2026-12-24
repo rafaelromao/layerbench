@@ -4,13 +4,14 @@ A layout is edited where it is analyzed, in **Analyze**: the board shows one lay
 the layer navigator under it. The tabs above it, **Board**, **Layers**, **Combos**, **Special Behaviors**,
 **Typing paths**, **Configuration** and **Export**, hold everything there is to edit:
 **Board** is the first, and holds **Key**, which says how a key is picked and moved, and **A word,
-typed**, side by side. The board is under the tabs in a card of its own, with the selected key's numbers and the
-**Summary**, and a **Legend** button at the right of its **Board** heading, which opens the list of
-numbered keys in a popup; **Combos** and **Special Behaviors** draw that card too, with the
-**Legend** button and the **Summary**, and the other tabs the **Summary** alone. The numbers sit under all of them. Tap or click a
-key to select it. The editor beside the board (under it, above the **Summary**, on a phone) says
+typed**, side by side. The board is under the tabs in a card of its own, with the selected key's numbers
+and a **Legend** button at the right of its **Board** heading, which opens the list of
+numbered keys in a popup, and the **Summary** beside it (under it, in the same card, on a phone);
+**Combos** and **Special Behaviors** draw the board too, with the **Legend** button and the
+**Summary**, and the other tabs the **Summary** alone. The numbers sit under all of them. Tap or click a
+key to select it. The editor beside the board, above the **Summary** (under the board, on a phone), says
 what the key does and lets you change it; what the key adds to the numbers is in the board's card,
-above the **Summary**, or in a popup on a phone, opened by **Key metrics** in its heading. Tap or
+under the board, or in a popup on a phone, opened by **Key metrics** in the **Summary**'s heading. Tap or
 click the board between the keys to put the selection away, cancel a swap or a
 [missing key](#missing-keys) tapped, or clear an outline; the end of a drag or a swipe does not,
 though a key dropped on another puts the selection away itself.
@@ -19,9 +20,14 @@ though a key dropped on another puts the selection away itself.
 2. **Choose what it does** from the tiles: *Symbol*, *Layer*, *Modifier*, *Tap-hold* and so on.
 3. **Fill in the rest**, such as the symbol it types, the layer it reaches or what a hold does.
 
-Every change is kept as you make it, so there is nothing to apply. **Undo** (↶) and **Redo** (↷),
-to the right of the languages above the metrics in the **Summary**, step back and forth through
-your changes on every tab. **Save**, beside the
+Every change is kept as you make it, so there is nothing to apply. **Undo** (↶) and **Redo** (↷)
+step back and forth through your changes on every tab. They are beside the board, above the editor
+and the **Summary**, where they stay whatever is selected; on a phone, and on the tabs that draw no
+board, they are in the **Summary**, to the right of the languages above the metrics. With them is
+the **last change**: Effort and SFB before and after the last edit, **Undo** or **Redo**, and the
+characters of the text the layout no longer types, or types now. Read those with the numbers: a
+word with a character the layout cannot type is left out of them, so a letter lost can make both
+numbers lower. **Save**, beside the
 layout's name at the top, keeps it in **Library**, and until then the name is marked *unsaved* and
 **Cancel** beside **Save** gives the layout back as it was opened or last saved, in one step that
 **Undo** takes back. On a
@@ -37,8 +43,8 @@ opens that: **Save** then saves over the variant, and **Promote**, in the place 
 makes a custom layout of it: see [Variants](saving.md#variants).
 
 The address follows your edits too: a moment after each one, the link holds the layout as it now
-is. Reload the page, or go back to it, in the same tab, and the edits are still there, still
-unsaved, and saving them saves the layout they are edits of rather than a copy beside it. Opened in
+is. Reload the page, go back to it, or leave for another view and open **Analyze** again from the
+menu, in the same tab, and the edits are still there, still unsaved, and saving them saves the layout they are edits of rather than a copy beside it. Opened in
 another tab or browser where that layout is saved, the same link is that layout with its edits,
 marked *unsaved*, and **Save** saves over it. Once saved, the link still carries the layout whole,
 so it can be sent; opened where that layout is saved and unchanged, it is the custom layout again.

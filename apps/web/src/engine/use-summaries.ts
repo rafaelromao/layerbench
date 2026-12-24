@@ -97,7 +97,7 @@ export function summarize(report: ReportDTO): LayoutSummary {
  * workflows' summaries score layouts on, as a reviewer opening the Library on that text sees them.
  */
 export function libraryRanking(corpus: string): AnalysisSettings {
-  const linked = forRanking(settingsOf(parseParams({ corpus }, corpus)));
+  const linked = forRanking(settingsOf(parseParams({ corpus })));
   return { ...linked, rules: getPreset(linked.rules) };
 }
 

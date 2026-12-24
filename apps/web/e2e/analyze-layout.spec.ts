@@ -156,8 +156,9 @@ test('every panel but the Board is a carousel as tall as the Combos one, its sli
   if (phone) expect(heights.Combos).toBeLessThan(heights[tall[0]]);
 });
 
-test('the Board tab holds the Key hint and A word, typed over the board, whose card holds the Legend’s button and the Summary', async ({
+test('the Board tab holds the Key hint and A word, typed over the board, whose card holds the Legend’s button, with the Summary beside it at a desk', async ({
   page,
+  isMobile,
 }) => {
   await openEdit(page);
   const hint = page.getByRole('region', { name: 'Key', exact: true });
@@ -179,9 +180,13 @@ test('the Board tab holds the Key hint and A word, typed over the board, whose c
   expect(Math.abs(h.height - w.height)).toBeLessThanOrEqual(1);
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 
-  // The summary is in the board's card. The legend is a button in the row of the heat choice, not
-  // a section that takes a row of the card, folded or not: it opens a popup.
-  await expect(card.getByRole('region', { name: 'Summary', exact: true })).toBeVisible();
+  // The summary is in the board's card on a phone, and beside it at a desk. The legend is a button
+  // in the row of the heat choice, not a section that takes a row of the card, folded or not: it
+  // opens a popup.
+  await expect(page.getByRole('region', { name: 'Summary', exact: true })).toBeVisible();
+  await expect(card.getByRole('region', { name: 'Summary', exact: true })).toHaveCount(
+    isMobile ? 1 : 0,
+  );
   await expect(card.getByRole('region', { name: 'Legend', exact: true })).toHaveCount(0);
   const legend = card.getByRole('button', { name: 'Legend', exact: true });
   const heading = card.getByRole('button', { name: 'Board', exact: true });
@@ -435,10 +440,13 @@ test("no width draws the bar's controls over each other, however long a name in 
   }
 });
 
-test('Undo and Redo share the language row, to the right and above the metrics', async ({
+test('Undo and Redo share the language row, to the right and above the metrics, where nothing is beside the board', async ({
   page,
+  isMobile,
 }) => {
   await openEdit(page);
+  // At a desk, a tab that draws no board has nothing beside it.
+  if (!isMobile) await page.getByRole('tab', { name: 'Layers' }).click();
   const summary = page.getByRole('region', { name: 'Summary' });
   const languages = summary.getByRole('group', { name: 'Languages it is for' });
   const undo = summary.getByRole('button', { name: 'Undo' });
@@ -1075,6 +1083,44 @@ test.describe('at a desk', () => {
     expect(inspector.x).toBeGreaterThanOrEqual(board.x + board.width);
     expect(inspector.y).toBeLessThan(board.y + board.height);
     expect(await overflow(page)).toBeLessThanOrEqual(0);
+  });
+
+  test('the Summary and Undo are beside the board, on the first screen, and Undo stays put as a key is edited', async ({
+    page,
+  }) => {
+    await openEdit(page);
+    const undo = page.getByRole('button', { name: 'Undo', exact: true });
+    const effort = page.getByRole('list', { name: 'Summary metrics' }).getByRole('button').first();
+    await expect(undo).toBeInViewport({ ratio: 1 });
+    await expect(effort).toBeInViewport({ ratio: 1 });
+    const board = await page.locator('.lb-edit-board').boundingBox();
+    const at = await undo.boundingBox();
+    if (!board || !at) throw new Error('the board or Undo is not drawn');
+    expect(at.x).toBeGreaterThanOrEqual(board.x + board.width);
+
+    // An edit says what it did beside it, though the key's editor has taken the Summary's place.
+    await page.getByRole('button', { name: /^Key LHI:/ }).click();
+    await page.getByRole('button', { name: /^Key LHI:/ }).press('Delete');
+    const change = page.getByRole('region', { name: 'Last change' });
+    await expect(change).toContainText(/Effort [\d.]+ .*no longer types t/, { timeout: 30_000 });
+    await expect(undo).toBeEnabled();
+    // Enabled, the button may be a pixel wider.
+    const now = await undo.boundingBox();
+    expect(Math.abs((now?.x ?? 0) - at.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs((now?.y ?? 0) - at.y)).toBeLessThanOrEqual(1);
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+
+    // The narrowest desk has it all beside the board too, nothing cut.
+    await page.setViewportSize({ width: 1024, height: 768 });
+    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    const cut = await page
+      .locator('.lb-edit-side')
+      .evaluate((el) =>
+        [...el.querySelectorAll('.lb-stat, .lb-last-change')]
+          .filter((box) => box.scrollWidth > box.clientWidth + 1)
+          .map((box) => box.textContent),
+      );
+    expect(cut).toEqual([]);
   });
 
   test('Swap with… brings the whole board into view, though the page was scrolled past its top', async ({

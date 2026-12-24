@@ -81,6 +81,7 @@ import {
 import { libraryLayoutNamed } from '../../proposals/target.js';
 import { useProposalUrl } from '../../proposals/use-proposal.js';
 import { freezeLink } from '../../sharing/link-choice.js';
+import type { UnsavedDraft } from '../../state/draft.js';
 import { useCarried } from '../../state/selection.js';
 import { useSession } from '../../state/session.js';
 import { toast } from '../../state/toasts.js';
@@ -117,8 +118,10 @@ import { settingsSummary } from '../SettingsDialog.js';
 import { textLanguage, textName } from '../text-of.js';
 import type { AnalysisSettingsState } from '../useAnalysisSettings.js';
 import { useTypedLayout } from '../useLayout.js';
+import { LastChange, UndoRedo } from './EditHistory.js';
 import { itemLayer } from './item-layer.js';
 import { LayoutBar } from './LayoutBar.js';
+import { useLastChange } from './last-change.js';
 import { MissingKeysTray } from './MissingKeysTray.js';
 import { ProposeDialog } from './ProposeDialog.js';
 import { playFrames } from './playback.js';
@@ -155,6 +158,8 @@ export interface WorkbenchProps {
   session: OpenSession;
   params: Params;
   setParams: (overrides: Partial<Params>) => Promise<boolean>;
+  /** Keep the unsaved layout in hand for the links back here; null once nothing is unsaved. */
+  keepDraft: (draft: UnsavedDraft | null) => void;
   /** What the numbers are made on, as far as their rule set is read. */
   settings: AnalysisSettingsState;
   corpora: CorpusManifest[];
@@ -164,7 +169,7 @@ export interface WorkbenchProps {
 
 /**
  * Analyze, with the layout open for editing: the board, the selected key's editor, its numbers
- * above the summary (in a popup on a phone), the panels, and every number of the analysis, which
+ * under the board (in a popup on a phone), the panels, and every number of the analysis, which
  * follows each edit. A swap shows an estimate at once, re-scored from the tables already typed,
  * until the layout as edited is typed afresh.
  */
@@ -172,6 +177,7 @@ export function Workbench({
   session,
   params,
   setParams,
+  keepDraft,
   settings,
   corpora,
   client,
@@ -318,6 +324,14 @@ export function Workbench({
     report,
     client,
   });
+  /** What the last edit did to Effort and SFB, beside Undo. */
+  const change = useLastChange({
+    shown,
+    current,
+    provisional,
+    layout: state.layout,
+    settings: ready,
+  });
   /**
    * Where the badges of Effort and SFB lead. Not while the numbers shown, the last analysis or an
    * estimate made from it, were rated on other rules than the link now names: they are on a ruler
@@ -450,6 +464,18 @@ export function Workbench({
     state.layer,
     state.layout,
   ]);
+
+  // Leaving for another view does not ask: the links back lead to the edits. The session has the
+  // reference of each as it is made, before the router has put it in the address.
+  useEffect(
+    () =>
+      keepDraft(
+        state.dirty
+          ? { layoutRef: session.pickedRef, layer: state.layer, name: state.layout.name }
+          : null,
+      ),
+    [keepDraft, state.dirty, session.pickedRef, state.layer, state.layout.name],
+  );
 
   // An unsaved layout is easy to lose by closing the tab.
   useEffect(() => {
@@ -1558,8 +1584,24 @@ export function Workbench({
     </div>
   );
 
-  // The summary sits in the Board card, as the legend and the selected key's numbers do, on the
-  // tabs that draw the board; on the others, which draw none, it is a card of its own.
+  /** The analysis of what is on screen has not landed, nor an estimate of it. */
+  const numbersBehind = stale || (loading && !provisional);
+  /**
+   * Whether the Summary is beside the board, under Undo and Redo with what the last edit did, and
+   * under the editor of what is selected: at a desk, on the tabs that draw the board.
+   */
+  const beside = showBoard && !stacked;
+  const lastChange = {
+    change,
+    estimate: provisional,
+    // Only once something has been edited: another text is no change, and says it is on its way.
+    updating: shown !== null && numbersBehind && state.past.length + state.future.length > 0,
+  };
+  const undoRedo = (
+    <UndoRedo canUndo={state.past.length > 0} canRedo={state.future.length > 0} onUndo={undo} />
+  );
+  // On a phone the Summary sits in the Board card, as the legend does; on the tabs that draw no
+  // board it is a card of its own, at every width.
   const summary = (
     <SummaryCard
       // The selected key's numbers, where the page has no section for them: one key's alone.
@@ -1585,35 +1627,13 @@ export function Workbench({
       }
       shown={shown}
       provisional={provisional}
-      stale={stale || (loading && !provisional)}
+      stale={numbersBehind}
       progress={progress}
       params={params}
       corpusName={corpusName}
       languages={languageChips}
-      historyControls={
-        <div className="join shrink-0 ml-auto">
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost join-item"
-            aria-label="Undo"
-            title="Undo (Ctrl+Z)"
-            disabled={state.past.length === 0}
-            onClick={() => undo(false)}
-          >
-            ↶
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost join-item"
-            aria-label="Redo"
-            title="Redo (Ctrl+Shift+Z)"
-            disabled={state.future.length === 0}
-            onClick={() => undo(true)}
-          >
-            ↷
-          </button>
-        </div>
-      }
+      history={beside ? null : <LastChange {...lastChange} />}
+      historyControls={beside ? null : undoRedo}
       onText={(corpus) => setParams({ corpus, corpus2: null })}
       languageGap={languageGap}
       onSelect={selectMetric}
@@ -1835,10 +1855,11 @@ export function Workbench({
 
       {showBoard && (
         <div className="min-w-0">
-          {/* At a desk, the board's card, with the board, the legend, the selected key's numbers and
-          the summary in it, and the selected key's editor beside it. On a phone the editor is in the
-          card, between the board and the summary (the page is brought down to it), and the key's
-          numbers are in a popup. The board scrolls with the page at every width. */}
+          {/* At a desk, the board's card, with the board, the legend and the selected key's numbers in
+          it, and beside it Undo and Redo with what the last edit did, which stay where they are
+          whatever is selected, the selected key's editor and the summary. On a phone all is in the
+          card, the editor between the board and the summary (the page is brought down to it), and
+          the key's numbers are in a popup. The board scrolls with the page at every width. */}
           <div className={`lb-edit-grid ${state.selected ? 'lb-editing' : ''}`}>
             <div className="lb-edit-main">
               {showBoard && (
@@ -2031,7 +2052,7 @@ export function Workbench({
                       </div>
                     </Collapsible>
 
-                    {/* The selected key's numbers, right above the layout's: what the key adds to them. */}
+                    {/* The selected key's numbers: what the key adds to the layout's, beside them. */}
                     {!stacked && onBoard && keyStatsOf && (
                       // Escape in the key's numbers does what it does in the editor itself.
                       <section
@@ -2054,13 +2075,37 @@ export function Workbench({
 
                     {stacked && editor}
 
-                    {summary}
+                    {!beside && summary}
                   </div>
                 </section>
               )}
             </div>
 
-            {!stacked && <div className="lb-edit-side">{editor}</div>}
+            {beside && (
+              <div className="lb-edit-side">
+                <section
+                  className="card bg-base-100 border border-base-300 min-w-0"
+                  aria-label="Last change"
+                >
+                  {/* As tall for a line that wraps as for one that does not: nothing under it moves. */}
+                  <div className="flex items-center gap-2 min-w-0 min-h-12 px-3 py-1 sm:px-4">
+                    <LastChange
+                      {...lastChange}
+                      none={
+                        <p className="text-xs opacity-70">
+                          Edit a key to see here what it does to Effort and SFB.
+                        </p>
+                      }
+                    />
+                    {undoRedo}
+                  </div>
+                </section>
+                {editor}
+                <div className="card bg-base-100 border border-base-300 min-w-0">
+                  <div className="card-body gap-2 p-3 sm:p-4 min-w-0">{summary}</div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -2099,7 +2144,7 @@ export function Workbench({
  * The numbers up front, what they are of, the languages the layout is for (a chip puts the page on
  * a language's text, which the line above them names), and how much of the text the layout cannot
  * type: the characters themselves wait in the missing-keys tray under the board. It has no card of
- * its own: the Board card holds it, and a tab with no board puts it in one.
+ * its own: what draws it puts it in one, beside the board at a desk, the board's on a phone.
  */
 function SummaryCard({
   keyMetrics,
@@ -2110,6 +2155,7 @@ function SummaryCard({
   params,
   corpusName,
   languages,
+  history,
   historyControls,
   onText,
   languageGap,
@@ -2127,6 +2173,8 @@ function SummaryCard({
   corpusName: string;
   /** What the layout can write of each language it is for, as its list has them. */
   languages: LanguageCoverage[];
+  /** What the last edit did, and Undo and Redo, where they are not beside the board. */
+  history: ReactNode;
   historyControls: ReactNode;
   /** Put the page on this corpus alone. */
   onText: (corpus: string) => void;
@@ -2177,6 +2225,7 @@ function SummaryCard({
             <LanguageChips coverage={languages} text={params} onText={onText} className="flex-1" />
             {historyControls}
           </div>
+          {history}
 
           {stale && progress && progress.total > 0 && (
             <progress

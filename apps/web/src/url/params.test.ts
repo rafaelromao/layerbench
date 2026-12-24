@@ -60,11 +60,10 @@ describe('analysis parameters', () => {
     expect(parseLayoutRef('community:../x')).toEqual({ kind: 'bundled', value: 'community:../x' });
   });
 
-  it('takes a view’s own default corpus, but never over the one a link names', () => {
-    expect(parseParams({}, ENGLISH_CORPUS).corpus).toBe('en-general');
-    expect(parseParams({ corpus: 'pt-br-general' }, ENGLISH_CORPUS).corpus).toBe('pt-br-general');
-    // The link contract itself is unchanged.
-    expect(parseParams({}).corpus).toBe(DEFAULT_PARAMS.corpus);
+  it('opens on English news, but never over the text a link names', () => {
+    expect(ENGLISH_CORPUS).toBe('en-general');
+    expect(parseParams({}).corpus).toBe(ENGLISH_CORPUS);
+    expect(parseParams({ corpus: 'pt-br-general' }).corpus).toBe('pt-br-general');
   });
 
   it('reads the toggles', () => {
@@ -78,11 +77,11 @@ describe('analysis parameters', () => {
   it('writes only what differs from the defaults', () => {
     expect(toSearch(DEFAULT_PARAMS)).toEqual({
       layout: 'magic-romak',
-      corpus: 'pt-br-general',
+      corpus: 'en-general',
     });
     expect(toSearch(DEFAULT_PARAMS, { layer: 2, heat: 'sfb' })).toEqual({
       layout: 'magic-romak',
-      corpus: 'pt-br-general',
+      corpus: 'en-general',
       layer: '2',
       heat: 'sfb',
     });
@@ -90,17 +89,17 @@ describe('analysis parameters', () => {
 
   it('drops the mix share when there is no second corpus', () => {
     expect(toSearch(DEFAULT_PARAMS, { mix: 30 }).mix).toBeUndefined();
-    expect(toSearch(DEFAULT_PARAMS, { corpus2: 'en-general', mix: 30 })).toMatchObject({
-      corpus2: 'en-general',
+    expect(toSearch(DEFAULT_PARAMS, { corpus2: 'pt-br-general', mix: 30 })).toMatchObject({
+      corpus2: 'pt-br-general',
       mix: '30',
     });
     // At the default share the value is implied, so it stays out of the link.
-    expect(toSearch(DEFAULT_PARAMS, { corpus2: 'en-general' }).mix).toBeUndefined();
+    expect(toSearch(DEFAULT_PARAMS, { corpus2: 'pt-br-general' }).mix).toBeUndefined();
   });
 
   it('produces links with keys in a stable order', () => {
     expect(toQueryString(DEFAULT_PARAMS, { layer: 2, caseMode: 'model' })).toBe(
-      'case=model&corpus=pt-br-general&layer=2&layout=magic-romak',
+      'case=model&corpus=en-general&layer=2&layout=magic-romak',
     );
   });
 

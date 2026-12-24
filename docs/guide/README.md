@@ -12,7 +12,8 @@ keep it in your own account.
 2. **Read two numbers.** On **Analyze**, *Effort* is how far the fingers move to type the text, and
    *SFB* how often one finger presses two keys in a row. Lower is better for both.
 3. **Change a key.** On **Analyze** too, tap or click a key and choose what it does. Every change
-   is kept as you make it, every number follows it, and **Undo** (↶) takes it back.
+   is kept as you make it, every number follows it, and **Undo** (↶) takes it back, with what the
+   last change did to both numbers beside it.
 4. **Compare.** **Compare** puts two layouts side by side, number by number.
 
 Each topic below starts short. Open it for more, and follow its links for the rest.
@@ -38,8 +39,8 @@ for numbers that compare with its. What LayerBench takes from each source, and w
 
 Tap or click a key on the board, in **Analyze**. The editor beside it (under it, on a phone) shows
 what the key does, with a row of tiles (*Symbol*, *Layer*, *Tap-hold*, *Adaptive* and more) to make
-it something else; what it adds to the numbers is in the board's card, above the **Summary**, or
-behind the **Key metrics** button beside it on a phone.
+it something else; what it adds to the numbers is under the board, or
+behind the **Key metrics** button by the **Summary** on a phone.
 
 Drag a key onto another to swap them. Layers can be renamed, reordered, duplicated and removed.
 [Editing a layout](editing.md) has the details.

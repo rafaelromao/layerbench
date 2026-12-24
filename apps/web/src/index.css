@@ -637,11 +637,12 @@ button.lb-combo-apart:focus-visible {
 
 /*
  * Analyze, where the layout is edited: under the tabs, whose Board tab holds how a key is picked
- * (the Key hint) and the typed word, the Board card, which holds the board, the legend, the
- * selected key's numbers and the summary, and the inspector for the selected key. From 1024px the
- * Board card takes one column and the inspector the other, and the numbers run under both. On a
- * narrower screen the inspector is in the Board card, between the board and the summary, and the
- * key's numbers are in a popup (`SIDE_BY_SIDE` in `use-media-query.ts` is the same width).
+ * (the Key hint) and the typed word, the Board card, which holds the board, the legend and the
+ * selected key's numbers, and the side, which holds Undo and Redo with what the last edit did, the
+ * inspector for the selected key and the summary. From 1024px the Board card takes one column and
+ * the side the other, and the numbers run under both. On a narrower screen all of it is in the Board
+ * card, the inspector between the board and the summary, and the key's numbers are in a popup
+ * (`SIDE_BY_SIDE` in `use-media-query.ts` is the same width).
  */
 .lb-edit-grid {
   display: flex;
@@ -699,6 +700,11 @@ button.lb-combo-apart:focus-visible {
   }
   .lb-edit-side {
     align-self: start;
+  }
+  /* Beside the board the summary's boxes are as narrow as a phone's, so more of them fit a row and
+     the whole of it is in sight with the board. */
+  .lb-edit-side .lb-stats {
+    grid-template-columns: repeat(auto-fill, minmax(6.75rem, 1fr));
   }
   .lb-edit-results {
     grid-column: 1 / -1;
@@ -1661,6 +1667,13 @@ button.lb-combo-apart:focus-visible {
   .lb-stats {
     grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
   }
+}
+/* What the last edit did, its parts apart and each kept whole where the line wraps. */
+.lb-last-change {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.75rem;
+  min-width: 0;
 }
 .lb-stats > li {
   display: flex;

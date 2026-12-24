@@ -3,6 +3,7 @@ import { useCallback, useMemo } from 'react';
 import { StillWorking } from '../components/StillWorking.js';
 import { useAnalysisClient } from '../engine/client-context.js';
 import { useLayoutSession } from '../layout-session/use-layout-session.js';
+import { useKeepDraft } from '../state/draft.js';
 import { useCarried, useRememberSelection } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
 import { useCollection } from '../storage/use-storage.js';
@@ -48,6 +49,7 @@ function AnalyzeWorkbench({
   const settings = useAnalysisSettings(settingsOf(params));
   const session = useLayoutSession();
   const { opening, retryDraft } = session;
+  const keepDraft = useKeepDraft(opening);
   const carried = useCarried();
 
   // Settings are written onto whatever the link holds by then, so they never undo a layout the
@@ -84,6 +86,7 @@ function AnalyzeWorkbench({
       session={session}
       params={params}
       setParams={setParams}
+      keepDraft={keepDraft}
       settings={settings}
       corpora={corpora}
       client={client}

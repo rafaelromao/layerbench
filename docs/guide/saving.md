@@ -36,6 +36,13 @@ own, and saving it makes a copy. If the layout turns up first, as when signing i
 account's layouts to a page that opened before it, it is that layout after all, and **Save** saves
 over it.
 
+You can leave **Analyze** for another view with edits unsaved: it does not ask, and nothing is lost.
+**Analyze** in the menu, marked with a dot until you are back, opens the layout as you left it, still
+*unsaved*, on the text and rules chosen since, and so do **Analyze with this set** in **Rules** and
+**Analyze with this corpus** in **Corpus**. It is the last layout you edited in this tab: edits to
+another take its place, and saving the layout, cancelling its edits or picking another over it in
+**Layout** ends it. A layout opened from **Library** meanwhile leaves it as it is.
+
 An edit is first kept in this tab's memory while its link is prepared. When it is too large for a
 link, it stays there instead. A local-draft address is not a share link: moving within this tab can
 open it, but reloading the page, closing the tab or opening the address elsewhere loses that

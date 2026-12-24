@@ -18,7 +18,8 @@ import { PresetSources, presetOf, RuleSources } from '../components/RuleSources.
 import { customRef } from '../custom/ref.js';
 import { useRuleSet } from '../custom/use-rule-set.js';
 import { HELP } from '../guide/help.js';
-import { useCarried, useRememberRules } from '../state/selection.js';
+import { useToAnalyze } from '../state/draft.js';
+import { useRememberRules } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
 import { sameStored } from '../storage/same-stored.js';
 import { useCollection, useStorage } from '../storage/use-storage.js';
@@ -146,7 +147,7 @@ export function RulesView() {
   const search = useSearch({ strict: false }) as RawSearch;
   const navigate = useNavigate();
   // Analyzing with a set keeps the corpus and the rest of the choices in force.
-  const carried = useCarried();
+  const toAnalyze = useToAnalyze();
   const storage = useStorage();
   const customSets = useCollection('rulesets');
   const ref = parseParams(search).preset;
@@ -333,7 +334,7 @@ export function RulesView() {
             </form>
 
             <AnalyzeDestination
-              search={carried({ rules: ref })}
+              search={toAnalyze({ rules: ref })}
               className="lb-wide btn btn-sm btn-primary"
             >
               Analyze with this set
