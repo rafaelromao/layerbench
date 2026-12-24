@@ -53,7 +53,6 @@ import { useCollection, useSettled, useStorage } from '../storage/use-storage.js
 import { encodeInline } from '../url/inline.js';
 import { writeSearch } from '../url/navigate.js';
 import {
-  ENGLISH_CORPUS,
   HEAT_MODES,
   type HeatMode,
   inlineRef,
@@ -501,7 +500,7 @@ export function LibraryView() {
   // sample is capped, as twenty-odd layouts are typed one after another, and the status line names
   // it, so nobody takes it for Analyze's.
   const search = useSearch({ strict: false }) as RawSearch;
-  const params = useMemo(() => parseParams(search, ENGLISH_CORPUS), [search]);
+  const params = useMemo(() => parseParams(search), [search]);
   const ranking = useMemo(() => forRanking(settingsOf(params)), [params]);
   useRememberSelection(params);
   const settings = useAnalysisSettings(ranking);

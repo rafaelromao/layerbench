@@ -2279,9 +2279,7 @@ describe('Heatmaps on the cards', () => {
 
   /** Qwerty analyzed as the Library scores it, which is what Analyze would show for it. */
   async function qwertyReport(client: AnalysisClient): Promise<ReportDTO> {
-    const link = forRanking(
-      settingsOf(parseParams({ corpus: ENGLISH_CORPUS, sample: '1000' }, ENGLISH_CORPUS)),
-    );
+    const link = forRanking(settingsOf(parseParams({ corpus: ENGLISH_CORPUS, sample: '1000' })));
     return client.analyze({
       layout: toCanonicalJson(bundledLayout('qwerty') as Layout),
       settings: { ...link, rules: getPreset(link.rules) },

@@ -264,7 +264,9 @@ describe('Analyze at a desk, with a key selected', () => {
     expect(card()).not.toContainElement(editor);
     const numbers = await screen.findByRole('region', { name: 'Key numbers' });
     expect(follows(boardArea(), numbers)).toBe(true);
-    expect(follows(numbers, summary())).toBe(true);
+    expect(card()).toContainElement(numbers);
+    // The Summary is beside the board too, under the editor.
+    expect(follows(editor, screen.getByRole('region', { name: 'Summary' }))).toBe(true);
     expect(screen.queryByRole('button', { name: 'Key metrics' })).toBeNull();
   }, 60_000);
 });

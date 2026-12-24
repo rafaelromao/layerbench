@@ -6,7 +6,8 @@ import { customRef } from '../custom/ref.js';
 import { useAnalysisClient } from '../engine/client-context.js';
 import type { CorpusFactsDTO } from '../engine/protocol.js';
 import { HELP } from '../guide/help.js';
-import { useCarried, useRememberCorpus } from '../state/selection.js';
+import { useToAnalyze } from '../state/draft.js';
+import { useRememberCorpus } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
 import { useStorage } from '../storage/use-storage.js';
 import type { RawSearch } from '../url/params.js';
@@ -90,7 +91,7 @@ export function CorpusView() {
   useRememberCorpus(search.id);
   // Analyzing with a corpus keeps the rules and the rest of the choices in force, and that corpus
   // alone: a second one mixed in before is left out.
-  const carried = useCarried();
+  const toAnalyze = useToAnalyze();
   const client = useAnalysisClient();
   const storage = useStorage();
 
@@ -230,7 +231,7 @@ export function CorpusView() {
         )}
         {selectedId && (
           <AnalyzeDestination
-            search={carried({ corpus: selectedId, corpus2: undefined, mix: undefined })}
+            search={toAnalyze({ corpus: selectedId, corpus2: undefined, mix: undefined })}
             className="btn btn-primary btn-sm w-full"
           >
             Analyze with this corpus
@@ -366,7 +367,7 @@ export function CorpusView() {
                       Save to library
                     </button>
                     <AnalyzeDestination
-                      search={carried({ corpus: custom.id, corpus2: undefined, mix: undefined })}
+                      search={toAnalyze({ corpus: custom.id, corpus2: undefined, mix: undefined })}
                       className="btn btn-sm btn-ghost"
                     >
                       Analyze with it

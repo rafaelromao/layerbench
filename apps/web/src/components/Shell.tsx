@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useRef } from 'react';
 import { recordRoute } from '../analytics/client.js';
 import { LANDING_URL } from '../contract/deployment.js';
 import { useEngineBusy } from '../engine/client-context.js';
+import { useDraft, useToAnalyze } from '../state/draft.js';
 import { useCarried } from '../state/selection.js';
 import { useSession } from '../state/session.js';
 import type { ThemeChoice } from '../state/theme.js';
@@ -29,19 +30,40 @@ const ANALYZING = new Set<string>(['/library', '/analyze', '/compare']);
  * What a link to a view carries. A view that analyzes opens on the choices in force, so picking a
  * corpus in one is picking it in all of them, and Rules and Corpus open on the rule set and the text
  * in force; the page already open keeps its whole link, layout and layer included; the others open
- * as they are.
+ * as they are. Analyze opens on the layout left there with unsaved edits, if there is one.
  */
 function useNavSearch(): (to: string) => true | Record<string, string | undefined> | undefined {
   const matchRoute = useMatchRoute();
   const carried = useCarried();
+  const toAnalyze = useToAnalyze();
   return (to) => {
     if (matchRoute({ to })) return true;
+    if (to === '/analyze') return toAnalyze();
     if (ANALYZING.has(to)) return carried();
     const { rules, corpus } = carried();
     if (to === '/rules' && rules !== undefined) return { rules };
     if (to === '/corpus' && corpus !== undefined) return { id: corpus };
     return undefined;
   };
+}
+
+/** The layout left in Analyze with edits not saved, for any other view to say so; null for none. */
+function useLeftUnsaved(): string | null {
+  const matchRoute = useMatchRoute();
+  const name = useDraft((s) => s.draft?.name ?? null);
+  return matchRoute({ to: '/analyze' }) ? null : name;
+}
+
+/** The dot that marks a layout unsaved, as beside its name on a phone, on the way back to it. */
+function UnsavedDot({ name }: { name: string }) {
+  return (
+    <span
+      className="badge badge-warning size-2.5 p-0 shrink-0"
+      title={`Unsaved changes to ${name}`}
+    >
+      <span className="sr-only"> (unsaved changes to {name})</span>
+    </span>
+  );
 }
 
 const THEMES: { value: ThemeChoice; label: string; icon: string }[] = [
@@ -135,6 +157,7 @@ function MobileMenu() {
   const menu = useRef<HTMLDetailsElement>(null);
   const { pathname } = useLocation();
   const navSearch = useNavSearch();
+  const unsaved = useLeftUnsaved();
   const close = useCallback(() => {
     if (menu.current) menu.current.open = false;
   }, []);
@@ -144,7 +167,10 @@ function MobileMenu() {
 
   return (
     <details ref={menu} className="dropdown dropdown-end md:hidden ml-2">
-      <summary className="btn btn-ghost btn-sm">Menu</summary>
+      <summary className="btn btn-ghost btn-sm">
+        Menu
+        {unsaved !== null && <UnsavedDot name={unsaved} />}
+      </summary>
       <div className="dropdown-content fixed inset-x-3 top-12 bg-base-100 rounded-box z-30 p-2 shadow space-y-2">
         <ul className="menu w-full p-0">
           {NAV.map((item) => (
@@ -156,6 +182,7 @@ function MobileMenu() {
                 activeProps={{ className: 'menu-active' }}
               >
                 {item.label}
+                {item.to === '/analyze' && unsaved !== null && <UnsavedDot name={unsaved} />}
               </Link>
             </li>
           ))}
@@ -182,6 +209,7 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => recordRoute(pathname), [pathname]);
   const busy = useEngineBusy();
   const navSearch = useNavSearch();
+  const unsaved = useLeftUnsaved();
 
   return (
     <>
@@ -218,6 +246,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   activeProps={{ className: 'menu-active' }}
                 >
                   {item.label}
+                  {item.to === '/analyze' && unsaved !== null && <UnsavedDot name={unsaved} />}
                 </Link>
               </li>
             ))}

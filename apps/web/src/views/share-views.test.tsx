@@ -154,7 +154,7 @@ describe('Analyze and Compare share links', () => {
     await waitFor(() => expect(reader.analyses.length).toBeGreaterThan(0));
     expect(reader.analyses[0]?.layout.name).toBe('Qwerty');
     expect(reader.analyses[0]?.settings).toMatchObject({
-      corpus: 'pt-br-general',
+      corpus: 'en-general',
       corpus2: null,
       rules: expect.objectContaining({ id: 'layouts_doc' }),
       caseMode: 'fold',
@@ -1815,7 +1815,7 @@ describe('Analyze and Compare share links', () => {
     expect(opened.has('corpus')).toBe(false);
     expect(opened.has('heat')).toBe(false);
     await waitFor(() => expect(client.analyses.length).toBeGreaterThan(0));
-    expect(client.analyses.at(-1)?.settings.corpus).toBe('pt-br-general');
+    expect(client.analyses.at(-1)?.settings.corpus).toBe('en-general');
     expect(client.analyses.at(-1)?.settings.corpus2).toBeNull();
   }, 90_000);
 

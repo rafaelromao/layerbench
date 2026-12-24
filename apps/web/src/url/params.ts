@@ -46,9 +46,12 @@ export interface Params {
   without: FeatureKind[];
 }
 
+/** English news: the text every view opens on when its link names none. */
+export const ENGLISH_CORPUS = 'en-general';
+
 export const DEFAULT_PARAMS: Params = {
   layoutRef: DEFAULT_LAYOUT_ID,
-  corpus: 'pt-br-general',
+  corpus: ENGLISH_CORPUS,
   corpus2: DEFAULT_SETTINGS.corpus2,
   mix: DEFAULT_SETTINGS.share,
   preset: 'layouts_doc',
@@ -60,13 +63,6 @@ export const DEFAULT_PARAMS: Params = {
   sample: DEFAULT_SETTINGS.sample,
   without: [...DEFAULT_SETTINGS.without],
 };
-
-/**
- * The Library ranks on English news unless the link says otherwise. Analyze and Compare keep
- * `DEFAULT_PARAMS.corpus`: that one is part of the link contract, this one only decides what a bare
- * visit to the Library shows.
- */
-export const ENGLISH_CORPUS = 'en-general';
 
 /** Sample sizes offered in the toolbar. */
 export const SAMPLE_SIZES = [100_000, 300_000, 1_000_000] as const;
@@ -110,16 +106,13 @@ function validPreset(v: string | undefined): string {
   return (PRESET_IDS as readonly string[]).includes(v) ? v : DEFAULT_PARAMS.preset;
 }
 
-/**
- * Read parameters from a query string, falling back to defaults for anything missing or invalid. A
- * view with a default corpus of its own passes it as `corpus`.
- */
-export function parseParams(raw: RawSearch, corpus: string = DEFAULT_PARAMS.corpus): Params {
+/** Read parameters from a query string, falling back to defaults for anything missing or invalid. */
+export function parseParams(raw: RawSearch): Params {
   const heat = raw.heat as HeatMode | undefined;
   const corpus2 = blankToNull(raw.corpus2);
   return {
     layoutRef: raw.layout ?? raw.l ?? DEFAULT_PARAMS.layoutRef,
-    corpus: raw.corpus ?? corpus,
+    corpus: raw.corpus ?? DEFAULT_PARAMS.corpus,
     corpus2,
     mix: int(raw.mix, DEFAULT_PARAMS.mix, 0, 100),
     preset: validPreset(raw.rules),
