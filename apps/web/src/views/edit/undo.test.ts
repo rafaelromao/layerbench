@@ -249,6 +249,43 @@ describe('undo', () => {
       expect(undone.combo).toBeNull();
     });
 
+    it('never turns to another that was given its output, either way over a Cancel', () => {
+      const [first, second] = two.combos ?? [];
+      const only: Layout = { ...two, combos: [first] };
+      const steps: EditAction[] = [
+        { type: 'edit', edit: { kind: 'removeCombo', combo: 0 } },
+        // From this layout puts the very output of one on another.
+        {
+          type: 'edit',
+          edit: { kind: 'addCombo', layer: 'base', keys: second.keys, binding: first.binding },
+        },
+      ];
+      const added = steps.reduce(reducer, initialUndoState(only, compileLayout(only)));
+      const cancelled = reducer(added, { type: 'discard' });
+      const open = reducer(cancelled, { type: 'selectCombo', combo: 0 });
+      const undone = reducer(open, { type: 'undo' });
+      expect(undone.layout.combos?.[0].binding).toBe(first.binding);
+      expect(undone.combo).toBeNull();
+      const other = reducer(undone, { type: 'selectCombo', combo: 0 });
+      expect(reducer(other, { type: 'redo' }).combo).toBeNull();
+    });
+
+    it('stays on the same one over a Cancel that took its own changes back', () => {
+      const changes: EditAction[] = [
+        { type: 'edit', edit: { kind: 'updateCombo', combo: 1, keys: ['LBR', 'LBM'] } },
+        {
+          type: 'edit',
+          edit: { kind: 'updateCombo', combo: 1, binding: { kind: 'kp', symbol: 'ç' } },
+        },
+      ];
+      const changed = changes.reduce(reducer, twoCombos());
+      const cancelled = reducer(changed, { type: 'discard' });
+      const open = reducer(cancelled, { type: 'selectCombo', combo: 1 });
+      const undone = reducer(open, { type: 'undo' });
+      expect(undone.combo).toBe(1);
+      expect(keysOpen(undone)).toEqual(['LBR', 'LBM']);
+    });
+
     it('closes where the list come back to does not have it, and opens none again', () => {
       const open = reducer(twoCombos(), { type: 'selectCombo', combo: 1 });
       const removed = reducer(open, { type: 'edit', edit: { kind: 'removeCombo', combo: 1 } });
