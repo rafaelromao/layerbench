@@ -385,14 +385,17 @@ export function Workbench({
   ]);
 
   // On a phone the tabs and the board fill the screen, so the editor of a key just selected opens
-  // below it: bring it into view, as little as it takes. Undo and Redo select nothing, and so leave
-  // the page where it is.
+  // below it: bring it into view, as little as it takes. Undo and Redo leave the page where it is,
+  // though one that takes away the first of several keys selected leaves the next in its place.
+  const restoresSeen = useRef(state.restores);
   useEffect(() => {
-    if (state.selected === null || window.innerWidth >= 1024) return;
+    const restored = restoresSeen.current !== state.restores;
+    restoresSeen.current = state.restores;
+    if (state.selected === null || restored || window.innerWidth >= 1024) return;
     document
       .querySelector('.lb-edit-inspector')
       ?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-  }, [state.selected]);
+  }, [state.selected, state.restores]);
 
   // Where a move, a combo's keys or a character is put down, and where a word or a combo is shown,
   // is the board, which the page can be scrolled past: a phone's screen is filled by the editor

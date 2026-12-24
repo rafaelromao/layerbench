@@ -20,12 +20,18 @@ type Snapshot = Pick<EditState, 'layout' | 'layer'>;
 export interface UndoState extends EditState {
   past: Snapshot[];
   future: Snapshot[];
+  /**
+   * How many times Undo or Redo has put a layout back. A selection that changes along with a new
+   * count is the history's doing, a key the layout come back to does not have giving way to the next
+   * of those selected, and not a key the user has just picked.
+   */
+  restores: number;
 }
 
 const LIMIT = 50;
 
 export function initialUndoState(layout: Layout, compiled: CompiledLayout, layer = 0): UndoState {
-  return { ...initialState(layout, compiled, layer), past: [], future: [] };
+  return { ...initialState(layout, compiled, layer), past: [], future: [], restores: 0 };
 }
 
 function snapshot(state: EditState): Snapshot {
@@ -34,20 +40,25 @@ function snapshot(state: EditState): Snapshot {
 
 /**
  * The place, in the list of `layout`, of the combo open now, or null where it has none or none is
- * open. A combo is named by its place, which taking back another's removal moves: it is found as the
- * very one, which an edit of another leaves alone, or by its place, where the list has the others in
- * theirs: the edit changed the open one, or, as a layer's new name does, wrote every combo afresh.
+ * open. A combo is named by its place, which taking back another's removal moves, so it is looked
+ * for: as the very one, which an edit of another leaves alone; by its id, which one written afresh
+ * keeps, as a layer's removal does; and in its own place, where a change of its keys gave it another
+ * id and left its output alone. Another combo in its place is never taken for it.
  */
 function comboIn(state: EditState, layout: Layout): number | null {
   const place = state.combo;
-  if (place === null) return null;
-  const from = state.layout.combos ?? [];
+  const open = place === null ? undefined : state.layout.combos?.[place];
+  if (place === null || !open) return null;
   const to = layout.combos ?? [];
-  const same = to.indexOf(from[place]);
+  const same = to.indexOf(open);
   if (same !== -1) return same;
-  const inPlace =
-    to.length === from.length && to.every((c, i) => i === place || c.id === from[i].id);
-  return inPlace ? place : null;
+  const named = open.id === undefined ? [] : to.filter((c) => c.id === open.id);
+  if (named.length === 1) return to.indexOf(named[0]);
+  const there = to[place];
+  const alike =
+    there?.binding === open.binding ||
+    (there?.id === open.id && there?.keys.join() === open.keys.join());
+  return there && alike ? place : null;
 }
 
 function restore(
@@ -85,6 +96,7 @@ function restore(
     dirty: snap.layout !== state.saved,
     past,
     future,
+    restores: state.restores + 1,
   };
 }
 

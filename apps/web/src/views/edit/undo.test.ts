@@ -28,6 +28,19 @@ const symbolAt = (state: UndoState, keyId: string): unknown =>
   state.layout.layers[0].bindings[keyId];
 
 describe('undo', () => {
+  it('counts each layout it puts back, which an edit or a selection is not', () => {
+    const before = start();
+    const typed = reducer(before, bind('LHM', { kind: 'kp', symbol: 'ç' }));
+    const selected = reducer(typed, { type: 'keyClick', keyId: 'LHI' });
+    expect(selected.restores).toBe(0);
+
+    const undone = reducer(selected, { type: 'undo' });
+    expect(undone.restores).toBe(1);
+    expect(reducer(undone, { type: 'redo' }).restores).toBe(2);
+    // Nothing to take back is nothing put back.
+    expect(reducer(before, { type: 'undo' }).restores).toBe(0);
+  });
+
   it('takes back an edit and puts it forward again', () => {
     const before = start();
     const typed = reducer(before, bind('LHM', { kind: 'kp', symbol: 'ç' }));
@@ -157,6 +170,47 @@ describe('undo', () => {
       });
       expect(renamed.layout.combos?.[0]).not.toBe(open.layout.combos?.[0]);
       expect(reducer(renamed, { type: 'undo' }).combo).toBe(1);
+    });
+
+    it('stays on the same one when the edit taken back dropped another and rewrote it', () => {
+      const base = twoCombos();
+      const withNav = reducer(base, { type: 'edit', edit: { kind: 'addLayer', name: 'Nav' } });
+      const nav = withNav.layout.layers.at(-1)?.id as string;
+      const [first, second] = withNav.layout.combos ?? [];
+      const spread: Layout = {
+        ...withNav.layout,
+        combos: [
+          { ...first, layers: [nav] },
+          { ...second, layers: ['base', nav] },
+        ],
+      };
+      const removed = reducer(initialUndoState(spread, compileLayout(spread)), {
+        type: 'edit',
+        edit: { kind: 'removeLayer', layer: nav },
+      });
+      expect(removed.layout.combos).toHaveLength(1);
+      const open = reducer(removed, { type: 'selectCombo', combo: 0 });
+      const undone = reducer(open, { type: 'undo' });
+      expect(undone.layout.combos).toHaveLength(2);
+      expect(undone.combo).toBe(1);
+    });
+
+    it('never turns to another that is in its place', () => {
+      const [first, second] = two.combos ?? [];
+      const only = (combo: typeof first): Layout => ({ ...two, combos: [combo] });
+      // The only combo is another before Cancel gave the saved one back.
+      const saved = initialUndoState(only(first), compileLayout(only(first)));
+      const removed = reducer(saved, { type: 'edit', edit: { kind: 'removeCombo', combo: 0 } });
+      const added = reducer(removed, {
+        type: 'edit',
+        edit: { kind: 'addCombo', layer: 'base', keys: second.keys, binding: second.binding },
+      });
+      const cancelled = reducer(added, { type: 'discard' });
+      const open = reducer(cancelled, { type: 'selectCombo', combo: 0 });
+      expect(keysOpen(open)).toEqual(first.keys);
+      const undone = reducer(open, { type: 'undo' });
+      expect(undone.layout.combos?.[0].keys).toEqual(second.keys);
+      expect(undone.combo).toBeNull();
     });
 
     it('closes where the list come back to does not have it, and opens none again', () => {

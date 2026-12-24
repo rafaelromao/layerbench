@@ -627,6 +627,29 @@ describe('Edit', () => {
     expect(scrolled).not.toHaveBeenCalled();
   }, 90_000);
 
+  it('leaves the page where it is when Undo takes away the first of the keys selected', async () => {
+    setPointerKind('touch');
+    setViewportWidth(390);
+    const user = userEvent.setup();
+    await openEdit();
+    await user.click(screen.getByRole('tab', { name: 'Configuration' }));
+    await user.selectOptions(screen.getByLabelText('Physical layout preset'), '3x6+3');
+    await user.click(screen.getByRole('tab', { name: 'Board' }));
+    // A key of the wider board alone, and one that both have.
+    await user.click(svgKey('LHO'));
+    await user.keyboard('{Shift>}');
+    await user.click(svgKey('LHM'));
+    await user.keyboard('{/Shift}');
+    expect(await screen.findByRole('group', { name: 'Edit 2 keys' })).toBeInTheDocument();
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    onTestFinished(() => scrolled.mockRestore());
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(svgKey('LHO')).toBeNull());
+    expect(await inspector('LHM')).toBeInTheDocument();
+    expect(scrollsTo(scrolled, '.lb-edit-inspector')).toBe(0);
+  }, 90_000);
+
   it('brings the key back into view on a phone once a move lands, though it had focus all along', async () => {
     setPointerKind('touch');
     setViewportWidth(390);
