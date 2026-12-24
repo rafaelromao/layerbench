@@ -2087,7 +2087,8 @@ export function Workbench({
                   className="card bg-base-100 border border-base-300 min-w-0"
                   aria-label="Last change"
                 >
-                  <div className="flex items-center gap-2 min-w-0 min-h-10 px-3 py-1 sm:px-4">
+                  {/* As tall for a line that wraps as for one that does not: nothing under it moves. */}
+                  <div className="flex items-center gap-2 min-w-0 min-h-12 px-3 py-1 sm:px-4">
                     <LastChange
                       {...lastChange}
                       none={
