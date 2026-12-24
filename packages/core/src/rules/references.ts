@@ -516,17 +516,48 @@ function ratioPart(set: RuleSet, id: string | undefined): Rule | undefined {
 /**
  * Whether a rule of a set counts what a preset's rule of that id counts: the same definition,
  * under the same values of the globals it reads, and, for a ratio, rules it divides that count
- * as the preset's do.
+ * as the preset's do. `globals` are the ones that have to agree, where it reads them.
  */
-function countsAs(rule: Rule, set: RuleSet, preset: PresetRules): boolean {
+function countsAs(
+  rule: Rule,
+  set: RuleSet,
+  preset: PresetRules,
+  globals: readonly CountingGlobal[] = COUNTING_GLOBALS,
+): boolean {
   if (preset.rules.get(rule.id)?.counts !== counting(rule)) return false;
-  const reads = COUNTING_GLOBALS.filter((name) => GLOBAL_READS[name](rule));
+  const reads = globals.filter((name) => GLOBAL_READS[name](rule));
   if (!reads.every((name) => sameGlobal(set.globals, preset.globals, name))) return false;
   if (rule.aggregate !== 'ratio') return true;
   return [rule.aggregate_opts?.numerator, rule.aggregate_opts?.denominator].every((id) => {
     const part = ratioPart(set, id);
-    return part !== undefined && countsAs(part, set, preset);
+    return part !== undefined && countsAs(part, set, preset, globals);
   });
+}
+
+/** The globals whose values the words on a preset's rule quote: the others leave them true. */
+const QUOTED_GLOBALS: readonly CountingGlobal[] = [
+  'skip_weights',
+  'distance_model',
+  'lsb_adjacent_u',
+  'lsb_semi_adjacent_u',
+];
+
+/**
+ * The preset's rule whose words are true of a set's rule: one of its definition, under the same
+ * values of what those words quote. None for a rule changed into no preset's, or composed.
+ */
+export function wordedAs(rule: Rule, set: RuleSet): Rule | undefined {
+  for (const preset of presetsByRule().values()) {
+    if (countsAs(rule, set, preset, QUOTED_GLOBALS)) return preset.rules.get(rule.id)?.rule;
+  }
+  return undefined;
+}
+
+/** Whether a rule's description is one a preset gives a rule of its id, which a change leaves in it. */
+export function hasPresetDescription(rule: Rule): boolean {
+  return [...presetsByRule().values()].some(
+    (preset) => preset.rules.get(rule.id)?.rule.description === rule.description,
+  );
 }
 
 /** The sources of a rule as a rule set has it. */

@@ -74,6 +74,9 @@ export const STAT_KEYS = [
 
 export type StatKey = (typeof STAT_KEYS)[number];
 
+/** The description the Composer gives every rule it makes, which says nothing of what one counts. */
+export const COMPOSED_DESCRIPTION = 'Custom rule';
+
 export interface BandResult {
   index: number | null;
   label: string | null;

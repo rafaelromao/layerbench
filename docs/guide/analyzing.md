@@ -440,6 +440,13 @@ every one at once. **Other** has a checkbox, and in **Analyze** a group, only wh
 to it, as the presets have none; **All** covers the checkboxes on show. The choice holds in
 **Analyze** and **Compare** alike, and this browser remembers it.
 
+### What a card shows
+
+The **?** by a metric's name says what its card shows: what the metric counts, what its number is
+and what it is a share of, which way its badge is better, whose the bars and the hands are, and what
+the list is. It reads the rule set the number was counted on, so a rule that a preset or a set of
+your own changes is explained as it counts there.
+
 A card's breakdown lists the key pairs or words behind its number. Selecting one outlines its keys
 on the board, with a green arrow from each key to the next, and turns the board to the layer they
 are pressed on: `→A2ã`, the thumb for Alpha 2
@@ -450,11 +457,31 @@ layer it reaches, each key warm by its part of the pair, and the same as a list.
 anywhere else, or its `⤢`, to see it larger. The [metric glossary](../METRICS.md) defines every
 number.
 
-A card draws the fingers' share of its number as bars, but for **Row usage**, **Column usage** and
-**Keystrokes per layer**, which draw their own: a bar for each row, top to thumb, for each column a
-finger reaches, outer pinky to inner, with the thumbs' presses apart as *Thumb*, and for each layer,
-named as the layout names it. Each bar gives its share. On a same-finger number the bars and the
-hands are those of the finger that made both presses: a combo's other fingers get none of it.
+The bars are the fingers', but for **Row usage**, **Column usage** and **Keystrokes per layer**,
+which draw their own: a bar for each row, top to thumb, for each column a finger reaches, outer
+pinky to inner, with the thumbs' presses apart as *Thumb*, and for each layer, named as the layout
+names it. Each bar gives its share.
+
+Whose a bar is, and whose **L** and **R** are, depends on what the number counts:
+
+| Number | Each one counts for |
+|---|---|
+| Single keys: **Finger usage**, both hand balances, **Pinky off home**, **Effort** | the finger that pressed it |
+| Same-finger numbers: **SFB**, **SFS**, **Repeated keys** | the finger that made both presses: a combo's other fingers get none of it |
+| **Alternation with SFS** | the finger its first and last keys share |
+| Any other pair or trigram: stretches, scissors, alternation, rolls, redirects | the finger that *ends* it, not every finger in it |
+
+**Finger travel** counts nothing: its bars and hands are shares of the distance moved.
+
+So a tall right ring bar on **Redirects** says that many redirects end on that finger, not that it
+makes them alone: the heat of the number, and its part of [a key's numbers](#a-keys-numbers), split
+each one between all of its keys. A combo's share is split between its fingers, and one of both
+hands is in neither **L** nor **R**, but for **Total Hand Balance**, where it is half in each.
+
+The bars share out what was counted, which is not always the number itself. **Effort**'s are shares
+of the presses and not of the effort, and those of **SFB distance** and **Finger movement** are
+shares of the pairs and not of the distance. Where the number is a gap, as in **Finger usage** and
+the hand balances, it is the one between the shares.
 
 ### What the badges mean
 

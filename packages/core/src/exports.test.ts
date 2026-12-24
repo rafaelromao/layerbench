@@ -9,19 +9,20 @@ const entries: Record<string, string> = JSON.parse(
 
 /**
  * The entries the root leaves out: corpus preparation, the corpus loader and the tool scripts' time
- * limit run in Node alone.
+ * limit run in Node alone, and the words on what a card shows are read by Analyze alone, where all
+ * that the root names is in the app's first load.
  */
-const NODE_ONLY = ['./prepare', './node', './tooling'];
+const APART = ['./prepare', './node', './tooling', './explain'];
 
 /**
  * Every other entry is a part of the root, for a reader that needs that part alone, such as the
  * analysis worker, which reads `./layout`.
  */
-const parts = Object.entries(entries).filter(([sub]) => sub !== '.' && !NODE_ONLY.includes(sub));
+const parts = Object.entries(entries).filter(([sub]) => sub !== '.' && !APART.includes(sub));
 
 describe("the package's entries", () => {
-  it('are read from its manifest, the root and the Node-only ones among them', () => {
-    expect(Object.keys(entries)).toEqual(expect.arrayContaining(['.', ...NODE_ONLY]));
+  it('are read from its manifest, the root and those it leaves out among them', () => {
+    expect(Object.keys(entries)).toEqual(expect.arrayContaining(['.', ...APART]));
     expect(parts.map(([sub]) => sub)).toContain('./layout');
   });
 
