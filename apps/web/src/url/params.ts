@@ -172,12 +172,21 @@ const SELECTION_KEYS = [
   'off',
 ];
 
-/** Those choices alone, as `toSearch` writes them, for a link into another view. */
-export function selectionSearch(p: Params): RawSearch {
-  const all = toSearch(p);
+function selectionOf(all: RawSearch): RawSearch {
   const out: RawSearch = {};
   for (const key of SELECTION_KEYS) if (all[key] !== undefined) out[key] = all[key];
   return out;
+}
+
+/** Those choices alone, as `toSearch` writes them, for a link into another view. */
+export function selectionSearch(p: Params): RawSearch {
+  return selectionOf(toSearch(p));
+}
+
+/** The same choices under another rule set, which a link names unless it is the default. */
+export function withRules(selection: RawSearch, preset: string): RawSearch {
+  const rules = preset === DEFAULT_PARAMS.preset ? undefined : preset;
+  return selectionOf({ ...selection, rules });
 }
 
 /**

@@ -27,15 +27,17 @@ const ANALYZING = new Set<string>(['/library', '/analyze', '/compare']);
 
 /**
  * What a link to a view carries. A view that analyzes opens on the choices in force, so picking a
- * corpus in one is picking it in all of them; the page already open keeps its whole link, layout
- * and layer included; the others open as they are.
+ * corpus in one is picking it in all of them, and Rules opens on the rule set in force; the page
+ * already open keeps its whole link, layout and layer included; the others open as they are.
  */
 function useNavSearch(): (to: string) => true | Record<string, string | undefined> | undefined {
   const matchRoute = useMatchRoute();
   const carried = useCarried();
   return (to) => {
     if (matchRoute({ to })) return true;
-    return ANALYZING.has(to) ? carried() : undefined;
+    if (ANALYZING.has(to)) return carried();
+    const { rules } = carried();
+    return to === '/rules' && rules !== undefined ? { rules } : undefined;
   };
 }
 

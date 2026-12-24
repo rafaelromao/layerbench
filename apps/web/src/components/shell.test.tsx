@@ -80,6 +80,44 @@ describe('where the site opens', () => {
     expect(currentSearch()).toContain('corpus=pt-br-general');
     expect(currentSearch()).toContain('off=repeat');
   }, 60_000);
+
+  it('ranks the Library by the rule set chosen in Rules, and opens Rules on the one in force', async () => {
+    const user = userEvent.setup();
+    const { currentPath, currentSearch } = renderRoute(LIBRARY, { storage: freshStorage() });
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    const go = async (view: string) => {
+      await user.click(within(nav).getByRole('link', { name: view }));
+      await waitFor(() => expect(currentPath()).toBe(`/${view.toLowerCase()}`));
+    };
+    /** The order the cards are in once all are scored, under the rules the page names. */
+    const ranked = async (rules: string) => {
+      await screen.findByText(
+        new RegExp(`^Lower is better for both\\. Ranked on .*, ${rules}`),
+        {},
+        { timeout: 60_000 },
+      );
+      return screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    };
+    const byDoc = await ranked('Layouts Doc');
+
+    await go('Rules');
+    expect(await screen.findByLabelText('Rule set')).toHaveValue('layouts_doc');
+    await user.selectOptions(screen.getByLabelText('Rule set'), 'cyanophage');
+    await waitFor(() => expect(currentSearch()).toContain('rules=cyanophage'));
+    await go('Library');
+    const byCyanophage = await ranked('cyanophage-like');
+    expect(byCyanophage).not.toEqual(byDoc);
+    // The other choices are kept.
+    expect(currentSearch()).toContain('sample=1000');
+
+    // Rules opens on the set in force, and choosing the first one again puts its order back.
+    await go('Rules');
+    expect(await screen.findByLabelText('Rule set')).toHaveValue('cyanophage');
+    await user.selectOptions(screen.getByLabelText('Rule set'), 'layouts_doc');
+    await waitFor(() => expect(currentSearch()).not.toContain('cyanophage'));
+    await go('Library');
+    expect(await ranked('Layouts Doc')).toEqual(byDoc);
+  }, 180_000);
 });
 
 describe('while data loads', () => {

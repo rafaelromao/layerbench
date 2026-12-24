@@ -68,7 +68,8 @@ from the shared finger's physical combo member.
 **Library**, where the site opens, sorts every layout by Effort, by SFB, by name or by home row,
 and shows both numbers on each card with their badges, all scored on the same sample of the same
 text. Sorted by Effort, the order is that of one model of the work the fingers do (see [Effort and
-SFB](#effort-and-sfb)), and holds for that text and those rules. By home
+SFB](#effort-and-sfb)), and holds for that text and those rules: choose another rule set, here or in
+**Rules**, and the list is ranked again by it. By home
 row, layouts go in the alphabetical order of the letters their base layer types on the home row,
 left to right: Qwerty as `asdfghjkl`, a home row mod as the letter it taps, and a key that
 types no letter left out. **Rank and filter**, the gear (⚙︎) beside **Sort by**, holds
@@ -417,8 +418,10 @@ ranked first or last is kept as near its place as the page can scroll.
 
 **Library**, **Analyze** and **Compare** share their choices: the corpus and a text mixed into it,
 the rules, what counts, the feature switches, space and shift. Change one in any of them and the menu carries
-it to the others, and so do **Rules** and **Corpus** when they open **Analyze** with a set or a
-text. A link still opens exactly what it names, and a new visit starts from its link.
+it to the others, and so does **Corpus** when it opens **Analyze** with a text. The rule set in force
+is **Rules**' too: it opens from the menu on that set, and a set you choose or save there is the one
+the **Library** ranks by, and **Analyze** and **Compare** count by, from then on. Changes to a set
+count once it is saved. A link still opens exactly what it names, and a new visit starts from its link.
 
 ## A key's numbers
 

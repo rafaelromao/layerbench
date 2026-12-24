@@ -2,6 +2,7 @@ import {
   bundledLayout,
   getPreset,
   type Rule,
+  type RuleSet,
   type StorageAdapter,
   toCanonicalJson,
 } from '@layerbench/core';
@@ -197,6 +198,52 @@ describe('A custom rule set named by a link', () => {
     await waitFor(() => expect(client.analyses.length).toBeGreaterThan(0), { timeout: 5000 });
     expect(client.analyses.every((r) => r.settings.rules.name === 'Strict')).toBe(true);
   });
+
+  it('is ranked by in the Library once saved in Rules, and again once saved over', async () => {
+    const user = userEvent.setup();
+    const client = new RecordingClient();
+    const { currentPath, currentSearch } = renderRoute('/library?sample=1000', {
+      client,
+      storage: new MemoryStorage(),
+    });
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    const go = async (view: string) => {
+      await user.click(within(nav).getByRole('link', { name: view }));
+      await waitFor(() => expect(currentPath()).toBe(`/${view.toLowerCase()}`));
+    };
+    /** Untick a rule and save the set, then have the Library score by it. */
+    const saveWithout = async (rule: string) => {
+      await user.click(await screen.findByLabelText(`Enable ${rule}`));
+      const name = screen.getByLabelText('Rule set name');
+      await user.clear(name);
+      await user.type(name, 'Mine');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(screen.queryByText('unsaved changes')).toBeNull());
+      await waitFor(() => expect(currentSearch()).toContain('rules=custom%3Amine'));
+      client.analyses.length = 0;
+      await go('Library');
+      expect(currentSearch()).toContain('rules=custom%3Amine');
+      await waitFor(() => expect(client.analyses.length).toBeGreaterThan(0), { timeout: 10_000 });
+      return client.analyses.map((r) => r.settings.rules);
+    };
+    /** The rules of a set that are off, by the names Rules gives them. */
+    const off = (rules: RuleSet) =>
+      rules.rules.filter((r) => r.enabled === false).map((r) => r.label);
+
+    await go('Rules');
+    for (const rules of await saveWithout('Same finger bigrams')) {
+      expect(rules.name).toBe('Mine');
+      expect(off(rules)).toContain('Same finger bigrams');
+      expect(off(rules)).not.toContain('SFB distance');
+    }
+
+    // Rules opens on the set in force, and the same set saved with other contents is scored again.
+    await go('Rules');
+    expect(await screen.findByLabelText('Rule set')).toHaveValue('custom:mine');
+    for (const rules of await saveWithout('SFB distance')) {
+      expect(off(rules)).toEqual(expect.arrayContaining(['Same finger bigrams', 'SFB distance']));
+    }
+  }, 60_000);
 
   it('that is not saved here is said so in Analyze, and nothing is analyzed', async () => {
     const client = new RecordingClient();
