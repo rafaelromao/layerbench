@@ -373,13 +373,13 @@ Numb) · same finger, LT*. A key's numbers name them the same way when a row is 
 
 ### The text itself
 
-**Corpus** lists the texts that come with the app, each with where it came from, and opens on
-English. Six are news, in English, Portuguese, Spanish, French, Italian and German. Three are what
-news hardly has: **Code — C family**, lines of C, C++, C#, Java, JavaScript and TypeScript, Go,
-Rust, PHP, Kotlin and Swift, **Code — Python family**, lines of Python, with a few in Nim and
-GDScript, and **Markdown — AI agents**, English as it is typed to work with an AI agent:
-instructions, rules, prompts and docs. Every list of texts is in the same order: the English texts
-first, then the rest by name.
+**Corpus** lists the texts that come with the app, each with where it came from, and opens on the
+text in force, or on English. Six are news, in English, Portuguese, Spanish, French, Italian and
+German. Three are what news hardly has: **Code — C family**, lines of C, C++, C#, Java, JavaScript
+and TypeScript, Go, Rust, PHP, Kotlin and Swift, **Code — Python family**, lines of Python, with a
+few in Nim and GDScript, and **Markdown — AI agents**, English as it is typed to work with an AI
+agent: instructions, rules, prompts and docs. Every list of texts is in the same order: the English
+texts first, then the rest by name.
 
 These three are made of symbols, so set **Counts** to *Letters, numbers and symbols* to read them
 as they are typed: with letters only, they are read as identifiers and words alone. The code is
@@ -390,7 +390,7 @@ space, since the analysis does not press Enter or Tab. Which projects, and what 
 [the research note](../research/code-corpora.md) says how the texts were chosen.
 
 Your own text can be pasted or uploaded there and analyzed like any other, and **Save to library**
-keeps it:
+keeps it and opens it:
 custom texts are listed in **Corpus** and offered in every view that analyzes, under **Custom**,
 after the ones that come with the app. A text published under an open licence can join the ones
 that come with the app, by pull request on GitHub; the
@@ -418,10 +418,14 @@ ranked first or last is kept as near its place as the page can scroll.
 
 **Library**, **Analyze** and **Compare** share their choices: the corpus and a text mixed into it,
 the rules, what counts, the feature switches, space and shift. Change one in any of them and the menu carries
-it to the others, and so does **Corpus** when it opens **Analyze** with a text. The rule set in force
-is **Rules**' too: it opens from the menu on that set, and a set you choose or save there is the one
-the **Library** ranks by, and **Analyze** and **Compare** count by, from then on. Changes to a set
-count once it is saved. A link still opens exactly what it names, and a new visit starts from its link.
+it to the others.
+
+**Rules** and **Corpus** share them too: each opens from the menu on the rule set or the text in
+force, and one you choose or save there is what the **Library** ranks with, and **Analyze** and
+**Compare** count with, from then on. Changes to a rule set count once it is saved. A text chosen in
+**Corpus** is analyzed alone, any text mixed in taken off.
+
+A link still opens exactly what it names, and a new visit starts from its link.
 
 ## A key's numbers
 

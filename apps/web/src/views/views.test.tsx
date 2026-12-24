@@ -709,6 +709,34 @@ describe('Corpus', () => {
     );
   });
 
+  it('opens the text just saved, which the Library then ranks on, and again once saved over', async () => {
+    const user = userEvent.setup();
+    const { currentPath, currentSearch } = renderRoute('/corpus', { storage: freshStorage() });
+    /** The size its card gives the text on show, once it is read. */
+    const size = async () => {
+      const heading = await screen.findByRole('heading', { name: 'My notes' });
+      const card = heading.closest('section') as HTMLElement;
+      return (await within(card).findByText(/words · [\d,]+ symbols/)).textContent;
+    };
+    await saveNotes(user);
+    await waitFor(() => expect(currentSearch()).toContain('id=custom%3Amy-notes'));
+    const first = await size();
+
+    // Saved over with a longer text, the same link shows the new one's figures.
+    await user.click(screen.getByLabelText('Corpus text'));
+    await user.paste(`${FOX} ${FOX}`);
+    await user.click(screen.getByRole('button', { name: 'Build corpus' }));
+    await waitFor(() => expect(screen.getByLabelText('Corpus text')).toHaveValue(''));
+    await user.click(screen.getByRole('button', { name: 'Save to library' }));
+    await waitFor(async () => expect(await size()).not.toBe(first));
+
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    await user.click(within(nav).getByRole('link', { name: 'Library' }));
+    await waitFor(() => expect(currentPath()).toBe('/library'));
+    expect(currentSearch()).toContain('corpus=custom%3Amy-notes');
+    expect(await rankingSays(/symbols of My notes/, 50_000)).toBeInTheDocument();
+  }, 90_000);
+
   it('leaves nothing marked as not sent once a text saved signed in is in the account', async () => {
     const user = userEvent.setup();
     const account = new MemoryStorage('github');
