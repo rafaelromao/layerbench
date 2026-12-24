@@ -39,26 +39,25 @@ function snapshot(state: EditState): Snapshot {
 }
 
 /**
- * The place, in the list of `layout`, of the combo open now, or null where it has none or none is
- * open. A combo is named by its place, which taking back another's removal moves, so it is looked
- * for: as the very one, which an edit of another leaves alone; by its id, which one written afresh
- * keeps, as a layer's removal does; and in its own place, where a change of its keys gave it another
- * id and left its output alone. Another combo in its place is never taken for it.
+ * The place, in the list of `layout`, of the combo open now, or null where it has none, or none that
+ * is surely it. A combo is named by its place, which taking back another's removal moves, and its id
+ * may be another's too, or its place over again. So it is looked for as the very one, which an edit
+ * of another leaves alone; then as the only one with its id and its keys, in both lists, as one that
+ * a change to a layer wrote afresh; then, in lists as long as each other, in its own place, where a
+ * change of its keys, which gives it another id, leaves its output alone.
  */
 function comboIn(state: EditState, layout: Layout): number | null {
-  const place = state.combo;
-  const open = place === null ? undefined : state.layout.combos?.[place];
-  if (place === null || !open) return null;
+  const from = state.layout.combos ?? [];
   const to = layout.combos ?? [];
+  const place = state.combo;
+  const open = place === null ? undefined : from[place];
+  if (place === null || !open) return null;
   const same = to.indexOf(open);
   if (same !== -1) return same;
-  const named = open.id === undefined ? [] : to.filter((c) => c.id === open.id);
-  if (named.length === 1) return to.indexOf(named[0]);
-  const there = to[place];
-  const alike =
-    there?.binding === open.binding ||
-    (there?.id === open.id && there?.keys.join() === open.keys.join());
-  return there && alike ? place : null;
+  const alike = (c: typeof open) => c.id === open.id && c.keys.join() === open.keys.join();
+  if (from.filter(alike).length === 1 && to.filter(alike).length === 1) return to.findIndex(alike);
+  if (to.length !== from.length) return null;
+  return to[place].binding === open.binding || alike(to[place]) ? place : null;
 }
 
 function restore(

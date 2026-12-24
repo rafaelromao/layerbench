@@ -213,6 +213,42 @@ describe('undo', () => {
       expect(undone.combo).toBeNull();
     });
 
+    it('tells apart two that a saved layout holds under one id', () => {
+      const twins: Layout = {
+        ...two,
+        combos: (two.combos ?? []).map((c) => ({ ...c, id: 'twin' })),
+      };
+      const open = reducer(initialUndoState(twins, compileLayout(twins)), {
+        type: 'selectCombo',
+        combo: 0,
+      });
+      // Another set of keys gives the open one an id of its own.
+      const changed = reducer(open, {
+        type: 'edit',
+        edit: { kind: 'updateCombo', combo: 0, keys: ['LBR', 'LBM'] },
+      });
+      expect(changed.layout.combos?.[0].id).not.toBe('twin');
+      const undone = reducer(changed, { type: 'undo' });
+      expect(undone.combo).toBe(0);
+      expect(reducer(undone, { type: 'redo' }).combo).toBe(0);
+    });
+
+    it('never takes one of a layout replaced for the one in its place, their ids being places', () => {
+      const [first, second] = (two.combos ?? []).map(({ id: _, ...c }) => c);
+      const load = (state: UndoState, combo: typeof first) =>
+        reducer(state, {
+          type: 'edit',
+          edit: { kind: 'replaceLayout', json: JSON.stringify({ ...two, combos: [combo] }) },
+        });
+      const replaced = load(load(start(), first), second);
+      expect(replaced.layout.combos).toHaveLength(1);
+      const open = reducer(replaced, { type: 'selectCombo', combo: 0 });
+      expect(keysOpen(open)).toEqual(second.keys);
+      const undone = reducer(open, { type: 'undo' });
+      expect(undone.layout.combos?.[0].keys).toEqual(first.keys);
+      expect(undone.combo).toBeNull();
+    });
+
     it('closes where the list come back to does not have it, and opens none again', () => {
       const open = reducer(twoCombos(), { type: 'selectCombo', combo: 1 });
       const removed = reducer(open, { type: 'edit', edit: { kind: 'removeCombo', combo: 1 } });
