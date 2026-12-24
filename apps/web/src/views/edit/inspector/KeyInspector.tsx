@@ -8,7 +8,7 @@ import {
   legendText,
   reachKeys,
 } from '@layerbench/core';
-import { type Dispatch, type ReactNode, useMemo } from 'react';
+import { type Dispatch, useMemo } from 'react';
 import { HelpLink } from '../../../components/HelpLink.js';
 import { HELP } from '../../../guide/help.js';
 import type { EditAction, EditState } from '../reducer.js';
@@ -25,8 +25,6 @@ export interface KeyInspectorProps {
   focusKey: (keyId: string) => void;
   /** Bring the whole board into view: what Swap with… and Copy to… wait for is a tap on it. */
   revealBoard: () => void;
-  /** The button of the key's numbers, where they are not on the page; one key's alone. */
-  metrics?: ReactNode;
 }
 
 /**
@@ -83,7 +81,6 @@ function Inspector({
   send,
   focusKey,
   revealBoard,
-  metrics,
   keyId,
 }: KeyInspectorProps & { keyId: string }) {
   const { compiled, layout, layer } = state;
@@ -228,7 +225,6 @@ function Inspector({
               ))}
             </select>
           )}
-          {metrics}
         </div>
 
         <BindingEditor scope={scope} value={current} onChange={commit} />

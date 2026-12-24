@@ -480,9 +480,34 @@ test.describe('on a phone', () => {
     await openEdit(page);
     await page.getByRole('button', { name: /^Key LHI:/ }).tap();
     const inspector = page.getByRole('group', { name: 'Edit LHI' });
-    const button = inspector.getByRole('button', { name: 'Key metrics' });
+    const summary = page.getByRole('region', { name: 'Summary', exact: true });
+    const button = summary.getByRole('button', { name: 'Key metrics' });
     const popup = page.getByRole('dialog', { name: /^Key metrics/ });
     await expect(page.getByRole('region', { name: 'Key numbers' })).toHaveCount(0);
+    // At the right end of the Summary's heading row, which it makes no taller.
+    const places = () =>
+      summary.evaluate((el) => {
+        const toggle = el.querySelector('.lb-collapse-toggle') as Element;
+        const row = toggle.closest('div') as Element;
+        const metrics = [...el.querySelectorAll('button')].find(
+          (b) => b.textContent === 'Key metrics',
+        );
+        return {
+          row: row.getBoundingClientRect().height,
+          fromRight: metrics
+            ? row.getBoundingClientRect().right - metrics.getBoundingClientRect().right
+            : null,
+          inRow: metrics ? row.contains(metrics) : null,
+        };
+      });
+    const placed = await places();
+    expect(placed.inRow).toBe(true);
+    expect(Math.abs(placed.fromRight ?? 99)).toBeLessThanOrEqual(1);
+    expect(await smallTargets(page, '.lb-edit-summary')).toEqual([]);
+    await inspector.getByRole('button', { name: 'Close the key editor' }).tap();
+    await expect(button).toHaveCount(0);
+    expect(Math.abs((await places()).row - placed.row)).toBeLessThanOrEqual(1);
+    await page.getByRole('button', { name: /^Key LHI:/ }).tap();
 
     await button.tap();
     await expect(popup).toBeVisible();

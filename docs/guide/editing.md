@@ -10,7 +10,7 @@ numbered keys in a popup; **Combos** and **Special Behaviors** draw that card to
 **Legend** button and the **Summary**, and the other tabs the **Summary** alone. The numbers sit under all of them. Tap or click a
 key to select it. The editor beside the board (under it, above the **Summary**, on a phone) says
 what the key does and lets you change it; what the key adds to the numbers is in the board's card,
-above the **Summary**, or in a popup on a phone, opened by **Key metrics** in the editor. Tap or
+above the **Summary**, or in a popup on a phone, opened by **Key metrics** in its heading. Tap or
 click the board between the keys to put the selection away, cancel a swap or a
 [missing key](#missing-keys) tapped, or clear an outline; the end of a drag or a swipe does not,
 though a key dropped on another puts the selection away itself.
@@ -557,12 +557,12 @@ keeps the page where it is, at either end too:
 ## On a phone
 
 Everything works by tapping. Selecting a key opens its editor right under the board, above the
-**Summary**, and the page scrolls down to it. **Key metrics**, beside **Send to layer…**, opens
-[the key's numbers](analyzing.md#a-keys-numbers) in a popup; a pair or trigram tapped there closes it
-and is outlined on the board. A tablet held upright has the same page. The board scrolls away with
-the page as you work through the editor, leaving it the screen; scroll back up for the next key. A
-move brings the board back by itself, with nothing left selected. Tiles and chips are sized for a
-finger.
+**Summary**, and the page scrolls down to it. **Key metrics**, at the right of the **Summary**
+heading, opens [the key's numbers](analyzing.md#a-keys-numbers) in a popup; a pair or trigram tapped
+there closes it and is outlined on the board. A tablet held upright has the same page. The board
+scrolls away with the page as you work through the editor, leaving it the screen; scroll back up for
+the next key. A move brings the board back by itself, with nothing left selected. Tiles and chips are
+sized for a finger.
 
 To drag a key, rest your finger on it for a moment first. A [missing key](#missing-keys) is
 dragged straight away, or tapped and then the key tapped.

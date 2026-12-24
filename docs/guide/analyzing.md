@@ -405,7 +405,7 @@ text. A link still opens exactly what it names, and a new visit starts from its 
 
 Select a key and a section of its own opens right above the **Summary**, **Its numbers on** the
 layer shown: what the key adds to the analysis there. On a phone, or a tablet held upright, it is a
-popup instead, which **Key metrics** in the key's editor opens. Either has:
+popup instead, which **Key metrics**, at the right of the **Summary** heading, opens. Either has:
 
 - its share of the presses, the one its tooltip on the board gives (see [Heat](#heat)), and how many
   were made to reach a layer;
