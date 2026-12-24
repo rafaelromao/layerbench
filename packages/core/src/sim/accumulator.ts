@@ -185,7 +185,7 @@ export class Accumulator {
       if (ev.keyKind === 'space') st.space_presses++;
       const id = this.presses.press(ev, ev.keyKind === 'space' || isSpace ? 'with_space' : 'both');
       const pos = c.positions[ev.pos];
-      this.recordMove(id);
+      const on = this.recordMove(id);
       if (ev.kind === 'hold_press') this.heldPresses.set(ev.pos, id);
       // finger travel & usage, by finger and by the key the finger went to
       const byKey = this.travel.byKey;
@@ -211,7 +211,6 @@ export class Accumulator {
         this.lastFingerPosWord[f] = member;
       });
       if (ev.keyKind === 'space' || isSpace) continue;
-      const on = this.travel.stream.holds.get(this.travel.stream.presses.length - 1);
       const own = on?.filter((h) => this.curWordKeys.includes(h.press));
       if (own?.length) this.curWordHolds.set(this.curWordKeys.length, own);
       this.curWordKeys.push(id);
@@ -245,22 +244,22 @@ export class Accumulator {
 
   /**
    * A press, in order, with any key a finger was on till just before: one held down, or let go of
-   * since. The finger starts back from it only when it lets go.
+   * since, which it gives back. The finger starts back from it only when it lets go.
    */
-  private recordMove(press: PressId): void {
+  private recordMove(press: PressId): HeldBefore[] | undefined {
     const { letGo, heldPresses } = this;
     const { presses, holds } = this.travel.stream;
     const at = presses.length;
     while (letGo.length > 0 && at - letGo[0].at > MAX_MOVE_GAP) letGo.shift();
-    if (letGo.length > 0 || heldPresses.size > 0) {
-      const on: HeldBefore[] = [];
-      for (const held of heldPresses.values()) on.push({ press: held, gap: 0 });
-      // The last let go of first: a finger comes from the latest key it was on.
-      for (let i = letGo.length - 1; i >= 0; i--)
-        on.push({ press: letGo[i].press, gap: at - letGo[i].at });
-      holds.set(at, on);
-    }
     presses.push(press);
+    if (letGo.length === 0 && heldPresses.size === 0) return undefined;
+    const on: HeldBefore[] = [];
+    for (const held of heldPresses.values()) on.push({ press: held, gap: 0 });
+    // The last let go of first: a finger comes from the latest key it was on.
+    for (let i = letGo.length - 1; i >= 0; i--)
+      on.push({ press: letGo[i].press, gap: at - letGo[i].at });
+    holds.set(at, on);
+    return on;
   }
 
   /** A token was typed: its text joins the word, and its symbols count with and without space. */

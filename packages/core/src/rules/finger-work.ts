@@ -1,5 +1,11 @@
 import { keyDistance } from '../geometry/distance.js';
-import { FINGER_RANK, type Finger, type FingerName, fingerName } from '../geometry/types.js';
+import {
+  FINGER_RANK,
+  FINGERS,
+  type Finger,
+  type FingerName,
+  fingerName,
+} from '../geometry/types.js';
 import type { CompiledLayout } from '../layout/compile.js';
 import type { PressId } from '../presses/press-log.js';
 import { MAX_MOVE_GAP, type PressStream } from '../tables/tables.js';
@@ -43,10 +49,9 @@ export const FINGER_SPEED: Readonly<Record<FingerName, number>> = {
 /** A standard switch goes down 4 mm, and keys are 19.05 mm apart. */
 export const PRESS_DEPTH = 0.21;
 
-/** Presses in the order they were made, and what each is. */
+/** Presses in the order they were made. */
 export interface Typed {
   presses: readonly PressId[];
-  attrs: readonly (Attrs | undefined)[];
   /** The keys still held, or just let go of, at a place. */
   holds?: PressStream['holds'];
 }
@@ -57,64 +62,75 @@ export function hasFingerWork(params: Rule['params']): boolean {
 }
 
 export class FingerWork {
-  private readonly slowness = new Map<Finger, number>();
-  private readonly speeds: Partial<Record<FingerName, number>>;
-  private readonly fastest: number;
+  /** By key: how many times an even move costs its finger what it costs the fastest one. */
+  private readonly slow: readonly number[];
+  /** By key: the way from its finger's home key. */
+  private readonly fromHome: readonly number[];
+  /** By two keys, one after the other: the way between them, once it has been asked for. */
+  private readonly ways: Float64Array;
   private readonly depth: number;
+  /** By key: its finger, as a number, which compares faster than its name. */
+  private readonly fingers: readonly number[];
+  /** By press: the one key it is of, or -1 where it is of more. */
+  private readonly only: Int32Array;
 
   constructor(
     private readonly compiled: CompiledLayout,
-    private readonly rest: Readonly<Record<Finger, number>>,
+    private readonly attrs: readonly Attrs[],
+    rest: Readonly<Record<Finger, number>>,
     private readonly globals: Globals,
     params: Rule['params'],
   ) {
-    this.speeds = params?.finger_speed ?? {};
-    this.fastest = Math.max(0, ...Object.values(this.speeds));
+    const { keys } = compiled;
+    const speeds = params?.finger_speed ?? {};
+    const fastest = Math.max(0, ...Object.values(speeds));
+    this.slow = keys.map(({ finger }) => {
+      const speed = speeds[fingerName(finger)];
+      return speed ? fastest / speed : 1;
+    });
+    this.ways = new Float64Array(keys.length * keys.length).fill(-1);
+    this.fromHome = keys.map(({ finger }, k) => (rest[finger] < 0 ? 0 : this.way(rest[finger], k)));
     this.depth = params?.press_depth ?? 0;
+    this.fingers = keys.map(({ finger }) => FINGERS.indexOf(finger));
+    this.only = Int32Array.from(attrs, ({ members }) => (members.length === 1 ? members[0] : -1));
   }
 
-  /** How many times an even move costs this finger what it costs the fastest one. */
-  slow(finger: Finger): number {
-    let s = this.slowness.get(finger);
-    if (s === undefined) {
-      const speed = this.speeds[fingerName(finger)];
-      s = speed ? this.fastest / speed : 1;
-      this.slowness.set(finger, s);
-    }
-    return s;
-  }
-
-  private distance(a: number, b: number): number {
+  private way(a: number, b: number): number {
     const { keys } = this.compiled;
-    if (a < 0 || a === b) return 0;
-    return keyDistance(keys[a], keys[b], this.globals.distance_model) ?? 0;
+    const at = a * keys.length + b;
+    if (this.ways[at] < 0)
+      this.ways[at] =
+        a === b ? 0 : (keyDistance(keys[a], keys[b], this.globals.distance_model) ?? 0);
+    return this.ways[at];
   }
 
   /** The key of a press this finger makes, or -1. */
-  private keyOf(press: Attrs | undefined, finger: Finger): number {
-    if (press) for (const m of press.members) if (this.compiled.keys[m].finger === finger) return m;
+  private keyOf(press: PressId, finger: number): number {
+    const { fingers } = this;
+    const k = this.only[press];
+    if (k >= 0) return fingers[k] === finger ? k : -1;
+    for (const m of this.attrs[press].members) if (fingers[m] === finger) return m;
     return -1;
   }
 
   /** What one key costs its finger, from the last key it pressed or held before place `at`. */
-  private key(member: number, at: number, { attrs, presses, holds }: Typed): number {
-    const { finger } = this.compiled.keys[member];
-    const held = holds?.get(at);
+  key(member: number, at: number, { presses, holds }: Typed): number {
+    const finger = this.fingers[member];
+    const held = holds?.size ? holds.get(at) : undefined;
     let from = -1;
     let gap = 0;
     for (; gap <= MAX_MOVE_GAP; gap++) {
-      from = this.keyOf(attrs[presses[at - 1 - gap]], finger);
+      if (gap < at) from = this.keyOf(presses[at - 1 - gap], finger);
       if (from < 0 && held)
-        for (const h of held)
-          if (h.gap === gap && from < 0) from = this.keyOf(attrs[h.press], finger);
+        for (const h of held) if (h.gap === gap && from < 0) from = this.keyOf(h.press, finger);
       if (from >= 0) break;
     }
     // How much of the way is from there: all of it for the press just before.
     const there = from < 0 ? 0 : gap === 0 ? 1 : (this.globals.skip_weights[gap - 1] ?? 0);
     const reach =
-      (there > 0 ? there * this.distance(from, member) : 0) +
-      (there < 1 ? (1 - there) * this.distance(this.rest[finger], member) : 0);
-    return this.slow(finger) * (reach + this.depth);
+      (there > 0 ? there * this.way(from, member) : 0) +
+      (there < 1 ? (1 - there) * this.fromHome[member] : 0);
+    return this.slow[member] * (reach + this.depth);
   }
 
   /** What each key of the press at a place costs, a chord's at their shares, as the other Effort's. */
@@ -134,7 +150,7 @@ export class FingerWork {
             Math.abs(a.x - b.x) - Math.abs(FINGER_RANK[a.finger] - FINGER_RANK[b.finger]),
           );
     const half = (apart * pairWeight(spec.weight, a, b)) / 2;
-    return [half * this.slow(a.finger), half * this.slow(b.finger)];
+    return [half * this.slow[a.members[0]], half * this.slow[b.members[0]]];
   }
 }
 

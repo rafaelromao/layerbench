@@ -31,7 +31,6 @@ import {
   type RuleResult,
   type RuleSet,
   type Score,
-  type SpreadSpec,
   type Unit,
   type WeightSpec,
 } from './types.js';
@@ -623,24 +622,18 @@ function evalRun(rule: Rule, ctx: Ctx): RuleResult {
 
 // --------------------------------------------------------------------- words
 
-/** What one word costs typed from rest. */
+/** What one word costs typed from rest; `spread` is what a press after another adds. */
 function wordWork(
   work: FingerWork,
-  { keys: presses, holds }: WordTrace,
-  ctx: Ctx,
-  spreads: readonly { spec: SpreadSpec; match: (pair: Ngram) => boolean }[],
+  word: WordTrace,
+  attrs: readonly Attrs[],
+  spread: (last: number, id: number) => number,
 ): number {
-  const typed = { presses, holds, attrs: ctx.attrs };
+  const typed = { presses: word.keys, holds: word.holds };
   let cost = 0;
-  presses.forEach((id, at) => {
-    const a = ctx.attrs[id];
-    if (!a) return;
-    for (const c of work.press(a.members, at, typed)) cost += c;
-    const last = ctx.attrs[presses[at - 1]];
-    if (!last) return;
-    const pair = [last, a];
-    for (const { spec, match } of spreads)
-      if (match(pair)) for (const c of work.spread(spec, last, a)) cost += c;
+  word.keys.forEach((id, at) => {
+    for (const c of work.press(attrs[id].members, at, typed)) cost += c;
+    if (at > 0) cost += spread(word.keys[at - 1], id);
   });
   return cost;
 }
@@ -651,12 +644,26 @@ function evalWord(rule: Rule, ctx: Ctx): RuleResult {
   const table = rule.params?.effort ?? {};
   const fallback = defaultEffort(ctx.compiled);
   const work = hasFingerWork(rule.params)
-    ? new FingerWork(ctx.compiled, ctx.sim.travel.rest, ctx.globals, rule.params)
+    ? new FingerWork(ctx.compiled, ctx.attrs, ctx.sim.travel.rest, ctx.globals, rule.params)
     : null;
   const spreads = (rule.params?.spreads ?? []).map((spec) => ({
     spec,
     match: compilePredicate(spec.where, ctx),
   }));
+  /** What a pair of presses adds by pulling two fingers apart: words share most of their pairs. */
+  const pulls = new Map<number, number>();
+  const spread = (last: number, id: number): number => {
+    const key = last * ctx.attrs.length + id;
+    let cost = pulls.get(key);
+    if (cost === undefined) {
+      const pair = [ctx.attrs[last], ctx.attrs[id]];
+      cost = 0;
+      for (const { spec, match } of spreads)
+        if (match(pair)) for (const c of work?.spread(spec, pair[0], pair[1]) ?? []) cost += c;
+      pulls.set(key, cost);
+    }
+    return cost;
+  };
 
   const scored: {
     word: string;
@@ -680,7 +687,7 @@ function evalWord(rule: Rule, ctx: Ctx): RuleResult {
       if (!work)
         effort += chordEffort(a.members.map((m) => keyEffort(ctx.compiled, m, table, fallback)));
     }
-    if (work) effort = wordWork(work, t, ctx, spreads);
+    if (work) effort = wordWork(work, t, ctx.attrs, spread);
     // Extra presses (layer taps and the like) count as effort too: finger work has them already.
     const perChar = (effort + (work ? 0 : t.presses - len)) / len;
     scored.push({ word: w, count: t.count, effort, perChar, keys, layers });
@@ -768,24 +775,27 @@ function evalStat(rule: Rule, ctx: Ctx): RuleResult {
 /** The Layouts Doc set's Effort: what every press and spread of the text costs, per character. */
 function evalFingerWork(rule: Rule, ctx: Ctx): RuleResult {
   const { travel } = ctx.sim;
-  const work = new FingerWork(ctx.compiled, travel.rest, ctx.globals, rule.params);
+  const work = new FingerWork(ctx.compiled, ctx.attrs, travel.rest, ctx.globals, rule.params);
   const perKey = new Map<number, number>();
   const perLayerKey = new Map<number, Map<number, number>>();
   const perFinger = new Map<Finger, number>();
   /** What the presses of each id cost, key by key of the press, and how many there were. */
-  const costs: number[][] = ctx.attrs.map((a) => (a?.members ?? []).map(() => 0));
+  const costs: number[][] = ctx.attrs.map((a) => a.members.map(() => 0));
   const counts: number[] = ctx.attrs.map(() => 0);
 
-  const typed = { ...travel.stream, attrs: ctx.attrs };
-  typed.presses.forEach((id, at) => {
-    const a = ctx.attrs[id];
-    if (!a) return;
+  const typed = travel.stream;
+  for (let at = 0; at < typed.presses.length; at++) {
+    const id = typed.presses[at];
+    const { members } = ctx.attrs[id];
     const own = costs[id];
-    work.press(a.members, at, typed).forEach((cost, i) => {
-      own[i] += cost;
-    });
+    // One key, as nearly every press is, needs no list of shares.
+    if (members.length === 1) own[0] += work.key(members[0], at, typed);
+    else
+      work.press(members, at, typed).forEach((cost, i) => {
+        own[i] += cost;
+      });
     counts[id]++;
-  });
+  }
 
   // Counted with the space, so that no pair is made over one, whatever Space is set to.
   const pairs = ctx.log.ngrams('with_space', 'bigram');

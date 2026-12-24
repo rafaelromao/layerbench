@@ -3,8 +3,8 @@ import { type HelpTopic, helpHref } from '../guide/help.js';
 import { formatValue, qualityBadge, qualityBorder, shortLabel } from './format.js';
 
 /**
- * The two numbers a layout is judged by first, and sorted by wherever layouts are listed: overall
- * effort as cyanophage computes it, and same-finger bigrams.
+ * The two numbers a layout is judged by first, and sorted by wherever layouts are listed:
+ * Effort as the rule set scores it, and same-finger bigrams.
  */
 export const HEADLINE_IDS = ['effort', 'sfb'] as const;
 
