@@ -2,12 +2,24 @@ import type { Layout, StorageAdapter } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
 import { CompositeStorage } from '../storage/composite.js';
 import { fakeSync, syncingStorage } from '../test/fake-sync.js';
-import { carried, opened, seed, session, settled, withCedilla } from '../test/layout-session.js';
+import {
+  carried,
+  mapStore,
+  opened,
+  seed,
+  session,
+  settled,
+  withCedilla,
+} from '../test/layout-session.js';
+import { MemoryLink } from '../test/memory-link.js';
 import { memoryMarks } from '../test/memory-marks.js';
 import { MemoryStorage } from '../test/memory-storage.js';
 import { seedVariant, variantsIn } from '../test/variants.js';
 import { variantId } from '../variants/ref.js';
 import { moveVariants } from '../variants/variants.js';
+import { webDrafts } from './drafts.js';
+import { isLocalDraft } from './local-draft.js';
+import { createLayoutSession } from './session.js';
 
 describe('A new variant', () => {
   it('is what it is given, beside the layout in hand, stored and opened with nothing unsaved', async () => {
@@ -35,6 +47,169 @@ describe('A new variant', () => {
       kind: 'kp',
       symbol: 'ç',
     });
+  });
+});
+
+describe('Edits made after a new variant is asked for, before it is open', () => {
+  /** `layout` with `ñ` on its left index finger's home key. */
+  const withEnye = (layout: Layout): Layout => ({
+    ...layout,
+    layers: layout.layers.map((l, i) =>
+      i === 0 ? { ...l, bindings: { ...l.bindings, LHI: { kind: 'kp', symbol: 'ñ' } } } : l,
+    ),
+  });
+  /** Runs `then` once, when `storage` is next asked to `method` a document of `collection`. */
+  function once(
+    storage: MemoryStorage,
+    method: 'get' | 'put',
+    collection: string,
+    then: () => void,
+  ) {
+    const asked = storage[method].bind(storage) as (...args: unknown[]) => Promise<unknown>;
+    let done = false;
+    Object.assign(storage, {
+      [method]: async (...args: unknown[]) => {
+        const answer = await asked(...args);
+        if (!done && args[0] === collection) {
+          done = true;
+          then();
+        }
+        return answer;
+      },
+    });
+  }
+
+  it.each([
+    ['stored', 'put'],
+    ['read back', 'get'],
+  ] as const)('go with it, unsaved, when made while it is %s', async (_when, method) => {
+    const storage = new MemoryStorage();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    const { s, link } = session('custom:mine', { storage });
+    const edited = withCedilla((await opened(s)).layout);
+    s.edited(edited, true);
+    once(storage, method, 'variants', () => s.edited(withEnye(edited), true));
+
+    expect(await s.newVariant({ ...edited, name: 'Tighter' })).toMatchObject({ ok: true });
+
+    const id = (await storage.list('variants'))[0].id;
+    const now = await opened(s);
+    expect(now).toMatchObject({
+      layout: { name: 'Tighter', id: `variant:${id}` },
+      storedId: `variant:${id}`,
+      base: 'custom:mine',
+      startsUnsaved: true,
+    });
+    expect(now.layout.layers[0].bindings).toMatchObject({
+      LHM: { kind: 'kp', symbol: 'ç' },
+      LHI: { kind: 'kp', symbol: 'ñ' },
+    });
+    // Its link has them too, so it can be sent, and opened again as the variant with them unsaved.
+    expect(await carried(link.current())).toMatchObject({ name: 'Tighter', id: `variant:${id}` });
+    expect(await s.link()).toBe(link.current());
+    link.visit(link.current());
+
+    // Saved, they are the variant's; the layout it was made from never had any of it.
+    s.edited(now.layout, true);
+    expect(await s.save(now.layout)).toMatchObject({ ok: true, id: `variant:${id}` });
+    const kept = JSON.stringify((await storage.get('variants', id))?.doc);
+    expect(kept).toContain('ç');
+    expect(kept).toContain('ñ');
+    const mine = JSON.stringify((await storage.get('layouts', 'mine'))?.doc);
+    expect(mine).not.toContain('ç');
+    expect(mine).not.toContain('ñ');
+  });
+
+  it('go with a copy too, under its name unless they gave another', async () => {
+    const storage = new MemoryStorage();
+    const { s } = session('qwerty', { storage });
+    const { layout } = await opened(s);
+    s.edited(layout, false);
+    once(storage, 'put', 'layouts', () => s.edited({ ...layout, name: 'Renamed' }, true));
+
+    expect(await s.duplicate({ ...layout, name: 'Copy' })).toMatchObject({ ok: true, id: 'copy' });
+
+    expect(await opened(s)).toMatchObject({
+      layout: { name: 'Renamed', id: 'copy' },
+      storedId: 'copy',
+      startsUnsaved: true,
+    });
+    expect((await storage.get('layouts', 'copy'))?.doc).toMatchObject({ name: 'Copy' });
+  });
+
+  it('are none where they were taken back: it opens as it was stored', async () => {
+    const storage = new MemoryStorage();
+    const { s } = session('qwerty', { storage });
+    const { layout } = await opened(s);
+    const edited = withCedilla(layout);
+    s.edited(edited, true);
+    // Cancel, or Undo back to the layout as it was opened.
+    once(storage, 'put', 'variants', () => s.edited(layout, false));
+    expect(await s.newVariant({ ...edited, name: 'Mine' })).toMatchObject({ ok: true });
+    const now = await opened(s);
+    expect(now).toMatchObject({ layout: { name: 'Mine' }, startsUnsaved: false });
+    expect(now.layout.layers[0].bindings.LHM).toEqual({ kind: 'kp', symbol: 'ç' });
+  });
+
+  it('are kept in this tab where the address cannot take them, and still sent whole', async () => {
+    const storage = new MemoryStorage();
+    const link = new MemoryLink('qwerty', 0, {
+      tooLong: (search) => String(search.layout).startsWith('inline:'),
+    });
+    const s = createLayoutSession(
+      { storage: () => storage, drafts: webDrafts(mapStore()), link },
+      { linkDelayMs: 5 },
+    );
+    const edited = withCedilla((await opened(s)).layout);
+    s.edited(edited, true);
+    once(storage, 'put', 'variants', () => s.edited(withEnye(edited), true));
+    expect(await s.newVariant({ ...edited, name: 'Mine' })).toMatchObject({ ok: true });
+
+    const now = await opened(s);
+    const ref = `variant:${(await storage.list('variants'))[0].id}`;
+    expect(now).toMatchObject({ storedId: ref, startsUnsaved: true });
+    s.edited(now.layout, true);
+    // Not the variant's own reference, which would open it without them.
+    expect(isLocalDraft(link.current())).toBe(true);
+    const sent = (await carried((await s.link()) as string)) as Layout;
+    expect(sent.id).toBe(ref);
+    expect(sent.layers[0].bindings.LHI).toEqual({ kind: 'kp', symbol: 'ñ' });
+    // Back to it, as from Compare, they are still there.
+    const here = link.current();
+    link.visit('colemak');
+    await opened(s);
+    link.visit(here);
+    expect(await opened(s)).toMatchObject({
+      layout: { name: 'Mine' },
+      storedId: ref,
+      base: 'qwerty',
+      startsUnsaved: true,
+    });
+  });
+
+  it('are none where the editor only says again what was stored', async () => {
+    const storage = new MemoryStorage();
+    const { s } = session('qwerty', { storage });
+    const edited = withCedilla((await opened(s)).layout);
+    s.edited(edited, true);
+    once(storage, 'put', 'variants', () => s.edited({ ...edited }, true));
+    expect(await s.newVariant({ ...edited, name: 'Mine' })).toMatchObject({ ok: true });
+    expect(await opened(s)).toMatchObject({ layout: { name: 'Mine' }, startsUnsaved: false });
+  });
+
+  it('leave a layout opened meanwhile alone', async () => {
+    const storage = new MemoryStorage();
+    const { s } = session('qwerty', { storage });
+    const edited = withCedilla((await opened(s)).layout);
+    s.edited(edited, true);
+    let other: Promise<void> | undefined;
+    once(storage, 'put', 'variants', () => {
+      other = s.open('colemak');
+    });
+    expect(await s.newVariant({ ...edited, name: 'Mine' })).toMatchObject({ ok: true });
+    await other;
+    expect(await opened(s)).toMatchObject({ layout: { name: 'Colemak' }, startsUnsaved: false });
+    expect(await variantsIn(storage)).toEqual([{ name: 'Mine', base: 'qwerty' }]);
   });
 });
 
