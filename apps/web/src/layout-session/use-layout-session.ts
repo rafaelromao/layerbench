@@ -24,6 +24,7 @@ export type LayoutSessionView = SessionState &
   Pick<
     LayoutSession,
     | 'edited'
+    | 'original'
     | 'restoreClean'
     | 'save'
     | 'duplicate'
@@ -101,6 +102,7 @@ export function useLayoutSession(): LayoutSessionView {
         ? {
             ...state,
             edited: session.edited,
+            original: session.original,
             restoreClean: session.restoreClean,
             save: session.save,
             duplicate: session.duplicate,
@@ -116,6 +118,7 @@ export function useLayoutSession(): LayoutSessionView {
         : {
             ...OPENING,
             edited: () => {},
+            original: async () => null,
             restoreClean: () => false,
             save: async () => ({ ok: false, reason: 'failed', error: 'nothing open' }) as const,
             duplicate: async () =>

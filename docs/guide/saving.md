@@ -53,9 +53,10 @@ belong to another history entry stay in memory until the tab closes.
 
 While edits are unsaved, **Cancel** sits beside the *unsaved* mark: it gives the layout back as it
 was opened or last saved, all the edits at once. It does not ask, because **Undo** brings them back,
-unsaved as they were. A layout opened from a link whose edits were unsaved from the start has no
-**Cancel**: the editor did not open it as saved. To go back to what is saved, pick the layout in
-**Layout**; to leave it, pick another.
+unsaved as they were. It is there too when the edits were unsaved from the start, as after a reload
+or on coming back from another view: it then gives the layout back as it is saved now, or as it came
+with the app, from the community or by its link. Where that can no longer be read, as when the saved
+layout has been deleted since, it says so and leaves the edits as they are.
 
 ### Saving a layout that is not yours
 

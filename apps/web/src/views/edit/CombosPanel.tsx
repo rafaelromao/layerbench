@@ -170,8 +170,8 @@ export function CombosPanel({
         </Slide>
       </Carousel>
       <CarouselHint short="Pick a combo to edit it on the board below, or add one.">
-        A combo types when its keys go down together. Pick one to edit it on the board below, or add
-        a new one.
+        A combo types when its keys go down together. Pick one to edit it on the board, or add a new
+        one.
       </CarouselHint>
     </section>
   );

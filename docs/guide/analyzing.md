@@ -3,8 +3,8 @@
 **Analyze** types a sample of text on the layout, key by key, and shows what that took: a heat map
 of the keys, the numbers under it, and how any word you give it is typed.
 
-Each group of the page, **Board**, **A word, typed**, **Summary** and **Numbers**, folds away under
-its heading, and so do **Layouts**, **Metric comparison** and, under each layout's board, **Summary**
+Each group of the page, **Board**, **A word, typed**, **Summary** and, but on a phone, **Numbers**,
+folds away under its heading, and so do **Layouts**, **Metric comparison** and, under each layout's board, **Summary**
 in **Compare**, where folding one layout's folds the other's, as the two are read against each
 other. This browser remembers which you folded and which you opened. The **Legend**, the list of
 what the numbers in the corners of the keys stand for, does not take room on the page, folded or
@@ -12,8 +12,8 @@ not: it is a button at the right of the **Board** heading in **Analyze**, and of
 heading in **Compare**, and opens a popup. In **Compare** the popup lists both layouts' keys, each
 under its layout and the layer its board shows, so one is read against the other. It lists the keys
 of the layer the board is showing when you open it; **Close**, **Escape** or a tap beside it closes
-it. The **Summary** is beside the board in **Analyze**, or under it on a phone, and in each layout's
-card in **Compare**.
+it. The **Summary** is beside the board in **Analyze**, under the editor, or under the board on a
+phone, and in each layout's card in **Compare**.
 
 Two numbers lead: **Effort**, how far the fingers move to type the text, and **SFB**, how often
 one finger presses two keys in a row. Lower is better for both. Both, and some other numbers, also
@@ -73,7 +73,9 @@ SFB](#effort-and-sfb)), and holds for that text and those rules: choose another 
 **Rules**, and the list is ranked again by it. By home
 row, layouts go in the alphabetical order of the letters their base layer types on the home row,
 left to right: Qwerty as `asdfghjkl`, a home row mod as the letter it taps, and a key that
-types no letter left out. **Rank and filter**, the gear (⚙︎) beside **Sort by**, holds
+types no letter left out. **Rank and filter**, the gear (⚙︎) beside **Sort by**, holds **Name**,
+which lists only the layouts with what you type anywhere in their name, or in a variant's, whatever
+its capitals and accents, and stays until you clear it or reload the page. It also holds
 what the ranking is made with, and **Boards**, which lists only the layouts on the boards you tick, so you can keep to the keyboards you own; the layouts on the others are not scored at
 all. Your custom layouts, the ones you keep, are marked *custom* and ranked in the same list as
 the bundled layouts, the ones that come with the app; untick **Custom layouts**, in **Rank and
@@ -86,8 +88,8 @@ it; untick **Community layouts** to leave them out. They are read from GitHub ea
 opens, with no sign-in, and kept in this browser, so the ones read last are listed at once, and
 still there offline. A link names one as `community:` and its id, and opens it in **Analyze** or
 **Compare** for anyone. Bundled, custom and community layouts each have a switch of their own, so
-to list only your own, untick **Bundled layouts** and **Community layouts**. When those switches,
-the categories, the languages or the boards leave some layouts out, a line under **Sort by** says
+to list only your own, untick **Bundled layouts** and **Community layouts**. When the name, those
+switches, the categories, the languages or the boards leave some layouts out, a line under **Sort by** says
 how many are listed and why; when they leave no layout in the list, the list says so instead of
 standing empty. Each layout takes its
 place as its score arrives. This browser remembers the scores, the sort and what you chose to list, so the next
@@ -153,7 +155,8 @@ languages and Space settings. The [measurements](../research/hand-balance-bands.
 show how the ratings vary across layouts.
 
 A layout that has no key for letters the text's language needs skips them, and skipping is free, so
-its numbers flatter it. Each card says what share of the text it skips, and which letters, but the
+its numbers flatter it. They are shown, and [not rated](#when-a-layout-is-not-rated). Each card says
+what share of the text it skips, and which letters, but the
 list stays in one order, by the sort alone: neither a layout that skips them nor its type or category
 is set apart, so on a Portuguese text, say, a layout without `ã` or `ç` sits where its Effort or SFB
 puts it, with its note. A layout that comes with the app types what its author's design types, so on
@@ -451,7 +454,15 @@ The parts follow an edit at once, an estimate after a swap included; the lists c
 
 ## Every other number
 
-Below the summary, the numbers are grouped by what they count:
+On a phone, or a tablet held upright, tap a number of the **Summary** to open its details in a popup.
+Where others count the same thing another way, or a part of it, as **SFB distance** and **Repeated
+keys** do beside **SFB**, ‹ and › under the details step through them, as they do through a board's
+layers, and so does a swipe; the count between them says how many there are. Every number is under
+one of the Summary's, and those of a custom rule set that none has are under **Other**, the last. Tap
+a pair or a word to outline it on the board, which closes the popup.
+
+On a wider screen every number is on the page. Below the board and the summary, under **Numbers**,
+they are grouped by what they count:
 
 | Group | What it counts |
 |---|---|
@@ -482,7 +493,7 @@ and then `ã`, shows Alpha 2. A layer key is named as on the board, `→A2` for 
 Alpha 2 and `⇩Symb` for one held for Symbols. A pair that ends on one, such as `a→A2`, is
 underlined with dots, and selecting it also opens what that key was pressed for: the board of the
 layer it reaches, each key warm by its part of the pair, and the same as a list. Click a card
-anywhere else, or its `⤢`, to see it larger. The [metric glossary](../METRICS.md) defines every
+anywhere else, or its `⤢`, to see it larger; on a phone it is that size already, in its popup. The [metric glossary](../METRICS.md) defines every
 number.
 
 The bars are the fingers', but for **Row usage**, **Column usage** and **Keystrokes per layer**,
@@ -531,6 +542,21 @@ way round). Inward and Outward rolls appear separately in the Summary, rated hig
 independent rulers calibrated on bundled layouts. The in:out ratio measures directional preference
 separately.
 The [glossary](../METRICS.md#bands) lists every band, and says where each comes from.
+
+#### When a layout is not rated
+
+A layout that cannot type a letter of the text has no badges, no colours and no composite score, in
+**Library**, **Analyze**, **Compare** and an exported image: the words with that letter are left out,
+so its numbers look better than they are. The numbers themselves stay, under a note, **Not rated**,
+that names the letters. They are `a` to `z`, and the ones the language of the text needs, as `ã` and
+`ç` for Portuguese; for a text whose language is not known, `a` to `z` alone, where the text has them.
+In **Analyze** the badges go with the edit that takes a letter's last key away, and come back once the
+layout has been analyzed with it again. In **Compare** only the side that lacks one is left without
+them.
+
+Any other character a layout lacks, a mark, a symbol or a letter of another language, leaves the
+badges alone: it is told, under the numbers and in the [missing keys](editing.md#missing-keys), as is
+a letter of a language the layout says it is for that is not the text's.
 
 The ruler is part of the rule set. Every rule carries its own, so two sets can rate the same number
 differently, and a custom set keeps the rulers it was saved with and edits them in **Rules**. Click

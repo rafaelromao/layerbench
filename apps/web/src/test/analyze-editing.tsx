@@ -240,9 +240,10 @@ export async function linkOf(currentSearch: () => string, id: string): Promise<s
 /** The inspector for one key, which is where every edit to it is made. */
 export const inspector = (keyId: string) => screen.findByRole('group', { name: `Edit ${keyId}` });
 
-export async function openMagicRomak(): Promise<void> {
-  renderRoute('/analyze?layout=magic-romak&corpus=pt-br-general&sample=20000', {
+export async function openMagicRomak() {
+  const route = renderRoute('/analyze?layout=magic-romak&corpus=pt-br-general&sample=20000', {
     storage: freshStorage(),
   });
   await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
+  return route;
 }

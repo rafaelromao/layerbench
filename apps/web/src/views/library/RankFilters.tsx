@@ -1,6 +1,7 @@
 import { CATEGORY_NAMES, type CorpusManifest, LANGUAGE_PROFILES } from '@layerbench/core';
 import { Switch, SwitchGroup } from '../../components/FeatureSwitches.js';
 import type { SortKey } from '../../engine/use-summaries.js';
+import { useLibraryName } from '../../state/library-name.js';
 import { useSession } from '../../state/session.js';
 import type { Params } from '../../url/params.js';
 import { SettingsFields } from '../AnalysisSelects.js';
@@ -54,6 +55,26 @@ function SourceFilter({
         onChange={(on) => setHideCommunity(!on)}
       />
     </SwitchGroup>
+  );
+}
+
+/** The part of a name the layouts listed have. Kept for the visit alone: see `useLibraryName`. */
+function NameFilter() {
+  const name = useLibraryName((s) => s.name);
+  const setName = useLibraryName((s) => s.setName);
+  return (
+    <label className="form-control">
+      <span className="label-text">Name</span>
+      <input
+        type="search"
+        className="input input-sm input-bordered w-full"
+        placeholder="Any part of a layout’s name"
+        autoComplete="off"
+        spellCheck={false}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+    </label>
   );
 }
 
@@ -145,9 +166,10 @@ function BoardFilter({ boards }: { boards: BoardChoice[] }) {
 }
 
 /**
- * What the Library ranks and lists by, drawn in its Rank and filter dialog: the text, rules and
- * switches the layouts are scored with, whether bundled, custom and community layouts are listed, and
- * which categories, languages and boards are. The order stays on the page, beside it.
+ * What the Library ranks and lists by, drawn in its Rank and filter dialog: a part of the name of the
+ * layouts listed, first as the one most reached for, the text, rules and switches they are scored with,
+ * whether bundled, custom and community layouts are listed, and which categories, languages and boards
+ * are. The order stays on the page, beside it.
  */
 export function RankFilters({
   params,
@@ -175,6 +197,7 @@ export function RankFilters({
 }) {
   return (
     <>
+      <NameFilter />
       <div className="lb-toolbar flex flex-row flex-wrap items-end gap-3">
         <SettingsFields params={params} onChange={onChange} corpora={corpora} verb="Rank" />
       </div>

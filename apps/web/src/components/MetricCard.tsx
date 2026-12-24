@@ -1,10 +1,12 @@
 import type { RuleItem, RuleResult, RuleSet } from '@layerbench/core';
-import { type MouseEvent, useEffect, useRef, useState } from 'react';
+import { type MouseEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import type { HelpTopic } from '../guide/help.js';
 import { formatItem, formatValue, metricCode, qualityBorder } from './format.js';
 import { type CardParts, MetricHelp } from './MetricHelp.js';
 import { BandBadge, isHeadline } from './Metrics.js';
 import { RuleSources } from './RuleSources.js';
+import { STEP_NAME, StepNav } from './StepNav.js';
+import { useSwipe } from './use-swipe.js';
 
 const FINGER_ORDER = ['LP', 'LR', 'LM', 'LI', 'LT', 'RT', 'RI', 'RM', 'RR', 'RP'] as const;
 
@@ -171,27 +173,39 @@ function drawnOf(result: RuleResult): CardParts {
 const onControl = (e: MouseEvent) =>
   (e.target as HTMLElement).closest('button, a, summary, details, input, select, label') !== null;
 
+/** The dialog that says what a metric's card shows, and what opens it: nothing without its rule. */
+function useMetricHelp(
+  result: RuleResult,
+  ruleSet: RuleSet | undefined,
+): { onExplain?: () => void; help: ReactNode } {
+  /** The metric explained, by id: another shown in its place is not. */
+  const [explaining, setExplaining] = useState<string | null>(null);
+  // The rule the number is of, as its sources are found: where ids repeat, the last that is on.
+  const rule = ruleSet?.rules.findLast((r) => r.id === result.id && r.enabled !== false);
+  if (!rule || !ruleSet) return { help: null };
+  return {
+    onExplain: () => setExplaining(result.id),
+    help: explaining === result.id && (
+      <MetricHelp
+        name={nameOf(result)}
+        rule={rule}
+        ruleSet={ruleSet}
+        drawn={drawnOf(result)}
+        onClose={() => setExplaining(null)}
+      />
+    ),
+  };
+}
+
 /**
  * One rule's result as a card. A click on the card, away from its controls, shows it enlarged in a
  * popup: the bars twice as tall, item labels in full, the text a size up.
  */
 export function MetricCard(props: MetricProps) {
-  const { result, ruleSet } = props;
-  const dialog = useRef<HTMLDialogElement>(null);
+  const { result, ruleSet, selectedItem = null, ...shared } = props;
   // The enlarged copy is drawn only while it is open, so the page holds each card once.
   const [open, setOpen] = useState(false);
-  const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open || dialog.current?.open) return;
-    dialog.current?.showModal();
-    // Opening on Close, not on the first row, which would read as picked.
-    close.current?.focus();
-  }, [open]);
-  const titleId = `metric-${result.id}-enlarged-title`;
-  const [explaining, setExplaining] = useState(false);
-  // The rule the number is of, as its sources are found: where ids repeat, the last that is on.
-  const rule = ruleSet?.rules.findLast((r) => r.id === result.id && r.enabled !== false);
-  const onExplain = rule ? () => setExplaining(true) : undefined;
+  const { onExplain, help } = useMetricHelp(result, ruleSet);
   return (
     <>
       {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: a click anywhere is a shortcut; the keyboard has the Enlarge button in the header. */}
@@ -206,44 +220,141 @@ export function MetricCard(props: MetricProps) {
           <MetricBody {...props} onEnlarge={() => setOpen(true)} onExplain={onExplain} />
         </div>
       </section>
+      {/* Beside the card, not in it: React would pass a click in either on to the card, which
+          enlarges. */}
+      {open && (
+        <MetricDialog
+          {...shared}
+          ruleSet={ruleSet}
+          results={[result]}
+          selected={{ ruleId: result.id, item: selectedItem }}
+          onClose={() => setOpen(false)}
+        />
+      )}
+      {help}
+    </>
+  );
+}
+
+/**
+ * Metrics enlarged in a popup, one at a time, the first on opening. More than one have a navigator
+ * under them, as a board has for its layers, and a finger swipes from one to the next. It opens as
+ * it is drawn; its button, Escape or a click beside it closes it.
+ */
+export function MetricDialog({
+  results,
+  selected = null,
+  closeOnPick = false,
+  onHighlightItem,
+  onClose,
+  ...shared
+}: Omit<MetricProps, 'result' | 'selectedItem'> & {
+  /** At least one. */
+  results: readonly RuleResult[];
+  /** The item outlined on the board, and the rule it is of. */
+  selected?: { ruleId: string | null; item: number | null } | null;
+  /** Close on an item picked, for a page whose board is under the popup. */
+  closeOnPick?: boolean;
+  onClose: () => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    if (!dialog.current?.open) dialog.current?.showModal();
+    // Opening on Close, not on the first row, which would read as picked.
+    close.current?.focus();
+  }, []);
+
+  const [asked, setAsked] = useState(0);
+  // An analysis landing while it is open can leave fewer.
+  const at = Math.min(asked, results.length - 1);
+  const result = results[at];
+  const many = results.length > 1;
+  const step = (delta: 1 | -1) => {
+    if (results[at + delta]) setAsked(at + delta);
+  };
+  const swipe = useSwipe(step);
+  // Another metric starts at its top, however far down the last was read.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the metric is the trigger, not an input.
+  useEffect(() => {
+    if (body.current) body.current.scrollTop = 0;
+  }, [at]);
+  const { onExplain, help } = useMetricHelp(result, shared.ruleSet);
+
+  return (
+    <>
       <dialog
         ref={dialog}
         className="modal"
         aria-labelledby={titleId}
-        onClose={() => setOpen(false)}
+        onClose={onClose}
+        // The page under a modal dialog is out of reach, its shortcuts with it: Undo would change
+        // the layout unseen.
+        onKeyDown={(e) => e.stopPropagation()}
       >
-        {open && (
+        <div
+          className={`modal-box max-w-3xl border ${qualityBorder(result.band)} flex flex-col gap-4 ${
+            // One height for all of them, so the navigator stays under the finger that steps.
+            many ? 'h-[min(85dvh,44rem)]' : ''
+          }`}
+        >
+          {/* A long list scrolls above the navigator, which stays in sight. */}
           <div
-            className={`modal-box max-w-3xl border ${qualityBorder(result.band)} flex flex-col gap-4`}
+            ref={body}
+            className={
+              many ? 'flex flex-1 flex-col gap-4 min-w-0 min-h-0 overflow-y-auto' : 'contents'
+            }
+            {...(many && swipe)}
           >
-            <MetricBody {...props} large titleId={titleId} onExplain={onExplain} />
-            <div className="modal-action mt-0">
-              <button
-                ref={close}
-                type="button"
-                className="btn btn-sm"
-                onClick={() => dialog.current?.close()}
-              >
-                Close
-              </button>
-            </div>
+            <MetricBody
+              {...shared}
+              result={result}
+              selectedItem={selected?.ruleId === result.id ? selected.item : null}
+              onHighlightItem={(ruleId, index) => {
+                // Closed, rather than taken off the page, so that focus goes back to its button.
+                if (closeOnPick) dialog.current?.close();
+                onHighlightItem?.(ruleId, index);
+              }}
+              large
+              titleId={titleId}
+              onExplain={onExplain}
+            />
           </div>
-        )}
+          {many && (
+            <StepNav
+              label="Metrics"
+              what="metric"
+              at={at}
+              count={results.length}
+              onStep={step}
+              large
+              slotClass="flex-1"
+              className="border-t border-base-300 pt-3"
+            >
+              <span className={STEP_NAME} title={result.label}>
+                {result.label}
+              </span>
+            </StepNav>
+          )}
+          <div className="modal-action mt-0">
+            <button
+              ref={close}
+              type="button"
+              className="btn btn-sm"
+              onClick={() => dialog.current?.close()}
+            >
+              Close
+            </button>
+          </div>
+        </div>
         <form method="dialog" className="modal-backdrop">
           <button type="submit">close</button>
         </form>
       </dialog>
-      {/* Beside the card and its enlarged copy, not in either: React would pass a click in it on to
-          the card, which enlarges, and its closing on to the copy, which would empty. */}
-      {explaining && rule && ruleSet && (
-        <MetricHelp
-          name={nameOf(result)}
-          rule={rule}
-          ruleSet={ruleSet}
-          drawn={drawnOf(result)}
-          onClose={() => setExplaining(false)}
-        />
-      )}
+      {/* Beside the dialog, not in it: React would pass its closing on to this one's. */}
+      {help}
     </>
   );
 }

@@ -328,6 +328,82 @@ describe('Drafts', () => {
   });
 });
 
+describe('What a draft opened again is an edit of', () => {
+  /** An edit of the layout `ref` opens, opened again from its link in the same tab. */
+  async function reopened(ref: string, storage = new MemoryStorage()) {
+    const drafts = webDrafts(mapStore());
+    const first = session(ref, { storage, drafts });
+    const state = await opened(first.s);
+    first.s.edited(withCedilla(state.layout), true);
+    const draft = (await first.s.link())!;
+    first.s.dispose();
+    const again = session(draft, { storage, drafts });
+    const now = await opened(again.s);
+    again.s.edited(now.layout, true);
+    return { ...again, draft, before: state.layout, now };
+  }
+
+  it('is given back as it is stored, whose link the address then has', async () => {
+    const storage = new MemoryStorage();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    const { s, link, draft, before, now } = await reopened('custom:mine', storage);
+    expect(now).toMatchObject({ startsUnsaved: true, editsOf: 'custom:mine' });
+
+    const original = (await s.original())!;
+    expect(original.layout).toEqual(before);
+    // Only read: the draft is still what is open.
+    expect(link.current()).toBe(draft);
+    expect(s.restoreClean(original.layout, 0, original)).toBe(true);
+    s.edited(original.layout, false);
+    expect(await carried(link.current())).toEqual(before);
+    expect(s.getState()).toMatchObject({ storedId: 'mine', startsUnsaved: false });
+    // The draft brought back by Undo is an edit again, with a link of its own.
+    s.edited(now.layout, true);
+    expect(JSON.stringify(await carried((await s.link())!))).toContain('ç');
+  });
+
+  it('is the bundled layout, or the one a link brought', async () => {
+    const bundled = await reopened('qwerty');
+    expect(bundled.now.editsOf).toBe('qwerty');
+    expect((await bundled.s.original())?.layout).toEqual(bundled.before);
+
+    const theirs = `inline:${await encodeInline({ ...(bundledLayout('qwerty') as Layout), id: 'theirs', name: 'Theirs' })}`;
+    const sent = await reopened(theirs);
+    expect(sent.now).toMatchObject({ storedId: null, source: null, editsOf: theirs });
+    expect((await sent.s.original())?.layout).toEqual(sent.before);
+  });
+
+  it('is nothing once it is stored no more, and the draft stays', async () => {
+    const storage = new MemoryStorage();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    const { s, link, draft } = await reopened('custom:mine', storage);
+    await storage.delete('layouts', 'mine');
+    expect(await s.original()).toBeNull();
+    expect(link.current()).toBe(draft);
+  });
+
+  it('saves over a version stored since only what is an edit of it', async () => {
+    const storage = new MemoryStorage();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    const { s, now } = await reopened('custom:mine', storage);
+    // Saved from another tab meanwhile.
+    await seed(storage, 'colemak', 'mine', { name: 'Mine' });
+    const original = (await s.original())!;
+    const newer = original.sha;
+    expect(newer).not.toBe(now.version);
+    expect(original.layout).not.toEqual(now.layout);
+    s.restoreClean(original.layout, 0, original);
+    s.edited(original.layout, false);
+    expect(s.getState()).toMatchObject({ version: newer });
+    // Undo brings back edits of the version before, which are weighed against that one.
+    s.edited(now.layout, true);
+    expect(s.getState()).toMatchObject({ version: now.version });
+    // Another edit of what was given back is one of the newer.
+    s.edited(withCedilla(original.layout), true);
+    expect(s.getState()).toMatchObject({ version: newer });
+  });
+});
+
 describe('A custom layout sent by its link', () => {
   async function ownersLink(): Promise<string> {
     const storage = new MemoryStorage();

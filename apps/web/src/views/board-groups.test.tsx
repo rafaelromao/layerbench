@@ -10,22 +10,23 @@ const follows = (a: Node, b: Node) =>
   !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 describe('Analyze: the Board tab and the board’s card', () => {
-  it('holds the Key hint and A word, typed under the tabs, the Legend’s button in the board’s card, and the Summary beside it', async () => {
+  it('has beside the board the Key hint under the tabs and the Summary, and under it A word, typed', async () => {
     await openEdit();
     const panel = screen.getByRole('tabpanel', { name: 'Board' });
     const card = screen.getByRole('region', { name: 'Board' });
 
-    // Under the tabs, in the Board tab: how a key is picked, and the word typed.
+    // Under the tabs, in the Board tab: how a key is picked.
     const hint = within(panel).getByRole('region', { name: 'Key' });
     expect(hint).toHaveTextContent(/Tap or click a key on the board to edit it/);
-    const word = within(panel).getByRole('region', { name: 'A word, typed' });
-    expect(word).toContainElement(within(panel).getByLabelText('How is this typed?'));
+    expect(panel.closest('.lb-edit-side')).not.toBeNull();
+    expect(card.closest('.lb-edit-main')).not.toBeNull();
 
-    // The board's card follows them, and neither is in it.
-    expect(follows(panel, card)).toBe(true);
-    expect(panel).not.toContainElement(card);
-    expect(within(card).queryByRole('region', { name: 'Key' })).toBeNull();
-    expect(within(card).queryByRole('region', { name: 'A word, typed' })).toBeNull();
+    // The word typed is played on the board, and is under its card, not in it.
+    const word = screen.getByRole('region', { name: 'A word, typed' });
+    expect(word).toContainElement(screen.getByLabelText('How is this typed?'));
+    expect(word.closest('.lb-edit-main')).not.toBeNull();
+    expect(card).not.toContainElement(word);
+    expect(follows(card, word)).toBe(true);
 
     // The legend is a button in its row of tools, once, not a section; the summary is beside it, once,
     // under Undo and Redo.
@@ -34,7 +35,8 @@ describe('Analyze: the Board tab and the board’s card', () => {
     expect(card).not.toContainElement(summary);
     expect(summary.closest('.lb-edit-side')).not.toBeNull();
     const change = screen.getByRole('region', { name: 'Last change' });
-    expect(follows(change, summary)).toBe(true);
+    expect(follows(change, panel)).toBe(true);
+    expect(follows(panel, summary)).toBe(true);
     expect(within(change).getByRole('button', { name: 'Undo' })).toBeDisabled();
     expect(within(summary).queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(change).toHaveTextContent('Edit a key to see here what it does to Effort and SFB.');
@@ -103,11 +105,11 @@ describe('Analyze: the Board tab and the board’s card', () => {
 
     await user.click(key('Key LHM: d'));
     const editor = await inspector('LHM');
-    // Beside the board, not among the Key hint and the word above it, which stay where they are.
+    // Beside the board, under the tabs, in the place of the Key hint.
     expect(editor.closest('.lb-edit-side')).not.toBeNull();
-    expect(panel).not.toContainElement(editor);
+    expect(screen.getByRole('region', { name: 'Editor' })).toContainElement(editor);
     expect(card).not.toContainElement(editor);
-    expect(within(panel).getByRole('region', { name: 'Key' })).toBeInTheDocument();
+    expect(within(panel).queryByRole('region', { name: 'Key' })).toBeNull();
 
     // It opens under Undo and Redo, which stay where they were, and above the Summary.
     const summary = screen.getByRole('region', { name: 'Summary' });
@@ -157,23 +159,43 @@ describe('Analyze: the Board tab and the board’s card', () => {
     ).toBeInTheDocument();
   }, 60_000);
 
-  it('puts the Legend’s button in the card of every tab that draws the board, the Summary beside it, and the Summary alone elsewhere', async () => {
+  it('keeps the board, its Legend and the word typed beside every tab of the editor', async () => {
     const user = userEvent.setup();
     await openEdit();
+    await user.click(key('Key LHM: d'));
+    await inspector('LHM');
 
+    for (const tab of screen.getAllByRole('tab').map((t) => t.textContent ?? '')) {
+      await user.click(screen.getByRole('tab', { name: tab }));
+      const card = screen.getByRole('region', { name: 'Board' });
+      expect(within(card).getByRole('button', { name: 'Legend' })).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'A word, typed' })).toBeInTheDocument();
+      // The key picked stays open under the tab's panel, with its numbers under the board.
+      expect(screen.getByRole('region', { name: 'Editor' })).toContainElement(
+        screen.getByRole('group', { name: 'Edit LHM' }),
+      );
+      expect(card).toContainElement(await screen.findByRole('region', { name: 'Key numbers' }));
+      const summary = screen.getByRole('region', { name: 'Summary' });
+      expect(summary.closest('.lb-edit-side')).not.toBeNull();
+      expect(within(summary).queryByRole('button', { name: 'Undo' })).toBeNull();
+      expect(screen.getAllByRole('button', { name: 'Undo' })).toHaveLength(1);
+    }
+  }, 60_000);
+
+  it('draws the board in one column on the tabs that work on it, and the Summary alone on the rest', async () => {
+    setViewportWidth(412);
+    const user = userEvent.setup();
+    await openEdit();
     for (const tab of ['Combos', 'Special Behaviors']) {
       await user.click(screen.getByRole('tab', { name: tab }));
       const card = screen.getByRole('region', { name: 'Board' });
       expect(within(card).getByRole('button', { name: 'Legend' })).toBeInTheDocument();
-      const beside = screen.getByRole('region', { name: 'Summary' });
-      expect(card).not.toContainElement(beside);
-      expect(beside.closest('.lb-edit-side')).not.toBeNull();
+      expect(within(card).getByRole('region', { name: 'Summary' })).toBeInTheDocument();
       // The Key hint and the word are the Board tab's.
       expect(screen.queryByRole('region', { name: 'Key' })).toBeNull();
       expect(screen.queryByRole('region', { name: 'A word, typed' })).toBeNull();
     }
 
-    // A tab with no board keeps the Summary, in a card of its own.
     await user.click(screen.getByRole('tab', { name: 'Layers' }));
     expect(screen.queryByRole('region', { name: 'Board' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Legend' })).toBeNull();

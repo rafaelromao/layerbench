@@ -1,4 +1,5 @@
 import { humanBand, type RuleResult } from '@layerbench/core';
+import type { MouseEvent } from 'react';
 import { type HelpTopic, helpHref } from '../guide/help.js';
 import { formatValue, qualityBadge, qualityBorder, shortLabel } from './format.js';
 
@@ -76,15 +77,27 @@ export function SummaryStrip({
   results,
   ids = SUMMARY_IDS,
   onSelect,
+  others = null,
+  popup = false,
   ruler,
 }: {
   results: RuleResult[];
   ids?: string[];
   onSelect?: (id: string) => void;
+  /** An item past the metrics, for the ones that have none: how many, and the id it selects. */
+  others?: { id: string; count: number } | null;
+  /** Selecting opens a popup. The badges lead nowhere then: a tap anywhere in a box is for it. */
+  popup?: boolean;
   /** Where Effort's and SFB's badges lead: the ruler of the rule set the numbers were rated on. */
   ruler?: HelpTopic;
 }) {
   const byId = new Map(results.map((r) => [r.id, r]));
+  const select = (e: MouseEvent<HTMLButtonElement>, id: string) => {
+    // Closed, a popup hands focus back to what had it, and Safari gives a button none for a tap.
+    if (popup) e.currentTarget.focus({ preventScroll: true });
+    onSelect?.(id);
+  };
+  const opens = popup ? ('dialog' as const) : undefined;
   return (
     // Every number in a box of the same width, so the strip reads as a table rather than a pile.
     <ul className="lb-stats" aria-label="Summary metrics">
@@ -98,7 +111,7 @@ export function SummaryStrip({
           </>
         );
         const look = `lb-stat ${qualityBorder(r.band)}`;
-        if (ruler && isHeadline(id)) {
+        if (ruler && !popup && isHeadline(id)) {
           // The badge leads to the guide, and a link cannot sit inside the stat's button: the button
           // holds the name and the number, stretched over the whole box so that a click anywhere
           // in it selects the metric, and the badge sits above it in the same box.
@@ -109,7 +122,7 @@ export function SummaryStrip({
                 className={`${look} ${onSelect ? 'relative transition hover:border-[var(--lb-ring)]' : ''}`}
               >
                 {onSelect ? (
-                  <button type="button" className="lb-stat-main" onClick={() => onSelect(id)}>
+                  <button type="button" className="lb-stat-main" onClick={(e) => select(e, id)}>
                     {inner}
                   </button>
                 ) : (
@@ -133,7 +146,8 @@ export function SummaryStrip({
               <button
                 type="button"
                 title={r.note ?? r.label}
-                onClick={() => onSelect(id)}
+                aria-haspopup={opens}
+                onClick={(e) => select(e, id)}
                 className={`${look} transition hover:border-[var(--lb-ring)]`}
               >
                 {body}
@@ -146,6 +160,23 @@ export function SummaryStrip({
           </li>
         );
       })}
+      {others && onSelect && (
+        <li>
+          <button
+            type="button"
+            title="The rule set's metrics that belong to none of these"
+            aria-haspopup={opens}
+            onClick={(e) => select(e, others.id)}
+            className="lb-stat border-base-300 transition hover:border-[var(--lb-ring)]"
+          >
+            <span className="lb-stat-label">Other</span>
+            <span className="lb-stat-value">{others.count}</span>
+            <span className="text-xs opacity-70">
+              {others.count === 1 ? 'more metric' : 'more metrics'}
+            </span>
+          </button>
+        </li>
+      )}
     </ul>
   );
 }

@@ -92,7 +92,7 @@ const item = (key: string, extra: Partial<Listed> = {}): Listed => ({
   ...extra,
 });
 const NOTHING_HIDDEN = { bundled: false, custom: false, community: false };
-const NO_FILTER = { boards: [], categories: [], languages: [] };
+const NO_FILTER = { boards: [], categories: [], languages: [], name: '' };
 const EVERY_LANGUAGE = Object.keys(LANGUAGE_PROFILES);
 
 /**
@@ -483,6 +483,37 @@ describe('the layouts the filters list', () => {
   });
 });
 
+describe('the name the layouts listed have', () => {
+  const found = (pool: Listed[], name: string) =>
+    shownOf(pool, { ...NO_FILTER, name }).map((i) => i.name);
+  const pool = [
+    item('a', { name: 'Magic Romak' }),
+    item('b', { name: 'Colemak-DH' }),
+    item('c', { name: 'Âncora' }),
+  ];
+
+  it('is any that has the part asked for, in any place and whatever its capitals and accents', () => {
+    expect(found(pool, 'mak')).toEqual(['Magic Romak', 'Colemak-DH']);
+    expect(found(pool, 'MAGIC r')).toEqual(['Magic Romak']);
+    expect(found(pool, 'anc')).toEqual(['Âncora']);
+    expect(found(pool, 'â')).toHaveLength(3);
+    expect(found(pool, 'qwerty')).toEqual([]);
+  });
+
+  it('is every one for nothing asked, or spaces', () => {
+    expect(found(pool, '')).toHaveLength(3);
+    expect(found(pool, '  ')).toHaveLength(3);
+    expect(found(pool, ' mak ')).toHaveLength(2);
+  });
+
+  it('is a layout’s by a variant’s name too, and by its own while a variant is ranked', () => {
+    const base = item('d', { name: 'Qwerty', variants: [{ ...entry('v1'), name: 'Angle mod' }] });
+    expect(found([base], 'angle')).toEqual(['Qwerty']);
+    const ranked = item('v:v1', { name: 'Angle mod', base, variants: base.variants });
+    expect(found([ranked], 'qwer')).toEqual(['Angle mod']);
+  });
+});
+
 describe('why fewer layouts are listed than there are', () => {
   it('says each reason, the sources first, in the order the line reads them', () => {
     const listed = [
@@ -496,13 +527,14 @@ describe('why fewer layouts are listed than there are', () => {
       item('portuguese', { languages: ['pt'] }),
       item('wider', { board: '3x5+3' }),
     ];
-    const hidden = { boards: ['3x5+3'], categories: ['special'], languages: ['pt'] };
+    const hidden = { boards: ['3x5+3'], categories: ['special'], languages: ['pt'], name: ' Mag ' };
     expect(
       leftOutOf(listed, pool, { bundled: true, custom: true, community: true }, hidden),
     ).toEqual([
       'without the bundled ones',
       'without the custom ones',
       'without the community ones',
+      'named “Mag”',
       'in the categories chosen',
       'in the languages chosen',
       'on the boards chosen',
@@ -515,7 +547,7 @@ describe('why fewer layouts are listed than there are', () => {
       item('custom', { custom: true }),
     ];
     const hide = { ...NOTHING_HIDDEN, bundled: true };
-    const hidden = { boards: ['3x5+3'], categories: ['special'], languages: ['pt'] };
+    const hidden = { boards: ['3x5+3'], categories: ['special'], languages: ['pt'], name: 'cust' };
     expect(leftOutOf(listed, poolOf(listed, hide), hide, hidden)).toEqual([
       'without the bundled ones',
     ]);
@@ -583,23 +615,20 @@ describe('a language a layout cannot write', () => {
     expect(lackingFor('en', ['en'])).toBeUndefined();
   });
 
-  it('is the text’s language first, its letters said, and that it is the text’s', () => {
+  it('is the letters of the text’s language first, needed by the text', () => {
     const lacking = lackingFor('pt', ['es']);
-    expect(lacking).toMatchObject({ language: 'Português', fromText: true });
+    expect(lacking?.language).toBeNull();
     expect(lacking?.letters).toContain('ç');
     expect(lacking?.letters).not.toContain('ñ');
   });
 
   it('is one of a mixed text’s languages that it cannot write', () => {
-    expect(lackingFor('en+pt')).toMatchObject({ language: 'Português', fromText: true });
+    expect(lackingFor('en+pt')).toEqual(lackingFor('pt'));
   });
 
   it('is then a language it says it is for, not the text’s, and only the first that fails', () => {
-    expect(lackingFor('en', ['pt'])).toMatchObject({ language: 'Português', fromText: false });
-    expect(lackingFor(undefined, ['es', 'pt'])).toMatchObject({
-      language: 'Español',
-      fromText: false,
-    });
+    expect(lackingFor('en', ['pt'])).toMatchObject({ language: 'Português' });
+    expect(lackingFor(undefined, ['es', 'pt'])).toMatchObject({ language: 'Español' });
   });
 });
 

@@ -1,4 +1,4 @@
-import type { BandResult, Bands } from './types.js';
+import type { BandResult, Bands, RuleResult } from './types.js';
 
 /** Category names for a nine-band scale (Layouts Doc ch. 13.4). */
 export const BAND_LABELS = [
@@ -39,6 +39,11 @@ export function classifyBand(value: number | null | undefined, bands?: Bands | n
   const goodness = direction === 'lower_is_better' ? 1 - position : position;
   const quality = goodness >= 0.66 ? 'good' : goodness >= 0.33 ? 'ok' : 'bad';
   return { index: idx, label, quality, goodness };
+}
+
+/** The same numbers with no band, for a layout whose numbers say nothing of how good it is. */
+export function unrated(results: readonly RuleResult[]): RuleResult[] {
+  return results.map((r) => ({ ...r, band: NEUTRAL }));
 }
 
 /** Band name for display. */

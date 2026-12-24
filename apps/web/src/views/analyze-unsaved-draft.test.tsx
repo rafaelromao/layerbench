@@ -76,6 +76,27 @@ describe('a layout left in Analyze with edits not saved', () => {
     expect(link('Analyze')).toBeInTheDocument();
   }, 60_000);
 
+  it('can be cancelled once opened again, which Undo takes back', async () => {
+    const { user, currentSearch } = await edited();
+    await go(user, 'Rules');
+    await comesBack(user, left() as HTMLElement);
+    // Nothing of this opening to undo, and the layout as it was is not in the editor.
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await screen.findByRole('button', { name: /^Key LHI: f/ });
+    expect(screen.queryByText('unsaved')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    await waitFor(() => expect(currentSearch()).toContain('layout=qwerty'));
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await screen.findByRole('button', { name: EMPTIED });
+    expect(screen.getByText('unsaved')).toBeInTheDocument();
+    // From here on it is as any other: the layout is in the editor, and Cancel gives it back at once.
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('button', { name: /^Key LHI: f/ })).toBeInTheDocument();
+    expect(screen.queryByText('unsaved')).toBeNull();
+  }, 60_000);
+
   it('is no longer once another is picked over it', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const { user } = await edited();

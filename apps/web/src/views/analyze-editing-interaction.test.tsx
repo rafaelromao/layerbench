@@ -292,8 +292,8 @@ describe('Edit', () => {
     );
   }, 90_000);
 
-  it('keeps the board first, with Undo and Redo beside it, or beside the languages in the Summary on a tab without one', async () => {
-    await openMagicRomak();
+  it('keeps the board first, with Undo and Redo beside it on every tab, or beside the languages in the Summary in one column', async () => {
+    const { unmount } = await openMagicRomak();
     const region = screen.getByRole('region', { name: 'Board' });
     const board = within(region).getByRole('group', { name: 'Keyboard layout' });
     const layers = within(region).getByRole('group', { name: 'Layers' });
@@ -310,8 +310,13 @@ describe('Edit', () => {
     expect(screen.getAllByRole('button', { name: 'Undo' })).toHaveLength(1);
     expect(within(region).queryByRole('button', { name: 'Undo' })).toBeNull();
 
-    // Tabs without a board have the same controls in the Summary.
     await userEvent.setup().click(screen.getByRole('tab', { name: 'Layers' }));
+    expect(beside.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    unmount();
+
+    // In one column, the same controls are in the Summary.
+    setViewportWidth(412);
+    await openMagicRomak();
     const summary = screen.getByRole('region', { name: 'Summary' });
     const languages = within(summary).getByRole('group', { name: 'Languages it is for' });
     const undo = within(summary).getByRole('button', { name: 'Undo' });

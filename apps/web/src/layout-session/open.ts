@@ -42,6 +42,8 @@ export type Opened =
        * in another tab or browser, or the saved one changed since the link was made.
        */
       unsaved?: true;
+      /** For a draft kept in this tab, the link of what it is an edit of (`Drafts.fromOf`). */
+      from?: string;
     }
   | { ok: false; error: string };
 

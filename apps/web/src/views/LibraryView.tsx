@@ -12,6 +12,7 @@ import {
   keptInLibrary,
   type Layout,
   layoutLanguages,
+  lettersMissing,
   messageOf,
   NameTakenError,
   nameTaken,
@@ -45,6 +46,7 @@ import { HELP, type HelpTopic, rulerHelp } from '../guide/help.js';
 import { ProposedBadge } from '../proposals/ProposedBadge.js';
 import { forgetProposal, proposalOf } from '../proposals/proposals.js';
 import { useSettleProposals } from '../proposals/use-settle.js';
+import { useLibraryName } from '../state/library-name.js';
 import { useRememberSelection } from '../state/selection.js';
 import { useSession } from '../state/session.js';
 import { toast } from '../state/toasts.js';
@@ -160,12 +162,19 @@ function Ranking({
 }: {
   summary: LayoutSummary | undefined;
   bands: HeadlineBands;
-  /** Letters a language the layout is held to needs that it cannot type. */
+  /** Letters it cannot type, of the text's language or of one it says it is for. */
   lacking?: Lacking;
 }) {
   if (!summary) {
     return <p className="text-xs opacity-50">scoring…</p>;
   }
+  // The text itself says it too, where its language is not known.
+  const letters =
+    lacking?.language === null
+      ? lacking.letters
+      : lettersMissing(undefined, new Set(), summary.missing);
+  // A text with words left out flatters both numbers: they are shown, and not rated.
+  const rated = letters.length === 0;
   const missing =
     summary.missing.slice(0, MISSING_SHOWN).join(' ') +
     (summary.missing.length > MISSING_SHOWN ? ' …' : '');
@@ -176,25 +185,26 @@ function Ranking({
           name="Effort"
           value={summary.effort}
           unit="effort"
-          bands={bands.effort}
+          bands={rated ? bands.effort : null}
           ruler={bands.ruler}
         />
         <HeadlineStat
           name="SFB"
           value={summary.sfb}
           unit="percent"
-          bands={bands.sfb}
+          bands={rated ? bands.sfb : null}
           ruler={bands.ruler}
         />
       </dl>
-      {lacking?.fromText ? (
-        <p className="lb-skips text-xs text-warning" title={`Letters ${lacking.language} needs`}>
-          Cannot type {lacking.letters.join(' ')}: skips {summary.skipped.toFixed(2)}% of the text.
+      {!rated ? (
+        <p className="lb-skips text-xs lb-warn">
+          Cannot type {letters.join(' ')}: not rated, and skips {summary.skipped.toFixed(2)}% of the
+          text.
         </p>
       ) : (
         <>
           {lacking && (
-            <p className="lb-lacks text-xs text-warning">
+            <p className="lb-lacks text-xs lb-warn">
               Cannot type {lacking.letters.join(' ')}, which {lacking.language} needs.
             </p>
           )}
@@ -675,21 +685,23 @@ export function LibraryView() {
   const hiddenLanguages = useSession((s) => s.hiddenLanguages);
   const languages = useMemo(() => languageChoices(pool), [pool]);
   const noLanguage = noLanguageTicked(hiddenLanguages);
+  const name = useLibraryName((s) => s.name);
   const shownListed = useMemo(
     () =>
       shownOf(pool, {
         boards: hiddenBoards,
         categories: hiddenCategories,
         languages: hiddenLanguages,
+        name,
       }),
-    [pool, hiddenBoards, hiddenCategories, hiddenLanguages],
+    [pool, hiddenBoards, hiddenCategories, hiddenLanguages, name],
   );
   /** Why fewer layouts are listed than there are, for the line under the sort. */
   const leftOut = leftOutOf(
     listed,
     pool,
     { bundled: hideBundled, custom: hideCustom, community: hideCommunity },
-    { boards: hiddenBoards, categories: hiddenCategories, languages: hiddenLanguages },
+    { boards: hiddenBoards, categories: hiddenCategories, languages: hiddenLanguages, name },
   );
 
   const summaryEntries = useMemo(() => summaryEntriesOf(shownListed), [shownListed]);

@@ -871,6 +871,11 @@ describe('Ranking layouts', () => {
     );
     // Its place is its numbers': nothing holds it back, whatever it skips.
     expect(plain.querySelector('.lb-skips')?.textContent).toMatch(/of the text\.$/);
+    // But they are not rated, as words left out flatter them; a layout with every letter is.
+    expect(plain.querySelector('.lb-skips')).toHaveTextContent(/: not rated,/);
+    expect(plain.querySelector('.lb-band')).toBeNull();
+    const magic = cards().find((c) => c.querySelector('h3')?.textContent === 'Magic Romak');
+    expect(magic?.querySelectorAll('.lb-band')).toHaveLength(2);
     // Qwerty as its author has it types no `ã` or `ç` either, and says so.
     const qwerty = cards().find((c) => c.querySelector('h3')?.textContent === 'Qwerty');
     expect(qwerty?.textContent).toMatch(/Cannot type/);
@@ -915,6 +920,8 @@ describe('Ranking layouts', () => {
       return card as HTMLElement;
     });
     expect(valueOn(mine, 'Effort')).toBe(valueOn(plain, 'Effort'));
+    // And rated: the text has every letter it needs.
+    expect(mine.querySelectorAll('.lb-band')).toHaveLength(2);
   }, 90_000);
 
   it('does not set apart a layout flagged for a language it is for but cannot type', async () => {
@@ -934,6 +941,38 @@ describe('Ranking layouts', () => {
 });
 
 describe('Rank and filter', () => {
+  const cardNames = () =>
+    screen
+      .queryAllByRole('article')
+      .map((card) => within(card).getByRole('heading', { level: 3 }).textContent ?? '');
+
+  it('lists the layouts with a part of a name, for the visit alone', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderRoute(LIBRARY, { storage: freshStorage() });
+    await waitFor(() => expect(cardNames().length).toBeGreaterThan(10), { timeout: 30_000 });
+    const all = cardNames().length;
+    await openRanking();
+    const name = screen.getByRole('searchbox', { name: 'Name' });
+    await user.type(name, 'romak');
+    expect(cardNames().sort()).toEqual(['Magic Romak', 'Romak']);
+    expect(screen.getByText(`2 of ${all} layouts, named “romak”.`)).toBeInTheDocument();
+
+    await user.type(name, 'x');
+    expect(cardNames()).toHaveLength(0);
+    expect(
+      screen.getByText('No layout is left by the choices in Rank and filter.'),
+    ).toBeInTheDocument();
+    await user.clear(name);
+    expect(cardNames()).toHaveLength(all);
+
+    // Kept through other views and back, and not in this browser's storage.
+    await user.type(name, 'romak');
+    expect(localStorage.getItem('layerbench:session') ?? '').not.toContain('romak');
+    unmount();
+    renderRoute(LIBRARY, { storage: freshStorage() });
+    await waitFor(() => expect(cardNames().sort()).toEqual(['Magic Romak', 'Romak']));
+  }, 90_000);
+
   it('is a gear that keeps its name, and opens a dialog of that name', async () => {
     const user = userEvent.setup();
     renderRoute(LIBRARY, { storage: freshStorage() });

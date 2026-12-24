@@ -38,7 +38,7 @@ export function MissingKeysTray({
         <span className="opacity-70">— drag one onto a key, or tap it and then the key.</span>
       </p>
       {chars.some((c) => c.unreachable) && (
-        <p className="text-warning">
+        <p className="lb-warn">
           Unreachable: mapped on a thumb that is busy holding its layer. Move it to a free key or
           change how the layer is reached.
         </p>
@@ -59,11 +59,7 @@ export function MissingKeysTray({
             <button
               type="button"
               className={`lb-tray-chip btn btn-xs font-mono gap-1 ${
-                placing === char
-                  ? 'btn-primary'
-                  : unreachable
-                    ? 'btn-outline btn-warning'
-                    : 'btn-outline btn-error'
+                placing === char ? 'btn-primary' : unreachable ? 'lb-chip-warn' : 'lb-chip-missing'
               }`}
               aria-pressed={placing === char}
               aria-label={
@@ -87,7 +83,7 @@ export function MissingKeysTray({
               {charLabel(char)}
               {unreachable && <span aria-hidden="true">⚠</span>}
               {count !== undefined && (
-                <span className="opacity-70"> ×{count.toLocaleString('en-US')}</span>
+                <span className="opacity-80"> ×{count.toLocaleString('en-US')}</span>
               )}
             </button>
           </li>

@@ -12,10 +12,11 @@ import {
   type LayoutCategory,
   languageCovered,
   languageProfile,
-  languagesToJudge,
   layoutCategory,
   layoutLanguageCoverage,
+  lettersMissing,
   messageOf,
+  producibleSymbols,
 } from '@layerbench/core';
 import { communityRef } from '../../community/ref.js';
 import { customRef } from '../../custom/ref.js';
@@ -404,11 +405,25 @@ export function noLanguageTicked(hiddenLanguages: readonly string[]): boolean {
   return LANGUAGE_TAGS.every((tag) => hiddenLanguages.includes(tag));
 }
 
-/** What Rank and filter hides beyond the sources: boards, categories and languages, by id. */
+/**
+ * What Rank and filter hides beyond the sources: boards, categories and languages, by id, and every
+ * layout without `name` in its name, unless it is empty.
+ */
 export interface Hidden {
   boards: readonly string[];
   categories: readonly string[];
   languages: readonly string[];
+  name: string;
+}
+
+/** A name as it is looked for: with no accents, capitals or spaces around it. */
+const plain = (name: string) => name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+
+/** The name asked for is part of the layout's own, or of one of its variants', which its card has. */
+function nameShown(item: Listed, hidden: Hidden): boolean {
+  const part = plain(hidden.name);
+  const names = [item.name, item.base?.name ?? '', ...(item.variants ?? []).map((v) => v.name)];
+  return part === '' || names.some((name) => plain(name).includes(part));
 }
 
 function boardShown(item: Listed, hidden: Hidden): boolean {
@@ -432,11 +447,14 @@ function languageShown(item: Listed, hidden: Hidden): boolean {
   );
 }
 
-/** The layouts of the pool listed: on a board, in a category and for a language chosen. */
+/** The layouts of the pool listed: of the name, on a board, in a category and for a language chosen. */
 export function shownOf(pool: readonly Listed[], hidden: Hidden): Listed[] {
   return pool.filter(
     (item) =>
-      boardShown(item, hidden) && categoryShown(item, hidden) && languageShown(item, hidden),
+      nameShown(item, hidden) &&
+      boardShown(item, hidden) &&
+      categoryShown(item, hidden) &&
+      languageShown(item, hidden),
   );
 }
 
@@ -454,6 +472,7 @@ export function leftOutOf(
     hide.bundled && listed.some(isBundled) ? 'without the bundled ones' : '',
     hide.custom && listed.some((item) => item.custom) ? 'without the custom ones' : '',
     hide.community && listed.some((item) => item.community) ? 'without the community ones' : '',
+    pool.some((item) => !nameShown(item, hidden)) ? `named “${hidden.name.trim()}”` : '',
     pool.some((item) => !categoryShown(item, hidden)) ? 'in the categories chosen' : '',
     pool.some((item) => !languageShown(item, hidden)) ? 'in the languages chosen' : '',
     pool.some((item) => !boardShown(item, hidden)) ? 'on the boards chosen' : '',
@@ -468,40 +487,37 @@ export function summaryEntriesOf(shown: readonly Listed[]): SummaryEntry[] {
   return shown.map((item) => ({ key: item.key, layout: item.layout ?? null }));
 }
 
-/**
- * A language the layout cannot write: the text's, whose letters it skips, or one it says it is for,
- * which is only flagged because on this text it skipped nothing for it. Neither changes its place in
- * the list: that is the sort's alone.
- */
+/** Letters a layout cannot type, of the text or of a language it says it is for. */
 export interface Lacking {
-  language: string;
   letters: string[];
-  /** Whether the language is the text's, so that the layout skips letters of it. */
-  fromText: boolean;
+  /**
+   * The language that needs them, one the layout says it is for; null where the text does, which
+   * then leaves words out, and the layout is not rated. The other is only flagged: on this text it
+   * skipped nothing for it. Neither changes its place in the list, which is the sort's alone.
+   */
+  language: string | null;
 }
 
 /**
- * The first language each layout, as ranked, cannot write, by its key. A layout that cannot type
- * letters the corpus's language needs skips them, and says so on its card; it is not held back for
- * it, the list being in the order of the sort alone. A layout is held to the languages it says it is
- * for as well, but only flagged for those: one for Spanish without an ñ is not what it claims, yet on
- * this text it skipped nothing for it.
+ * What each layout, as ranked, cannot write, by its key: the letters the text's language needs, or
+ * else those of the first language it says it is for that it cannot write. One for Spanish without an
+ * ñ is not what it claims, whatever the text.
  */
 export function lackingOf(
   ranked: ReadonlyMap<string, CompiledLayout>,
   corpusLanguage: string | undefined,
 ): Map<string, Lacking> {
   const out = new Map<string, Lacking>();
-  const fromText = new Set(languagesToJudge(corpusLanguage));
   for (const [key, compiled] of ranked) {
-    for (const tag of languagesToJudge(corpusLanguage, compiled.layout.languages)) {
+    const letters = lettersMissing(corpusLanguage, producibleSymbols(compiled), []);
+    if (letters.length > 0) {
+      out.set(key, { letters, language: null });
+      continue;
+    }
+    for (const tag of compiled.layout.languages ?? []) {
       const coverage = layoutLanguageCoverage(compiled, tag);
       if (coverage && !languageCovered(coverage)) {
-        out.set(key, {
-          language: coverage.name,
-          letters: coverage.missingRequired,
-          fromText: fromText.has(tag),
-        });
+        out.set(key, { letters: coverage.missingRequired, language: coverage.name });
         break;
       }
     }

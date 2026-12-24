@@ -21,6 +21,7 @@ import { HelpLink } from '../components/HelpLink.js';
 import { LanguageChips } from '../components/LanguageChips.js';
 import { LegendButton, type LegendEntry } from '../components/LegendDialog.js';
 import { BandBadge, isHeadline, SummaryStrip } from '../components/Metrics.js';
+import { NotRated } from '../components/NotRated.js';
 import { PreviewBoard } from '../components/PreviewBoard.js';
 import { useMediaQuery, WIDE } from '../components/use-media-query.js';
 import { useSwipe } from '../components/use-swipe.js';
@@ -56,8 +57,10 @@ import { SampleSelect, SettingsFields } from './AnalysisSelects.js';
 import { AnalyzeDestination } from './AnalyzeDestination.js';
 import { compareRows } from './compare-rows.js';
 import { LayoutOptions } from './LayoutOptions.js';
+import { useRated } from './rated.js';
 import { SettingsDialog, settingsSummary } from './SettingsDialog.js';
 import { ShareButton } from './ShareButton.js';
+import { textLanguage } from './text-of.js';
 import { useAnalysisSettings } from './useAnalysisSettings.js';
 import { type LayoutState, useLayout, useTypedLayout } from './useLayout.js';
 
@@ -231,6 +234,11 @@ function ComparePage({ search }: { search: RawSearch }) {
   const analysisB = useAnalysis(requestB);
   const error = a.error ?? b.error ?? settings.error ?? analysisA.error ?? analysisB.error;
 
+  // Each on its own letters: a side that lacks one is not rated, and the other is.
+  const corpusLanguage = textLanguage(settings.linked, corpora);
+  const ratedA = useRated(analysisA.report, typedA, corpusLanguage);
+  const ratedB = useRated(analysisB.report, typedB, corpusLanguage);
+
   // Both boards are coloured on one scale, the busiest key of either layout on any layer, so the
   // same colour is the same amount on both. The scale is of the two, so neither is coloured until
   // both are scored, or one never will be.
@@ -294,10 +302,10 @@ function ComparePage({ search }: { search: RawSearch }) {
 
   const rows = useMemo(
     () =>
-      analysisA.report && analysisB.report
-        ? compareRows(analysisA.report.results, analysisB.report.results)
+      ratedA.report && ratedB.report
+        ? compareRows(ratedA.report.results, ratedB.report.results)
         : [],
-    [analysisA.report, analysisB.report],
+    [ratedA.report, ratedB.report],
   );
 
   /** Hovering a row shows where that metric lands on both boards. */
@@ -337,8 +345,8 @@ function ComparePage({ search }: { search: RawSearch }) {
    * the two, and an image with one side plain would be read as that layout having no heat.
    */
   const [sharing, setSharing] = useState<ShareImage | null>(null);
-  const scoredA = heatSettled ? heatA : null;
-  const scoredB = heatSettled ? heatB : null;
+  const scoredA = heatSettled && heatA ? ratedA.report : null;
+  const scoredB = heatSettled && heatB ? ratedB.report : null;
   const exportBlocked =
     a.compiled && b.compiled && scoredA && scoredB && a.layout && b.layout
       ? null
@@ -439,8 +447,8 @@ function ComparePage({ search }: { search: RawSearch }) {
   );
 
   const sides = [
-    ['A', nameA, a.compiled, typedA, analysisA.report, heatA, heatB, layerA, setLayerA],
-    ['B', nameB, b.compiled, typedB, analysisB.report, heatB, heatA, layerB, setLayerB],
+    ['A', nameA, a.compiled, typedA, ratedA, heatA, heatB, layerA, setLayerA],
+    ['B', nameB, b.compiled, typedB, ratedB, heatB, heatA, layerB, setLayerB],
   ] as const;
 
   return (
@@ -587,7 +595,7 @@ function ComparePage({ search }: { search: RawSearch }) {
           {...(wide ? {} : swipe)}
         >
           {(swapped ? [...sides].reverse() : sides).map(
-            ([side, name, compiled, typed, report, heat, other, chosen, setLayer]) => {
+            ([side, name, compiled, typed, { report, missing }, heat, other, chosen, setLayer]) => {
               // A layer past the end, for a moment after the layout changes, is its base.
               const layer = compiled && chosen < compiled.layers.length ? chosen : 0;
               const scored = heatSettled && heat ? heat : null;
@@ -640,7 +648,10 @@ function ComparePage({ search }: { search: RawSearch }) {
                           onText={(corpus) => setParams({ corpus, corpus2: null })}
                         />
                         {report ? (
-                          <SummaryStrip results={report.results} ruler={ruler} />
+                          <>
+                            <NotRated missing={missing} />
+                            <SummaryStrip results={report.results} ruler={ruler} />
+                          </>
                         ) : settings.status === 'failed' ? null : (
                           <div className="flex items-center gap-2 py-4">
                             <span className="loading loading-dots loading-xs" />

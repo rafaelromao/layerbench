@@ -16,6 +16,7 @@ import {
   languageProfile,
   languageSoft,
   languagesToJudge,
+  lettersMissing,
 } from './profiles.js';
 
 /**
@@ -57,6 +58,23 @@ describe('language profiles', () => {
     expect(languagesToJudge('pt+en', ['es'])).toEqual(['pt', 'en', 'es']);
     expect(languagesToJudge(undefined, ['fr'])).toEqual(['fr']);
     expect(languagesToJudge('pt', ['pt-BR'])).toEqual(['pt']);
+  });
+
+  it('needs a to z and the letters of each language of the text, and no other character', () => {
+    const plain = producibleSymbols(plainQwerty());
+    expect(lettersMissing('en', plain, ['ü', '—', 'ı'])).toEqual([]);
+    expect(lettersMissing('pt', plain, [])).toEqual(languageProfile('pt')?.required);
+    expect(lettersMissing('en+de', plain, [])).toEqual(['ä', 'ö', 'ü', 'ß']);
+    // Lost by an edit, before the text is typed again; and put back, until it is.
+    const less = new Set([...plain].filter((c) => c !== 'f'));
+    expect(lettersMissing('en', less, [])).toEqual(['f']);
+    expect(lettersMissing('en', plain, ['F'])).toEqual(['f']);
+  });
+
+  it('goes by what was left out of a text of no known language, a to z alone', () => {
+    const none = new Set<string>();
+    expect(lettersMissing(undefined, none, [])).toEqual([]);
+    expect(lettersMissing('code', none, ['q', 'ñ', '{'])).toEqual(['q']);
   });
 
   it('contributes each component language of a mixed corpus', () => {

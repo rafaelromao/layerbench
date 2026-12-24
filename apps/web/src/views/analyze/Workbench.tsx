@@ -10,6 +10,7 @@ import {
   nameTaken,
   producibleSymbols,
   type RuleItem,
+  type RuleResult,
   type RuleSet,
   sameName,
   toCanonicalJson,
@@ -45,10 +46,12 @@ import { KeyStats, type KeyStatsProps } from '../../components/KeyStats.js';
 import { KeyStatsButton } from '../../components/KeyStatsDialog.js';
 import { LanguageChips } from '../../components/LanguageChips.js';
 import { LegendButton } from '../../components/LegendDialog.js';
-import { MetricCard } from '../../components/MetricCard.js';
+import { MetricCard, MetricDialog } from '../../components/MetricCard.js';
 import { SummaryStrip } from '../../components/Metrics.js';
 import { NameDialog, type TakenLayout } from '../../components/NameDialog.js';
+import { NotRated } from '../../components/NotRated.js';
 import { PairBreakdown } from '../../components/PairBreakdown.js';
+import { OTHER_DETAILS, summaryDetails } from '../../components/summary-details.js';
 import { Tabs, tabId, tabPanelId } from '../../components/Tabs.js';
 import { SIDE_BY_SIDE, useMediaQuery } from '../../components/use-media-query.js';
 import { freeCopyName, type SaveOptions } from '../../custom/save-new.js';
@@ -71,6 +74,7 @@ import {
   promoteVariant,
   saveLayout,
 } from '../../layout-session/save-layout.js';
+import type { Original } from '../../layout-session/session.js';
 import type { OpenSession } from '../../layout-session/use-layout-session.js';
 import {
   type CopyName,
@@ -114,6 +118,7 @@ import {
 import { editReducer, type Panel, refusalShownIn, selectionOf } from '../edit/reducer.js';
 import { charLabel, missingKeys, spoken } from '../edit/tray.js';
 import { initialUndoState, type UndoAction, undoable } from '../edit/undo.js';
+import { useRated } from '../rated.js';
 import { settingsSummary } from '../SettingsDialog.js';
 import { textLanguage, textName } from '../text-of.js';
 import type { AnalysisSettingsState } from '../useAnalysisSettings.js';
@@ -310,7 +315,7 @@ export function Workbench({
    * component.
    */
   const {
-    shown,
+    shown: counted,
     current,
     provisional,
     stale,
@@ -324,9 +329,15 @@ export function Workbench({
     report,
     client,
   });
+  const corpusLanguage = textLanguage(settings.linked, corpora);
+  const { report: shown, missing: lettersLacked } = useRated(
+    counted,
+    typedCompiled,
+    corpusLanguage,
+  );
   /** What the last edit did to Effort and SFB, beside Undo. */
   const change = useLastChange({
-    shown,
+    shown: counted,
     current,
     provisional,
     layout: state.layout,
@@ -794,14 +805,28 @@ export function Workbench({
 
   /**
    * Cancel: the layout as it was opened or last saved, in one step that Undo takes back, so it does
-   * not ask. A draft brought back from the link has no such state, and no Cancel.
+   * not ask. A draft brought back from its link comes without that layout, which is read then.
    */
   const discard = () => {
-    const action = { type: 'discard' } as const;
-    const next = undoableEditReducer(state, action);
-    if (next === state || !session.restoreClean(next.layout, next.layer)) return;
-    send(action);
-    toast.info('Discarded the changes — Undo brings them back');
+    const give = (original?: Original) => {
+      const now = editorState.current;
+      const action = { type: 'discard' as const, ...(original && { to: original.layout }) };
+      const next = undoableEditReducer(now, action);
+      if (next === now || !session.restoreClean(next.layout, next.layer, original)) return;
+      send(action);
+      toast.info('Discarded the changes — Undo brings them back');
+    };
+    if (state.saved !== null) {
+      give();
+      return;
+    }
+    const { opening } = session;
+    const { name } = state.layout;
+    void session.original().then((original) => {
+      if (!session.isCurrentOpening(opening)) return;
+      if (original) give(original);
+      else toast.error(`${name} could not be read without its changes, which are still here`);
+    });
   };
 
   const pick = (ref: string) => {
@@ -1171,6 +1196,8 @@ export function Workbench({
     outline,
   ]);
 
+  /** A phone, or a tablet held upright: one column, with no room for the editor beside the board. */
+  const stacked = !useMediaQuery(SIDE_BY_SIDE);
   const highlightItem = (ruleId: string, index: number) => {
     const rule = shown?.results.find((r) => r.id === ruleId);
     const item = rule?.items[index];
@@ -1179,8 +1206,8 @@ export function Workbench({
     setSelectedRule(ruleId);
     setSelectedItem(index);
     outlineItem(item);
-    // The outline is drawn on the board, which is the first tab.
-    send({ type: 'setPanel', panel: 'board' });
+    // The outline is drawn on the board, which in one column is the first tab's.
+    if (stacked) send({ type: 'setPanel', panel: 'board' });
     // The board turns to the layer the item happens on, so its keys are the ones drawn.
     const layer = itemLayer(item.layers);
     if (layer !== null && layer !== state.layer && !layerLink.paired && publishedAt(layer))
@@ -1188,6 +1215,8 @@ export function Workbench({
     if (item.then?.length) setPressedFor({ rule: rule.label, item });
   };
 
+  /** The item of the Summary whose metrics are open in a popup, where the page has no Numbers. */
+  const [detailsOf, setDetailsOf] = useState<string | null>(null);
   const selectMetric = (id: string) => {
     setSelectedRule(id);
     setSelectedItem(null);
@@ -1342,7 +1371,6 @@ export function Workbench({
     }
   };
 
-  const corpusLanguage = textLanguage(settings.linked, corpora);
   // The text's languages, then those the layout says it is for.
   const layoutLanguages = state.layout.languages;
   const languageGap = useMemo(() => {
@@ -1403,15 +1431,31 @@ export function Workbench({
     revealBoard();
   };
 
-  /** A phone, or a tablet held upright: one column, with no room for the editor beside the board. */
-  const stacked = !useMediaQuery(SIDE_BY_SIDE);
   const onBoard = state.panel === 'board';
-  // Combos draws the board under its strip of combos, to pick a combo's keys on. Special Behaviors
-  // draws it under its own, to show the key or combo picked.
-  const showBoard = onBoard || state.panel === 'combos' || state.panel === 'behaviors';
+  // With no room for every number under it, each item of the Summary opens its own in a popup.
+  const details = useMemo(
+    () => (stacked && shown ? summaryDetails(shown.results) : null),
+    [stacked, shown],
+  );
+  const detailsOpen = detailsOf === null ? undefined : details?.get(detailsOf);
   /**
-   * The editor of the key, the keys or the combo selected: beside the board's card at a desk, and in
-   * the card on a phone, between the board and the Summary. Its slot is hidden while it is empty. It
+   * Bring an outline picked in a popup into view, once that has closed: nothing may stand in its way,
+   * not a word being played, whose keys are drawn in its place, nor the board folded or scrolled past.
+   */
+  const revealOutline = () => {
+    setPlay(null);
+    const { collapsedGroups, toggleGroup } = useSession.getState();
+    if (collapsedGroups.includes('analyze.board')) toggleGroup('analyze.board');
+    revealBoard();
+  };
+  // At a desk the board is beside the editor on every tab. In one column, Combos draws it under its
+  // strip of combos, to pick a combo's keys on, and Special Behaviors under its own, to show the key
+  // or combo picked; the other tabs have none.
+  const showBoard = !stacked || onBoard || state.panel === 'combos' || state.panel === 'behaviors';
+  /**
+   * The editor of the key, the keys or the combo selected: under the tab's panel at a desk, in the
+   * card beside the board, and in the board's card on a phone, between the board and the Summary. Its
+   * slot is hidden while it is empty. It
    * is drawn afresh when the window crosses from one to the other, as a tablet turned on its side
    * does: the selection and every edit made stay, and a field still being typed in starts over.
    */
@@ -1447,122 +1491,129 @@ export function Workbench({
       )}
     </div>
   );
+  // Typed and played on the board: at a desk it is under it, on every tab. In one column it is on the
+  // Board tab, over the board, where a word being explained takes the row.
+  const word = (
+    <section
+      className={`lb-card max-sm:p-2! min-w-0 ${stacked && explain ? 'max-sm:col-span-2' : ''}`}
+      aria-label="A word, typed"
+    >
+      <Collapsible id="analyze.word" title="A word, typed">
+        <div className="flex flex-col gap-2 min-w-0">
+          <form
+            id="explain-form"
+            className="flex items-end gap-2"
+            onSubmit={(e) => e.preventDefault()}
+          >
+            <div className="form-control flex-1">
+              {/* On a phone the heading says what the field is for. */}
+              <label className="label-text text-xs max-sm:sr-only" htmlFor="explain-text">
+                How is this typed?
+              </label>
+              <input
+                id="explain-text"
+                name="text"
+                autoComplete="off"
+                placeholder="hello · don't · Keyboard"
+                className="input input-sm input-bordered w-full font-mono"
+                value={explainText}
+                onChange={(e) => setExplainText(e.target.value)}
+              />
+            </div>
+            {(outline.length > 0 || explain) && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => {
+                  clearOutline();
+                  setExplainText('');
+                }}
+              >
+                clear
+              </button>
+            )}
+          </form>
+
+          {explain && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {frames.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-xs"
+                    onClick={() => {
+                      // Playing is watched on the board: pausing is not.
+                      if (!play?.playing) revealBoard();
+                      setPlay((p) =>
+                        p?.playing
+                          ? { ...p, playing: false }
+                          : {
+                              frame: p && p.frame < frames.length ? p.frame : 0,
+                              playing: true,
+                            },
+                      );
+                    }}
+                  >
+                    {play?.playing ? '⏸ Pause' : '▶ Play'}
+                  </button>
+                )}
+                <span className="font-mono text-xs opacity-70">{explain.dto.presses} presses</span>
+              </div>
+              {/* Each press, in order: the one lit on the board is marked, and any one can be
+                      looked at on its own. */}
+              <ol className="flex flex-wrap items-center gap-1" aria-label="Presses">
+                {explain.dto.steps.map((s, i) => {
+                  const at = frames.findIndex((f) => f.step === i);
+                  const now = frame?.step === i;
+                  return (
+                    <li
+                      // biome-ignore lint/suspicious/noArrayIndexKey: a key can be pressed twice in one word
+                      key={`${s.key}-${i}`}
+                    >
+                      <button
+                        type="button"
+                        className={`btn btn-xs gap-1 font-mono ${now ? 'btn-primary' : 'btn-outline'} ${
+                          s.wastedOneShot && !now ? 'btn-warning' : ''
+                        } ${s.kind === 'hold_release' ? 'opacity-50' : ''}`}
+                        title={`${stepKey(s.key)} · ${s.layer} · ${s.finger}`}
+                        aria-current={now ? 'step' : undefined}
+                        disabled={at < 0}
+                        onClick={() => {
+                          revealBoard();
+                          setPlay({ frame: at, playing: false });
+                        }}
+                      >
+                        <span className="opacity-60">{stepKey(s.key)}</span>
+                        <span>{charLabel(s.symbols) || s.label}</span>
+                        <span className="opacity-50">{s.layer}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          )}
+        </div>
+      </Collapsible>
+    </section>
+  );
   const editorPanel = (
     <div
       role="tabpanel"
       id={tabPanelId('editor', state.panel)}
       aria-labelledby={tabId('editor', state.panel)}
-      className="min-w-0"
+      className="min-w-0 empty:hidden"
     >
-      {state.panel === 'board' && (
-        // Side by side at every width, so the board is in sight under them on a phone too, and as tall
-        // as each other. On a phone a word being explained takes the row, its presses too wide for half.
+      {/* At a desk the hint gives its place to the editor of what is selected. */}
+      {onBoard && !stacked && state.selected === null && state.combo === null && (
+        <KeyHint className="lb-card" />
+      )}
+      {onBoard && stacked && (
+        // Side by side, so the board is in sight under them on a phone too, and as tall as each other.
+        // On a phone a word being explained takes the row, its presses too wide for half.
         <div className="grid grid-cols-2 items-stretch gap-2 sm:gap-3">
           <KeyHint className={`lb-card max-sm:p-2! ${explain ? 'max-sm:hidden' : ''}`} />
-          <section
-            className={`lb-card max-sm:p-2! min-w-0 ${explain ? 'max-sm:col-span-2' : ''}`}
-            aria-label="A word, typed"
-          >
-            <Collapsible id="analyze.word" title="A word, typed">
-              <div className="flex flex-col gap-2 min-w-0">
-                <form
-                  id="explain-form"
-                  className="flex items-end gap-2"
-                  onSubmit={(e) => e.preventDefault()}
-                >
-                  <div className="form-control flex-1">
-                    {/* On a phone the heading says what the field is for. */}
-                    <label className="label-text text-xs max-sm:sr-only" htmlFor="explain-text">
-                      How is this typed?
-                    </label>
-                    <input
-                      id="explain-text"
-                      name="text"
-                      autoComplete="off"
-                      placeholder="hello · don't · Keyboard"
-                      className="input input-sm input-bordered w-full font-mono"
-                      value={explainText}
-                      onChange={(e) => setExplainText(e.target.value)}
-                    />
-                  </div>
-                  {(outline.length > 0 || explain) && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-ghost"
-                      onClick={() => {
-                        clearOutline();
-                        setExplainText('');
-                      }}
-                    >
-                      clear
-                    </button>
-                  )}
-                </form>
-
-                {explain && (
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {frames.length > 0 && (
-                        <button
-                          type="button"
-                          className="btn btn-xs"
-                          onClick={() => {
-                            // Playing is watched on the board: pausing is not.
-                            if (!play?.playing) revealBoard();
-                            setPlay((p) =>
-                              p?.playing
-                                ? { ...p, playing: false }
-                                : {
-                                    frame: p && p.frame < frames.length ? p.frame : 0,
-                                    playing: true,
-                                  },
-                            );
-                          }}
-                        >
-                          {play?.playing ? '⏸ Pause' : '▶ Play'}
-                        </button>
-                      )}
-                      <span className="font-mono text-xs opacity-70">
-                        {explain.dto.presses} presses
-                      </span>
-                    </div>
-                    {/* Each press, in order: the one lit on the board is marked, and any one can be
-                      looked at on its own. */}
-                    <ol className="flex flex-wrap items-center gap-1" aria-label="Presses">
-                      {explain.dto.steps.map((s, i) => {
-                        const at = frames.findIndex((f) => f.step === i);
-                        const now = frame?.step === i;
-                        return (
-                          <li
-                            // biome-ignore lint/suspicious/noArrayIndexKey: a key can be pressed twice in one word
-                            key={`${s.key}-${i}`}
-                          >
-                            <button
-                              type="button"
-                              className={`btn btn-xs gap-1 font-mono ${now ? 'btn-primary' : 'btn-outline'} ${
-                                s.wastedOneShot && !now ? 'btn-warning' : ''
-                              } ${s.kind === 'hold_release' ? 'opacity-50' : ''}`}
-                              title={`${stepKey(s.key)} · ${s.layer} · ${s.finger}`}
-                              aria-current={now ? 'step' : undefined}
-                              disabled={at < 0}
-                              onClick={() => {
-                                revealBoard();
-                                setPlay({ frame: at, playing: false });
-                              }}
-                            >
-                              <span className="opacity-60">{stepKey(s.key)}</span>
-                              <span>{charLabel(s.symbols) || s.label}</span>
-                              <span className="opacity-50">{s.layer}</span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  </div>
-                )}
-              </div>
-            </Collapsible>
-          </section>
+          {word}
         </div>
       )}
       {state.panel === 'layers' && <LayersPanel state={state} send={send} />}
@@ -1584,13 +1635,36 @@ export function Workbench({
     </div>
   );
 
+  // The tabs and what they hold: over the board in one column, beside it at a desk.
+  const editorCard = (
+    <section className="card bg-base-100 border border-base-300 min-w-0" aria-label="Editor">
+      <div className="card-body gap-2 sm:gap-3 p-2 sm:p-3 sm:p-4 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <Tabs
+            label="Editor panels"
+            prefix="editor"
+            className="lb-panel-tabs min-w-0 flex-1"
+            tabs={PANEL_TABS}
+            value={state.panel}
+            onChange={(panel) => send({ type: 'setPanel', panel })}
+          />
+          <HelpLink help={PANELS.find(([p]) => p === state.panel)?.[2] ?? HELP.panels} />
+        </div>
+        <p aria-live="polite" className="sr-only">
+          {state.swapFrom
+            ? `${state.swapFrom}${armedAway} armed ${state.swapMode === 'copy' ? 'to copy' : 'for a swap'}`
+            : state.placing !== null
+              ? `${spoken(state.placing)} armed: tap a key to put it on`
+              : message}
+        </p>
+        {editorPanel}
+        {!stacked && editor}
+      </div>
+    </section>
+  );
+
   /** The analysis of what is on screen has not landed, nor an estimate of it. */
   const numbersBehind = stale || (loading && !provisional);
-  /**
-   * Whether the Summary is beside the board, under Undo and Redo with what the last edit did, and
-   * under the editor of what is selected: at a desk, on the tabs that draw the board.
-   */
-  const beside = showBoard && !stacked;
   const lastChange = {
     change,
     estimate: provisional,
@@ -1600,8 +1674,8 @@ export function Workbench({
   const undoRedo = (
     <UndoRedo canUndo={state.past.length > 0} canRedo={state.future.length > 0} onUndo={undo} />
   );
-  // On a phone the Summary sits in the Board card, as the legend does; on the tabs that draw no
-  // board it is a card of its own, at every width.
+  // On a phone the Summary sits in the Board card, as the legend does, or in a card of its own on the
+  // tabs that draw no board; at a desk it is under the editor, beside the board.
   const summary = (
     <SummaryCard
       // The selected key's numbers, where the page has no section for them: one key's alone.
@@ -1613,14 +1687,8 @@ export function Workbench({
           <KeyStatsButton
             {...keyStatsOf}
             onSelectItem={(selection) => {
-              // The popup has closed on the board for its outline: nothing may stand in its way, not
-              // a word being played, whose keys are drawn in its place, nor the board folded or
-              // scrolled past.
-              setPlay(null);
-              const { collapsedGroups, toggleGroup } = useSession.getState();
-              if (collapsedGroups.includes('analyze.board')) toggleGroup('analyze.board');
               keyStatsOf.onSelectItem?.(selection);
-              revealBoard();
+              revealOutline();
             }}
           />
         )
@@ -1632,11 +1700,13 @@ export function Workbench({
       params={params}
       corpusName={corpusName}
       languages={languageChips}
-      history={beside ? null : <LastChange {...lastChange} />}
-      historyControls={beside ? null : undoRedo}
+      history={stacked ? <LastChange {...lastChange} /> : null}
+      historyControls={stacked ? undoRedo : null}
       onText={(corpus) => setParams({ corpus, corpus2: null })}
       languageGap={languageGap}
-      onSelect={selectMetric}
+      lettersLacked={lettersLacked}
+      onSelect={stacked ? setDetailsOf : selectMetric}
+      details={details}
       ruler={ruler}
       failed={settings.status === 'failed'}
     />
@@ -1664,7 +1734,9 @@ export function Workbench({
         onMeta={(meta) => send({ type: 'edit', edit: { kind: 'setMeta', ...meta } })}
         onMeasureLanguages={measureLanguages}
         onSave={save}
-        onCancel={state.dirty && state.saved !== null ? discard : undefined}
+        onCancel={
+          state.dirty && (state.saved !== null || session.editsOf !== null) ? discard : undefined
+        }
         onSubmit={submitted ? () => void submit() : undefined}
         onSaveAsCopy={() => setDuplicating({ name: duplicateNamed ?? copyName, taken: null })}
         onPromote={
@@ -1829,37 +1901,16 @@ export function Workbench({
       {state.error && <ErrorAlert message={state.error} />}
       {analysisError && <ErrorAlert message={`Could not analyze: ${analysisError}`} />}
 
-      <section className="card bg-base-100 border border-base-300 min-w-0" aria-label="Editor">
-        <div className="card-body gap-2 sm:gap-3 p-2 sm:p-3 sm:p-4 min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <Tabs
-              label="Editor panels"
-              prefix="editor"
-              className="lb-panel-tabs min-w-0 flex-1"
-              tabs={PANEL_TABS}
-              value={state.panel}
-              onChange={(panel) => send({ type: 'setPanel', panel })}
-            />
-            <HelpLink help={PANELS.find(([p]) => p === state.panel)?.[2] ?? HELP.panels} />
-          </div>
-          <p aria-live="polite" className="sr-only">
-            {state.swapFrom
-              ? `${state.swapFrom}${armedAway} armed ${state.swapMode === 'copy' ? 'to copy' : 'for a swap'}`
-              : state.placing !== null
-                ? `${spoken(state.placing)} armed: tap a key to put it on`
-                : message}
-          </p>
-          {editorPanel}
-        </div>
-      </section>
+      {stacked && editorCard}
 
       {showBoard && (
         <div className="min-w-0">
           {/* At a desk, the board's card, with the board, the legend and the selected key's numbers in
-          it, and beside it Undo and Redo with what the last edit did, which stay where they are
-          whatever is selected, the selected key's editor and the summary. On a phone all is in the
-          card, the editor between the board and the summary (the page is brought down to it), and
-          the key's numbers are in a popup. The board scrolls with the page at every width. */}
+          it, over the word typed, and beside them Undo and Redo with what the last edit did, which
+          stay where they are whatever is selected, the editor, its tabs over the selected key's, and
+          the summary. On a phone the board's card has the selected key's editor and the summary under
+          the board (the page is brought down to the editor), and the key's numbers are in a popup.
+          The board scrolls with the page at every width. */}
           <div className={`lb-edit-grid ${state.selected ? 'lb-editing' : ''}`}>
             <div className="lb-edit-main">
               {showBoard && (
@@ -2053,7 +2104,7 @@ export function Workbench({
                     </Collapsible>
 
                     {/* The selected key's numbers: what the key adds to the layout's, beside them. */}
-                    {!stacked && onBoard && keyStatsOf && (
+                    {!stacked && keyStatsOf && (
                       // Escape in the key's numbers does what it does in the editor itself.
                       <section
                         className="lb-edit-keynumbers card bg-base-100 border border-base-300 min-w-0"
@@ -2075,13 +2126,14 @@ export function Workbench({
 
                     {stacked && editor}
 
-                    {!beside && summary}
+                    {stacked && summary}
                   </div>
                 </section>
               )}
+              {!stacked && <div className="lb-edit-word">{word}</div>}
             </div>
 
-            {beside && (
+            {!stacked && (
               <div className="lb-edit-side">
                 <section
                   className="card bg-base-100 border border-base-300 min-w-0"
@@ -2100,7 +2152,7 @@ export function Workbench({
                     {undoRedo}
                   </div>
                 </section>
-                {editor}
+                {editorCard}
                 <div className="card bg-base-100 border border-base-300 min-w-0">
                   <div className="card-body gap-2 p-3 sm:p-4 min-w-0">{summary}</div>
                 </div>
@@ -2116,7 +2168,7 @@ export function Workbench({
         </div>
       )}
 
-      {shown && (
+      {shown && !stacked && (
         <MetricFamilies
           report={shown}
           selectedRule={selectedRule}
@@ -2125,6 +2177,24 @@ export function Workbench({
           ruleSet={shownRules ?? ready?.rules}
           ruler={ruler}
           compiled={typedCompiled}
+        />
+      )}
+
+      {shown && detailsOpen && (
+        <MetricDialog
+          key={detailsOf}
+          results={detailsOpen}
+          selected={{ ruleId: selectedRule, item: selectedItem }}
+          closeOnPick
+          onHighlightItem={(ruleId, index) => {
+            highlightItem(ruleId, index);
+            revealOutline();
+          }}
+          ruleSet={shownRules ?? ready?.rules}
+          ruler={ruler}
+          describeItem={(item) => describeKeys(typedCompiled, item)}
+          layerNames={typedCompiled.layers.map((l) => l.name)}
+          onClose={() => setDetailsOf(null)}
         />
       )}
 
@@ -2159,7 +2229,9 @@ function SummaryCard({
   historyControls,
   onText,
   languageGap,
+  lettersLacked,
   onSelect,
+  details,
   ruler,
   failed,
 }: {
@@ -2179,12 +2251,17 @@ function SummaryCard({
   /** Put the page on this corpus alone. */
   onText: (corpus: string) => void;
   languageGap: { name: string; missingRequired: string[] } | null;
+  /** The letters of the text the layout cannot type, for which its numbers are not rated. */
+  lettersLacked: readonly string[];
   onSelect: (id: string) => void;
+  /** The metrics each item opens in a popup, by its id; null where the page lists them all below. */
+  details: ReadonlyMap<string, readonly RuleResult[]> | null;
   /** Where the badges of Effort and SFB lead: the ruler of the rule set the numbers were rated on. */
   ruler: HelpTopic | undefined;
   /** Whether there will be no numbers to wait for: the analysis cannot be made. */
   failed: boolean;
 }) {
+  const others = details?.get(OTHER_DETAILS);
   return (
     <section className="lb-edit-summary min-w-0" aria-label="Summary">
       <Collapsible
@@ -2238,7 +2315,16 @@ function SummaryCard({
 
           {shown ? (
             <>
-              <SummaryStrip results={shown.results} onSelect={onSelect} ruler={ruler} />
+              {/* Over the numbers, where the ratings are missed; it says what the note under them would. */}
+              <NotRated missing={lettersLacked} />
+              {details && <p className="text-xs opacity-70">Tap a number for its details.</p>}
+              <SummaryStrip
+                results={shown.results}
+                onSelect={onSelect}
+                popup={details !== null}
+                others={others ? { id: OTHER_DETAILS, count: others.length } : null}
+                ruler={ruler}
+              />
               {shown.score.enabled && shown.score.value !== null && (
                 <p className="text-sm">
                   Composite score: <span className="font-mono">{shown.score.value.toFixed(1)}</span>{' '}
@@ -2255,18 +2341,12 @@ function SummaryCard({
             </div>
           )}
 
-          {languageGap && (
-            <div
-              className="alert alert-warning py-2 text-xs"
-              role="note"
-              aria-label="Language coverage"
-            >
-              <span>
-                This layout cannot type {languageGap.missingRequired.length} character
-                {languageGap.missingRequired.length === 1 ? '' : 's'} {languageGap.name} needs:{' '}
-                <span className="font-mono">{languageGap.missingRequired.join(' ')}</span>.
-              </span>
-            </div>
+          {languageGap && lettersLacked.length === 0 && (
+            <p className="lb-warn-note text-xs" role="note" aria-label="Language coverage">
+              This layout cannot type {languageGap.missingRequired.length} character
+              {languageGap.missingRequired.length === 1 ? '' : 's'} {languageGap.name} needs:{' '}
+              <span className="font-mono">{languageGap.missingRequired.join(' ')}</span>.
+            </p>
           )}
 
           {shown && (
