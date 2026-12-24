@@ -55,9 +55,9 @@ function snapshot(state: EditState): Snapshot {
  * none that is surely it. Combos are named by their place, and an id may be another's too, or the
  * place over again, so what tells them apart is what the step did. The very combo is the one, always:
  * an edit of another leaves it alone. Else one edit leaves each in its place, unless a layer's
- * removal dropped some, and wrote the others afresh with their ids and keys. Over a whole layout,
- * the one is what the open one was changed from or to: a change of a combo keeps its list of layers,
- * or, when it is of the layers, all the rest.
+ * removal dropped some, and wrote the others afresh with their ids and keys. Over a whole layout only
+ * what is surely the open one counts, whatever it has in common with another: each combo has a list of
+ * layers of its own, which any change of it but one of the layers carries over.
  */
 function comboIn(state: EditState, step: Step): number | null {
   const from = state.layout.combos ?? [];
@@ -68,12 +68,10 @@ function comboIn(state: EditState, step: Step): number | null {
   const same = to.indexOf(open);
   if (same !== -1) return same;
   if (!step.whole && to.length === from.length) return place;
-  const named = (c: typeof open) => c.id === open.id && c.keys.join() === open.keys.join();
   const alike = (c: typeof open) =>
     step.whole
-      ? (c.layers !== undefined && c.layers === open.layers) ||
-        (named(c) && c.binding === open.binding)
-      : named(c);
+      ? c.layers !== undefined && c.layers === open.layers
+      : c.id === open.id && c.keys.join() === open.keys.join();
   const found = to.filter((c) => alike(c) && !from.includes(c));
   return found.length === 1 && from.filter(alike).length === 1 ? to.indexOf(found[0]) : null;
 }

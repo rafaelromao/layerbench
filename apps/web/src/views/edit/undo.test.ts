@@ -270,6 +270,26 @@ describe('undo', () => {
       expect(reducer(other, { type: 'redo' }).combo).toBeNull();
     });
 
+    it('never turns to another that took its keys, its id and its output, over a Cancel', () => {
+      const [first, second] = (two.combos ?? []).map((c) => ({ ...c, id: 'lhr-lhm' }));
+      const only: Layout = { ...two, combos: [{ ...first, keys: ['LHR', 'LHM'], timeoutMs: 30 }] };
+      const steps: EditAction[] = [
+        {
+          type: 'edit',
+          edit: { kind: 'addCombo', layer: 'base', keys: second.keys, binding: first.binding },
+        },
+        { type: 'edit', edit: { kind: 'removeCombo', combo: 0 } },
+        { type: 'edit', edit: { kind: 'updateCombo', combo: 0, keys: ['LHR', 'LHM'] } },
+        { type: 'discard' },
+        { type: 'selectCombo', combo: 0 },
+      ];
+      const open = steps.reduce(reducer, initialUndoState(only, compileLayout(only)));
+      const undone = reducer(open, { type: 'undo' });
+      expect(undone.layout.combos?.[0]).toMatchObject({ id: 'lhr-lhm', keys: ['LHR', 'LHM'] });
+      expect(undone.layout.combos?.[0].timeoutMs).not.toBe(30);
+      expect(undone.combo).toBeNull();
+    });
+
     it('stays on the same one over a Cancel that took its own changes back', () => {
       const changes: EditAction[] = [
         { type: 'edit', edit: { kind: 'updateCombo', combo: 1, keys: ['LBR', 'LBM'] } },
