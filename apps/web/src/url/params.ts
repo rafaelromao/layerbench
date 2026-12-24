@@ -190,6 +190,15 @@ export function withRules(selection: RawSearch, preset: string): RawSearch {
 }
 
 /**
+ * The same choices on another text, alone: one mixed into the text before is left out. The text they
+ * are on already changes nothing.
+ */
+export function withCorpus(selection: RawSearch, corpus: string): RawSearch {
+  if (selection.corpus === corpus) return selection;
+  return selectionOf({ ...selection, corpus, corpus2: undefined, mix: undefined });
+}
+
+/**
  * The analysis settings a link names: the choices an analysis is made with, the rules by their
  * reference. A share left in a link without a second corpus mixes nothing, so it is not read.
  */

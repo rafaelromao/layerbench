@@ -105,6 +105,8 @@ export function withCustomCorpora(client: AnalysisClient, storage: StorageAdapte
         ? asCustom(corpusId, await give(corpusId, Promise.resolve(doc)))
         : client.registerCorpus(corpusId, doc);
     },
+    // The id the engine knows a custom text by has a hash of its sample in it.
+    corpusKey: inEngine,
     async peek(request) {
       return client.peek({ ...request, settings: await inEngineSettings(request.settings) });
     },

@@ -1,12 +1,19 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
-import { type Params, type RawSearch, selectionSearch, withRules } from '../url/params.js';
+import {
+  type Params,
+  type RawSearch,
+  selectionSearch,
+  withCorpus,
+  withRules,
+} from '../url/params.js';
 
 /**
- * The analysis choices in force: the ones last made in a view that analyzes, and the rule set last
- * opened in Rules, so moving to another view keeps them. Only links read this. Each view still takes
- * what it shows from its own URL, so a link opens the same analysis wherever it is followed. It is
- * kept for the tab and not stored: a fresh visit starts from what its link says.
+ * The analysis choices in force: the ones last made in a view that analyzes, and the rule set and
+ * the text last opened in Rules and Corpus, so moving to another view keeps them. Only links read
+ * this. Each view still takes what it shows from its own URL, so a link opens the same analysis
+ * wherever it is followed. It is kept for the tab and not stored: a fresh visit starts from what its
+ * link says.
  */
 interface SelectionState {
   /** As query keys, ready to put in a link; null until a choice has been made. */
@@ -14,6 +21,8 @@ interface SelectionState {
   remember: (params: Params) => void;
   /** Put a rule set in force, with the other choices left as they are. */
   rememberRules: (preset: string) => void;
+  /** Put a text in force, alone, with the other choices left as they are. */
+  rememberCorpus: (corpus: string) => void;
 }
 
 /** The same choices give the same keys in the same order, so this is enough to tell them apart. */
@@ -21,21 +30,19 @@ function sameChoices(a: RawSearch, b: RawSearch): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-export const useSelection = create<SelectionState>()((set, get) => ({
-  search: null,
-  remember: (params) => {
-    const next = selectionSearch(params);
-    const current = get().search;
-    if (current && sameChoices(current, next)) return;
-    set({ search: next });
-  },
-  rememberRules: (preset) => {
+export const useSelection = create<SelectionState>()((set, get) => {
+  const change = (next: (current: RawSearch) => RawSearch) => {
     const current = get().search ?? {};
-    const next = withRules(current, preset);
-    if (sameChoices(current, next)) return;
-    set({ search: next });
-  },
-}));
+    const changed = next(current);
+    if (!sameChoices(current, changed)) set({ search: changed });
+  };
+  return {
+    search: null,
+    remember: (params) => change(() => selectionSearch(params)),
+    rememberRules: (preset) => change((current) => withRules(current, preset)),
+    rememberCorpus: (corpus) => change((current) => withCorpus(current, corpus)),
+  };
+});
 
 /** Keep the choices a view is showing as the ones in force, for the links to other views. */
 export function useRememberSelection(params: Params): void {
@@ -47,6 +54,17 @@ export function useRememberSelection(params: Params): void {
 export function useRememberRules(preset: string): void {
   const rememberRules = useSelection((s) => s.rememberRules);
   useEffect(() => rememberRules(preset), [rememberRules, preset]);
+}
+
+/**
+ * Keep the text Corpus was opened on as the one in force: the Library ranks on it from then on. With
+ * none named, the page shows one nobody chose, and the text in force stays as it is.
+ */
+export function useRememberCorpus(corpus: string | undefined): void {
+  const rememberCorpus = useSelection((s) => s.rememberCorpus);
+  useEffect(() => {
+    if (corpus !== undefined) rememberCorpus(corpus);
+  }, [rememberCorpus, corpus]);
 }
 
 /**

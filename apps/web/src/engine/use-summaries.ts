@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { parseParams, settingsOf } from '../url/params.js';
 import { useAnalysisClient } from './client-context.js';
 import { type HeatSource, heatSourceOf } from './heat.js';
-import type { AnalyzeRequest, ReportDTO } from './protocol.js';
+import type { AnalysisClient, AnalyzeRequest, ReportDTO } from './protocol.js';
 import { recall, rememberSummary } from './ranking-memory.js';
 
 /** The two numbers layouts are ranked by. `null` when the rule set leaves the rule out. */
@@ -28,8 +28,11 @@ export interface SummaryEntry {
   layout: Layout | null;
 }
 
-/** Summaries this page computed itself: current by definition, so never computed twice. */
-const cache = new Map<string, LayoutSummary>();
+/**
+ * Summaries this page computed itself, each with the text it was computed on, by `textKey`: current
+ * while that is still the text the settings name, so never computed twice on the same one.
+ */
+const cache = new Map<string, { summary: LayoutSummary; text: string }>();
 
 /**
  * What a heat map of each layout is drawn from, kept as the layout is scored, by the same key: the
@@ -59,6 +62,16 @@ const SETTLE_MS = 800;
 
 function pause(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * The text the settings name, a mix's two included, told by its contents: the settings name a custom
+ * one by its id, which it keeps when it is saved again with others. One that cannot be read goes by
+ * its id, and each analysis on it says why.
+ */
+async function textKey(client: AnalysisClient, settings: AnalysisSettings): Promise<string> {
+  const ids = [settings.corpus, ...(settings.corpus2 === null ? [] : [settings.corpus2])];
+  return (await Promise.all(ids.map((id) => client.corpusKey(id).catch(() => id)))).join('\n');
 }
 
 /** A report as the Library shows it: its two numbers, and what of the text it could not type. */
@@ -103,7 +116,9 @@ function opening(
   for (const { key } of entries) {
     const hash = hashes.get(key);
     const known =
-      shown?.get(key) ?? (hash === undefined ? undefined : cache.get(hash)) ?? remembered.get(key);
+      shown?.get(key) ??
+      (hash === undefined ? undefined : cache.get(hash)?.summary) ??
+      remembered.get(key);
     if (known) out.set(key, known);
   }
   return out;
@@ -225,9 +240,11 @@ export function useSummaries(
       // Scoring is background work and the list is useful without it, so the page renders and
       // settles first; a visit that moves on straight away costs nothing at all.
       await pause(SETTLE_MS);
+      if (cancelled || settings === null) return;
+      const text = await textKey(client, settings);
       for (const r of requests) {
         if (cancelled) return;
-        if (cache.has(r.hash)) {
+        if (cache.get(r.hash)?.text === text) {
           // Another layout of the same analysis may have landed it since this list was opened.
           if (heats.has(r.hash)) {
             landHeat(r.key, heats.get(r.hash) as HeatSource | null);
@@ -253,7 +270,7 @@ export function useSummaries(
           summary = { effort: null, sfb: null, skipped: 0, missing: [] };
           heat = null;
         }
-        cache.set(r.hash, summary);
+        cache.set(r.hash, { summary, text });
         keepHeat(r.hash, heat);
         // Kept as it lands, so a visit left halfway still opens the next on what it found.
         rememberSummary(context, r.key, summary);
@@ -267,7 +284,7 @@ export function useSummaries(
       change((prev) => {
         let next: Map<string, LayoutSummary> | null = null;
         for (const r of requests) {
-          const checked = cache.get(r.hash);
+          const checked = cache.get(r.hash)?.summary;
           if (!checked || sameSummary(prev.get(r.key), checked)) continue;
           next ??= new Map(prev);
           next.set(r.key, checked);

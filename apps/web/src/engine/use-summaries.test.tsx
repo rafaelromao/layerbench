@@ -51,6 +51,7 @@ function client(): { client: AnalysisClient; answer: (r: ReportDTO) => void; ask
   const waiting: ((r: ReportDTO) => void)[] = [];
   let asked = 0;
   const c = {
+    corpusKey: async (id: string) => id,
     peek: async () => null,
     analyze: () => {
       asked++;
@@ -274,8 +275,44 @@ describe('heat of each layout', () => {
     expect(visit.result.current.heats).toBe(shown.heats);
   });
 
+  it('is worked out again with the score once the text is another by the same name', async () => {
+    vi.resetModules();
+    const { useSummaries } = await import('./use-summaries.js');
+    const { AnalysisClientProvider } = await import('./client-context.js');
+    const c = client();
+    let contents = 'one';
+    c.client.corpusKey = async (id) => (id === 'custom:mine' ? `${id}@${contents}` : id);
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <AnalysisClientProvider client={c.client}>{children}</AnalysisClientProvider>
+    );
+    // Mixed in, a text saved over makes another mix.
+    const settings = { ...OPTS, corpus2: 'custom:mine', share: 30 };
+    const visit = () => renderHook(() => useSummaries(ENTRIES, settings, CONTEXT), { wrapper });
+
+    const first = visit();
+    await waitFor(() => expect(c.asked()).toBe(1));
+    c.answer(reportWithHeat(10, 1.5));
+    await waitFor(() => expect(first.result.current.heats.has('qwerty')).toBe(true));
+    const heat = first.result.current.heats.get('qwerty');
+    first.unmount();
+
+    // On the same contents nothing is asked again.
+    const same = visit();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(c.asked()).toBe(1);
+    same.unmount();
+
+    contents = 'two';
+    const after = visit();
+    await waitFor(() => expect(c.asked()).toBe(2));
+    c.answer(reportWithHeat(20, 2.5));
+    await waitFor(() => expect(after.result.current.summaries.get('qwerty')?.effort).toBe(20));
+    expect(after.result.current.heats.get('qwerty')).not.toBe(heat);
+  });
+
   it('is null for a layout that could not be analyzed, so its card does not wait for one', async () => {
     const failing = {
+      corpusKey: async (id: string) => id,
       peek: async () => null,
       analyze: async () => {
         throw new Error('no such text');

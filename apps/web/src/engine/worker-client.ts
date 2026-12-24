@@ -91,6 +91,11 @@ export class WorkerClient implements AnalysisClient {
     return this.send({ type: 'registerCorpus', corpusId, doc });
   }
 
+  /** The engine knows each corpus by an id of its own, so the id is enough. */
+  async corpusKey(corpusId: string): Promise<string> {
+    return corpusId;
+  }
+
   peek(request: AnalyzeRequest): Promise<ReportDTO | null> {
     return this.send({ type: 'peek', request });
   }
