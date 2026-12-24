@@ -17,10 +17,10 @@ function job(name: string): string {
 describe('the end-to-end checks in CI', () => {
   const e2e = job('e2e');
 
-  it('run on the pull request Release Please keeps open, and on no other', () => {
+  it('run on each pull request into develop and on the one Release Please keeps open alone', () => {
     // Its branch is `release-please--branches--main…`; the GitHub App opens it, so its checks run.
     expect(e2e).toContain(
-      "if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-please--')",
+      "\n    if: github.event_name == 'pull_request' && (github.base_ref == 'develop' || startsWith(github.head_ref, 'release-please--'))\n",
     );
   });
 
