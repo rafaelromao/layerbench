@@ -638,9 +638,10 @@ button.lb-combo-apart:focus-visible {
 /*
  * Analyze, where the layout is edited: under the tabs, whose Board tab holds how a key is picked
  * (the Key hint) and the typed word, the Board card, which holds the board, the legend, the
- * selected key's numbers and the summary, and the inspector for the selected key. On a narrow
- * screen the inspector stacks under the Board card; from 1024px the Board card takes one column
- * and the inspector the other, and the numbers run under both.
+ * selected key's numbers and the summary, and the inspector for the selected key. From 1024px the
+ * Board card takes one column and the inspector the other, and the numbers run under both. On a
+ * narrower screen the inspector is in the Board card, between the board and the summary, and the
+ * key's numbers are in a popup (`SIDE_BY_SIDE` in `use-media-query.ts` is the same width).
  */
 .lb-edit-grid {
   display: flex;
@@ -660,8 +661,10 @@ button.lb-combo-apart:focus-visible {
 .lb-board-area {
   scroll-margin-top: 4rem;
 }
+/* On a phone the page is brought down to the editor of a key just selected, which is often taller than
+   the screen: its top, which names the key and closes it, stops under the header too. */
 .lb-edit-inspector {
-  order: 2;
+  scroll-margin-top: 4rem;
 }
 .lb-edit-panels {
   order: 7;
@@ -804,8 +807,9 @@ button.lb-combo-apart:focus-visible {
 }
 
 /*
- * A selected key's numbers, in their section above the summary: one small box per number, two to a
- * row on a phone; a box whose n-grams are open takes the whole row for them.
+ * A selected key's numbers, in their section above the summary or in their popup: one small box per
+ * number, two to a row where there is room; a box whose n-grams are open takes the whole row for
+ * them.
  */
 .lb-key-parts {
   display: grid;

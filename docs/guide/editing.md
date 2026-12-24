@@ -8,12 +8,12 @@ typed**, side by side. The board is under the tabs in a card of its own, with th
 **Summary**, and a **Legend** button at the right of its **Board** heading, which opens the list of
 numbered keys in a popup; **Combos** and **Special Behaviors** draw that card too, with the
 **Legend** button and the **Summary**, and the other tabs the **Summary** alone. The numbers sit under all of them. Tap or click a
-key to select it. The editor beside the board (under its card, on a phone) says what the key does
-and lets you change it; what the key adds to the numbers is in the board's card, above the
-**Summary**. Tap or click the
-board between the keys to put the selection away, cancel a swap or a [missing key](#missing-keys)
-tapped, or clear an outline; the end of a drag or a swipe does not, though a key dropped on another
-puts the selection away itself.
+key to select it. The editor beside the board (under it, above the **Summary**, on a phone) says
+what the key does and lets you change it; what the key adds to the numbers is in the board's card,
+above the **Summary**, or in a popup on a phone, opened by **Key metrics** in the editor. Tap or
+click the board between the keys to put the selection away, cancel a swap or a
+[missing key](#missing-keys) tapped, or clear an outline; the end of a drag or a swipe does not,
+though a key dropped on another puts the selection away itself.
 
 1. **Select a key** on the board.
 2. **Choose what it does** from the tiles: *Symbol*, *Layer*, *Modifier*, *Tap-hold* and so on.
@@ -65,7 +65,8 @@ again straight away, and the numbers say *updating…* meanwhile. A larger **Sam
 numbers, a smaller one quicker updates.
 
 The selected key's [own numbers](analyzing.md#a-keys-numbers) on the layer shown open in the
-board's card on the **Board** tab, right above the summary.
+board's card on the **Board** tab, right above the summary, or, on a phone, in a popup opened by
+**Key metrics**.
 
 ## Choosing what a key does
 
@@ -144,7 +145,7 @@ with no binding of its own takes along what it does on its layer, its layer's de
 
 Tapping **Swap with…** or **Copy to…** scrolls the page so that the whole board is in view, the keys,
 the layers under them and the note that says what is armed, ready for the tap on the other key. On a
-phone, where the editor opens under the board's card, or at a desk, with the page scrolled down to the
+phone, where the editor opens under the board, or at a desk, with the page scrolled down to the
 numbers, that is a scroll by as little as it takes, and none when the board is already all there;
 a board taller than the screen is shown from its top. Every other button or card that waits for a
 tap on the board does the same: **Pick again on the board**, **New combo**, a missing key tapped, a
@@ -555,11 +556,13 @@ keeps the page where it is, at either end too:
 
 ## On a phone
 
-Everything works by tapping. Selecting a key opens the editor under the board's card, past its
-key numbers and **Summary**, and the page scrolls down to it; fold the **Summary** to
-bring it closer. The board scrolls away with the page as you work through the editor, leaving it the
-screen; scroll back up for the next key. A move brings the board back by itself, with nothing left selected. Tiles
-and chips are sized for a finger.
+Everything works by tapping. Selecting a key opens its editor right under the board, above the
+**Summary**, and the page scrolls down to it. **Key metrics**, beside **Send to layer…**, opens
+[the key's numbers](analyzing.md#a-keys-numbers) in a popup; a pair or trigram tapped there closes it
+and is outlined on the board. A tablet held upright has the same page. The board scrolls away with
+the page as you work through the editor, leaving it the screen; scroll back up for the next key. A
+move brings the board back by itself, with nothing left selected. Tiles and chips are sized for a
+finger.
 
 To drag a key, rest your finger on it for a moment first. A [missing key](#missing-keys) is
 dragged straight away, or tapped and then the key tapped.

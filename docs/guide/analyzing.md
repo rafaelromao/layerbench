@@ -404,7 +404,8 @@ text. A link still opens exactly what it names, and a new visit starts from its 
 ## A key's numbers
 
 Select a key and a section of its own opens right above the **Summary**, **Its numbers on** the
-layer shown: what the key adds to the analysis there:
+layer shown: what the key adds to the analysis there. On a phone, or a tablet held upright, it is a
+popup instead, which **Key metrics** in the key's editor opens. Either has:
 
 - its share of the presses, the one its tooltip on the board gives (see [Heat](#heat)), and how many
   were made to reach a layer;
@@ -414,7 +415,7 @@ layer shown: what the key adds to the analysis there:
   moved to press it, so the parts of every key add up to the number. The headline numbers come
   first; **Every number** shows the rest. Balances, ratios and word lists have no part per key;
 - tap a number to list the pairs and trigrams it counts with the key in them, and tap one of those
-  to outline it on the board;
+  to outline it on the board, which closes the popup;
 - for a key that reaches a layer, what it was **pressed for**: the keys pressed right after it,
   each with its share, and on the board of the layer it reaches.
 

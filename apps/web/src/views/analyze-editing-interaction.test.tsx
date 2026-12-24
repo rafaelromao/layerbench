@@ -589,7 +589,7 @@ describe('Edit', () => {
 
   it('leaves the page where it is when Undo or Redo bring a selection back', async () => {
     // A phone: selecting a key brings its editor, under the board, into view. A tap on Undo or
-    // Redo in the Summary is no wish to be taken down to the editor.
+    // Redo in the Summary is no wish to be taken to the editor.
     setPointerKind('touch');
     setViewportWidth(390);
     const user = userEvent.setup();

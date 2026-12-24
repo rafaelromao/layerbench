@@ -41,13 +41,15 @@ import { describeKeys } from '../../components/format.js';
 import { HeatSelect } from '../../components/HeatSelect.js';
 import { HelpLink } from '../../components/HelpLink.js';
 import { comboPlace, type KeyboardHandle, typingCombos } from '../../components/Keyboard.js';
-import { type KeyItemSelection, KeyStats } from '../../components/KeyStats.js';
+import { KeyStats, type KeyStatsProps } from '../../components/KeyStats.js';
+import { KeyStatsButton } from '../../components/KeyStatsDialog.js';
 import { LanguageChips } from '../../components/LanguageChips.js';
 import { LegendButton } from '../../components/LegendDialog.js';
 import { MetricCard, SummaryStrip } from '../../components/Metrics.js';
 import { NameDialog, type TakenLayout } from '../../components/NameDialog.js';
 import { PairBreakdown } from '../../components/PairBreakdown.js';
 import { Tabs, tabId, tabPanelId } from '../../components/Tabs.js';
+import { SIDE_BY_SIDE, useMediaQuery } from '../../components/use-media-query.js';
 import { freeCopyName, type SaveOptions } from '../../custom/save-new.js';
 import type { useAnalysisClient } from '../../engine/client-context.js';
 import { expandPositions, heatMap, layerShare } from '../../engine/heat.js';
@@ -79,6 +81,7 @@ import { libraryLayoutNamed } from '../../proposals/target.js';
 import { useProposalUrl } from '../../proposals/use-proposal.js';
 import { freezeLink } from '../../sharing/link-choice.js';
 import { useCarried } from '../../state/selection.js';
+import { useSession } from '../../state/session.js';
 import { toast } from '../../state/toasts.js';
 import { saveDestination } from '../../storage/composite.js';
 import { useCollection, useStorage } from '../../storage/use-storage.js';
@@ -160,9 +163,9 @@ export interface WorkbenchProps {
 
 /**
  * Analyze, with the layout open for editing: the board, the selected key's editor, its numbers
- * above the summary, the panels, and every number of the analysis, which follows each edit. A swap
- * shows an estimate at once, re-scored from the tables already typed, until the layout as edited is
- * typed afresh.
+ * above the summary (in a popup on a phone), the panels, and every number of the analysis, which
+ * follows each edit. A swap shows an estimate at once, re-scored from the tables already typed,
+ * until the layout as edited is typed afresh.
  */
 export function Workbench({
   session,
@@ -383,7 +386,7 @@ export function Workbench({
   // On a phone the tabs and the board fill the screen, so the editor of a key just selected opens
   // below it: bring it into view, as little as it takes. Undo and Redo bring the selection of a
   // snapshot back with its layout, and leave the page where it is: a tap on one in the Summary
-  // is no wish to be taken down to the editor.
+  // is no wish to be taken to the editor.
   const restoresSeen = useRef(state.restores);
   useEffect(() => {
     const restored = restoresSeen.current !== state.restores;
@@ -1172,26 +1175,26 @@ export function Workbench({
   const selectedPos =
     state.selected !== null ? (state.compiled.keyIndex.get(state.selected) ?? null) : null;
   const keyStats = useKeyStats(shown, selectedPos, state.layer);
-  const keyStatsView =
-    shown && state.selected !== null ? (
-      <KeyStats
-        compiled={state.compiled}
-        typed={typedCompiled}
-        report={shown}
-        keyId={state.selected}
-        layer={state.layer}
-        stats={keyStats.stats}
-        updating={keyStats.updating || provisional || stale}
-        onSelectItem={({ ruleId, item }: KeyItemSelection) => {
-          outlineItem(item);
-          // A pair ending on a layer key opens what that key was pressed for, as a card's does.
-          if (item.then?.length) {
-            const label = shown.results.find((r) => r.id === ruleId)?.label ?? ruleId;
-            setPressedFor({ rule: label, item });
-          }
-        }}
-      />
-    ) : null;
+  const keyStatsOf: KeyStatsProps | null =
+    shown && state.selected !== null
+      ? {
+          compiled: state.compiled,
+          typed: typedCompiled,
+          report: shown,
+          keyId: state.selected,
+          layer: state.layer,
+          stats: keyStats.stats,
+          updating: keyStats.updating || provisional || stale,
+          onSelectItem: ({ ruleId, item }) => {
+            outlineItem(item);
+            // A pair ending on a layer key opens what that key was pressed for, as a card's does.
+            if (item.then?.length) {
+              const label = shown.results.find((r) => r.id === ruleId)?.label ?? ruleId;
+              setPressedFor({ rule: label, item });
+            }
+          },
+        }
+      : null;
 
   // ------------------------------------------------------------------ the rest of the editor
 
@@ -1374,10 +1377,74 @@ export function Workbench({
     revealBoard();
   };
 
+  /** A phone, or a tablet held upright: one column, with no room for the editor beside the board. */
+  const stacked = !useMediaQuery(SIDE_BY_SIDE);
   const onBoard = state.panel === 'board';
   // Combos draws the board under its strip of combos, to pick a combo's keys on. Special Behaviors
   // draws it under its own, to show the key or combo picked.
   const showBoard = onBoard || state.panel === 'combos' || state.panel === 'behaviors';
+  /**
+   * The editor of the key, the keys or the combo selected: beside the board's card at a desk, and in
+   * the card on a phone, between the board and the Summary. Its slot is hidden while it is empty. It
+   * is drawn afresh when the window crosses from one to the other, as a tablet turned on its side
+   * does: the selection and every edit made stay, and a field still being typed in starts over.
+   */
+  const editor = (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape anywhere in the inspector closes it, the way it would a dialog; the controls inside handle everything else.
+    <div
+      className="lb-edit-inspector min-w-0 empty:hidden"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented || cancelWaiting(e)) return;
+        if (state.combo !== null) {
+          e.preventDefault();
+          send({ type: 'selectCombo', combo: null });
+          return;
+        }
+        if (state.selected === null) return;
+        e.preventDefault();
+        const keyId = state.selected;
+        send({ type: 'deselect' });
+        focusKey(keyId);
+      }}
+    >
+      {state.combo !== null ? (
+        // Remounts per combo, so a half-typed field never follows the editor to another one.
+        <ComboInspector
+          key={state.combo}
+          state={state}
+          send={send}
+          combo={state.combo}
+          revealBoard={revealBoard}
+        />
+      ) : (
+        <KeyInspector
+          state={state}
+          send={send}
+          focusKey={focusKey}
+          revealBoard={revealBoard}
+          metrics={
+            stacked &&
+            onBoard &&
+            keyStatsOf && (
+              <KeyStatsButton
+                {...keyStatsOf}
+                onSelectItem={(selection) => {
+                  // The popup has closed on the board for its outline: nothing may stand in its way,
+                  // not a word being played, whose keys are drawn in its place, nor the board folded
+                  // or scrolled past.
+                  setPlay(null);
+                  const { collapsedGroups, toggleGroup } = useSession.getState();
+                  if (collapsedGroups.includes('analyze.board')) toggleGroup('analyze.board');
+                  keyStatsOf.onSelectItem?.(selection);
+                  revealBoard();
+                }}
+              />
+            )
+          }
+        />
+      )}
+    </div>
+  );
   const editorPanel = (
     <div
       role="tabpanel"
@@ -1771,10 +1838,10 @@ export function Workbench({
 
       {showBoard && (
         <div className="min-w-0">
-          {/* The board's card first, with the board, the legend, the selected key's numbers and the
-          summary in it; then the selected key's editor, under the card on a phone (the page is
-          brought down to it) and beside it at a desk. The board scrolls with the page at every
-          width. */}
+          {/* At a desk, the board's card, with the board, the legend, the selected key's numbers and
+          the summary in it, and the selected key's editor beside it. On a phone the editor is in the
+          card, between the board and the summary (the page is brought down to it), and the key's
+          numbers are in a popup. The board scrolls with the page at every width. */}
           <div className={`lb-edit-grid ${state.selected ? 'lb-editing' : ''}`}>
             <div className="lb-edit-main">
               {showBoard && (
@@ -1968,7 +2035,7 @@ export function Workbench({
                     </Collapsible>
 
                     {/* The selected key's numbers, right above the layout's: what the key adds to them. */}
-                    {onBoard && keyStatsView && (
+                    {!stacked && onBoard && keyStatsOf && (
                       // Escape in the key's numbers does what it does in the editor itself.
                       <section
                         className="lb-edit-keynumbers card bg-base-100 border border-base-300 min-w-0"
@@ -1982,9 +2049,13 @@ export function Workbench({
                           focusKey(keyId);
                         }}
                       >
-                        <div className="card-body gap-2 p-3 sm:p-4 min-w-0">{keyStatsView}</div>
+                        <div className="card-body gap-2 p-3 sm:p-4 min-w-0">
+                          <KeyStats {...keyStatsOf} />
+                        </div>
                       </section>
                     )}
+
+                    {stacked && editor}
 
                     {summary}
                   </div>
@@ -1992,48 +2063,7 @@ export function Workbench({
               )}
             </div>
 
-            <div className="lb-edit-side">
-              {showBoard && (
-                <>
-                  {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape anywhere in the inspector
-              closes it, the way it would a dialog; the controls inside handle everything else. */}
-                  <div
-                    className="lb-edit-inspector min-w-0 empty:hidden"
-                    onKeyDown={(e) => {
-                      if (e.key !== 'Escape' || e.defaultPrevented || cancelWaiting(e)) return;
-                      if (state.combo !== null) {
-                        e.preventDefault();
-                        send({ type: 'selectCombo', combo: null });
-                        return;
-                      }
-                      if (state.selected === null) return;
-                      e.preventDefault();
-                      const keyId = state.selected;
-                      send({ type: 'deselect' });
-                      focusKey(keyId);
-                    }}
-                  >
-                    {state.combo !== null ? (
-                      // Remounts per combo, so a half-typed field never follows the editor to another one.
-                      <ComboInspector
-                        key={state.combo}
-                        state={state}
-                        send={send}
-                        combo={state.combo}
-                        revealBoard={revealBoard}
-                      />
-                    ) : (
-                      <KeyInspector
-                        state={state}
-                        send={send}
-                        focusKey={focusKey}
-                        revealBoard={revealBoard}
-                      />
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
+            {!stacked && <div className="lb-edit-side">{editor}</div>}
           </div>
         </div>
       )}
