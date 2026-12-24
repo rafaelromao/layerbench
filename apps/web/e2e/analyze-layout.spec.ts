@@ -767,40 +767,43 @@ test.describe('on a phone', () => {
     await expect(partner).toBeInViewport();
   });
 
-  test('Undo and Redo leave the page where it is, though Undo brings a selection back', async ({
+  test('Undo and Redo open no editor, and stay under the finger that taps them', async ({
     page,
   }) => {
     await openEdit(page);
     const editing = page.getByRole('group', { name: /^Edit / });
-    await page.getByRole('button', { name: /^Key LHI:/ }).tap();
-    await page
-      .getByRole('group', { name: 'Edit LHI' })
-      .getByRole('button', { name: 'Swap with…' })
-      .tap();
-    await page.getByRole('button', { name: /^Key LHM:/ }).tap();
-    await expect(editing).toHaveCount(0);
+    // Two moves, so that Undo can be tapped twice in the same place.
+    for (const [from, to] of [
+      ['LHI', 'LHM'],
+      ['LTI', 'LTM'],
+    ]) {
+      await page.getByRole('button', { name: new RegExp(`^Key ${from}:`) }).tap();
+      await page
+        .getByRole('group', { name: `Edit ${from}` })
+        .getByRole('button', { name: 'Swap with…' })
+        .tap();
+      await page.getByRole('button', { name: new RegExp(`^Key ${to}:`) }).tap();
+      await expect(editing).toHaveCount(0);
+    }
 
-    // The buttons are in the Summary. Restoring a selection can change the height of the card,
-    // but must not request a scroll to the inspector.
-    await page.evaluate(() => {
-      const scrollIntoView = Element.prototype.scrollIntoView;
-      Element.prototype.scrollIntoView = function (options) {
-        if (this.matches('.lb-edit-inspector')) {
-          document.documentElement.dataset.inspectorScroll = 'yes';
-        }
-        scrollIntoView.call(this, options);
-      };
-    });
-    for (const [name, selected] of [
-      ['Undo', 1],
-      ['Redo', 0],
-    ] as const) {
-      await page.getByRole('button', { name }).tap();
-      await expect(editing).toHaveCount(selected);
-      expect(
-        await page.evaluate(() => document.documentElement.dataset.inspectorScroll),
-        name,
-      ).toBeUndefined();
+    // The place is measured once, and tapped there again: what is under the finger is the button.
+    const undo = page.getByRole('button', { name: 'Undo' });
+    const redo = page.getByRole('button', { name: 'Redo' });
+    await undo.scrollIntoViewIfNeeded();
+    for (const button of [undo, redo]) {
+      const box = await button.boundingBox();
+      expect(box).not.toBeNull();
+      if (!box) return;
+      const scrolled = await page.evaluate(() => window.scrollY);
+      for (const left of [1, 0]) {
+        await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+        if (left) await expect(button).toBeEnabled();
+        else await expect(button).toBeDisabled();
+        await expect(editing).toHaveCount(0);
+        const now = await button.boundingBox();
+        expect(Math.abs((now?.y ?? 0) - box.y)).toBeLessThanOrEqual(1);
+        expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+      }
     }
   });
 

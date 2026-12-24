@@ -385,9 +385,8 @@ export function Workbench({
   ]);
 
   // On a phone the tabs and the board fill the screen, so the editor of a key just selected opens
-  // below it: bring it into view, as little as it takes. Undo and Redo bring the selection of a
-  // snapshot back with its layout, and leave the page where it is: a tap on one in the Summary
-  // is no wish to be taken to the editor.
+  // below it: bring it into view, as little as it takes. Undo and Redo leave the page where it is,
+  // though one that takes away the first of several keys selected leaves the next in its place.
   const restoresSeen = useRef(state.restores);
   useEffect(() => {
     const restored = restoresSeen.current !== state.restores;
