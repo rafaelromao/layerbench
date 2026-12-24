@@ -12,7 +12,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { rulerHelp } from '../guide/help.js';
 import { qwertyAsWritten } from '../test/qwerty.js';
 import { MetricCard } from './MetricCard.js';
-import { SummaryStrip } from './Metrics.js';
+import { SummaryStrip } from './SummaryStrip.js';
 
 const KEYS = 'L1 (Repeat) → L0 (space / Numb) · same finger, LT';
 
