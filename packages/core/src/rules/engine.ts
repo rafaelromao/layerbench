@@ -3,7 +3,7 @@ import { fingerHand } from '../geometry/types.js';
 import type { CompiledLayout } from '../layout/compile.js';
 import { layerTapsByKey } from '../presses/layer-taps.js';
 import type { Ngrams, PressLog, Shape, Universe } from '../presses/press-log.js';
-import type { SimulationTables } from '../tables/tables.js';
+import type { SimulationTables, WordTrace } from '../tables/tables.js';
 import {
   type Attrs,
   adjacentFingerPair,
@@ -13,7 +13,7 @@ import {
 } from './attrs.js';
 import { classifyBand } from './bands.js';
 import { chordEffort, chordShares, defaultEffort, keyEffort } from './effort.js';
-import { FingerWork } from './finger-work.js';
+import { FingerWork, hasFingerWork } from './finger-work.js';
 import {
   compilePredicate,
   type Ngram,
@@ -626,11 +626,11 @@ function evalRun(rule: Rule, ctx: Ctx): RuleResult {
 /** What one word costs typed from rest. */
 function wordWork(
   work: FingerWork,
-  presses: readonly number[],
+  { keys: presses, holds }: WordTrace,
   ctx: Ctx,
   spreads: readonly { spec: SpreadSpec; match: (pair: Ngram) => boolean }[],
 ): number {
-  const typed = { presses, attrs: ctx.attrs };
+  const typed = { presses, holds, attrs: ctx.attrs };
   let cost = 0;
   presses.forEach((id, at) => {
     const a = ctx.attrs[id];
@@ -650,7 +650,7 @@ function evalWord(rule: Rule, ctx: Ctx): RuleResult {
   const minCount = rule.min_count ?? 2;
   const table = rule.params?.effort ?? {};
   const fallback = defaultEffort(ctx.compiled);
-  const work = rule.params?.finger_speed
+  const work = hasFingerWork(rule.params)
     ? new FingerWork(ctx.compiled, ctx.sim.travel.rest, ctx.globals, rule.params)
     : null;
   const spreads = (rule.params?.spreads ?? []).map((spec) => ({
@@ -680,7 +680,7 @@ function evalWord(rule: Rule, ctx: Ctx): RuleResult {
       if (!work)
         effort += chordEffort(a.members.map((m) => keyEffort(ctx.compiled, m, table, fallback)));
     }
-    if (work) effort = wordWork(work, t.keys, ctx, spreads);
+    if (work) effort = wordWork(work, t, ctx, spreads);
     // Extra presses (layer taps and the like) count as effort too: finger work has them already.
     const perChar = (effort + (work ? 0 : t.presses - len)) / len;
     scored.push({ word: w, count: t.count, effort, perChar, keys, layers });

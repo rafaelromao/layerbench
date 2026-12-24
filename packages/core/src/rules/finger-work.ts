@@ -51,6 +51,11 @@ export interface Typed {
   holds?: PressStream['holds'];
 }
 
+/** Whether a rule's `params` are of the work of the fingers, and not of a cost for each key. */
+export function hasFingerWork(params: Rule['params']): boolean {
+  return [params?.finger_speed, params?.press_depth, params?.spreads].some((p) => p !== undefined);
+}
+
 export class FingerWork {
   private readonly slowness = new Map<Finger, number>();
   private readonly speeds: Partial<Record<FingerName, number>>;

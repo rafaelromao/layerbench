@@ -162,6 +162,29 @@ describe('layers', () => {
   });
 });
 
+describe('hard words', () => {
+  it('are each typed from rest, by the Effort of the set, a hold kept until it lets go', () => {
+    const layout = board(
+      { LBI: { kind: 'mo', layer: 'sym' }, LTI: 't' },
+      { sym: { RHI: 'h', RHM: 'i', RHR: 'l' } },
+    );
+    const words = (text: string, params?: Rule['params']) => {
+      const set = structuredClone(layoutsDoc());
+      const rule = set.rules.find((r) => r.id === 'hard_words') as Rule;
+      if (params) rule.params = params;
+      const report = analyze(layout, normalizeText(text, OPTS), { caseMode: 'fold', ruleSet: set });
+      return report.results.find((r) => r.id === 'hard_words')?.items ?? [];
+    };
+    // A word costs what it costs alone: the space before it, and the word before that, are nothing.
+    const [word] = words('hilhilt hilhilt');
+    expect(word.label).toBe('hilhilt');
+    expect(word.distance).toBeCloseTo(cost(layout, 'hilhilt'), 9);
+    // Any of its parameters makes it finger work: seven presses and the hold, at half a key each.
+    const [bare] = words('hilhilt hilhilt', { press_depth: 0.5 });
+    expect(bare.distance).toBeCloseTo(8 * 0.5 + 1 + 2, 9);
+  });
+});
+
 describe('fingers pulled apart', () => {
   const spread = (a: string, b: string) =>
     cost(PLAIN, a + b) - cost(PLAIN, a) - (cost(PLAIN, `j${b}`) - cost(PLAIN, 'j'));
@@ -203,7 +226,7 @@ describe('a character the layout cannot type', () => {
 
 describe('the number', () => {
   it('is per hundred characters typed, whatever Space is set to', () => {
-    const layout = bundledLayout('colemak-dh') as Layout;
+    const layout = bundledLayout('qwerty') as Layout;
     const doc = layoutsDoc();
     const values = (['no_space', 'with_space'] as const).map(
       (universe) =>
@@ -214,7 +237,7 @@ describe('the number', () => {
   });
 
   it('favours no hand: a layout and its mirror image score the same', () => {
-    const base = bundledLayout('graphite') as Layout;
+    const base = bundledLayout('qwerty') as Layout;
     const other = (id: string) => (id[0] === 'L' ? `R${id.slice(1)}` : `L${id.slice(1)}`);
     const flip = (b: Record<string, Binding>) =>
       Object.fromEntries(Object.entries(b).map(([id, v]) => [other(id), v]));
@@ -287,6 +310,22 @@ describe('a rule set’s document', () => {
     const { refs, edited } = citeRule(effortIn(mine), mine);
     expect(refs).toEqual(ruleReferences('effort', 'cyanophage'));
     expect(edited).toBe(true);
+  });
+
+  it('is cited as key costs still, whatever they are changed to', () => {
+    const set = structuredClone(cyanophage());
+    for (const id of ['effort', 'hard_words']) {
+      const rule = set.rules.find((r) => r.id === id) as Rule;
+      rule.params = { effort: { L0: 2 } };
+      expect(citeRule(rule, set), id).toEqual({
+        refs: ruleReferences(id, 'cyanophage'),
+        edited: true,
+      });
+    }
+    // Finger work with a part changed is finger work.
+    const doc = structuredClone(layoutsDoc());
+    effortIn(doc).params = { press_depth: 0.1 };
+    expect(citeRule(effortIn(doc), doc)).toEqual({ refs: ruleReferences('effort'), edited: true });
   });
 
   it('carries the finger speeds, the depth and the spreads, which can be changed there', () => {

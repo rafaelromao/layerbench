@@ -13,6 +13,7 @@
  * preset adopts it. How LayerBench uses each source is in the glossary's "Implementation and
  * attribution".
  */
+import { hasFingerWork } from './finger-work.js';
 import { getPreset, PRESET_IDS, type PresetId } from './presets.js';
 import { DEFAULT_GLOBALS, type Globals, type Rule, type RuleSet } from './types.js';
 
@@ -464,7 +465,7 @@ const names = (rule: Rule, name: string): boolean =>
 
 /** Whether a rule reads how far fingers move: the Layouts Doc set's Effort and Hard words. */
 const readsFingerWork = (r: Rule): boolean =>
-  r.travel_mode === 'returning' || r.params?.finger_speed !== undefined;
+  r.travel_mode === 'returning' || hasFingerWork(r.params);
 
 /**
  * The rules each global changes the count of. A ratio counts what the rules it divides count, and
@@ -647,13 +648,15 @@ export function citeRule(rule: Rule, ruleSet: RuleSet): RuleCitation {
       edited: canonical(rule.bands ?? null) !== canonical(own?.bands ?? null),
     };
   }
-  // The catalog's sources are of its own measure. A rule read from something else, as a cost for each
-  // key is not the work of the fingers, has those of the preset that defines it so.
-  const counts = counting(rule);
-  const measured = presets.find(
-    ([, { rules }]) =>
-      rules.get(rule.id)?.counts === counts &&
-      rule.source !== presetsByRule().get('layouts_doc')?.rules.get(rule.id)?.rule.source,
-  );
-  return { refs: ruleReferences(rule.id, measured?.[0]), edited: true };
+  // The catalog's sources are of what it measures, the work of the fingers for an Effort: one still a
+  // cost for each key, whatever the costs, has those of the preset that measures it so.
+  const catalog = presetsByRule().get('layouts_doc')?.rules.get(rule.id)?.rule;
+  if (catalog && readsFingerWork(catalog) && !readsFingerWork(rule)) {
+    const keyCosts = presets.find(([, { rules }]) => {
+      const own = rules.get(rule.id)?.rule;
+      return own !== undefined && !readsFingerWork(own) && own.source === rule.source;
+    });
+    return { refs: ruleReferences(rule.id, keyCosts?.[0]), edited: true };
+  }
+  return { refs: ruleReferences(rule.id), edited: true };
 }

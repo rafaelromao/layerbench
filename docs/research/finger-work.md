@@ -13,8 +13,9 @@ One number that ranks layouts by the work of typing a text. It has to:
   (§4.6), and gives no cost to a key;
 - count layers, tapped or held, thumbs, scissors and stretches;
 - say more than SFB, which the page shows beside it;
-- favour no layout. Every part and constant is a source's, or a rule LayerBench has already, and none
-  was chosen by how a layout comes out.
+- favour no layout. Every part and constant of the number is a source's, or LayerBench's reading named
+  as such below, and nothing in it names a layout or a letter. Only the two ends of its ruler are set
+  on where layouts fall ([Bands](#bands)).
 
 ## What it counts
 

@@ -16,7 +16,7 @@ measured with the engine; the data is in [code-groups.json](code-groups.json).
 - **Distance.** Jensen-Shannon divergence (**JSD**, in bits) between two symbol profiles: 0 for the
   same, 1 for nothing in common.
 - **Effect on a layout.** The Effort of the 35 bundled layouts on each text, by cyanophage's cost for
-  each key, as the cyanophage-like rules have it: 100,000 symbols, no space, letters, numbers and
+  each key, over the characters a layout types: 100,000 symbols, no space, letters, numbers and
   symbols counted. **ρ** is the Spearman correlation of two texts' Effort rankings of the layouts,
   with capitals kept (Shift pressed, as the corpora are meant to be read) and, in the last column of
   each table, folded to lower case (the analysis's default).
@@ -174,5 +174,5 @@ pnpm corpora:research         # writes docs/research/code-groups.json
 ```
 
 `pnpm corpora:research` measures the three corpora (`packages/corpora/raw/*.txt`), English news and
-each group and language, with `BUNDLED_LAYOUTS` and the cyanophage-like Effort, so a change to the
+each group and language, with `BUNDLED_LAYOUTS` and the Effort of key costs, so a change to the
 layouts changes every ρ in the tables.

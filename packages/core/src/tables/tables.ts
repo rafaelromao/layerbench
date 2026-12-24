@@ -8,6 +8,8 @@ export interface WordTrace {
   presses: number;
   /** Press ids of one occurrence (first seen). */
   keys: number[];
+  /** As `PressStream.holds`, by place in `keys`, of the holds the word made. None where it made none. */
+  holds?: PressStream['holds'];
 }
 
 export interface RunStats {

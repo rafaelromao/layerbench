@@ -60,8 +60,8 @@ the Layouts Doc rules, fold, letters, 100,000 symbols and no space, on each of t
   given in. One finger pressing an Accents key next to the letter before or after it. Next to a
   single key a chord counts as sharing a finger with it if any key of the chord does.
   - *mix*: the mean over the six texts, the same for every layout.
-- **Headline.** Effort, by those key costs, and SFB, as the Library shows them for a layout: the mean
-  over the six texts, and on English, the Library's default text.
+- **Headline.** Effort, by those key costs, and SFB, by the Layouts Doc rules: the mean over the six
+  texts, and on English, the Library's default text.
 
 Accents' keys press next to the letters of the layout under it, so its SFBs depend on the layout and
 are measured per layout.
@@ -185,7 +185,7 @@ Notes on the summary:
 
 - **One orientation** means every layout gets the grid as drawn. **By vowel hand** mirrors the grid on
   the layouts that type their vowels with the left hand (see Mirroring).
-- **ΔEffort** and **ΔSFB** are the Library's headline numbers, the mean over the six texts, against
+- **ΔEffort** and **ΔSFB** are the two headline numbers, the mean over the six texts, against
   U\*. Effort differs by the same amount on every layout, as it depends only on the keys of Accents.
 - **English Effort** is 0.5 lower with A and C: their `qu` sits on a home key, U\*'s on a top-row key.
   Against the same letters without Accents, U\* and U lower English Effort by 0.3 and A and C by 0.8,

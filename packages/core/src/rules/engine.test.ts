@@ -300,8 +300,8 @@ describe('rules engine', () => {
         );
       }
     }
-    // SFB, on his ramp, and his scissors, which count other pairs than the Doc's, have rulers of
-    // the set's own: every other rule's is the Doc set's.
+    // SFB, on his ramp, his scissors, which count other pairs than the Doc's, and his Effort have
+    // rulers of the set's own: every other rule's is the Doc set's.
     expect(Object.keys(CYANOPHAGE_BANDS).sort()).toEqual(['effort', 'fsb', 'sfb']);
     for (const rule of cyanophage().rules) {
       if (rule.id in CYANOPHAGE_BANDS) {

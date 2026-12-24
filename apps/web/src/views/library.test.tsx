@@ -455,7 +455,7 @@ describe('Ranking layouts', () => {
   }, 90_000);
 
   it('badges Effort and SFB on a card by their bands, as Analyze does', async () => {
-    const { client } = scoringOnly([1000, 75]);
+    const { client } = scoringOnly([1000, 71]);
     // A sample of its own, so no score is known already.
     renderRoute('/library?sample=10002', { client, storage: freshStorage() });
 
@@ -467,13 +467,13 @@ describe('Ranking layouts', () => {
       box(card, metric).querySelector('.lb-band');
 
     const [best, worst] = cards();
-    // An Effort of 75 is the first step's last number, min up to 75, green; 1000 is past 110, max.
+    // An Effort of 71 is the first step's last number, min up to 71, green; 1000 is past 106, max.
     expect(badge(best, 'Effort')?.textContent).toBe('min');
     expect(badge(best, 'Effort')).toHaveClass('badge-success');
     expect(box(best, 'Effort')).toHaveClass('border-success/60');
-    // An SFB of 0.75% is mid low, amber; 10% is past the ruler's last bound, 3.425.
-    expect(badge(best, 'SFB')?.textContent).toBe('mid low');
-    expect(box(best, 'SFB')).toHaveClass('border-warning/60');
+    // An SFB of 0.71% is low, green too; 10% is past the ruler's last bound, 3.425.
+    expect(badge(best, 'SFB')?.textContent).toBe('low');
+    expect(box(best, 'SFB')).toHaveClass('border-success/60');
     expect(badge(worst, 'SFB')?.textContent).toBe('max');
     expect(box(worst, 'SFB')).toHaveClass('border-error/60');
     expect(badge(worst, 'Effort')?.textContent).toBe('max');

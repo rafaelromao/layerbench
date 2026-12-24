@@ -6,6 +6,7 @@ import {
   type FingerTravel,
   type HeldBefore,
   MAX_MOVE_GAP,
+  type PressStream,
   type RunStats,
   type SimulationStats,
   type SimulationTables,
@@ -98,6 +99,7 @@ export class Accumulator {
   private runLayerLen = 0;
   private curWord: string[] = [];
   private curWordKeys: number[] = [];
+  private curWordHolds: PressStream['holds'] = new Map();
   private curWordPresses = 0;
   private readonly events: KeyEvent[] = [];
   private readonly collectEvents: boolean;
@@ -209,6 +211,9 @@ export class Accumulator {
         this.lastFingerPosWord[f] = member;
       });
       if (ev.keyKind === 'space' || isSpace) continue;
+      const on = this.travel.stream.holds.get(this.travel.stream.presses.length - 1);
+      const own = on?.filter((h) => this.curWordKeys.includes(h.press));
+      if (own?.length) this.curWordHolds.set(this.curWordKeys.length, own);
       this.curWordKeys.push(id);
       this.curWordPresses++;
       // same-hand runs
@@ -296,11 +301,13 @@ export class Accumulator {
           count: 1,
           presses: this.curWordPresses,
           keys: this.curWordKeys.slice(),
+          ...(this.curWordHolds.size > 0 && { holds: this.curWordHolds }),
         });
       this.stats.words++;
     }
     this.curWord = [];
     this.curWordKeys = [];
+    this.curWordHolds = new Map();
     this.curWordPresses = 0;
     if (this.options.crossWord === 'reset' || hard) {
       this.presses.boundary('no_space');
