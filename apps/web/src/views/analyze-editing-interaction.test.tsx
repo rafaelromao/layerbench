@@ -155,7 +155,8 @@ describe('Edit', () => {
     await waitFor(() => expect(shownLayer()).toBe('Base'));
     expect(await screen.findByRole('button', { name: keyNamed('Key LHM: d') })).toBeInTheDocument();
     expect(key('Key LHI: f')).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Edit 2 keys' })).toBeInTheDocument();
+    // Back where they were, and still put away.
+    expect(screen.queryByRole('group', { name: 'Edit 2 keys' })).toBeNull();
   }, 90_000);
 
   it('adds a key to the ones picked when a finger rests on it, and clears them all at once', async () => {
