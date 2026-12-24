@@ -45,7 +45,8 @@ export type Opened =
     }
   | { ok: false; error: string };
 
-const same = (a: Layout, b: Layout) =>
+/** Whether two layouts would be stored alike. */
+export const same = (a: Layout, b: Layout) =>
   JSON.stringify(toCanonicalJson(a)) === JSON.stringify(toCanonicalJson(b));
 
 /** A layout stored here, read by the id it is stored by: a custom layout, or a variant. */

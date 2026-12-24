@@ -81,7 +81,8 @@ waits while a save is under way.
 The copy is the layout as the editor shows it now, so edits you have not saved go into it, and the
 dialog says so when there are some. The layout it was made from is left as it was last saved: a
 layout of yours opened again is without those edits. Once saved, the copy is one of your custom
-layouts, and **Analyze** opens it on its first layer, with nothing marked *unsaved*.
+layouts, and **Analyze** opens it on its first layer, with nothing marked *unsaved*. What you change
+before the copy opens goes with it too, still *unsaved*.
 
 Save as copy never overwrites. A name another custom layout has is refused in the dialog, capitals
 and spacing not making two names, and **Save copy** stays unavailable until you type another. If the
@@ -99,9 +100,10 @@ app, a community layout or one of yours.
 
 **New variant**, beside the picker in **Analyze** (a **＋** on a phone), asks what to call it,
 offering the layout's name with *variant* after it, numbered if that is taken, and keeps the layout
-as the editor shows it, unsaved edits included. The variant opens; the base stays as it was last
-saved. On a variant, **New variant** makes another of the same base. A layout a link brought here
-has to be saved before it can have variants.
+as the editor shows it, unsaved edits included. The variant opens, and the layout you were on is
+left as it was last saved, without those edits. What you change before the variant opens goes with it
+too, still *unsaved*. On a variant, **New variant** makes another of the same base. A layout a link
+brought here has to be saved before it can have variants.
 
 **Layout**, in **Analyze**, and both of **Compare**'s pickers list the variants of each layout after
 it, as *Looser (of Qwerty)*. A variant is edited like any layout, with **Undo**, **Cancel** and

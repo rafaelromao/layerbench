@@ -74,6 +74,73 @@ describe('New variant', () => {
     expect((await storage.list('layouts')).map((e) => e.id)).toEqual(['mine']);
   }, 60_000);
 
+  it.each([
+    ['a custom layout', 'custom:mine', 'Mine', 'Mine'],
+    ['a variant', 'variant:v', 'Looser', 'Looser (of Mine)'],
+  ])(
+    'takes the unsaved changes of %s with it, which opens again without them',
+    async (_what, ref, name, option) => {
+      const storage = freshStorage();
+      await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+      await seedVariant(storage, 'v', { base: 'custom:mine', name: 'Looser' });
+      const { user } = await analyze(ref, storage);
+      key('Key LHM: d').focus();
+      await user.keyboard('ç{Enter}');
+      await user.click(button('New variant'));
+      await user.click(screen.getByRole('button', { name: 'Create variant' }));
+
+      await toastShown(/^Saved Mine variant$/);
+      await waitFor(() => expect(nameField()).toHaveValue('Mine variant'));
+      expect(
+        await screen.findByRole('button', { name: keyNamed('Key LHM: ç') }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('unsaved')).toBeNull();
+
+      await user.selectOptions(within(bar()).getByRole('combobox', { name: 'Layout' }), option);
+      await waitFor(() => expect(nameField()).toHaveValue(name));
+      expect(
+        await screen.findByRole('button', { name: keyNamed('Key LHM: d') }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText('unsaved')).toBeNull();
+    },
+    60_000,
+  );
+
+  it('takes a change made while it is being stored too, still unsaved', async () => {
+    const storage = freshStorage();
+    // Signed in, storing one waits on the account, and the layout can be edited meanwhile.
+    let answer = () => {};
+    const account = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const put = storage.put.bind(storage);
+    storage.put = async (...args) => {
+      const written = await put(...args);
+      if (args[0] === 'variants') await account;
+      return written;
+    };
+    const { user } = await analyze('qwerty', storage);
+    key('Key LHM: d').focus();
+    await user.keyboard('ç{Enter}');
+    await user.click(button('New variant'));
+    await user.click(screen.getByRole('button', { name: 'Create variant' }));
+    key('Key LHI: f').focus();
+    await user.keyboard('ñ{Enter}');
+    await screen.findByRole('button', { name: keyNamed('Key LHI: ñ') });
+    answer();
+
+    await toastShown(/^Saved Qwerty variant$/);
+    await waitFor(() => expect(nameField()).toHaveValue('Qwerty variant'));
+    expect(await screen.findByRole('button', { name: keyNamed('Key LHI: ñ') })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: keyNamed('Key LHM: ç') })).toBeInTheDocument();
+    expect(screen.getByText('unsaved')).toBeInTheDocument();
+
+    await user.click(button('Save'));
+    await waitFor(() => expect(screen.queryByText('unsaved')).toBeNull());
+    const [{ id }] = await storage.list('variants');
+    expect(JSON.stringify((await storage.get('variants', id))?.doc)).toContain('ñ');
+  }, 60_000);
+
   it('makes one of a community layout', async () => {
     setCommunitySource(branchWith(communityDoc('breeze', 'Breeze')));
     const { user, storage } = await analyze('community:breeze');
