@@ -30,6 +30,7 @@ import {
   layoutSnapshot,
   openLayout,
   readCarried,
+  same,
 } from './open.js';
 
 /** A selection that needs to land with its draft, rather than against the old layout. */
@@ -177,8 +178,8 @@ export interface LayoutSession {
   duplicate(layout: Layout): Promise<DuplicateResult>;
   /**
    * Store `layout` as a new variant of this layout, or, where this is a variant, of its base, and
-   * open it in place of this one, which is left as it was last saved. A layout stored nowhere can
-   * have none.
+   * open it in place of this one, which is left as it was last saved. What is edited here before it
+   * opens goes with it, unsaved. A layout stored nowhere can have none.
    */
   newVariant(layout: Layout): Promise<NewVariantResult>;
   /**
@@ -486,9 +487,11 @@ export function createLayoutSession(
     base = result.base ?? (draft ? drafts.baseOf(ref) : null);
     attempted = null;
     // One stored here opened by its id gets the link that carries it whole, which opens anywhere.
-    const carried = startsUnsaved
-      ? { ref, tooLarge: false }
-      : (prepared?.carried ?? (await carriedLayout(ref, { layout: result.layout, storedId })));
+    const carried =
+      prepared?.carried ??
+      (startsUnsaved
+        ? { ref, tooLarge: false }
+        : await carriedLayout(ref, { layout: result.layout, storedId }));
     if (state.opening !== opening || disposed) return;
     clean = carried;
     opened = { layout: result.layout, startsUnsaved };
@@ -521,9 +524,16 @@ export function createLayoutSession(
   });
   void start(link.current());
 
-  /** A layout picked: written to the link as one, and opened. */
+  /**
+   * A layout picked: written to the link as one, and opened. `editsOf` gives what the editor has of
+   * it that is not stored, if anything: it then opens with that, unsaved. Resolves whether it was
+   * left unopened for an edit or a change of the address made meanwhile, and no other pick.
+   */
   let pick = 0;
-  const openRef = async (ref: string) => {
+  const openRef = async (
+    ref: string,
+    editsOf: (stored: Layout) => Layout | null = () => null,
+  ): Promise<boolean> => {
     const sequence = ++pick;
     if (link.openSaved && isStoredRef(ref)) {
       const opening = state.opening;
@@ -539,13 +549,25 @@ export function createLayoutSession(
       deferredPick = waiting;
       try {
         const result = await openLayout(ref, ports.storage());
-        if (!current()) return;
+        if (!current()) return sequence === pick;
         if (result.ok) {
-          const carried = await carriedLayout(ref, result);
-          if (!current()) return;
-          if (!link.openSaved(ref, carried)) return;
-          await start(ref, { result, carried });
-          return;
+          const edits = editsOf(result.layout);
+          const carried = await (edits ? layoutSnapshot(edits) : carriedLayout(ref, result));
+          if (!current()) return sequence === pick;
+          if (!link.openSaved(ref, carried)) return false;
+          if (edits) {
+            // As a draft of it this tab made, opened from its link.
+            drafts.remember(carried.ref, result.storedId, null, result.sha, result.base);
+            await start(carried.ref, { result: { ...result, layout: edits }, carried });
+            // Too long for the address, it is kept in this tab as any draft is: what is stored, which
+            // the address names by now, does not have the edits.
+            if (link.current() !== carried.ref) {
+              write(carried.ref, 'edit', undefined, carried.tooLarge, undefined, () =>
+                keepHere(edits, true),
+              );
+            }
+          } else await start(ref, { result, carried });
+          return false;
         }
       } finally {
         if (deferredPick === waiting) {
@@ -554,9 +576,10 @@ export function createLayoutSession(
         }
       }
     }
-    if (link.canOpen?.(ref) === false) return;
+    if (link.canOpen?.(ref) === false) return false;
     write(ref, 'open');
     await start(ref);
+    return false;
   };
 
   /**
@@ -570,18 +593,38 @@ export function createLayoutSession(
    * Make a layout stored apart from the one in hand, and open it by `refOf` its id, once every save
    * asked for before it is done. It is not opened over a layout the user has opened since, though
    * it is stored all the same.
+   *
+   * The one in hand can be edited until then, for seconds where storing waits on the account. Those
+   * edits go with the ones stored: the layout made opens with them, unsaved, and the one it was made
+   * from is left without any.
    */
   const apart = <R extends { ok: true; id: string } | { ok: false }>(
     make: () => Promise<R>,
     refOf: (id: string) => string,
   ): Promise<R> => {
+    const asked = { opening: state.opening, layout: editor?.layout };
+    /**
+     * What was edited since this was asked for, as edits of the layout made, as it is stored. None
+     * once nothing is unsaved: edits taken back here are no edits of that one.
+     */
+    const editsSince = (stored: Layout): Layout | null => {
+      const now = editor?.layout;
+      if (!now || !editor?.unsaved || !asked.layout || now === asked.layout) return null;
+      const name = now.name === asked.layout.name ? stored.name : now.name;
+      const edits = { ...now, id: stored.id, name };
+      return same(edits, stored) ? null : edits;
+    };
     const run = async (): Promise<R> => {
       const opening = state.opening;
       saving = true;
       publish();
       try {
         const made = await make();
-        if (made.ok && state.opening === opening) await openRef(refOf(made.id));
+        // An edit made while it is read back leaves it unopened: it is opened again, with that.
+        let again = made.ok;
+        while (made.ok && again && !disposed && state.opening === opening) {
+          again = await openRef(refOf(made.id), opening === asked.opening ? editsSince : undefined);
+        }
         return made;
       } finally {
         saving = false;
@@ -873,7 +916,9 @@ export function createLayoutSession(
       return result;
     },
 
-    open: openRef,
+    async open(ref) {
+      await openRef(ref);
+    },
 
     isCurrentOpening(opening) {
       return !disposed && state.status === 'open' && state.opening === opening;
