@@ -673,12 +673,12 @@ describe('Corpus', () => {
   });
 
   /** Build a text called My notes on the Corpus page, and save it. */
-  async function saveNotes(user: ReturnType<typeof userEvent.setup>) {
+  async function saveNotes(user: ReturnType<typeof userEvent.setup>, text = FOX) {
     await screen.findByText('Custom corpus');
     await user.clear(screen.getByLabelText('Corpus name'));
     await user.type(screen.getByLabelText('Corpus name'), 'My notes');
     await user.click(screen.getByLabelText('Corpus text'));
-    await user.paste(FOX);
+    await user.paste(text);
     await user.click(screen.getByRole('button', { name: 'Build corpus' }));
     await user.click(await screen.findByRole('button', { name: 'Save to library' }));
     await toastShown(/^Saved corpus my-notes$/);
@@ -712,30 +712,38 @@ describe('Corpus', () => {
   it('opens the text just saved, which the Library then ranks on, and again once saved over', async () => {
     const user = userEvent.setup();
     const { currentPath, currentSearch } = renderRoute('/corpus', { storage: freshStorage() });
+    const go = async (view: string) => {
+      const nav = screen.getByRole('navigation', { name: 'Main' });
+      await user.click(within(nav).getByRole('link', { name: view }));
+      await waitFor(() => expect(currentPath()).toBe(`/${view.toLowerCase()}`));
+    };
     /** The size its card gives the text on show, once it is read. */
     const size = async () => {
       const heading = await screen.findByRole('heading', { name: 'My notes' });
       const card = heading.closest('section') as HTMLElement;
       return (await within(card).findByText(/words · [\d,]+ symbols/)).textContent;
     };
+    const qwertyEffort = () =>
+      within(
+        screen.getByRole('heading', { name: 'Qwerty' }).closest('article') as HTMLElement,
+      ).getByText('Effort', { selector: 'dt' }).nextElementSibling?.textContent;
+
     await saveNotes(user);
     await waitFor(() => expect(currentSearch()).toContain('id=custom%3Amy-notes'));
     const first = await size();
-
-    // Saved over with a longer text, the same link shows the new one's figures.
-    await user.click(screen.getByLabelText('Corpus text'));
-    await user.paste(`${FOX} ${FOX}`);
-    await user.click(screen.getByRole('button', { name: 'Build corpus' }));
-    await waitFor(() => expect(screen.getByLabelText('Corpus text')).toHaveValue(''));
-    await user.click(screen.getByRole('button', { name: 'Save to library' }));
-    await waitFor(async () => expect(await size()).not.toBe(first));
-
-    const nav = screen.getByRole('navigation', { name: 'Main' });
-    await user.click(within(nav).getByRole('link', { name: 'Library' }));
-    await waitFor(() => expect(currentPath()).toBe('/library'));
+    await go('Library');
     expect(currentSearch()).toContain('corpus=custom%3Amy-notes');
-    expect(await rankingSays(/symbols of My notes/, 50_000)).toBeInTheDocument();
-  }, 90_000);
+    await rankingSays(/symbols of My notes/, 50_000);
+    const before = qwertyEffort();
+
+    // Saved over with another text, the same link shows the new one's figures, and the Library,
+    // which has ranked on it by that name, ranks again.
+    await go('Corpus');
+    await saveNotes(user, 'a zebra puzzles over pizza, quizzes and jazz. '.repeat(60));
+    await waitFor(async () => expect(await size()).not.toBe(first));
+    await go('Library');
+    await waitFor(() => expect(qwertyEffort()).not.toBe(before), { timeout: 50_000 });
+  }, 150_000);
 
   it('leaves nothing marked as not sent once a text saved signed in is in the account', async () => {
     const user = userEvent.setup();
