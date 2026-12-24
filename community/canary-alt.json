@@ -1,0 +1,152 @@
+{
+  "format": "layerbench/layout@1",
+  "id": "canary-alt",
+  "name": "Canary-alt",
+  "author": "Laziz",
+  "languages": [
+    "en"
+  ],
+  "hostLocale": "symbols",
+  "geometry": {
+    "preset": "3x5+2"
+  },
+  "keys": {
+    "space": "L1",
+    "shift": null
+  },
+  "layers": [
+    {
+      "id": "base",
+      "name": "Base",
+      "bindings": {
+        "L1": {
+          "kind": "kp",
+          "symbol": " "
+        },
+        "LTP": {
+          "kind": "kp",
+          "symbol": "w"
+        },
+        "LTR": {
+          "kind": "kp",
+          "symbol": "l"
+        },
+        "LTM": {
+          "kind": "kp",
+          "symbol": "m"
+        },
+        "LTI": {
+          "kind": "kp",
+          "symbol": "p"
+        },
+        "LTC": {
+          "kind": "kp",
+          "symbol": "b"
+        },
+        "LHP": {
+          "kind": "kp",
+          "symbol": "c"
+        },
+        "LHR": {
+          "kind": "kp",
+          "symbol": "r"
+        },
+        "LHM": {
+          "kind": "kp",
+          "symbol": "s"
+        },
+        "LHI": {
+          "kind": "kp",
+          "symbol": "t"
+        },
+        "LHC": {
+          "kind": "kp",
+          "symbol": "g"
+        },
+        "LBP": {
+          "kind": "kp",
+          "symbol": "q"
+        },
+        "LBR": {
+          "kind": "kp",
+          "symbol": "z"
+        },
+        "LBM": {
+          "kind": "kp",
+          "symbol": "v"
+        },
+        "LBI": {
+          "kind": "kp",
+          "symbol": "d"
+        },
+        "LBC": {
+          "kind": "kp",
+          "symbol": "k"
+        },
+        "RTC": {
+          "kind": "kp",
+          "symbol": "j"
+        },
+        "RTI": {
+          "kind": "kp",
+          "symbol": "f"
+        },
+        "RTM": {
+          "kind": "kp",
+          "symbol": "o"
+        },
+        "RTR": {
+          "kind": "kp",
+          "symbol": "u"
+        },
+        "RTP": {
+          "kind": "kp",
+          "symbol": ","
+        },
+        "RHC": {
+          "kind": "kp",
+          "symbol": "y"
+        },
+        "RHI": {
+          "kind": "kp",
+          "symbol": "n"
+        },
+        "RHM": {
+          "kind": "kp",
+          "symbol": "e"
+        },
+        "RHR": {
+          "kind": "kp",
+          "symbol": "i"
+        },
+        "RHP": {
+          "kind": "kp",
+          "symbol": "a"
+        },
+        "RBC": {
+          "kind": "kp",
+          "symbol": "x"
+        },
+        "RBI": {
+          "kind": "kp",
+          "symbol": "h"
+        },
+        "RBM": {
+          "kind": "kp",
+          "symbol": "'"
+        },
+        "RBR": {
+          "kind": "kp",
+          "symbol": "."
+        },
+        "RBP": {
+          "kind": "kp",
+          "symbol": ";"
+        }
+      }
+    }
+  ],
+  "repeatPolicy": {
+    "doubledLetters": "repeatKey"
+  }
+}
