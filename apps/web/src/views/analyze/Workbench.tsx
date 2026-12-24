@@ -2145,7 +2145,19 @@ function SummaryCard({
         extra={
           <>
             <HelpLink help={HELP.headline} />
-            {provisional && <span className="text-xs opacity-70">estimate after swap</span>}
+            {/* The narrowest phones have no room for all of it beside the key's button, which would go
+                to a row of its own until the numbers land. It is read out whole. */}
+            {provisional && (
+              <span className="text-xs opacity-70">
+                {keyMetrics ? (
+                  <>
+                    estimate<span className="max-[374.98px]:sr-only"> after swap</span>
+                  </>
+                ) : (
+                  'estimate after swap'
+                )}
+              </span>
+            )}
             {stale && !provisional && <span className="text-xs opacity-70">updating…</span>}
             {keyMetrics}
           </>

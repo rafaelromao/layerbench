@@ -549,6 +549,51 @@ test.describe('on a phone', () => {
     await expect(inspector).toBeVisible();
   });
 
+  test("the Summary's heading stays on one row with the key's metrics beside a swap's estimate", async ({
+    page,
+  }) => {
+    // The largest sample, whose estimate stays long enough to be measured.
+    await page.goto('/analyze?layout=qwerty&corpus=en-general&sample=1000000');
+    const summary = page.getByRole('region', { name: 'Summary', exact: true });
+    await expect(summary.getByRole('list', { name: 'Summary metrics' })).toBeVisible({
+      timeout: 45_000,
+    });
+    const tapKey = (id: string) =>
+      page.getByRole('button', { name: new RegExp(`^Key ${id}:`) }).tap();
+    /** The heading row at a width, and whether it has both the estimate and the button. */
+    const row = () =>
+      summary.evaluate((el) => {
+        const heading = (el.querySelector('.lb-collapse-toggle') as Element).closest(
+          'div',
+        ) as Element;
+        return {
+          height: Math.round(heading.getBoundingClientRect().height),
+          text: heading.textContent ?? '',
+        };
+      });
+    const alone = (await row()).height;
+    // A pair of its own at each width: a swap taken back has its numbers already, and no estimate.
+    for (const [width, from, to] of [
+      [320, 'LHI', 'LHM'],
+      [360, 'LTI', 'LTM'],
+      [375, 'RHI', 'RHM'],
+      [412, 'RTI', 'RTM'],
+    ] as const) {
+      await page.setViewportSize({ width, height: 740 });
+      await tapKey(from);
+      await page.getByRole('button', { name: 'Swap with…' }).tap();
+      await tapKey(to);
+      await tapKey('LHR');
+      await expect(summary.getByRole('button', { name: 'Key metrics' })).toBeVisible();
+      const now = await row();
+      // Read out whole, whatever of it a narrow screen has room to show.
+      expect(now.text, `${width}px`).toContain('estimate after swap');
+      expect.soft(now.height, `${width}px`).toBeLessThanOrEqual(alone + 1);
+      expect.soft(await overflow(page), `${width}px`).toBeLessThanOrEqual(0);
+      await page.getByRole('button', { name: 'Close the key editor' }).tap();
+    }
+  });
+
   test("an n-gram tapped in the key's metrics is outlined on the board, all in view", async ({
     page,
   }) => {
