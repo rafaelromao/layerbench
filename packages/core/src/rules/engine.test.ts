@@ -302,7 +302,7 @@ describe('rules engine', () => {
     }
     // SFB, on his ramp, and his scissors, which count other pairs than the Doc's, have rulers of
     // the set's own: every other rule's is the Doc set's.
-    expect(Object.keys(CYANOPHAGE_BANDS).sort()).toEqual(['fsb', 'sfb']);
+    expect(Object.keys(CYANOPHAGE_BANDS).sort()).toEqual(['effort', 'fsb', 'sfb']);
     for (const rule of cyanophage().rules) {
       if (rule.id in CYANOPHAGE_BANDS) {
         expect(rule.bands, rule.id).toEqual(CYANOPHAGE_BANDS[rule.id]);
@@ -357,7 +357,7 @@ describe('rules engine', () => {
     expect(classifyBand(5, BANDS.lsb).label).toBe('very_high');
   });
 
-  it('bands Effort on all nine steps, min to max, lower being better', () => {
+  it('bands the cyanophage-like Effort on all nine steps, min to max, lower being better', () => {
     // Min up to 400 and max above 900, and between them the progression of the Doc's SFB bounds
     // (0.525 · 0.625 · 0.735 · 0.875 · 1.075 · 1.375, then 1.825 · 2.485 carried on), at the same
     // relative places: its steps, 0.10 · 0.11 · 0.14 · 0.20 · 0.30 · 0.45 · 0.66, each larger than the
@@ -365,19 +365,27 @@ describe('rules engine', () => {
     const docSfb = [0.525, 0.625, 0.735, 0.875, 1.075, 1.375, 1.825, 2.485];
     const at = (sfb: number) =>
       400 + ((sfb - docSfb[0]) * 500) / (docSfb[docSfb.length - 1] - docSfb[0]);
-    expect(BANDS.effort.bounds).toEqual(docSfb.map((sfb) => Math.round(at(sfb))));
-    expect(BANDS.effort.bounds.slice(1).map((b, i) => b - BANDS.effort.bounds[i])).toEqual([
-      26, 28, 35, 51, 77, 115, 168,
-    ]);
-    expect(classifyBand(353, BANDS.effort)).toMatchObject({ label: 'min', quality: 'good' });
-    expect(classifyBand(400, BANDS.effort).label).toBe('min');
-    expect(classifyBand(401, BANDS.effort).label).toBe('very_low');
-    expect(classifyBand(630, BANDS.effort)).toMatchObject({ label: 'high', quality: 'bad' });
-    expect(classifyBand(900, BANDS.effort).label).toBe('very_high');
-    expect(classifyBand(901, BANDS.effort).label).toBe('max');
-    expect(classifyBand(1237, BANDS.effort)).toMatchObject({ label: 'max', quality: 'bad' });
-    // Every preset scores Effort with the catalog's rule, so every one carries its bands, and the
-    // names and colours of every step are the same in both: cyanophage's Effort has no ruler of his.
+    expect(CYANOPHAGE_BANDS.effort.bounds).toEqual(docSfb.map((sfb) => Math.round(at(sfb))));
+    expect(
+      CYANOPHAGE_BANDS.effort.bounds.slice(1).map((b, i) => b - CYANOPHAGE_BANDS.effort.bounds[i]),
+    ).toEqual([26, 28, 35, 51, 77, 115, 168]);
+    expect(classifyBand(353, CYANOPHAGE_BANDS.effort)).toMatchObject({
+      label: 'min',
+      quality: 'good',
+    });
+    expect(classifyBand(400, CYANOPHAGE_BANDS.effort).label).toBe('min');
+    expect(classifyBand(401, CYANOPHAGE_BANDS.effort).label).toBe('very_low');
+    expect(classifyBand(630, CYANOPHAGE_BANDS.effort)).toMatchObject({
+      label: 'high',
+      quality: 'bad',
+    });
+    expect(classifyBand(900, CYANOPHAGE_BANDS.effort).label).toBe('very_high');
+    expect(classifyBand(901, CYANOPHAGE_BANDS.effort).label).toBe('max');
+    expect(classifyBand(1237, CYANOPHAGE_BANDS.effort)).toMatchObject({
+      label: 'max',
+      quality: 'bad',
+    });
+    // Cyanophage's Effort has no ruler of his.
     const effortSteps = [
       [400, 'min', 'good'],
       [426, 'very_low', 'good'],
@@ -389,17 +397,20 @@ describe('rules engine', () => {
       [900, 'very_high', 'bad'],
       [901, 'max', 'bad'],
     ] as const;
-    expect(BANDS.effort.bounds).toEqual([400, 426, 454, 489, 540, 617, 732, 900]);
-    for (const preset of [layoutsDoc(), cyanophage()]) {
-      const bands = preset.rules.find((r) => r.id === 'effort')?.bands;
-      expect(bands, preset.id).toEqual(BANDS.effort);
-      for (const [value, label, quality] of effortSteps) {
-        expect(classifyBand(value, bands), `${preset.id} Effort ${value}`).toMatchObject({
-          label,
-          quality,
-        });
-      }
+    expect(CYANOPHAGE_BANDS.effort.bounds).toEqual([400, 426, 454, 489, 540, 617, 732, 900]);
+    const bands = cyanophage().rules.find((r) => r.id === 'effort')?.bands;
+    expect(bands).toEqual(CYANOPHAGE_BANDS.effort);
+    for (const [value, label, quality] of effortSteps) {
+      expect(classifyBand(value, bands), `Effort ${value}`).toMatchObject({ label, quality });
     }
+  });
+
+  it('bands the Layouts Doc Effort the same way, from 71 to 106', () => {
+    const docSfb = [0.525, 0.625, 0.735, 0.875, 1.075, 1.375, 1.825, 2.485];
+    const at = (sfb: number) =>
+      71 + ((sfb - docSfb[0]) * 35) / (docSfb[docSfb.length - 1] - docSfb[0]);
+    expect(BANDS.effort.bounds).toEqual(docSfb.map((sfb) => Math.round(at(sfb))));
+    expect(layoutsDoc().rules.find((r) => r.id === 'effort')?.bands).toEqual(BANDS.effort);
     expect(qwerty.results.find((r) => r.id === 'effort')?.band.label).toBe('max');
   });
 

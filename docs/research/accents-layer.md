@@ -43,7 +43,8 @@ the Layouts Doc rules, fold, letters, 100,000 symbols and no space, on each of t
   defaults' thumbs, so those layouts are left out, but for Engram in the one place noted.
 - **Uses per key.** Presses on each Accents key, summed over the six texts, typed on Qwerty with the
   defaults.
-- **Cost.** The Effort rule's cost of each position (`defaultEffort`). On a 3×5 board, per hand:
+- **Cost.** The key-cost Effort's cost of each position (`defaultEffort`): cyanophage's, as the
+  cyanophage-like rules have it. On a 3×5 board, per hand:
 
   |        | pinky | ring | middle | index | inner |
   |--------|-------|------|--------|-------|-------|
@@ -59,8 +60,8 @@ the Layouts Doc rules, fold, letters, 100,000 symbols and no space, on each of t
   given in. One finger pressing an Accents key next to the letter before or after it. Next to a
   single key a chord counts as sharing a finger with it if any key of the chord does.
   - *mix*: the mean over the six texts, the same for every layout.
-- **Headline.** The Effort and SFB the Library shows for a layout, as the mean over the six texts and
-  on English, the Library's default text.
+- **Headline.** Effort, by those key costs, and SFB, as the Library shows them for a layout: the mean
+  over the six texts, and on English, the Library's default text.
 
 Accents' keys press next to the letters of the layout under it, so its SFBs depend on the layout and
 are measured per layout.

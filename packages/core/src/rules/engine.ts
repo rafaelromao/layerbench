@@ -13,6 +13,7 @@ import {
 } from './attrs.js';
 import { classifyBand } from './bands.js';
 import { chordEffort, chordShares, defaultEffort, keyEffort } from './effort.js';
+import { FingerWork } from './finger-work.js';
 import {
   compilePredicate,
   type Ngram,
@@ -30,6 +31,7 @@ import {
   type RuleResult,
   type RuleSet,
   type Score,
+  type SpreadSpec,
   type Unit,
   type WeightSpec,
 } from './types.js';
@@ -621,11 +623,40 @@ function evalRun(rule: Rule, ctx: Ctx): RuleResult {
 
 // --------------------------------------------------------------------- words
 
+/** What one word costs typed from rest. */
+function wordWork(
+  work: FingerWork,
+  presses: readonly number[],
+  ctx: Ctx,
+  spreads: readonly { spec: SpreadSpec; match: (pair: Ngram) => boolean }[],
+): number {
+  const typed = { presses, attrs: ctx.attrs };
+  let cost = 0;
+  presses.forEach((id, at) => {
+    const a = ctx.attrs[id];
+    if (!a) return;
+    for (const c of work.press(a.members, at, typed)) cost += c;
+    const last = ctx.attrs[presses[at - 1]];
+    if (!last) return;
+    const pair = [last, a];
+    for (const { spec, match } of spreads)
+      if (match(pair)) for (const c of work.spread(spec, last, a)) cost += c;
+  });
+  return cost;
+}
+
 function evalWord(rule: Rule, ctx: Ctx): RuleResult {
   const minLen = rule.min_length ?? 4;
   const minCount = rule.min_count ?? 2;
   const table = rule.params?.effort ?? {};
   const fallback = defaultEffort(ctx.compiled);
+  const work = rule.params?.finger_speed
+    ? new FingerWork(ctx.compiled, ctx.sim.travel.rest, ctx.globals, rule.params)
+    : null;
+  const spreads = (rule.params?.spreads ?? []).map((spec) => ({
+    spec,
+    match: compilePredicate(spec.where, ctx),
+  }));
 
   const scored: {
     word: string;
@@ -646,10 +677,12 @@ function evalWord(rule: Rule, ctx: Ctx): RuleResult {
       if (!a) continue;
       keys.push(a.pos);
       layers.push(a.layer);
-      effort += chordEffort(a.members.map((m) => keyEffort(ctx.compiled, m, table, fallback)));
+      if (!work)
+        effort += chordEffort(a.members.map((m) => keyEffort(ctx.compiled, m, table, fallback)));
     }
-    // Extra presses (layer taps and the like) count as effort too.
-    const perChar = (effort + (t.presses - len)) / len;
+    if (work) effort = wordWork(work, t.keys, ctx, spreads);
+    // Extra presses (layer taps and the like) count as effort too: finger work has them already.
+    const perChar = (effort + (work ? 0 : t.presses - len)) / len;
     scored.push({ word: w, count: t.count, effort, perChar, keys, layers });
   }
 
@@ -730,9 +763,92 @@ function evalStat(rule: Rule, ctx: Ctx): RuleResult {
   return finish(rule, value, { unit: rule.unit ?? 'percent', breakdown, ...parts });
 }
 
+// ------------------------------------------------------------- work of typing
+
+/** The Layouts Doc set's Effort: what every press and spread of the text costs, per character. */
+function evalFingerWork(rule: Rule, ctx: Ctx): RuleResult {
+  const { travel } = ctx.sim;
+  const work = new FingerWork(ctx.compiled, travel.rest, ctx.globals, rule.params);
+  const perKey = new Map<number, number>();
+  const perLayerKey = new Map<number, Map<number, number>>();
+  const perFinger = new Map<Finger, number>();
+  /** What the presses of each id cost, key by key of the press, and how many there were. */
+  const costs: number[][] = ctx.attrs.map((a) => (a?.members ?? []).map(() => 0));
+  const counts: number[] = ctx.attrs.map(() => 0);
+
+  const typed = { ...travel.stream, attrs: ctx.attrs };
+  typed.presses.forEach((id, at) => {
+    const a = ctx.attrs[id];
+    if (!a) return;
+    const own = costs[id];
+    work.press(a.members, at, typed).forEach((cost, i) => {
+      own[i] += cost;
+    });
+    counts[id]++;
+  });
+
+  // Counted with the space, so that no pair is made over one, whatever Space is set to.
+  const pairs = ctx.log.ngrams('with_space', 'bigram');
+  const pair: Attrs[] = new Array(2);
+  for (const spec of rule.params?.spreads ?? []) {
+    const match = compilePredicate(spec.where, ctx);
+    for (let i = 0; i < pairs.size; i++) {
+      ngramAt(ctx, pairs, i, pair);
+      if (!match(pair)) continue;
+      work.spread(spec, pair[0], pair[1]).forEach((cost, j) => {
+        costs[pair[j].id][0] += cost * pairs.counts[i];
+      });
+    }
+  }
+
+  let total = 0;
+  costs.forEach((own, id) => {
+    const a = ctx.attrs[id];
+    own.forEach((cost, i) => {
+      total += cost;
+      credit(perKey, perLayerKey, a.layer, a.members[i], cost);
+      bump(perFinger, ctx.compiled.keys[a.members[i]].finger, cost);
+    });
+  });
+
+  // Per character typed, space included, as the other Effort is: a layer key adds what it costs,
+  // never a character, so it cannot lower the average.
+  const characters = ctx.log.ngrams('with_space', 'unigram').textTotal + untyped(ctx);
+  const scale = characters > 0 ? (rule.scale ?? 1) / characters : 0;
+  const items: RuleItem[] = costs
+    .map((own, id) => ({ id, cost: own.reduce((sum, c) => sum + c, 0) }))
+    .filter(({ cost }) => cost > 0)
+    .sort((a, b) => b.cost - a.cost)
+    .slice(0, ctx.globals.top_items)
+    .map(({ id, cost }) => {
+      const a = ctx.attrs[id];
+      return {
+        label: a.label,
+        keys: [a.pos],
+        layers: [a.layer],
+        percent: pct(cost, total),
+        count: counts[id],
+        distance: null,
+      };
+    });
+  const byHand = new Map<Hand, number>();
+  for (const [f, cost] of perFinger) bump(byHand, fingerHand(f), cost);
+
+  return finish(rule, total * scale, {
+    unit: 'effort',
+    items,
+    key_scale: scale,
+    per_key: toRecord(perKey) as unknown as Record<number, number>,
+    per_layer_key: perLayerRecord(perLayerKey),
+    per_finger: toRecord(distribute(perFinger, total)) as Partial<Record<Finger, number>>,
+    per_hand: toRecord(distribute(byHand, total)) as Partial<Record<Hand, number>>,
+  });
+}
+
 // -------------------------------------------------------------------- travel
 
 function evalTravel(rule: Rule, ctx: Ctx): RuleResult {
+  if (rule.travel_mode === 'returning') return evalFingerWork(rule, ctx);
   const tr = ctx.sim.travel;
   const src = rule.travel_mode === 'reset_at_word' ? tr.resetAtWord : tr.continuous;
   const k = ctx.sim.stats.keystrokes;

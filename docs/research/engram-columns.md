@@ -69,7 +69,7 @@ given as a share of letters, as the Doc counts them.
 | Pinky off | 6.3 | 6.8 |
 | In:out roll ratio | 2.3 | 1.9 |
 | Hand use, left – right | 49 – 51 | 48 – 52 |
-| Effort (the Doc has none) | | 453.5 |
+| Effort, by cyanophage's key costs (the Doc has none) | | 453.3 |
 
 - **Alternation and redirects read as the Doc does**, within 0.1, and rolls within 0.9. (Since 2026-11-19
   the trigram categories are shares of the trigrams the fingers type, which leaves out the trigrams
@@ -83,18 +83,18 @@ given as a share of letters, as the Doc counts them.
 - **On the author's own board, the app's `ansi` preset with the base layer alone, SFB is 1.650
   (1.313 of letters); on the 34-key split it is 1.642 (1.307).** Moving `z` and `q` onto thumbs moves
   SFB by 0.006 of the letters.
-- **Effort 453.5** is the third lowest of the 21 Standard and Thumb Alpha layouts, after SNTH's 443.4
-  and Aptmak's 444.5.
+- **Effort 453.3**, under the cyanophage-like rules, is among the lowest of the 21 Standard and
+  Thumb Alpha layouts, beside SNTH's 442.2, Aptmak's 443.2 and Bird's 451.1.
 
 ## The choices
 
 The layout needs no key to be chosen: `z` and `q` are the two keys of the eleventh column. Which of
-them is on which inner thumb is a convention and does not move SFB or Effort.
+them is on which inner thumb is a convention and does not move SFB, or Effort by key costs.
 
 | variant | SFB | share of letters | Effort | hand balance |
 | --- | --- | --- | --- | --- |
-| `q` on the left inner thumb, `z` on the right (bundled) | 1.642 | 1.307 | 453.5 | 3.31 |
-| `z` on the left inner thumb, `q` on the right | 1.642 | 1.307 | 453.5 | 3.33 |
+| `q` on the left inner thumb, `z` on the right (bundled) | 1.642 | 1.307 | 453.3 | 3.31 |
+| `z` on the left inner thumb, `q` on the right | 1.642 | 1.307 | 453.3 | 3.33 |
 
 - **Which of `z` and `q` is first.** `q` is the more frequent in the English, Portuguese, Spanish and
   French news (110 against 102 `z` in 100,000 letters of English, 770 against 361 in Portuguese), `z`

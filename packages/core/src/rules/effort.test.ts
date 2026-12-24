@@ -5,7 +5,7 @@ import type { CompiledLayout } from '../layout/compile.js';
 import { compileLayout } from '../layout/compile.js';
 import { bundledLayout, tapOf } from '../layouts/index.js';
 import { explain, simulate } from '../sim/resolver.js';
-import { catalogRule } from './catalog.js';
+import { cyanophageEffortRules } from './catalog.js';
 import {
   CHORD_EXTRA_SHARE,
   CYANOPHAGE_EFFORT_GRID,
@@ -22,9 +22,12 @@ const OPTS = { caseMode: 'fold', crossWord: 'reset' } as const;
 const qwerty = compileLayout(bundledLayout('qwerty')!);
 const oneShot = compileLayout(oneShotThumb());
 
+/** The cyanophage-like set's Effort: a cost per key. The Layouts Doc set's is in finger-work.test.ts. */
+const EFFORT = cyanophageEffortRules().find((r) => r.id === 'effort')!;
+
 function effortOf(text: string, globals: Partial<Globals> = {}, layout = qwerty): number {
   const sim = simulate(layout, normalizeText(text, { ...OPTS, textClass: 'letters+digits' }), OPTS);
-  const ruleSet: RuleSet = { globals, rules: [catalogRule('effort')!] };
+  const ruleSet: RuleSet = { globals, rules: [EFFORT] };
   return evaluate(sim.tables, layout, ruleSet).results[0].value as number;
 }
 
@@ -43,7 +46,7 @@ function keyFor(symbol: string): string {
   return id;
 }
 
-describe('effort', () => {
+describe('the cyanophage-like Effort', () => {
   it('reads cyanophage’s grid by position, for both hands', () => {
     const effort = defaultEffort(qwerty);
     // Top, home and bottom rows of the left hand, pinky to inner column.
@@ -139,7 +142,7 @@ describe('what a chord costs', () => {
 
     it("credits each key with its share, so the keys' parts add up to the value", () => {
       const sim = simulate(layout, normalizeText('y', OPTS), OPTS);
-      const ruleSet: RuleSet = { globals: {}, rules: [catalogRule('effort')!] };
+      const ruleSet: RuleSet = { globals: {}, rules: [EFFORT] };
       const r = evaluate(sim.tables, layout, ruleSet).results[0];
       const perKey = r.per_key ?? {};
       const part = (id: string) => perKey[layout.keys.findIndex((k) => k.id === id)] ?? 0;

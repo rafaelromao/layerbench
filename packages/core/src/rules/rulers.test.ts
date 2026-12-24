@@ -276,7 +276,7 @@ const METRICS = fileURLToPath(new URL('../../../../docs/METRICS.md', import.meta
  * Every ruler of the built-in rules, once: the rule, the name of its row in docs/METRICS.md's table
  * of bands (none for the two layer rules the table leaves out, whose rows in the Layers table print
  * their bands instead), and the ruler. The cyanophage-like set takes the same but where it has its
- * own, for SFB and full scissors.
+ * own, for SFB, full scissors and Effort.
  */
 const RULERS: {
   id: string;
@@ -379,7 +379,8 @@ const RULERS: {
     id: 'effort',
     row: 'Effort',
     direction: 'lower_is_better',
-    bounds: [400, 426, 454, 489, 540, 617, 732, 900],
+    bounds: [71, 73, 75, 77, 81, 86, 94, 106],
+    cyanophage: [400, 426, 454, 489, 540, 617, 732, 900],
   },
   {
     id: 'layer_taps_per_100',

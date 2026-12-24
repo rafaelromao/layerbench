@@ -1,5 +1,5 @@
 import type { Finger } from '../geometry/types.js';
-import type { PressLog } from '../presses/press-log.js';
+import type { PressId, PressLog } from '../presses/press-log.js';
 
 export interface WordTrace {
   word: string;
@@ -33,6 +33,29 @@ export interface FingerTravel {
    * re-scored over the same press log carries each key's travel with it.
    */
   byKey: { continuous: number[][]; resetAtWord: number[][] };
+  /** The presses in the order they were made: what a travel that returns home is read from. */
+  stream: PressStream;
+  /** The key each finger rests on, or -1 where it has none. */
+  rest: Record<Finger, number>;
+}
+
+/** The longest gap, in presses, after which a finger is still on its way home: skip-3-grams. */
+export const MAX_MOVE_GAP = 3;
+
+/** A key a finger was still on, and how many presses were made since it let go: none while it holds. */
+export interface HeldBefore {
+  press: PressId;
+  gap: number;
+}
+
+/**
+ * Every press made, in order, spaces and other words' presses included. Kept by press rather than by
+ * key or finger, so a swap re-scored over the same press log reads each finger's way anew.
+ */
+export interface PressStream {
+  presses: PressId[];
+  /** By place in `presses`: the keys held then, or let go of within the last `MAX_MOVE_GAP` presses. */
+  holds: Map<number, HeldBefore[]>;
 }
 
 export interface SimulationStats {

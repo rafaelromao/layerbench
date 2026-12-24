@@ -15,9 +15,10 @@ metrics (SFB, SFS, scissors, LSB, alternation, rolls, redirects, usage, effort) 
 **physical key stream**. Every rule is data: toggle it, re-parameterize it, remove it, or compose a
 new one.
 
-Every layout is shown and ranked by two numbers: **Effort**, a heuristic of how hard the keys are to
-reach, on cyanophage's cost for each key position with thumb presses charged too, and **SFB**, how
-often one finger presses two keys in a row. Where the definitions and costs come from is under
+Every layout is shown and ranked by two numbers: **Effort**, how far the fingers move to type the
+text, thumbs, layer keys, scissors and stretches included, and **SFB**, how often one finger presses
+two keys in a row. Both are rules of the rule set in force: under the *cyanophage-like* rules, Effort
+is cyanophage's cost for each key. Where the definitions and costs come from is under
 [Implementation and attribution](#implementation-and-attribution).
 
 Everything runs in the browser, and no account is needed. None of your work leaves the page unless
@@ -635,8 +636,10 @@ LayerBench independently implements keyboard-layout analysis methods described i
 and used by cyanophage's [Keyboard Layout Playground](https://cyanophage.github.io/playground.html).
 
 The *cyanophage-like* rule set reproduces selected conventions of the playground so that the two
-give comparable numbers. Both rule sets use the playground's published per-key Effort weights and
-its scale, with LayerBench's own changes for layers and thumb presses.
+give comparable numbers. Its Effort is the playground's published per-key weights and scale, with
+LayerBench's own changes for layers and thumb presses. The *Layouts Doc* rule set's Effort is the
+distance the fingers move, read from the Doc and weighed by Genkey's finger speeds
+([its sources and checks](docs/research/finger-work.md)).
 
 LayerBench has its own analysis engine and does not bundle the playground's code or its word lists:
 of the playground, it has only the numbers and the layout strings the glossary names, and its
@@ -644,9 +647,10 @@ import reads layouts written in the playground's string format. Its Library bund
 own layout, Sunlight, credited to cyanophage as each bundled layout is to its author.
 
 LayerBench's own additions and changes include typing on layers, with one-shots, combos, macros,
-adaptive and repeat keys, and the rules that measure them; how thumbs count, in Effort and in the
-trigram rules; the scissor weights; and the bands for Effort, LSB and layer taps, SFB's past the
-Doc's table, and those drawn from the Doc's for full and half scissors and one-hand rolls.
+adaptive and repeat keys, and the rules that measure them; the Layouts Doc rule set's Effort, made
+of the Doc's distances, scissors and stretches; how thumbs count, in Effort and in the trigram
+rules; the scissor weights; and the bands for Effort, LSB and layer taps, SFB's past the Doc's
+table, and those drawn from the Doc's for full and half scissors and one-hand rolls.
 
 LayerBench is an independent project, and is not affiliated with or endorsed by cyanophage.
 

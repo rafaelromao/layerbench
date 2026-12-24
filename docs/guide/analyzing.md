@@ -14,7 +14,7 @@ under its layout and the layer its board shows, so one is read against the other
 of the layer the board is showing when you open it; **Close**, **Escape** or a tap beside it closes
 it. The **Summary** is in the board's card in **Analyze**, as in each layout's card in **Compare**.
 
-Two numbers lead: **Effort**, an estimate of how hard the keys are to reach, and **SFB**, how often
+Two numbers lead: **Effort**, how far the fingers move to type the text, and **SFB**, how often
 one finger presses two keys in a row. Lower is better for both. Both, and some other numbers, also
 carry a badge that places them among other layouts: green is good, red is poor.
 
@@ -22,25 +22,38 @@ carry a badge that places them among other layouts: green is good, red is poor.
 
 These are the two numbers every layout is shown and ranked by.
 
-**Effort** is built on [cyanophage's](https://cyanophage.github.io/playground.html) measure. Each key
-position has a cost, from 0 under the index, middle and ring fingers on the home row to 8 in the
-inner bottom corners. Effort is the average cost of a keystroke, multiplied by 577 as cyanophage's
-playground does. Under the cyanophage-like rules, ten layouts whose thumb types nothing but space
-read here what his playground prints, to his two decimals, when both are given the text as
-LayerBench types it ([the cyanophage check](../research/cyanophage-e2e.md)); a text pasted into his
-page as it is reads a little differently, as the two read text differently. A layout with a letter,
-a Repeat key or a layer on a thumb differs a little more. The Layouts Doc rules leave the characters a layout cannot type out of
-the keystrokes, where he counts them, so they read a little higher on a layout that lacks some. A thumb press costs 1 here, where cyanophage charges nothing: a
-one-shot tap, a thumb held for a layer and a letter on a thumb are presses too. A space counts as
-a keystroke that costs nothing.
+**Effort** is how far your fingers move to type 100 characters, in key widths. It counts:
 
-Effort is a heuristic, not a measure of comfort. Its costs are one model of how hard each position
-is, cyanophage's, and it adds them up key by key without looking at which keys follow which, which
-SFB and the other rules do. Efforts compare directly only when they were counted the same way: on
-the same text and sample, under the same rule set, with the same **Space**, **Shift** and typing
-settings, as every layout in the Library is. A number from another tool or another setting may not.
+- **the way to each key**, from where the finger is: from its last key when it pressed that one just
+  before, and from nearer its home key the more presses have passed since;
+- **every press**, as a key's depth: letters, spaces, layer keys tapped or held, and thumbs, so a
+  layer is never free;
+- **scissors and lateral stretches**, by how far apart they pull two fingers of a hand.
+
+Moving a slow finger counts for more: the same move costs a pinky more than three times what it
+costs an index finger. A same finger pair costs the way between its keys, with no penalty on top.
+
+Effort is a distance, not a measure of comfort. It has no opinion on alternation, rolls or
+redirects, which have numbers of their own, and it knows no layout and no letter. The distances,
+scissors and stretches are the Keyboard Layouts Doc's, and the finger speeds Genkey's; the Doc has no
+such total, and putting them together is LayerBench's ([its sources and
+checks](../research/finger-work.md)).
+
+The **cyanophage-like** rules have [cyanophage's](https://cyanophage.github.io/playground.html)
+Effort. Each key position has a cost, from 0 under the index, middle and ring fingers on the
+home row to 8 in the inner bottom corners, and Effort is the average cost of a keystroke, multiplied
+by 577 as his playground does. Ten layouts whose thumb types nothing but space read there what his
+playground prints, to his two decimals, when both are given the text as LayerBench types it ([the
+cyanophage check](../research/cyanophage-e2e.md)); a text pasted into his page as it is reads a
+little differently, as the two read text differently. A layout with a letter, a Repeat key or a
+layer on a thumb differs a little more: a thumb press costs 1 here, where he charges nothing. A
+space counts as a keystroke that costs nothing.
+
+The two Efforts are different units, so never compare one with the other. Two of the same kind
+compare directly only when they were counted the same way: on the same text and sample, under the
+same rule set, with the same **Shift** and typing settings, as every layout in the Library is.
 The [glossary](../METRICS.md#effort) says more, and
-[where the methods differ](../METRICS.md#where-the-methods-differ) how it compares with cyanophage's.
+[where the methods differ](../METRICS.md#where-the-methods-differ) how it compares with other tools.
 
 **SFB**, same finger bigrams, counts the consecutive key pairs that one finger presses on two
 different keys, as a share of the letters typed (the cyanophage-like rules divide by keystrokes
@@ -54,8 +67,8 @@ from the shared finger's physical combo member.
 
 **Library**, where the site opens, sorts every layout by Effort, by SFB, by name or by home row,
 and shows both numbers on each card with their badges, all scored on the same sample of the same
-text. Sorted by Effort, the order is that of a heuristic, one model of how hard each key is to
-reach (see [Effort and SFB](#effort-and-sfb)), and holds for that text and those rules. By home
+text. Sorted by Effort, the order is that of one model of the work the fingers do (see [Effort and
+SFB](#effort-and-sfb)), and holds for that text and those rules. By home
 row, layouts go in the alphabetical order of the letters their base layer types on the home row,
 left to right: Qwerty as `asdfghjkl`, a home row mod as the letter it taps, and a key that
 types no letter left out. **Rank and filter**, the gear (⚙︎) beside **Sort by**, holds
@@ -212,10 +225,15 @@ and they count.
 
 ### Changing the costs
 
-The cost of each key is a parameter of the Effort rule, `params.effort`, changed in a rule set's
-**JSON** in **Rules**: **Export current**, edit the costs, then **Import (replace current)** and save
-the set. The change applies wherever that rule set is used. A thumb is a key like the others there:
-give it a cost by its key, `L0` or `R1`, and that replaces the 1 every thumb press costs.
+What Effort costs is in its rule's `params`, changed in a rule set's **JSON** in **Rules**: **Export
+current**, edit them, then **Import (replace current)** and save the set. The change applies wherever
+that rule set is used.
+
+- Under the Layouts Doc rules, `finger_speed` is how fast each finger is, `press_depth` what a press
+  costs, and `spreads` the scissors and stretches it counts, with their weights. **Hard words** has
+  its own copy.
+- Under the cyanophage-like rules, `effort` is the cost of each key. A thumb is a key like the others
+  there: give it a cost by its key, `L0` or `R1`, and that replaces the 1 every thumb press costs.
 
 ## How a text is typed
 
@@ -261,8 +279,9 @@ characters wait there, the more the numbers understate the cost.
 **Heat** colours each key by its part of the work: how often it is pressed (**Usage**), its part of
 the same-finger pairs (**SFB contribution**), of **Effort** or of **Finger travel**, or how often it
 is tapped to reach a layer (**Layer taps**). A key's part is the same number [its own
-numbers](#a-keys-numbers) give: a pair counts half on each of its keys, Effort is a key's cost times
-its presses, so the free home-row keys and the space bar stay cold, and travel counts on the key a
+numbers](#a-keys-numbers) give: a pair counts half on each of its keys, Effort is the
+work of pressing it, its half of any scissor or stretch included (under the cyanophage-like rules its
+cost times its presses, so the free home-row keys and the space bar stay cold), and travel counts on the key a
 finger moved to. Each layer counts only what was pressed on it, on the key that typed it. The thumb
 tapped for Alpha 2 is warm on the layer it is tapped on, not on Alpha 2. A key that lets the layer
 below show through is warm on that layer, where the key that types is drawn. A rule set without the
@@ -411,7 +430,7 @@ popup instead, which **Key metrics**, at the right of the **Summary** heading, o
   were made to reach a layer;
 - its part of each number that adds up over keys, with that number and the share it makes of it.
   A pair counts half on each of its keys, a combo's share is split between the keys pressed
-  together, Effort is the key's cost times its presses and Finger travel the distance its finger
+  together, Effort is the work of its presses and Finger travel the distance its finger
   moved to press it, so the parts of every key add up to the number. The headline numbers come
   first; **Every number** shows the rest. Balances, ratios and word lists have no part per key;
 - tap a number to list the pairs and trigrams it counts with the key in them, and tap one of those
@@ -490,7 +509,7 @@ A number falls in the first step whose bound it does not exceed, and above the l
 step after it. The steps are named *min*, *very low*, *low*, *mid low*, *mid*, *mid high*, *high*,
 *very high* and *max*, as many as the ruler has, and the Keyboard Layouts Doc sets their bounds for
 the metrics it covers; LayerBench adds its own for Effort, lateral stretches, layer taps (drawn as
-Effort's is, *min* up to 1 tap per 100 symbols and *max* past 15), wasted one-shots and extra keys,
+Effort's are, *min* up to 1 tap per 100 symbols and *max* past 15), wasted one-shots and extra keys,
 and draws full and half scissors' (**FSB**, **HSB**) and one-hand rolls' (**Onehand**) from the
 Doc's: FSB and HSB on the Doc's scissors ruler, drawn on another analyzer's count and carried to
 LayerBench's by place among layouts (the cyanophage-like set's full scissors, the playground's, on
@@ -549,28 +568,28 @@ values. SFS is not counted as the Doc's: it is a share of the text's skipgrams, 
 where Genkey divides by the letters and counts skips of up to nine keys, each half as much as the one
 before. The glossary has the figures.
 
-**Effort.** LayerBench's own, on the same nine steps: *min* up to 400 and *max* above 900, and
-between them the progression of the Doc's SFB bounds (0.525, 0.625, 0.735, 0.875, 1.075, 1.375,
-1.825, 2.485, whose steps of 0.10, 0.11, 0.14, 0.20, 0.30, 0.45 and 0.66 each grow, by a tenth at
-first and by about half from the fourth) at the same relative places, so the steps are 26, 28, 35,
-51, 77, 115 and 168 points, rounded to whole numbers: narrow where the layouts cluster, wide where
-only the worst are. The SFB ruler above leaves 1.375 out, its *mid high* running to 1.825, and
-Effort's keeps it, so the two are not step for step the same. On the English news
-sample, 100,000 symbols, the layouts that come with the app run from Magic Romak's 353 to Qwerty's
-1245: Romak, at 456, is *mid low*, Colemak-DH, at 523, *mid*, Colemak, at 629, *high*, Dvorak, at
-764, *very high*, and only Qwerty is *max*. Another text or sample moves them a little.
+**Effort.** LayerBench's own, on the same nine steps: *min* up to 71 and *max* above 106, and between
+them the progression of the Doc's SFB bounds (0.525, 0.625, 0.735, 0.875, 1.075, 1.375, 1.825,
+2.485, whose steps of 0.10, 0.11, 0.14, 0.20, 0.30, 0.45 and 0.66 each grow, by a tenth at first and
+by about half from the fourth) at the same relative places, rounded to whole numbers: narrow where
+the layouts cluster, wide where only the worst are. The SFB ruler above leaves 1.375 out, its *mid
+high* running to 1.825, and Effort's keeps it, so the two are not step for step the same. On the
+English news sample, 100,000 symbols, the layouts that come with the app run from Finch's 69.7 to
+Qwerty's 123.6: Aptmak, at 73.3, is *low*, Colemak-DH, at 76.0, *mid low*, Colemak, at 77.6, *mid*,
+Romak, at 83.9, *mid high*, Dvorak, at 92.0, *high*, and only Qwerty is *max*. Another text or sample
+moves them a little.
 
 | Step | Effort up to | Colour |
 |---|---|---|
-| min | 400 | green |
-| very low | 426 | green |
-| low | 454 | green |
-| mid low | 489 | amber |
-| mid | 540 | amber |
-| mid high | 617 | amber |
-| high | 732 | red |
-| very high | 900 | red |
-| max | above 900 | red |
+| min | 71 | green |
+| very low | 73 | green |
+| low | 75 | green |
+| mid low | 77 | amber |
+| mid | 81 | amber |
+| mid high | 86 | amber |
+| high | 94 | red |
+| very high | 106 | red |
+| max | above 106 | red |
 
 ### The cyanophage-like rule set
 
@@ -604,9 +623,22 @@ playground prints, to his two decimals: SFB, its two-row part, lateral stretches
 scissors, weak redirects and Effort (see [the cyanophage check](../research/cyanophage-e2e.md)).
 How far that holds for other texts and layouts is in that note.
 
-**Effort** is the same rule in both sets, and he has no ruler for it, so this set uses the Layouts
-Doc set's above, step for step and colour for colour. Its number is a little lower here where the
-text has characters the layout cannot type, as they count among the keystrokes it is divided by.
+**Effort.** He has no ruler for his, so this one is LayerBench's, drawn as the Layouts Doc set's is,
+with *min* up to 400 and *max* above 900. On the English news sample the layouts that come with the
+app run from Magic Romak's 353 to Qwerty's 1238: Romak, at 456, is *mid low*, Colemak-DH, at 520,
+*mid*, Colemak, at 626, *high*, Dvorak, at 762, *very high*.
+
+| Step | Effort up to | Colour |
+|---|---|---|
+| min | 400 | green |
+| very low | 426 | green |
+| low | 454 | green |
+| mid low | 489 | amber |
+| mid | 540 | amber |
+| mid high | 617 | amber |
+| high | 732 | red |
+| very high | 900 | red |
+| max | above 900 | red |
 
 ### Custom rule sets
 

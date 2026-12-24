@@ -44,6 +44,8 @@ function read(rule: Rule, text: string, set: RuleSet = setOf([rule])) {
 }
 
 const catalog = (id: string): Rule => catalogRules().find((r) => r.id === id)!;
+/** A rule as the cyanophage-like set has it. */
+const cyano = (id: string): Rule => cyanophage().rules.find((r) => r.id === id)!;
 const made = (attrs: Partial<Rule>): Rule => ({ id: 'custom_1', ...attrs }) as Rule;
 /** The fingers with a bar, and how tall each is. */
 const bars = (r: RuleResult) =>
@@ -122,9 +124,19 @@ describe('whose the bars and the hands are said to be', () => {
 });
 
 describe('where the bars are not shares of the number', () => {
-  it('says that Effort’s are of the presses, not of the effort', () => {
-    // `p` costs, and `f` on the home row nothing: the bars are even all the same.
+  it('says that the finger work’s are of the effort', () => {
+    // `f` costs its press, and `p` the way up too, on the slowest finger.
     const { result, words } = read(catalog('effort'), 'pf');
+    expect(result.per_finger.RP).toBeGreaterThan(90);
+    expect((result.per_finger.RP ?? 0) + (result.per_finger.LI ?? 0)).toBeCloseTo(100);
+    expect(words.fingers).toBe('Each bar is a finger’s share of the effort.');
+    expect(result.per_hand.R).toBeCloseTo(result.per_finger.RP as number);
+    expect(words.hands).toBe('L and R are each hand’s share of the effort.');
+  });
+
+  it('says that a sum of key costs’ are of the presses, not of the effort', () => {
+    // `p` costs, and `f` on the home row nothing: the bars are even all the same.
+    const { result, words } = read(cyano('effort'), 'pf');
     expect(bars(result)).toEqual({ RP: 50, LI: 50 });
     expect(words.fingers).toContain('not of the effort');
   });
@@ -262,18 +274,34 @@ describe('what the number is said to be', () => {
     expect(inPreset(layoutsDoc(), 'column_usage')).toContain('Nor are the thumbs');
   });
 
-  it('is a cost for each character, by the rule’s scale', () => {
+  it('is the work of the fingers, by what the rule has it count', () => {
     expect(inPreset(layoutsDoc(), 'effort')).toBe(
-      'The cost of every key pressed, added up and divided by the characters typed, spaces included, times 577.',
+      'The distance the fingers move for every 100 characters typed, spaces included. It is in key widths (U). Each press adds the way to its key, and 0.21 for going down. Full scissors, half scissors and lateral stretches add how far they pull two fingers apart, half to each. It counts for more on a finger slower than the fastest.',
     );
-    expect(inPreset(cyanophage(), 'effort')).toContain('and those the layout cannot type');
-    expect(number({ ...catalog('effort'), scale: 1 })).not.toContain('times');
+    const bare = { ...catalog('effort'), scale: 1, params: {} } as Rule;
+    expect(number(bare)).toBe(
+      'The distance the fingers move for each character typed, spaces included. It is in key widths (U). Each press adds the way to its key.',
+    );
+    expect(number(catalog('effort'), { untyped_in_keystrokes: true })).toContain(
+      'and those the layout cannot type',
+    );
+    expect(explainRule(bare, setOf([bare])).counts).toBe(
+      'The work of the fingers to type the text, which this rule set changes.',
+    );
+  });
+
+  it('is a cost for each character, by the rule’s scale', () => {
+    expect(inPreset(cyanophage(), 'effort')).toBe(
+      'The cost of every key pressed, added up and divided by the characters typed, spaces included, and those the layout cannot type, times 577.',
+    );
+    expect(number(cyano('effort'))).not.toContain('cannot type');
+    expect(number({ ...cyano('effort'), scale: 1 })).not.toContain('times');
     // Only what the rule counts costs: the left hand's `q`, and not the right's `p`.
-    const left = { ...catalog('effort'), where: { hand: 'L' } } as Rule;
-    const [half, all] = [left, catalog('effort')].map((rule) => read(rule, 'pq'));
+    const left = { ...cyano('effort'), where: { hand: 'L' } } as Rule;
+    const [half, all] = [left, cyano('effort')].map((rule) => read(rule, 'pq'));
     expect(half.result.value).toBeCloseTo((all.result.value as number) / 2);
     expect(half.words.number).toMatch(/^The cost of the keys it counts/);
-    const pairs = { ...catalog('effort'), ngram: { n: 2 } } as Rule;
+    const pairs = { ...cyano('effort'), ngram: { n: 2 } } as Rule;
     expect(explainRule(pairs, setOf([pairs])).fingers).toContain('shares of the pairs, not of the');
   });
 
@@ -355,8 +383,11 @@ describe('what the list, the breakdown and the badge are said to be', () => {
   });
 
   it('says that a list is not of the effort, nor of the distance', () => {
-    expect(of('effort').list).toContain(
+    expect(explainRule(cyano('effort'), cyanophage()).list).toContain(
       'percentage of all the presses the analysis counts, not of the effort',
+    );
+    expect(of('effort').list).toBe(
+      'The keys that take the most effort, each with its percentage of all of it.',
     );
     expect(of('sfb_distance').list).toContain('not of the distance');
   });
