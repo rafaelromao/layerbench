@@ -408,9 +408,9 @@ RSTHD's Symbols is the Special layer of its author's ErgoDox keymap: `<` `>` and
 the left hand's top row, `:` `{` `}` on the right's, the marks of the number row on both home rows,
 and `~` `_` `"` `|` and `?` `+` on the bottom row. Its author holds it on the lower key of the
 inner column of each hand's thumb cluster; here it is held on the inner thumb of each hand, e and
-space, each still typing when tapped. Every choice of thumbs ranks the same on Effort; the inner
-ones have the lowest SFB, since the left outer thumb would share a finger with `e`. Its Backspace
-and Enter thumbs are transparent keys. Its number row, its outer columns and its keypad layer are
+space, each still typing when tapped. The inner ones are where the thumbs rest, and have the lowest
+SFB, since the left outer thumb would share a finger with `e`. Its Backspace and Enter thumbs are
+transparent keys. Its number row, its outer columns and its keypad layer are
 past the 34 keys.
 
 The other layouts are their letters and marks alone, as their sources have them, each on the board

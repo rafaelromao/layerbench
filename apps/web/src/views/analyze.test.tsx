@@ -209,6 +209,33 @@ describe('Analyze', () => {
     }
   }, 60_000);
 
+  it('scores Effort as the rule set has it, and says so on its card', async () => {
+    const user = userEvent.setup();
+    renderRoute('/analyze?layout=qwerty&corpus=en-general&sample=20000');
+    const summary = await screen.findByRole(
+      'list',
+      { name: 'Summary metrics' },
+      { timeout: 25_000 },
+    );
+    const effort = () =>
+      Number(
+        /[\d.]+/.exec(within(summary).getByText('Effort').closest('li')?.textContent ?? '')?.[0],
+      );
+    // The distance fingers move for 100 characters, on Qwerty some 120 key widths.
+    expect(await screen.findByText(/^How far fingers move to type 100 characters/)).toBeVisible();
+    expect(effort()).toBeGreaterThan(100);
+    expect(effort()).toBeLessThan(150);
+
+    const dialog = await openSettings();
+    await user.selectOptions(within(dialog).getByLabelText('Rules'), 'cyanophage');
+    // His cost for each key, which he prints as 1258 for his own word list.
+    expect(
+      await screen.findByText(/^cyanophage's Effort: its per-key grid/, {}, { timeout: 25_000 }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^How far fingers move/)).toBeNull();
+    expect(effort()).toBeGreaterThan(1000);
+  }, 60_000);
+
   it('drops the link to a ruler while the numbers on screen are of the rules it no longer names', async () => {
     const { client } = holdCyanophageAnalysis();
     const user = userEvent.setup();

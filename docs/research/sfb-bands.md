@@ -1,7 +1,7 @@
 # SFB bands: what the Layouts Doc gives, and the rulers built on it
 
 Research for the SFB ruler (`BANDS.sfb` in `packages/core/src/rules/catalog.ts`), the cyanophage-like
-rule set's own (`CYANOPHAGE_BANDS`), and Effort's, which is drawn from the SFB progression. The
+rule set's own (`CYANOPHAGE_BANDS`), and the two Efforts', which are drawn from the SFB progression. The
 questions: what does the Keyboard Layouts Doc give for SFB, what is its number a share of, is the
 app's number the same one, and what should a ruler say where the Doc's table stops? The sources are
 the Doc (3rd edition, read through its `/mobilebasic` view), Genkey's source and cyanophage's
@@ -25,8 +25,9 @@ as their authors design them.
 - **cyanophage rates nothing.** The one ramp his pages draw for same-finger bigrams saturates at
   2.117% of the input. The cyanophage-like ruler is nine equal steps up to there (0.235 apiece); that
   reads one finger's ramp as a layout's total, which is an assumption.
-- **Effort's ruler is LayerBench's own**: *min* up to 400, *max* above 900, and between them the SFB
-  progression at the same relative places.
+- **Effort's rulers are LayerBench's own**, the SFB progression between *min* and *max* at the same
+  relative places: up to 71 and above 106 in the Layouts Doc set, up to 400 and above 900 in the
+  cyanophage-like one.
 - **SFS is not the Doc's number**: it is a share of skipgrams over one skipped key.
 
 ## What the Doc says
@@ -211,19 +212,20 @@ Nine steps are coloured in thirds by `classifyBand`'s position rule: green is *m
 cyanophage has no ruler, so the one drawn on his ramp is nine equal steps up to where it stops,
 2.117% / 9 = 0.2352 each: 0.235 · 0.470 · 0.706 · 0.941 · 1.176 · 1.411 · 1.646 · 1.881, *max* above
 (it takes what is above full red too, where his bar stays saturated). His ramp is one finger's share,
-so reading it as a layout's total is an assumption, said in the guide. Everything else the set
-carries, Effort included, is the Layouts Doc set's, as he has none.
+so reading it as a layout's total is an assumption, said in the guide. His Effort and his scissors
+have rulers of their own too; everything else the set carries is the Layouts Doc set's, as he has none.
 
 ### Effort
 
-Effort has no source with a ruler, so its bounds are LayerBench's own, on the same nine steps: *min* up
-to 400 and *max* above 900, and between them the SFB progression (0.525 · 0.625 · 0.735 · 0.875 ·
+Neither set's Effort has a source with a ruler, so the bounds are LayerBench's own, on the same nine
+steps. The Layouts Doc set's are in [finger-work.md](finger-work.md#bands). The cyanophage-like set's
+run from *min* up to 400 to *max* above 900, and between them the SFB progression (0.525 · 0.625 · 0.735 · 0.875 ·
 1.075 · 1.375 · 1.825 · 2.485) at the same relative places, 255.1 Effort to the unit of SFB, rounded:
 400 · 426 · 454 · 489 · 540 · 617 · 732 · 900, steps of 26 · 28 · 35 · 51 · 77 · 115 · 168. The steps are
 narrow where the layouts cluster and wide where only the worst are, as the Doc's are for SFB. Equal
 steps between the same ends (71.4 apart: 400 · 471 · 543 · 614 · 686 · 757 · 829 · 900) put 31 of the
-35 bundled layouts at *mid low* or below, 17 of them at *low*; the progression spreads them over all
-nine steps (1 · 1 · 5 · 6 · 14 · 4 · 2 · 1 · 1, *min* to *max*). Scaling the Layouts Doc SFB ruler as
+35 bundled layouts at *mid low* or below; the progression spreads them over all nine steps
+(1 · 1 · 4 · 7 · 14 · 4 · 2 · 1 · 1, *min* to *max*). Scaling the Layouts Doc SFB ruler as
 built onto 400 to 900, 0.525 to 400 and 3.425 to 900, would put a 129-point step between 495 and 624
 and 18 of the 35 layouts in *mid high*; that ruler leaves 1.375 out, and Effort's keeps it, so the
 two are not step for step the same.
@@ -245,23 +247,22 @@ position.
 
 ## Where the bundled layouts read
 
-The 35 bundled layouts on the Effort ruler, Layouts Doc rules, Library settings (`analyze`; cyanophage
-gives Effort no ruler, so the cyanophage-like set rates its Effort on the same ruler; its numbers are
-a little lower where a layout cannot type a character of the text, which it counts as a keystroke):
+The 35 bundled layouts on the cyanophage-like set's Effort ruler, under its rules, Library settings
+(`analyze`):
 
 | Step | Layouts |
 |---|---|
 | min (up to 400) | Magic Romak 353 |
 | very low | Ben Vallack Piano 412 |
-| low | SNTH 443, Aptmak 444, Enthium 445, Bird 452, Engram 453 |
-| mid low | Hands Down Promethium 454, Romak 456, Nordrassil 466, Sunlight 480, Hands Down Vibranium 484, Bird 30 487 |
-| mid | 14, from Graphite 494 to Hands Down Neu 534, among them Colemak-DH 523 |
-| mid high | RSTHD 556, Sturdy 567, Uno 582, Magic Sturdy 595 |
-| high | Recurva 623, Colemak 629 |
-| very high | Dvorak 764 |
-| max | Qwerty 1245 |
+| low | SNTH 442, Aptmak 443, Bird 451, Engram 453 |
+| mid low | Hands Down Promethium 454, Romak 456, Nordrassil 466, Enthium 474, Sunlight 478, Hands Down Vibranium 484, Bird 30 486 |
+| mid | 14, from Graphite 490 to Hands Down Neu 534, among them Colemak-DH 520 |
+| mid high | RSTHD 554, Sturdy 566, Uno 582, Magic Sturdy 595 |
+| high | Recurva 621, Colemak 626 |
+| very high | Dvorak 762 |
+| max | Qwerty 1238 |
 
-That is 7 green, 24 amber and 4 red. The same layouts on the Layouts Doc SFB ruler: min 4 (Magic
+That is 6 green, 25 amber and 4 red. The same layouts on the Layouts Doc SFB ruler: min 4 (Magic
 Sturdy 0.445, SNTH 0.486, Dusk 0.509, Night 0.521), low 4, mid low 9, mid 7, mid high 8, high 2
 (Uno 2.094, Dvorak 2.192) and max 1 (Qwerty 5.412): 8 green, 24 amber, 3 red. On the cyanophage-like
 SFB ruler: very low 4, low 13, mid low 10, mid 5, very high 2 (Uno 1.738, Dvorak 1.812), max 1: 17

@@ -887,9 +887,9 @@ export const SMALL_DEFS: ClassicDef[] = [
     special: COMMON,
     layers: [{ id: 'sym', name: 'Symbols', byKey: RSTHD_SYMBOLS }],
     // His Special layer is held on the lower key of the inner column of each hand's thumb cluster.
-    // Here that is the inner thumb of each hand, e and space, each still typing what it types. On
-    // the engine's Effort every choice of thumbs ties; the left outer thumb alone would share a
-    // finger with e, a same-finger pair before each symbol, so the inner thumbs have the lowest SFB.
+    // Here that is the inner thumb of each hand, e and space, each still typing what it types: the
+    // thumbs rest there, and the left outer thumb alone would share a finger with e, a same-finger
+    // pair before each symbol, so the inner thumbs have the lowest SFB.
     holds: { L0: 'sym', R0: 'sym' },
     description:
       "RSTHD: e on the left thumb, from its author's ErgoDox firmware, and its Special layer of symbols held on the inner thumbs; the outer columns' = and ' do not fit thirty-four keys.",

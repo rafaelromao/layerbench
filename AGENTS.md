@@ -133,8 +133,8 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
 - **Thumbs.** A layout's thumbs are its author's, a space key on the outer left thumb where its
   author leaves them to a space bar. Where its keymap holds a layer on a thumb, the thumb holds it
   (`ClassicDef.holds`), and keeps typing what it types: RSTHD holds its Symbols on its inner thumbs, e
-  and space, which rank the same on Effort as any other choice and best on SFB, the left outer
-  thumb sharing a finger with `e`. On a new layout the inner thumbs hold Numbers and Symbols, and
+  and space, where its thumbs rest and which has the lowest SFB, the left outer thumb sharing a
+  finger with `e`. On a new layout the inner thumbs hold Numbers and Symbols, and
   Accents is the combo `accentsCombo`; on a row-stagger board, its one space bar (L0 and R0
   together) holds Numbers. Ben Vallack Piano taps a one-shot Shift where its keymap has Repeat, and it is its `keys.shift`; Night holds
   Shift on its outer thumbs, as its author draws them. A thumb that holds and taps nothing is still

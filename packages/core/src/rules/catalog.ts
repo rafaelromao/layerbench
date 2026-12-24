@@ -1,4 +1,5 @@
 import { CYANOPHAGE_EFFORT_SCALE, THUMB_EFFORT } from './effort.js';
+import { FINGER_SPEED, PRESS_DEPTH } from './finger-work.js';
 import {
   type Bands,
   type Direction,
@@ -19,6 +20,20 @@ import {
 export const CYANOPHAGE_SFB_FULL_RED = (127 / 6000) * 100;
 
 /**
+ * The nine steps of an Effort's ruler, from the last bound of *min* to the first of *max*: the
+ * progression of the Doc's SFB bounds (its six, then two that carry it on), whose steps of 0.10 ·
+ * 0.11 · 0.14 · 0.20 · 0.30 · 0.45 · 0.66 are each larger than the one before, by a tenth at first
+ * and about half from the fourth, at the same relative places and rounded to whole numbers. The
+ * steps are narrow where the layouts cluster and wide where only the worst are, as the Doc's are
+ * for SFB.
+ */
+function effortBounds(min: number, max: number): number[] {
+  const sfb = [0.525, 0.625, 0.735, 0.875, 1.075, 1.375, 1.825, 2.485];
+  const [first, last] = [sfb[0], sfb[sfb.length - 1]];
+  return sfb.map((b) => Math.round(min + ((b - first) * (max - min)) / (last - first)));
+}
+
+/**
  * The cyanophage-like rule set's rulers: its own, where it has one. Cyanophage rates nothing, so the
  * only reference is the ramp above, read as a layout's SFB: nine equal steps of 0.2352 from nothing
  * to full red, the ninth, *max*, from 1.881 on (it takes what is above full red too, where his bar
@@ -29,8 +44,8 @@ export const CYANOPHAGE_SFB_FULL_RED = (127 / 6000) * 100;
  * than the Doc's, about twice the Layouts Doc set's `fsb` at the same place among layouts, and he
  * rates them nowhere: the Doc's scissors row is carried to them by place, as `BANDS.fsb` carries it
  * to the Layouts Doc set's, at the same percentiles of keysolve-web's 346 thirty-key layouts.
- * docs/research/fsb-bands.md has the measurements. Every other rule, Effort included, has no ruler
- * of its own here and takes the Doc set's.
+ * docs/research/fsb-bands.md has the measurements. Effort, his cost for each key, has the ruler drawn
+ * on it below. Every other rule has none of its own here and takes the Doc set's.
  */
 export const CYANOPHAGE_BANDS: Record<string, Bands> = {
   sfb: {
@@ -38,6 +53,11 @@ export const CYANOPHAGE_BANDS: Record<string, Bands> = {
     bounds: [0.235, 0.47, 0.706, 0.941, 1.176, 1.411, 1.646, 1.881],
   },
   fsb: { direction: 'lower_is_better', bounds: [0.097, 0.168, 0.29, 0.436, 0.587, 0.696, 0.876] },
+  /**
+   * LayerBench's own: *min* up to 400 and *max* above 900, and between them the progression of the
+   * Doc's SFB bounds (`effortBounds`), steps of 26 · 28 · 35 · 51 · 77 · 115 · 168.
+   */
+  effort: { direction: 'lower_is_better', bounds: effortBounds(400, 900) },
 };
 
 /**
@@ -135,17 +155,13 @@ export const BANDS: Record<string, Bands> = {
     labels: ['even', 'leans', 'heavy'],
   },
   /**
-   * LayerBench's own, on the Doc's nine steps: min up to 400 and max above 900, and between them the
-   * progression of the Doc's SFB bounds (0.525 · 0.625 · 0.735 · 0.875 · 1.075 · 1.375 · 1.825 ·
-   * 2.485, steps of 0.10 · 0.11 · 0.14 · 0.20 · 0.30 · 0.45 · 0.66, each larger than the one before,
-   * by a tenth at first and about half from the fourth) at the same relative places, so 255.1 Effort
-   * to the unit of SFB, rounded to whole
-   * numbers: steps of 26 · 28 · 35 · 51 · 77 · 115 · 168. The steps are narrow where the layouts
-   * cluster and wide where only the worst are, as the Doc's are for SFB.
+   * LayerBench's own, as the Doc measures no such number: *min* up to 71 and *max* above 106, and
+   * between them the progression of the Doc's SFB bounds (`effortBounds`), steps of 2 · 2 · 2 · 4 ·
+   * 5 · 8 · 12. docs/research/finger-work.md has the bundled layouts it was read on.
    */
-  effort: { direction: 'lower_is_better', bounds: [400, 426, 454, 489, 540, 617, 732, 900] },
+  effort: { direction: 'lower_is_better', bounds: effortBounds(71, 106) },
   /**
-   * LayerBench's own, as no source rates layer use, drawn as Effort's is: *min* up to 1 tap per 100
+   * LayerBench's own, as no source rates layer use, drawn as Effort's are: *min* up to 1 tap per 100
    * symbols (what English prose needs past thirty keys, 0.68) and *max* above 15 (code needs 16.8 to
    * 18.1), and between them the Doc's SFB progression at the same relative places,
    * `1 + 14 × (b − 0.525) / 1.96`: steps of 0.7 · 0.8 · 1.0 · 1.4 · 2.1 · 3.2 · 4.7, narrow where a
@@ -579,14 +595,49 @@ export function usageRules(): Rule[] {
   ];
 }
 
+/** What the Layouts Doc set's Effort and Hard words are read by, a copy for each: see `finger-work.ts`. */
+const fingerWork = (): Rule['params'] => ({
+  finger_speed: { ...FINGER_SPEED },
+  press_depth: PRESS_DEPTH,
+  finger_height_preference: { ...HEIGHT_PREFERENCE },
+  spreads: [
+    { name: 'Full scissors', where: scissorWhere(2), weight: { ...SCISSOR_WEIGHT }, by: 'rows' },
+    { name: 'Half scissors', where: scissorWhere(1), weight: { ...SCISSOR_WEIGHT }, by: 'rows' },
+    { name: 'Lateral stretches', where: lsbWhere(), by: 'columns' },
+  ],
+});
+
 export function effortRules(): Rule[] {
+  return [
+    rule('effort', 'Effort', 'effort', {
+      description:
+        'How far fingers move to type 100 characters, in key widths: to each key from where the finger is, down to press it, layer keys and thumbs included, and apart in scissors and lateral stretches. A move counts for more on a slower finger.',
+      source: 'travel',
+      travel_mode: 'returning',
+      params: fingerWork(),
+      scale: 100,
+      bands: BANDS.effort,
+    }),
+    rule('hard_words', 'Hard words', 'effort', {
+      description:
+        'Words ranked by effort per character, typed from rest, in key widths (includes layer and shift presses).',
+      source: 'word',
+      min_length: 4,
+      min_count: 2,
+      params: fingerWork(),
+    }),
+  ];
+}
+
+/** cyanophage's Effort, and the words ranked by its key costs: the cyanophage-like set's. */
+export function cyanophageEffortRules(): Rule[] {
   return [
     rule('effort', 'Effort', 'effort', {
       description: `cyanophage's Effort: its per-key grid, 577 × effort ÷ keystrokes (where the rule set counts them, the characters the layout cannot type among the keystrokes); a thumb press costs ${THUMB_EFFORT} and a space nothing (the grid is editable).`,
       ngram: { n: 1 },
       aggregate: 'weighted_sum',
       scale: CYANOPHAGE_EFFORT_SCALE,
-      bands: BANDS.effort,
+      bands: CYANOPHAGE_BANDS.effort,
     }),
     rule('hard_words', 'Hard words', 'effort', {
       description: 'Words ranked by effort per character (includes extra layer/shift presses).',

@@ -63,12 +63,13 @@ describe('the guide’s rulers', () => {
     expect(effort).toEqual(expected(ruleBands(layoutsDoc(), 'effort')));
   });
 
-  it('draw the cyanophage-like rule set’s SFB as the set carries it, and no Effort of his', () => {
-    const [sfb, ...rest] = tables(section('The cyanophage-like rule set'));
+  it('draw the cyanophage-like rule set’s SFB and Effort as the set carries them', () => {
+    const [sfb, effort, ...rest] = tables(section('The cyanophage-like rule set'));
     expect(rest).toEqual([]);
     expect(sfb).toEqual(expected(ruleBands(cyanophage(), 'sfb')));
-    // Effort has no ruler of his: the set's is the Layouts Doc's, which the guide says in words.
-    expect(ruleBands(cyanophage(), 'effort')).toEqual(ruleBands(layoutsDoc(), 'effort'));
+    // Another number than the Layouts Doc set's, on a ruler of its own.
+    expect(effort).toEqual(expected(ruleBands(cyanophage(), 'effort')));
+    expect(ruleBands(cyanophage(), 'effort')).not.toEqual(ruleBands(layoutsDoc(), 'effort'));
   });
 
   it('are the numbers the glossary gives, row by row', () => {
@@ -78,7 +79,7 @@ describe('the guide’s rulers', () => {
       `| SFB | lower is better | ${dot(ruleBands(layoutsDoc(), 'sfb'))}; cyanophage-like: ${dot(ruleBands(cyanophage(), 'sfb'))} |`,
     );
     expect(metrics).toContain(
-      `| Effort | lower is better | ${dot(ruleBands(layoutsDoc(), 'effort'))} (effort) |`,
+      `| Effort | lower is better | ${dot(ruleBands(layoutsDoc(), 'effort'))} (key widths per 100 characters); cyanophage-like: ${dot(ruleBands(cyanophage(), 'effort'))} |`,
     );
     expect(metrics).toContain(`Bands ${dot(ruleBands(layoutsDoc(), 'effort'))}, from *min*`);
     // And the paragraph on Effort's bands, which lists them a third time: all three agree.

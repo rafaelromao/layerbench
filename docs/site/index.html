@@ -551,16 +551,17 @@
                 included, not per key press, so layer taps and holds can't thin either number out.
               </li>
               <li>
-                A thumb press costs 1 in Effort, where cyanophage's grid leaves thumbs free: a
-                one-shot tap or a thumb held for a layer is a press like any other, not free. Rolls,
-                alternation and redirects are read on the fingers' presses, as the Keyboard Layouts
+                Effort counts every press, thumbs and layer keys included: a one-shot tap or a thumb
+                held for a layer is a press like any other, not free. Rolls, alternation and
+                redirects are read on the fingers' presses, as the Keyboard Layouts
                 Doc gives them: three presses with a thumb or a space among them are left out,
                 neither good typing nor bad. Total Hand Balance counts each combo once, split equally
-                if both hands take part. The space bar costs nothing in Effort.
+                if both hands take part.
               </li>
               <li>
-                Effort is a heuristic: a cost for each key position, one model of how hard each is to
-                reach, not a measure of comfort. Two Efforts compare when they were counted on the same
+                Effort is how far the fingers move to type 100 characters, in key widths, scissors
+                and stretches included, a slow finger's moves counting for more. It is a model of the
+                work, not a measure of comfort. Two Efforts compare when they were counted on the same
                 text, rules and settings, as every layout in the Library is.
                 <a href="/guide/analyzing#effort-and-sfb">More on Effort</a>.
               </li>
@@ -1006,10 +1007,12 @@
             Metric definitions follow the
             <a href="https://docs.google.com/document/d/1W0jhfqJI2ueJ2FNseR4YAFpNfsUM-_FlREHbpNGmC2o"
               >Keyboard Layouts Doc</a
-            >, 3rd edition. Effort uses the per-key costs and scale of
-            <a href="https://cyanophage.github.io/playground.html">cyanophage's playground</a>, with
-            thumb presses charged, and the cyanophage-like rules reproduce selected conventions of the
-            playground for comparable numbers. LayerBench is developed independently and is not
+            >, 3rd edition. Effort is made of the Doc's distances, weighed by the finger speeds of
+            <a href="https://github.com/semilin/genkey">Genkey</a>. The cyanophage-like rules use the
+            per-key costs and scale of
+            <a href="https://cyanophage.github.io/playground.html">cyanophage's playground</a> as
+            theirs, with thumb presses charged, and reproduce selected conventions of the playground
+            for comparable numbers. LayerBench is developed independently and is not
             affiliated with or endorsed by cyanophage:
             <a href="/guide/metrics#implementation-and-attribution">what it takes from each source</a>.
             Keymaps come and go as

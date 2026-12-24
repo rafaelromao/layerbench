@@ -23,7 +23,7 @@ import { type Sample, SPACE } from './tables.js';
  *   the symbol again counting as three, else whichever of the repeat key and the key itself makes
  *   fewer SFBs with the previous press, then fewer SFSs with the press before that, then costs
  *   less, the repeat key on a full tie; a space ends a double, a skipped character does not;
- * - Effort is the Effort rule's grid (cyanophage's, a thumb at `THUMB_EFFORT`) summed over presses,
+ * - Effort is the cyanophage-like Effort's grid (cyanophage's, a thumb at `THUMB_EFFORT`) summed over presses,
  *   one-shot and repeat taps included, times 577, over characters typed plus spaces; SFB is
  *   same-finger pairs on different keys over characters typed plus words, a word being a run of
  *   typed characters; both add the characters the layout cannot type where the rules count them.
@@ -233,7 +233,7 @@ export function randomDesign(
 
 /** How a design scores, as the generator counts it: not the rule engine's `Score`. */
 export interface DesignScore {
-  /** Effort, as the Library shows it. */
+  /** Effort, as the Library shows it under the cyanophage-like rules. */
   effort: number;
   /**
    * Same-finger bigrams, percent of characters plus words (plus the untyped characters, where the

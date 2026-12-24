@@ -43,7 +43,11 @@ const REFERENCES = ['code-c-family', 'code-python-family', 'en-markdown-agents']
 const SAMPLE = 100_000;
 const SETTINGS: Omit<AnalysisSettings, 'corpus'> = {
   ...DEFAULT_SETTINGS,
-  rules: getPreset('layouts_doc'),
+  // The Effort of a cost for each key, over the characters a layout types.
+  rules: {
+    ...getPreset('layouts_doc'),
+    rules: getPreset('cyanophage').rules.filter((r) => r.id === 'effort'),
+  },
   caseMode: 'model',
   textClass: 'letters+digits+symbols',
   sample: SAMPLE,

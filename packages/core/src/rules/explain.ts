@@ -49,6 +49,8 @@ const isDistance = (rule: Rule) =>
 /** Whether the number is a share of what the rule counts over, the aggregate a rule has by default. */
 const isPercentOfCounted = (rule: Rule) =>
   rule.aggregate === undefined || rule.aggregate === 'percent_of_ngrams';
+/** Whether the rule adds up the work of the fingers (`evalFingerWork`), and not their travel alone. */
+const isFingerWork = (rule: Rule) => rule.source === 'travel' && rule.travel_mode === 'returning';
 /** Whether the rule's number is its n-grams', the only kind with bars but for travel. */
 const countsNgrams = (rule: Rule) =>
   (rule.source ?? 'ngram') === 'ngram' && rule.aggregate !== 'ratio';
@@ -59,6 +61,7 @@ const sharedFinger = (n: 1 | 2 | 3) =>
 
 /** Whose the finger bars are, as the engine credits them (`evalNgram`, `evalTravel`). */
 function fingersOf(rule: Rule): string | null {
+  if (isFingerWork(rule)) return 'Each bar is a finger’s share of the effort.';
   if (rule.source === 'travel') return 'Each bar is a finger’s share of the distance moved.';
   if (!countsNgrams(rule)) return null;
   const n = keysOf(rule);
@@ -82,6 +85,7 @@ function fingersOf(rule: Rule): string | null {
 
 /** Whose L and R are, as the engine credits them. */
 function handsOf(rule: Rule): string | null {
+  if (isFingerWork(rule)) return 'L and R are each hand’s share of the effort.';
   if (rule.source === 'travel') return 'L and R are each hand’s share of the distance moved.';
   if (!countsNgrams(rule)) return null;
   const n = keysOf(rule);
@@ -296,6 +300,23 @@ function ngramNumber(rule: Rule, globals: Globals): string {
   }
 }
 
+/** What the work of the fingers adds up, by what the rule has it count (`FingerWork`). */
+function fingerWorkNumber(rule: Rule, globals: Globals): string {
+  const { finger_speed, press_depth, spreads } = rule.params ?? {};
+  const scale = rule.scale ?? 1;
+  const over = `${scale === 1 ? 'each character' : `every ${scale} characters`} typed, spaces included${
+    globals.untyped_in_keystrokes ? ', and those the layout cannot type' : ''
+  }`;
+  const parts = [
+    `Each press adds the way to its key${press_depth ? `, and ${press_depth} for going down` : ''}.`,
+    spreads?.length
+      ? `${listed(spreads.map(({ name }, i) => (i === 0 ? name : name.toLowerCase())))} add how far they pull two fingers apart, half to each.`
+      : '',
+    finger_speed ? 'It counts for more on a finger slower than the fastest.' : '',
+  ].filter((part) => part !== '');
+  return `The distance the fingers move for ${over}. ${DISTANCES[globals.distance_model]} ${parts.join(' ')}`;
+}
+
 /** What the number is, by what the engine reads it from. */
 function numberOf(rule: Rule, ruleSet: RuleSet, globals: Globals): string {
   if (rule.aggregate === 'ratio') {
@@ -320,6 +341,7 @@ function numberOf(rule: Rule, ruleSet: RuleSet, globals: Globals): string {
     case 'stat':
       return statOf(rule)?.number ?? 'A counter LayerBench does not have, so it has no number.';
     case 'travel':
+      if (isFingerWork(rule)) return fingerWorkNumber(rule, globals);
       return `The distance the fingers move, added up and divided by all the presses, the space bar’s included. It is in key widths (U).${
         rule.travel_mode === 'reset_at_word'
           ? ' Each finger starts every word from its home key.'
@@ -331,6 +353,7 @@ function numberOf(rule: Rule, ruleSet: RuleSet, globals: Globals): string {
 }
 
 function breakdownOf(rule: Rule): string | null {
+  if (isFingerWork(rule)) return null;
   // Only where no finger moves, as the bars are drawn in its place otherwise.
   if (rule.source === 'travel')
     return 'Under the number is how far each finger moves, in key widths (U).';
@@ -356,6 +379,8 @@ function breakdownOf(rule: Rule): string | null {
 
 /** What is listed under the number, as `toItem` and the other sources fill it. */
 function listOf(rule: Rule, globals: Globals): string | null {
+  if (isFingerWork(rule))
+    return 'The keys that take the most effort, each with its percentage of all of it.';
   if (rule.source === 'word')
     return 'The words with the most effort for each character, each with that effort.';
   if (rule.source === 'run')
@@ -414,6 +439,7 @@ function readsOf(rule: Rule): string {
     case 'word':
       return `Words of ${rule.min_length ?? 4} characters or more, typed at least ${rule.min_count ?? 2} times, by effort for each character.`;
     case 'travel':
+      if (isFingerWork(rule)) return `The work of the fingers to type the text${changed}.`;
       return 'How far each finger moves to the keys it presses.';
     case 'run':
       return isStrings(rule)

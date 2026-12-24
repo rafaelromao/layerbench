@@ -1,13 +1,16 @@
 import { keyDistance } from '../geometry/distance.js';
-import { FINGERS, type Finger } from '../geometry/types.js';
+import { FINGERS, type Finger, type FingerName, fingerName } from '../geometry/types.js';
 import type { CompiledLayout } from '../layout/compile.js';
-import { recordPresses } from '../presses/press-log.js';
-import type {
-  FingerTravel,
-  RunStats,
-  SimulationStats,
-  SimulationTables,
-  WordTrace,
+import { type PressId, recordPresses } from '../presses/press-log.js';
+import {
+  type FingerTravel,
+  type HeldBefore,
+  MAX_MOVE_GAP,
+  type PressStream,
+  type RunStats,
+  type SimulationStats,
+  type SimulationTables,
+  type WordTrace,
 } from '../tables/tables.js';
 import type { KeyEvent } from './machine.js';
 
@@ -29,17 +32,30 @@ export interface AccumulatorOptions {
   collectEvents?: boolean;
 }
 
+/** The column each finger rests in, 0 the outer pinky's and 5 the inner one. */
+const HOME_COLUMN: Record<Exclude<FingerName, 'thumb'>, number> = {
+  pinky: 1,
+  ring: 2,
+  middle: 3,
+  index: 4,
+};
+
+/**
+ * The key each finger rests on: a finger's own column of the middle row, not the inner or outer one
+ * it reaches for, and for a thumb the space bar it presses, else its innermost key.
+ */
 export function findHomeKeys(compiled: CompiledLayout): Record<Finger, number> {
   const home = {} as Record<Finger, number>;
+  const space = compiled.keys[compiled.spaceKey];
   for (const f of FINGERS) {
     let best = -1;
     let bestScore = Infinity;
     compiled.keys.forEach((k, i) => {
       if (k.finger !== f) return;
       let score: number;
-      if (k.thumb)
-        score = k.col; // innermost thumb is the resting thumb key
-      else score = (k.home ? 0 : 10) + Math.abs(k.row - 1);
+      const name = fingerName(f);
+      if (name === 'thumb') score = k === space ? -1 : k.col;
+      else score = Math.abs(k.row - 1) * 10 + Math.abs(k.col - HOME_COLUMN[name]);
       if (score < bestScore) {
         bestScore = score;
         best = i;
@@ -69,6 +85,10 @@ export class Accumulator {
   private readonly homeKeys: Record<Finger, number>;
   private readonly lastFingerPos: Record<Finger, number>;
   private readonly lastFingerPosWord: Record<Finger, number>;
+  /** The hold on each position held down, by its press. */
+  private readonly heldPresses = new Map<number, PressId>();
+  /** The holds let go of lately, each with how many presses had been made by then. */
+  private readonly letGo: { press: PressId; at: number }[] = [];
   private readonly stats: SimulationStats;
   private runHand: 'L' | 'R' | 'both' | null = null;
   private runLen = 0;
@@ -79,6 +99,7 @@ export class Accumulator {
   private runLayerLen = 0;
   private curWord: string[] = [];
   private curWordKeys: number[] = [];
+  private curWordHolds: PressStream['holds'] = new Map();
   private curWordPresses = 0;
   private readonly events: KeyEvent[] = [];
   private readonly collectEvents: boolean;
@@ -106,6 +127,8 @@ export class Accumulator {
       resetAtWord: zero(),
       usage: zero(),
       byKey: { continuous: [], resetAtWord: [] },
+      stream: { presses: [], holds: new Map() },
+      rest: { ...this.homeKeys },
     };
     this.stats = {
       symbols: 0,
@@ -135,7 +158,13 @@ export class Accumulator {
     const c = this.compiled;
     for (const ev of events) {
       if (this.collectEvents) this.events.push(ev);
-      if (ev.kind === 'hold_release') continue;
+      if (ev.kind === 'hold_release') {
+        const held = this.heldPresses.get(ev.pos);
+        if (held !== undefined)
+          this.letGo.push({ press: held, at: this.travel.stream.presses.length });
+        this.heldPresses.delete(ev.pos);
+        continue;
+      }
       const st = this.stats;
       st.keystrokes++;
       st.per_layer[ev.layer] = (st.per_layer[ev.layer] ?? 0) + 1;
@@ -156,6 +185,8 @@ export class Accumulator {
       if (ev.keyKind === 'space') st.space_presses++;
       const id = this.presses.press(ev, ev.keyKind === 'space' || isSpace ? 'with_space' : 'both');
       const pos = c.positions[ev.pos];
+      const on = this.recordMove(id);
+      if (ev.kind === 'hold_press') this.heldPresses.set(ev.pos, id);
       // finger travel & usage, by finger and by the key the finger went to
       const byKey = this.travel.byKey;
       byKey.continuous[id] ??= pos.members.map(() => 0);
@@ -180,6 +211,8 @@ export class Accumulator {
         this.lastFingerPosWord[f] = member;
       });
       if (ev.keyKind === 'space' || isSpace) continue;
+      const own = on?.filter((h) => this.curWordKeys.includes(h.press));
+      if (own?.length) this.curWordHolds.set(this.curWordKeys.length, own);
       this.curWordKeys.push(id);
       this.curWordPresses++;
       // same-hand runs
@@ -207,6 +240,26 @@ export class Accumulator {
         this.runLayerLen = 1;
       }
     }
+  }
+
+  /**
+   * A press, in order, with any key a finger was on till just before: one held down, or let go of
+   * since, which it gives back. The finger starts back from it only when it lets go.
+   */
+  private recordMove(press: PressId): HeldBefore[] | undefined {
+    const { letGo, heldPresses } = this;
+    const { presses, holds } = this.travel.stream;
+    const at = presses.length;
+    while (letGo.length > 0 && at - letGo[0].at > MAX_MOVE_GAP) letGo.shift();
+    presses.push(press);
+    if (letGo.length === 0 && heldPresses.size === 0) return undefined;
+    const on: HeldBefore[] = [];
+    for (const held of heldPresses.values()) on.push({ press: held, gap: 0 });
+    // The last let go of first: a finger comes from the latest key it was on.
+    for (let i = letGo.length - 1; i >= 0; i--)
+      on.push({ press: letGo[i].press, gap: at - letGo[i].at });
+    holds.set(at, on);
+    return on;
   }
 
   /** A token was typed: its text joins the word, and its symbols count with and without space. */
@@ -247,11 +300,13 @@ export class Accumulator {
           count: 1,
           presses: this.curWordPresses,
           keys: this.curWordKeys.slice(),
+          ...(this.curWordHolds.size > 0 && { holds: this.curWordHolds }),
         });
       this.stats.words++;
     }
     this.curWord = [];
     this.curWordKeys = [];
+    this.curWordHolds = new Map();
     this.curWordPresses = 0;
     if (this.options.crossWord === 'reset' || hard) {
       this.presses.boundary('no_space');

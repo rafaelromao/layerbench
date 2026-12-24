@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FINGER_NAMES } from '../geometry/types.js';
 import { messageOf } from '../layout/compile.js';
 import { tellIssues } from '../layout/issues.js';
 import { SHAPES } from '../presses/press-log.js';
@@ -108,6 +109,12 @@ const BandsSchema = z.object({
   labels: z.array(z.string()).optional(),
 });
 
+const WeightSchema = z.object({
+  adjacent_fingers: z.number().optional(),
+  non_adjacent_fingers: z.number().optional(),
+  default: z.number().optional(),
+});
+
 const RuleFields = z.object({
   id: z.string(),
   label: z.string().optional(),
@@ -122,14 +129,7 @@ const RuleFields = z.object({
     })
     .optional(),
   where: PredicateSchema.nullable().optional(),
-  weight: z
-    .object({
-      adjacent_fingers: z.number().optional(),
-      non_adjacent_fingers: z.number().optional(),
-      default: z.number().optional(),
-    })
-    .nullable()
-    .optional(),
+  weight: WeightSchema.nullable().optional(),
   aggregate: z
     .enum([
       'percent_of_ngrams',
@@ -175,6 +175,22 @@ const RuleFields = z.object({
     .object({
       effort: z.record(z.string(), z.number()).optional(),
       finger_height_preference: z.record(z.string(), z.number()).optional(),
+      /** How fast each finger is. A move counts for more on a finger slower than the fastest. */
+      finger_speed: z.partialRecord(z.enum(FINGER_NAMES), z.number().positive()).optional(),
+      /** How far a finger goes down to press a key, in key units: what every press costs. */
+      press_depth: z.number().optional(),
+      /** Pairs of keys that pull two fingers of a hand apart, and how far. */
+      spreads: z
+        .array(
+          z.object({
+            name: z.string(),
+            where: PredicateSchema,
+            weight: WeightSchema.nullable().optional(),
+            /** The rows between the two keys, or the columns past the fingers' own. */
+            by: z.enum(['rows', 'columns']),
+          }),
+        )
+        .optional(),
     })
     .optional(),
   scale: z.number().optional(),
@@ -183,7 +199,12 @@ const RuleFields = z.object({
   unit: z.enum(['percent', 'ratio', 'distance', 'length', 'per100', 'effort', 'count']).optional(),
   // A stat rule's must be one the engine computes (`STAT_KEYS`): `misreportsOf` says so.
   stat: z.string().optional(),
-  travel_mode: z.enum(['continuous', 'reset_at_word']).optional(),
+  /**
+   * Where a finger's way to a key starts: from its last key (`continuous`), from its home key at
+   * every word (`reset_at_word`), or, `returning`, from between the two, nearer its home key the
+   * longer ago it pressed (`finger-work.ts`), with the presses and the spreads of `params`.
+   */
+  travel_mode: z.enum(['continuous', 'reset_at_word', 'returning']).optional(),
   run: z
     .object({
       by: z.enum(['hand', 'finger', 'layer']).optional(),
@@ -345,13 +366,18 @@ function leafFaults(leaf: Leaf, path: (string | number)[], n: number): Fault[] {
  * What the engine would throw on when it analyzed the rule, where it is in the rule. The engine
  * reads a rule's `ngram`, `where` and `aggregate_opts.of` only when it counts the rule over
  * n-grams: enabled, not a ratio, of the source `ngram` (`evaluate`, `evaluateFocus`); and its
- * conditions only when there are n-grams to match. Only what throws is a fault here: a rule that
+ * conditions only when there are n-grams to match. A rule on the work of the fingers reads the
+ * conditions of its `spreads`, over pairs. Only what throws is a fault here: a rule that
  * analyzes and misreports is read as it is.
  */
 function faultsOf(rule: z.output<typeof RuleFields>): Fault[] {
-  if (rule.enabled === false || rule.aggregate === 'ratio' || (rule.source ?? 'ngram') !== 'ngram')
-    return [];
+  if (rule.enabled === false || rule.aggregate === 'ratio') return [];
   const faults: Fault[] = [];
+  if (rule.travel_mode === 'returning' || rule.source === 'word')
+    for (const [i, { where }] of (rule.params?.spreads ?? []).entries())
+      for (const { leaf, path } of leavesOf(where, ['params', 'spreads', i, 'where']))
+        faults.push(...leafFaults(leaf, path, 2));
+  if ((rule.source ?? 'ngram') !== 'ngram') return faults;
   const n = rule.ngram?.n ?? 2;
   const skip = rule.ngram?.skip ?? 0;
   // Pairs are read from the table of a gap: one above 0, or each one listed. Up to 0, adjacent

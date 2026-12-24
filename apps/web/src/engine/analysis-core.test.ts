@@ -41,14 +41,14 @@ describe('A report is scored by the rules it was asked for', () => {
     // cyanophage counts bigrams over keystrokes and draws lateral stretches by column pairs.
     expect(value(cyan, 'sfb')).not.toBe(value(doc, 'sfb'));
     expect(value(cyan, 'lsb')).not.toBe(value(doc, 'lsb'));
-    // Effort is cyanophage's own grid under every preset. The cyanophage set also counts what the
-    // layout cannot type among the keystrokes, as he does, so it reads lower where the text has some.
+    // Effort is his grid there, and how far the fingers move under the Layouts Doc set. His counts
+    // what the layout cannot type among the keystrokes, so it reads lower where the text has some.
+    expect(value(cyan, 'effort')).not.toBe(value(doc, 'effort'));
     const cyanRules = getPreset('cyanophage');
     const typedOnly = await core.analyze(
       request({ ...cyanRules, globals: { ...cyanRules.globals, untyped_in_keystrokes: false } }),
     );
-    expect(value(typedOnly, 'effort')).toBe(value(doc, 'effort'));
-    expect(value(cyan, 'effort')).toBeLessThan(value(doc, 'effort') as number);
+    expect(value(cyan, 'effort')).toBeLessThan(value(typedOnly, 'effort') as number);
   });
 
   it('counts space when asked to, and not otherwise', async () => {
@@ -143,20 +143,22 @@ describe('A closer look at one key', () => {
     expect(core.keyStats({ reportKey: report.key, key: 999, layer: 0 })).toBeNull();
   });
 
-  it('draws Effort by cost, so a free key stays cold and a tapped thumb is warm, and travel by distance', async () => {
+  it('draws Effort by what each press costs, a home key and a tapped thumb included, and travel by distance', async () => {
     const core = new AnalysisCore(nodeCorpusLoader(testCorporaRoot()));
     const report = await core.analyze(request(getPreset('layouts_doc')));
-    const effort = report.results.find((r) => r.id === 'effort');
+    const cyan = await core.analyze(request(getPreset('cyanophage')));
+    const effortOf = (r: typeof report) => r.results.find((x) => x.id === 'effort');
     const travel = report.results.find((r) => r.id === 'finger_travel');
     const compiled = compileLayout(bundledLayout('qwerty') as never);
     const homeIndex = compiled.keyIndex.get('LHI') as number;
-    expect(effort?.per_layer_key[0]?.[homeIndex] ?? 0).toBe(0);
+    // A home key is free on cyanophage's grid; under the Layouts Doc set it costs its press.
+    expect(effortOf(cyan)?.per_layer_key[0]?.[homeIndex] ?? 0).toBe(0);
+    expect(effortOf(report)?.per_layer_key[0]?.[homeIndex] ?? 0).toBeGreaterThan(0);
     expect(Object.keys(travel?.per_key ?? {}).length).toBeGreaterThan(5);
 
     // Magic Romak's Alpha 2 thumb costs what it is tapped.
     const romak = await core.analyze(request(getPreset('layouts_doc'), 'magic-romak'));
     const r0 = compileLayout(bundledLayout('magic-romak') as never).keyIndex.get('R0') as number;
-    const romakEffort = romak.results.find((r) => r.id === 'effort');
-    expect(romakEffort?.per_layer_key[0]?.[r0] ?? 0).toBeGreaterThan(0);
+    expect(effortOf(romak)?.per_layer_key[0]?.[r0] ?? 0).toBeGreaterThan(0);
   });
 });

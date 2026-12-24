@@ -38,6 +38,9 @@ export type Bands = NonNullable<Rule['bands']>;
 
 export type WeightSpec = NonNullable<Rule['weight']>;
 
+/** Pairs that pull two fingers apart, and how: by the rows between the keys, or the columns. */
+export type SpreadSpec = NonNullable<NonNullable<Rule['params']>['spreads']>[number];
+
 /** A condition on an n-gram: all, any or none of some conditions, or a leaf of them. */
 export type Predicate = NonNullable<Rule['where']>;
 

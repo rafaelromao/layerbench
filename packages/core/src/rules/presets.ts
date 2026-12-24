@@ -1,4 +1,4 @@
-import { CYANOPHAGE_BANDS, catalogRules, redirectWhere } from './catalog.js';
+import { CYANOPHAGE_BANDS, catalogRules, cyanophageEffortRules, redirectWhere } from './catalog.js';
 import type { Rule, RuleSet } from './types.js';
 
 export const PRESET_IDS = ['layouts_doc', 'cyanophage'] as const;
@@ -14,7 +14,7 @@ export function layoutsDoc(): RuleSet {
     id: 'layouts_doc',
     name: 'Layouts Doc',
     description:
-      'Definitions and bands from the Keyboard Layouts Doc (3rd ed.), SFB’s carried on past the Doc’s last threshold, full scissors’ carried to LayerBench’s count by place among layouts, and Effort’s LayerBench’s own. Thumbs included, but for the trigram categories, hand balance, pinky off, home row and inner column, read on the fingers’ presses; no composite score. Space is excluded unless Space is turned on, and always from those; SFB and its ≥ 2 rows part are shares of the characters typed either way, the way the Doc’s analyzer counts SFB.',
+      'Definitions and bands from the Keyboard Layouts Doc (3rd ed.), SFB’s carried on past the Doc’s last threshold, full scissors’ carried to LayerBench’s count by place among layouts, and Effort’s LayerBench’s own. Effort is how far the fingers move to type the text, read from the Doc’s distances, scissors and lateral stretches. Thumbs included, but for the trigram categories, hand balance, pinky off, home row and inner column, read on the fingers’ presses; no composite score. Space is excluded unless Space is turned on, and always from those; SFB and its ≥ 2 rows part are shares of the characters typed either way, the way the Doc’s analyzer counts SFB.',
     globals: {},
     rules: catalogRules(),
     score_enabled: false,
@@ -26,7 +26,9 @@ export function layoutsDoc(): RuleSet {
  * characters the layout cannot type among them.
  */
 export function cyanophage(): RuleSet {
+  const effort = new Map(cyanophageEffortRules().map((r) => [r.id, r]));
   const rules = catalogRules()
+    .map((r): Rule => effort.get(r.id) ?? r)
     .map((r): Rule => {
       if (r.id === 'lsb') {
         return {
@@ -102,7 +104,7 @@ export function cyanophage(): RuleSet {
     id: 'cyanophage',
     name: 'cyanophage-like',
     description:
-      'Column-pair LSBs, adjacent-column scissors, bigram percentages over keystrokes (+ one space per word, and the characters the layout cannot type), repeats excluded. SFB is rated on the ramp cyanophage colours it by, and the scissors on the Doc’s scissors ruler carried to them by place among layouts.',
+      'cyanophage’s Effort, column-pair LSBs, adjacent-column scissors, bigram percentages over keystrokes (+ one space per word, and the characters the layout cannot type), repeats excluded. SFB is rated on the ramp cyanophage colours it by, and the scissors on the Doc’s scissors ruler carried to them by place among layouts.',
     globals: {
       space_per_word_in_keystrokes: true,
       untyped_in_keystrokes: true,

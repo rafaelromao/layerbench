@@ -415,7 +415,7 @@ describe('Compare, heat', () => {
     const legends = document.querySelectorAll('.lb-heat-legend');
     expect(legends).toHaveLength(1);
     expect(legends[0].textContent).toContain(
-      'Effort: its cost times its presses, against the busiest key of all layers of both layouts.',
+      'Effort: the work of pressing it, against the busiest key of all layers of both layouts.',
     );
 
     await screen.findByRole('table', undefined, { timeout: 25_000 });
