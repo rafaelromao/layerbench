@@ -186,6 +186,11 @@ export class Simulator {
   private readonly activators: Map<number, ActivatorCandidate[]>;
   /** The presses that may turn off a layer left on by a toggle or a switch. */
   private readonly waysOut: readonly ActivatorCandidate[];
+  /**
+   * The tokens no way out types, each with the board it was tried on: what can be typed depends on
+   * nothing else, and a text may ask for the same one at every other character.
+   */
+  private readonly noWayOut = new Set<string>();
   private readonly shiftActivation: boolean;
   /** For each layer tap, the keys after it that could make the same tap. */
   private readonly peers: Map<ActivatorCandidate, ActivatorCandidate[]>;
@@ -1408,6 +1413,8 @@ export class Simulator {
     if (this.waysOut.length === 0 || m.state.persistentMask === 1) return null;
     if (this.candidatesFor(token).every((tier) => tier.length === 0)) return null;
     const start = { state: m.state.snapshot(), holds: [...this.plannerHolds] };
+    const asked = JSON.stringify([token, start]);
+    if (this.noWayOut.has(asked)) return null;
     const seen = new Set([m.state.persistentMask]);
     let boards = [{ ...start, events: [] as KeyEvent[] }];
     let best: Leaving | null = null;
@@ -1431,6 +1438,7 @@ export class Simulator {
       boards = next;
     }
     this.putBack(start.state, start.holds);
+    if (!best) this.noWayOut.add(asked);
     return best;
   }
 

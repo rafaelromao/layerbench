@@ -213,4 +213,103 @@ describe('a layer left on by a toggle', () => {
       expect(both.keys).toEqual(alone.keys);
     });
   });
+
+  describe('with others', () => {
+    const none: Binding = { kind: 'none' };
+    const trans: Binding = { kind: 'trans' };
+
+    it('is left one after another where two hide the character', () => {
+      // `sym` is over `num`, and each hides `a`.
+      const layout = board({ RBI: tog('sym') });
+      layout.layers.push({ id: 'sym', bindings: { '*': trans, RHI: kp('('), RHM: none } });
+      const t = run(layout, '1(a');
+      expect(t.missing).toEqual({});
+      expect(t.out).toBe('1(a');
+      expect([...t.keys.slice(-3, -1)].sort()).toEqual(['RBI', 'RBR']);
+      // `2` is hidden by `sym` alone: `num` stays on.
+      expect(run(layout, '1(2').keys.slice(-2)).toEqual(['RBI', 'RHM']);
+    });
+
+    it('is not left round and round where two switches lead only to each other', () => {
+      const layout = board(
+        { RBR: { kind: 'to', layer: 'num' } },
+        { RBR: { kind: 'to', layer: 'sym' } },
+      );
+      layout.layers.push({
+        id: 'sym',
+        bindings: { '*': trans, RHI: kp('('), RBR: { kind: 'to', layer: 'num' } },
+      });
+      const t = run(layout, '1a(a1');
+      expect(t.missing).toEqual({ a: 2 });
+      expect(t.out).toBe('1(1');
+    });
+
+    it('goes off with the layer it is a condition of', () => {
+      // `both` is on while `num` and `sym` are, and hides `a`.
+      const layout = board({ RBI: tog('sym') }, { RHI: trans });
+      layout.layers.push(
+        { id: 'sym', bindings: { '*': trans } },
+        { id: 'both', bindings: { '*': trans, RHI: kp('%') } },
+      );
+      layout.conditionalLayers = [{ if: ['num', 'sym'], then: 'both' }];
+      const t = run(layout, '%a');
+      expect(t.missing).toEqual({});
+      expect(t.keys).toHaveLength(5);
+    });
+
+    it('is left under a one-shot layer that firmware lets expire', () => {
+      // The macro arms `arm`, which hides every key but the way out.
+      const arm: Binding = {
+        kind: 'macro',
+        symbols: '3',
+        then: [{ kind: 'sl', layer: 'arm' }],
+      };
+      const layout = board({}, { LHI: arm });
+      layout.layers.push({ id: 'arm', bindings: { '*': none, RBR: trans } });
+      const t = run(layout, '3a');
+      expect(t.missing).toEqual({});
+      expect(t.out).toBe('3a');
+    });
+  });
+
+  it('is left with a capital pending, which firmware lets expire', () => {
+    const layout = board({ L0: { kind: 'sentence_space' } }, { LHI: kp('.') });
+    const t = run(layout, '1. a');
+    expect(t.missing).toEqual({});
+    expect(t.out).toBe('1. a');
+  });
+
+  describe('with no way out', () => {
+    const stuck = board({}, { RBR: { kind: 'none' } });
+
+    it('hides the character, which is reported missing, and stays as it was', () => {
+      const t = run(stuck, '1a2b1');
+      expect(t.missing).toEqual({ a: 1, b: 1 });
+      expect(t.keys).toEqual(['RBR', 'RHI', 'RHM', 'RHI']);
+    });
+
+    it('stays as it was for a character that is on no layer', () => {
+      const t = run(board(), '1ψ2');
+      expect(t.missing).toEqual({ ψ: 1 });
+      expect(t.keys).toEqual(['RBR', 'RHI', 'RHM']);
+    });
+
+    it('takes no time to speak of over a long text it hides', () => {
+      // Ten layers to toggle, each leaving nine others to try; `a` is hidden by `num` throughout.
+      const spare = ['LTP', 'LTR', 'LTM', 'LTI', 'LTC', 'LHP', 'LHR', 'LHM', 'LHI', 'LHC'];
+      const layout = board(Object.fromEntries(spare.map((key, i) => [key, tog(`x${i}`)])), {
+        RBR: { kind: 'none' },
+      });
+      layout.layers.push(
+        ...spare.map((_, i) => ({
+          id: `x${i}`,
+          bindings: { '*': { kind: 'trans' } as Binding, RTI: kp('defghijkln'[i]) },
+        })),
+      );
+      const started = performance.now();
+      const t = simulate(compileLayout(layout), `1defghijkln${'ab'.repeat(20_000)}`, fold);
+      expect(t.coverage.unproducible.get('a')).toBe(20_000);
+      expect(performance.now() - started).toBeLessThan(5000);
+    });
+  });
 });
