@@ -54,7 +54,9 @@
   name: "light";
   default: true;
   prefersdark: false;
-  color-scheme: "light";
+  /* `only`: a phone's browser set to darken every site (Edge and Chrome can) otherwise
+     repaints this theme black. */
+  color-scheme: "only light";
   --color-base-100: oklch(98% 0 0);
   --color-base-200: oklch(96% 0.001 286.375);
   --color-base-300: oklch(92% 0.004 286.32);
