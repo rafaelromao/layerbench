@@ -20,7 +20,7 @@
   "keys": {
     "space": "L0",
     "shift": {
-      "key": "LHO",
+      "key": "R0",
       "kind": "hold"
     }
   },
@@ -38,15 +38,22 @@
         },
         "RHP": {
           "kind": "kp",
-          "symbol": "o"
+          "symbol": "u"
         },
         "RHR": {
           "kind": "kp",
           "symbol": "i"
         },
         "R0": {
-          "kind": "kp",
-          "symbol": "e"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "e"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LSHIFT"
+          }
         },
         "LHR": {
           "kind": "kp",
@@ -61,15 +68,8 @@
           "symbol": "r"
         },
         "LHI": {
-          "kind": "hold_tap",
-          "tap": {
-            "kind": "kp",
-            "symbol": "t"
-          },
-          "hold": {
-            "kind": "mod",
-            "mod": "LSHIFT"
-          }
+          "kind": "kp",
+          "symbol": "t"
         },
         "LTP": {
           "kind": "kp",
@@ -106,7 +106,7 @@
         },
         "RTR": {
           "kind": "kp",
-          "symbol": "u"
+          "symbol": "'"
         },
         "LBI": {
           "kind": "kp",
@@ -177,15 +177,8 @@
           }
         },
         "RHI": {
-          "kind": "hold_tap",
-          "tap": {
-            "kind": "kp",
-            "symbol": "h"
-          },
-          "hold": {
-            "kind": "mod",
-            "mod": "LSHIFT"
-          }
+          "kind": "kp",
+          "symbol": "h"
         },
         "RTC": {
           "kind": "hold_tap",
@@ -233,19 +226,18 @@
         },
         "RTM": {
           "kind": "kp",
-          "symbol": "'"
+          "symbol": "o"
         },
         "L1": {
-          "kind": "none"
-        },
-        "LHO": {
-          "kind": "mod",
-          "mod": "LSHIFT"
-        },
-        "RBO": {
           "kind": "tog",
           "layer": "math-operators",
           "mode": "flip"
+        },
+        "LHO": {
+          "kind": "none"
+        },
+        "RBO": {
+          "kind": "none"
         },
         "R1": {
           "kind": "mo",
