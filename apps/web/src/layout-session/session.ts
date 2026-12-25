@@ -339,7 +339,8 @@ export function createLayoutSession(
   let reported = new WeakSet<Layout>();
   /**
    * Once Cancel has given back a version of what is stored newer than the one the edits were made on:
-   * those edits, which Undo brings back, and the two versions, as each is weighed against its own.
+   * those edits, which Undo brings back, with what is edited on them since, and the two versions, as
+   * each is weighed against its own.
    */
   let older: { layouts: WeakSet<Layout>; basedOn: string | null; newer: string | null } | null =
     null;
@@ -814,6 +815,8 @@ export function createLayoutSession(
         editor.draft?.selection?.layer === draft?.selection?.layer
       )
         return;
+      // An edit made on what Undo brought back is as old as that.
+      if (unsaved && older && editor && older.layouts.has(editor.layout)) older.layouts.add(layout);
       editor = { layout, unsaved, draft };
       if (older) basedOn = unsaved && older.layouts.has(layout) ? older.basedOn : older.newer;
       if (unsaved) reported.add(layout);

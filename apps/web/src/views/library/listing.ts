@@ -1,6 +1,7 @@
 import {
   type CompiledLayout,
   compileLayout,
+  coverLanguage,
   declaredLanguages,
   GEOMETRY_PRESET_IDS,
   getGeometryPreset,
@@ -13,10 +14,8 @@ import {
   languageCovered,
   languageProfile,
   layoutCategory,
-  layoutLanguageCoverage,
   lettersMissing,
   messageOf,
-  producibleSymbols,
 } from '@layerbench/core';
 import { communityRef } from '../../community/ref.js';
 import { customRef } from '../../custom/ref.js';
@@ -499,23 +498,27 @@ export interface Lacking {
 }
 
 /**
- * What each layout, as ranked, cannot write, by its key: the letters the text's language needs, or
- * else those of the first language it says it is for that it cannot write. One for Spanish without an
- * ñ is not what it claims, whatever the text.
+ * What each layout, as ranked, cannot write, by its key: the letters the text needs, or else those
+ * of the first language it says it is for that it cannot write. One for Spanish without an ñ is not
+ * what it claims, whatever the text. `typable` is what each types (`producibleSymbols`), and
+ * `untyped` what its score left out of the text, once there is one.
  */
 export function lackingOf(
   ranked: ReadonlyMap<string, CompiledLayout>,
+  typable: ReadonlyMap<string, Set<string>>,
   corpusLanguage: string | undefined,
+  untyped: (key: string) => readonly string[],
 ): Map<string, Lacking> {
   const out = new Map<string, Lacking>();
   for (const [key, compiled] of ranked) {
-    const letters = lettersMissing(corpusLanguage, producibleSymbols(compiled), []);
+    const types = typable.get(key) ?? new Set();
+    const letters = lettersMissing(corpusLanguage, types, untyped(key));
     if (letters.length > 0) {
       out.set(key, { letters, language: null });
       continue;
     }
     for (const tag of compiled.layout.languages ?? []) {
-      const coverage = layoutLanguageCoverage(compiled, tag);
+      const coverage = coverLanguage(types, tag);
       if (coverage && !languageCovered(coverage)) {
         out.set(key, { letters: coverage.missingRequired, language: coverage.name });
         break;

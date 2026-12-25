@@ -65,10 +65,21 @@ describe('language profiles', () => {
     expect(lettersMissing('en', plain, ['ü', '—', 'ı'])).toEqual([]);
     expect(lettersMissing('pt', plain, [])).toEqual(languageProfile('pt')?.required);
     expect(lettersMissing('en+de', plain, [])).toEqual(['ä', 'ö', 'ü', 'ß']);
-    // Lost by an edit, before the text is typed again; and put back, until it is.
+    // Lost by an edit, before the text is typed again.
     const less = new Set([...plain].filter((c) => c !== 'f'));
     expect(lettersMissing('en', less, [])).toEqual(['f']);
-    expect(lettersMissing('en', plain, ['F'])).toEqual(['f']);
+  });
+
+  it('has a letter it types only in some places, and one whose capital it does not type', () => {
+    // A layout with no Shift leaves the capitals out of a text that has them, and types the letters.
+    const plain = plainQwerty();
+    const text = normalizeText('The Fox', { caseMode: 'preserve' });
+    const { coverage } = simulate(plain, text, { caseMode: 'model' });
+    const untyped = [...coverage.unproducible.keys()];
+    expect(untyped).toEqual(expect.arrayContaining(['T', 'F']));
+    expect(lettersMissing('en', producibleSymbols(plain), untyped)).toEqual([]);
+    // One whose only `q` is in `qu` leaves out the word that has it alone.
+    expect(lettersMissing('en', producibleSymbols(plain), ['q'])).toEqual([]);
   });
 
   it('goes by what was left out of a text of no known language, a to z alone', () => {

@@ -304,9 +304,13 @@ function ComparePage({ search }: { search: RawSearch }) {
   const rows = useMemo(
     () =>
       ratedA.report && ratedB.report
-        ? compareRows(ratedA.report.results, ratedB.report.results)
+        ? compareRows(
+            ratedA.report.results,
+            ratedB.report.results,
+            ratedA.missing.length === 0 && ratedB.missing.length === 0,
+          )
         : [],
-    [ratedA.report, ratedB.report],
+    [ratedA, ratedB],
   );
 
   /** Hovering a row shows where that metric lands on both boards. */

@@ -12,10 +12,10 @@ import {
   keptInLibrary,
   type Layout,
   layoutLanguages,
-  lettersMissing,
   messageOf,
   NameTakenError,
   nameTaken,
+  producibleSymbols,
   type RuleSet,
   toCanonicalJson,
   typedLayout,
@@ -162,19 +162,14 @@ function Ranking({
 }: {
   summary: LayoutSummary | undefined;
   bands: HeadlineBands;
-  /** Letters it cannot type, of the text's language or of one it says it is for. */
+  /** Letters it cannot type, of the text or of a language it says it is for. */
   lacking?: Lacking;
 }) {
   if (!summary) {
     return <p className="text-xs opacity-50">scoring…</p>;
   }
-  // The text itself says it too, where its language is not known.
-  const letters =
-    lacking?.language === null
-      ? lacking.letters
-      : lettersMissing(undefined, new Set(), summary.missing);
   // A text with words left out flatters both numbers: they are shown, and not rated.
-  const rated = letters.length === 0;
+  const rated = lacking?.language !== null;
   const missing =
     summary.missing.slice(0, MISSING_SHOWN).join(' ') +
     (summary.missing.length > MISSING_SHOWN ? ' …' : '');
@@ -198,8 +193,8 @@ function Ranking({
       </dl>
       {!rated ? (
         <p className="lb-skips text-xs lb-warn">
-          Cannot type {letters.join(' ')}: not rated, and skips {summary.skipped.toFixed(2)}% of the
-          text.
+          Cannot type {lacking.letters.join(' ')}: not rated, and skips {summary.skipped.toFixed(2)}
+          % of the text.
         </p>
       ) : (
         <>
@@ -732,7 +727,14 @@ export function LibraryView() {
   );
 
   // What each layout cannot write of the text's language, or of one it says it is for.
-  const lacking = useMemo(() => lackingOf(ranked, corpusLanguage), [corpusLanguage, ranked]);
+  const typable = useMemo(
+    () => new Map([...ranked].map(([key, compiled]) => [key, producibleSymbols(compiled)])),
+    [ranked],
+  );
+  const lacking = useMemo(
+    () => lackingOf(ranked, typable, corpusLanguage, (key) => summaries.get(key)?.missing ?? []),
+    [corpusLanguage, ranked, typable, summaries],
+  );
   // Every layout failing at once means the corpus or rule set is at fault, not the layouts.
   const unscored =
     summaries.size > 0 && [...summaries.values()].every((s) => s.effort === null && s.sfb === null);

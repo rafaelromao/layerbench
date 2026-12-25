@@ -1,5 +1,5 @@
 import { type CompiledLayout, lettersMissing, producibleSymbols, unrated } from '@layerbench/core';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { ReportDTO } from '../engine/protocol.js';
 
 /**
@@ -13,13 +13,29 @@ export function useRated(
   /** The layout as typed, without the features left out. */
   typed: CompiledLayout | null,
   textLanguage: string | undefined,
-): { report: ReportDTO | null; missing: string[] } {
+  /** Whether the report is of this layout, or an estimate of it, and not of the one before an edit. */
+  current = true,
+): { report: ReportDTO | null; missing: readonly string[] } {
   const producible = useMemo(() => (typed ? producibleSymbols(typed) : new Set<string>()), [typed]);
+  const lacks = useMemo(
+    () =>
+      report && typed
+        ? lettersMissing(
+            textLanguage,
+            producible,
+            report.coverage.unproducible.map(([symbol]) => symbol),
+          )
+        : [],
+    [report, typed, producible, textLanguage],
+  );
+  // What the layout of the report shown lacked, while that is not this one.
+  const lacked = useRef(lacks);
+  useEffect(() => {
+    if (current) lacked.current = lacks;
+  }, [current, lacks]);
+  const missing = current || lacks.length > 0 ? lacks : lacked.current;
   return useMemo(() => {
-    if (!report || !typed) return { report, missing: [] };
-    const untyped = report.coverage.unproducible.map(([symbol]) => symbol);
-    const missing = lettersMissing(textLanguage, producible, untyped);
-    if (missing.length === 0) return { report, missing };
+    if (!report || missing.length === 0) return { report, missing };
     return {
       report: {
         ...report,
@@ -28,5 +44,5 @@ export function useRated(
       },
       missing,
     };
-  }, [report, typed, producible, textLanguage]);
+  }, [report, missing]);
 }

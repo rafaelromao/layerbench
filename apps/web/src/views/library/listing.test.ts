@@ -8,6 +8,7 @@ import {
   LANGUAGE_PROFILES,
   LAYOUT_CATEGORIES,
   type Layout,
+  producibleSymbols,
 } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
 import { qwertyAsWritten } from '../../test/qwerty.js';
@@ -605,10 +606,19 @@ describe('what is sent to be scored', () => {
 
 describe('a language a layout cannot write', () => {
   /** Qwerty's letters, for the languages given: it types no accent, so every one but English fails. */
-  const lackingFor = (corpusLanguage: string | undefined, languages?: string[]) =>
-    lackingOf(new Map([['b:mine', compileLayout(own('Mine', { languages }))]]), corpusLanguage).get(
-      'b:mine',
-    );
+  const lackingFor = (
+    corpusLanguage: string | undefined,
+    languages?: string[],
+    untyped: string[] = [],
+  ) => {
+    const mine = compileLayout(own('Mine', { languages }));
+    return lackingOf(
+      new Map([['b:mine', mine]]),
+      new Map([['b:mine', producibleSymbols(mine)]]),
+      corpusLanguage,
+      () => untyped,
+    ).get('b:mine');
+  };
 
   it('is none for a layout that types every letter the text and its own languages need', () => {
     expect(lackingFor('en')).toBeUndefined();
@@ -624,6 +634,11 @@ describe('a language a layout cannot write', () => {
 
   it('is one of a mixed text’s languages that it cannot write', () => {
     expect(lackingFor('en+pt')).toEqual(lackingFor('pt'));
+  });
+
+  it('is none for what its score left out that it types, or that no language needs', () => {
+    expect(lackingFor('en', undefined, ['T', 'ı', 'q'])).toBeUndefined();
+    expect(lackingFor(undefined, undefined, ['ñ', 'T'])).toBeUndefined();
   });
 
   it('is then a language it says it is for, not the text’s, and only the first that fails', () => {

@@ -334,6 +334,7 @@ export function Workbench({
     counted,
     typedCompiled,
     corpusLanguage,
+    current || provisional,
   );
   /** What the last edit did to Effort and SFB, beside Undo. */
   const change = useLastChange({
@@ -807,6 +808,7 @@ export function Workbench({
    * Cancel: the layout as it was opened or last saved, in one step that Undo takes back, so it does
    * not ask. A draft brought back from its link comes without that layout, which is read then.
    */
+  const readingOriginal = useRef(false);
   const discard = () => {
     const give = (original?: Original) => {
       const now = editorState.current;
@@ -820,13 +822,21 @@ export function Workbench({
       give();
       return;
     }
+    // One press at a time: another before it is read would be a step of its own to undo.
+    if (readingOriginal.current) return;
+    readingOriginal.current = true;
     const { opening } = session;
     const { name } = state.layout;
-    void session.original().then((original) => {
-      if (!session.isCurrentOpening(opening)) return;
-      if (original) give(original);
-      else toast.error(`${name} could not be read without its changes, which are still here`);
-    });
+    void session
+      .original()
+      .then((original) => {
+        if (!session.isCurrentOpening(opening)) return;
+        if (original) give(original);
+        else toast.error(`${name} could not be read without its changes, which are still here`);
+      })
+      .finally(() => {
+        readingOriginal.current = false;
+      });
   };
 
   const pick = (ref: string) => {

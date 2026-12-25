@@ -42,6 +42,16 @@ describe('a layout that cannot type a letter of the text', () => {
     expect(bands()).toBe(rated);
   }, 90_000);
 
+  it('is rated with no Shift key on a text with capitals, which it types as letters', async () => {
+    renderRoute('/analyze?layout=qwerty&corpus=en-general&sample=1000&case=model', {
+      storage: freshStorage(),
+    });
+    await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
+    expect(await screen.findByRole('list', { name: 'Missing keys' })).toHaveTextContent('T');
+    expect(note()).toBeNull();
+    expect(bands()).toBeGreaterThan(20);
+  }, 90_000);
+
   it('has no rating in the popup of a number either, on a phone', async () => {
     setPointerKind('touch');
     setViewportWidth(390);
@@ -79,5 +89,8 @@ describe('a layout that cannot type a letter of the text', () => {
     const [row] = await screen.findAllByRole('row', { name: /^Same finger bigrams/ });
     const [, first, second] = row.querySelectorAll('td');
     expect([bands(first), bands(second)]).toEqual([0, 1]);
+    // And no side is named the better, in any row.
+    for (const r of within(screen.getByRole('table')).getAllByRole('row').slice(1))
+      expect(r.lastElementChild).toHaveTextContent(/^–$/);
   }, 90_000);
 });

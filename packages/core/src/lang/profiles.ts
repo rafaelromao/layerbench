@@ -140,21 +140,22 @@ export function languageSoft(tag: string | undefined): string[] {
 const BASIC_LETTERS = [...'abcdefghijklmnopqrstuvwxyz'];
 
 /**
- * The letters a text cannot be typed without that a layout lacks: a to z, and the ones the languages
- * of the text need. Without them words are left out, which flatters every number, so they are not
- * rated; a loanword's letter or a mark left out is only told. `producible` is what the layout types
- * (`producibleSymbols`), and `untyped` what the last analysis of it left out, which says it alone for
- * a text of no known language: that one may do without some of a to z.
+ * The letters a text cannot be typed without that a layout has nowhere: a to z, and the ones the
+ * languages of the text need. Without them words are left out, which flatters every number, so they
+ * are not rated. A loanword's letter or a mark left out is only told, and so are a capital, for a
+ * layout with no Shift, and a letter it types in some places alone, as `q` in `qu`. `producible` is
+ * what the layout types (`producibleSymbols`), and `untyped` what an analysis of it left out of the
+ * text, without which a text of no known language is not held to need a letter: it may have none.
  */
 export function lettersMissing(
   textLanguage: string | undefined,
   producible: ReadonlySet<string>,
   untyped: Iterable<string>,
 ): string[] {
-  const left = new Set([...untyped].map((c) => c.toLowerCase()));
+  const left = new Set(untyped);
   const profiles = languagesToJudge(textLanguage).flatMap((tag) => languageProfile(tag) ?? []);
   const needed = new Set([...BASIC_LETTERS, ...profiles.flatMap((p) => p.required)]);
-  return [...needed].filter((c) => left.has(c) || (profiles.length > 0 && !producible.has(c)));
+  return [...needed].filter((c) => !producible.has(c) && (profiles.length > 0 || left.has(c)));
 }
 
 export interface LanguageCoverage {

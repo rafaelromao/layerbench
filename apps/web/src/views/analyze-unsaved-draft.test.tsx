@@ -1,8 +1,9 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { useDraft } from '../state/draft.js';
 import { freshStorage, key } from '../test/analyze-editing.js';
+import { holdNextCompression } from '../test/held-compression.js';
 import { renderRoute } from '../test/render.js';
 
 const QWERTY = '/analyze?layout=qwerty&corpus=en-general&sample=1000';
@@ -53,9 +54,12 @@ describe('a layout left in Analyze with edits not saved', () => {
   }, 60_000);
 
   it('is kept when left before the address has its link', async () => {
+    const link = holdNextCompression();
+    onTestFinished(() => void vi.unstubAllGlobals());
     const { user, currentSearch } = await edited();
     expect(currentSearch()).toContain('local-draft');
     await go(user, 'Rules');
+    link.release();
     await comesBack(user, left() as HTMLElement);
   }, 60_000);
 
@@ -91,10 +95,22 @@ describe('a layout left in Analyze with edits not saved', () => {
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     await screen.findByRole('button', { name: EMPTIED });
     expect(screen.getByText('unsaved')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
     // From here on it is as any other: the layout is in the editor, and Cancel gives it back at once.
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(await screen.findByRole('button', { name: /^Key LHI: f/ })).toBeInTheDocument();
     expect(screen.queryByText('unsaved')).toBeNull();
+  }, 60_000);
+
+  it('is cancelled in one step, however many times Cancel is pressed', async () => {
+    const { user } = await edited();
+    await go(user, 'Rules');
+    await comesBack(user, left() as HTMLElement);
+    await user.dblClick(screen.getByRole('button', { name: 'Cancel' }));
+    await screen.findByRole('button', { name: /^Key LHI: f/ });
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByRole('button', { name: EMPTIED })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
   }, 60_000);
 
   it('is no longer once another is picked over it', async () => {

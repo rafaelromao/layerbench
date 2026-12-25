@@ -552,10 +552,11 @@ that names the letters. They are `a` to `z`, and the ones the language of the te
 `ç` for Portuguese; for a text whose language is not known, `a` to `z` alone, where the text has them.
 In **Analyze** the badges go with the edit that takes a letter's last key away, and come back once the
 layout has been analyzed with it again. In **Compare** only the side that lacks one is left without
-them.
+them, and the table names neither side the better.
 
-Any other character a layout lacks, a mark, a symbol or a letter of another language, leaves the
-badges alone: it is told, under the numbers and in the [missing keys](editing.md#missing-keys), as is
+Any other character a layout lacks, a mark, a symbol, a letter of another language, or a capital
+where **Shift** is on and the layout has no key for it, leaves the
+badges alone, and so does a letter it types only within others, as `q` in a `qu` key: it is told, under the numbers and in the [missing keys](editing.md#missing-keys), as is
 a letter of a language the layout says it is for that is not the text's.
 
 The ruler is part of the rule set. Every rule carries its own, so two sets can rate the same number
