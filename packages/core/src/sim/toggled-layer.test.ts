@@ -253,6 +253,19 @@ describe('a layer left on by a toggle', () => {
       expect(t.keys).toEqual(['RBR', 'RHI', 'RBI', 'RHI', 'RBM', 'RBR', 'RHI']);
     });
 
+    it('is left with a layer key let go, where what it holds hides the way out', () => {
+      // `sym` goes off by LHI on `nav`, which L1 holds, and `nav` has `x` over the key for `num`.
+      const layout = board({ RBI: tog('sym'), L1: { kind: 'mo', layer: 'nav' } });
+      layout.layers.push(
+        { id: 'sym', bindings: { '*': trans, RHI: kp('('), RBR: none, RBI: none } },
+        { id: 'nav', bindings: { '*': trans, LHI: tog('sym'), RHI: none, RBR: kp('x') } },
+      );
+      const t = run(layout, '1(abc');
+      expect(t.missing).toEqual({});
+      expect(t.out).toBe('1(abc');
+      expect(t.keys.slice(3)).toEqual(['RHI', 'L1', 'LHI', 'RBR', 'RHI', 'RHM', 'RHR']);
+    });
+
     it('is not left round and round where two switches lead only to each other', () => {
       const layout = board(
         { RBR: { kind: 'to', layer: 'num' } },
@@ -297,6 +310,44 @@ describe('a layer left on by a toggle', () => {
       const hidden = run(layout, '3abab');
       expect(hidden.missing).toEqual({});
       expect(hidden.keys).toEqual(['RBR', 'LHI', 'RBR', 'RHI', 'RHM', 'RHI', 'RHM']);
+    });
+
+    it('is left under one that a way out looked at first would use up', () => {
+      // On `arm` LBI switches to `dead`, which has no way out. RBR is there once `arm` has expired.
+      const arm: Binding = {
+        kind: 'macro',
+        symbols: '3',
+        then: [{ kind: 'sl', layer: 'arm' }],
+      };
+      const layout = board({}, { LHI: arm });
+      layout.layers.push(
+        { id: 'arm', bindings: { '*': none, LBI: { kind: 'to', layer: 'dead' } } },
+        { id: 'dead', bindings: { '*': none } },
+      );
+      const t = run(layout, '3a');
+      expect(t.missing).toEqual({});
+      expect(t.keys).toEqual(['RBR', 'LHI', 'RBR', 'RHI']);
+    });
+
+    it('is never left by a press that is not counted', () => {
+      // Four layers hide `a`, one more than are left for a character. L1 arms `nav`, whose switch to
+      // the base layer each of the four hides.
+      const keys = ['LTR', 'LTM', 'LTI', 'LTC'];
+      const layout = board({
+        ...Object.fromEntries(keys.map((key, i) => [key, tog(`t${i}`)])),
+        L1: { kind: 'sl', layer: 'nav' },
+      });
+      layout.layers.push(
+        { id: 'nav', bindings: { '*': trans, LBI: { kind: 'to', layer: 'base' } } },
+        ...keys.map((_, i) => ({
+          id: `t${i}`,
+          bindings: { '*': trans, RHI: none, LBI: none, [`RT${'IMRP'[i]}`]: kp('wxyz'[i]) },
+        })),
+      );
+      const t = run(layout, 'wxyza');
+      expect(t.missing).toEqual({ a: 1 });
+      expect(t.out).toBe('wxyz');
+      expect(t.keys).toHaveLength(8);
     });
   });
 

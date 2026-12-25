@@ -1416,7 +1416,8 @@ export class Simulator {
     const asked = JSON.stringify([token, start.state, start.holds]);
     if (this.noWayOut.has(asked)) return null;
     let way = this.leaveFrom(start, token);
-    if (!way && state.oneShots.length > 0) {
+    if (!way && start.state.oneShots.length > 0) {
+      this.putBack(start.state, start.holds);
       state.oneShots = [];
       this.machine.recomputeMask();
       way = this.leaveFrom(this.leavingBy([]), token);
@@ -1440,9 +1441,8 @@ export class Simulator {
       const next = new Map<number, Leaving>();
       for (const from of boards) {
         for (const key of this.waysOut) {
-          this.putBack(from.state, from.holds);
-          const events = [...from.events];
-          if (!this.leaveBy(key, events)) continue;
+          const events = this.leaveBy(key, from);
+          if (!events) continue;
           const board = this.leavingBy(events);
           const typed = this.typedAfter(token, events);
           if (typed) {
@@ -1462,8 +1462,23 @@ export class Simulator {
     return null;
   }
 
-  /** Press a key or a combo to turn a layer left on off. False when it turns none off. */
-  private leaveBy(key: ActivatorCandidate, events: KeyEvent[]): boolean {
+  /**
+   * Press a key or a combo, from this board, to turn a layer left on off: with the layer keys that are
+   * held, then with them let go, as a layer they hold may hide it. The presses so far with these, or
+   * null when it turns none off.
+   */
+  private leaveBy(key: ActivatorCandidate, from: Leaving): KeyEvent[] | null {
+    for (const letGo of from.holds.length > 0 ? [false, true] : [false]) {
+      this.putBack(from.state, from.holds);
+      const events = [...from.events];
+      if (letGo) events.push(...this.releaseHolds());
+      if (this.turnsOff(key, events)) return events;
+    }
+    return null;
+  }
+
+  /** Press a key or a combo where the board is: whether that turns off a layer left on. */
+  private turnsOff(key: ActivatorCandidate, events: KeyEvent[]): boolean {
     const m = this.machine;
     if (key.from !== undefined && key.from !== m.highestActiveLayer()) return false;
     const on = m.state.persistentMask;
