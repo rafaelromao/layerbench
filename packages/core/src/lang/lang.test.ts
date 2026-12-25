@@ -73,8 +73,8 @@ describe('language profiles', () => {
   it('has a letter it types only in some places, and one whose capital it does not type', () => {
     // A layout with no Shift leaves the capitals out of a text that has them, and types the letters.
     const plain = plainQwerty();
-    const text = normalizeText('The Fox', { caseMode: 'preserve' });
-    const { coverage } = simulate(plain, text, { caseMode: 'model' });
+    const text = normalizeText('The Fox', { caseMode: 'model' });
+    const { coverage } = simulate(plain, text, { caseMode: 'model', crossWord: 'reset' });
     const untyped = [...coverage.unproducible.keys()];
     expect(untyped).toEqual(expect.arrayContaining(['T', 'F']));
     expect(lettersMissing('en', producibleSymbols(plain), untyped)).toEqual([]);
