@@ -31,7 +31,7 @@ One unit, the distance fingers move, in key widths, per 100 characters typed, sp
 | Scissors | The rows between the two keys, 1 for adjacent fingers, 0.5 for others, half on each finger | Doc §6.2, §6.7; the weights are the ones FSB and HSB have |
 | Stretches | The columns between the two keys past the fingers' own, half on each finger | Doc §7.2 |
 | Fingers | All of it, times how much slower the finger is than the index | Genkey's keys per second: index 5.5, middle 4.8, ring 3.6, pinky 1.5; thumb 4.8, LayerBench's |
-| Combos | The costliest key in full, the others half | As in the cyanophage-like Effort |
+| Combos | Each of its keys in full, and a scissor or a stretch between each of its fingers and the finger of the press before or after it | LayerBench's: see [What a combo costs](#what-a-combo-costs) |
 
 Alternation, rolls and redirects are left out: the Doc calls them preference, and each has a rule.
 A same finger pair has no penalty of its own. It costs the way between its keys.
@@ -51,6 +51,26 @@ finger" (§12.3).
   than the ring finger (`Config::with_defaults`, at `5a85ca0`), which is not what the Doc says of it;
   its others are Genkey's but for the pinky, 1.4.
 
+### What a combo costs
+
+The Doc and the analyzers it names have no combos, so how one counts is LayerBench's.
+
+- **Every finger of it moves**, so each goes its own way and presses its own key: a combo costs what
+  its keys would cost together. The Keystroke-Level Model counts every key of a chord too, Finger
+  travel has the whole way of each finger, and what is typed is chosen by how many keys it takes.
+- **Each finger is pulled apart like any other.** One that a combo leaves on the top row, before a
+  key two rows down, makes the scissor it would make after a key. A finger that presses two of the
+  combo's keys pays for both, and is pulled apart once: from the one it is pulled from the most.
+- **Time says less.** Keys pressed together overlap: five people practised on a one-handed chording
+  keyboard took 354 ms for a chord of two buttons and 244 ms for one button ([Lyons, Plaisted and
+  Starner](https://sites.cc.gatech.edu/fac/Thad.Starner/p/030_10_MTE/twiddler-iswc.pdf), §2.2), 1.45
+  times and not twice. This number is of movement, and two fingers move.
+
+A combo can still be the lighter way. On the top row, the ring and middle fingers together cost 3.24
+from rest and the pinky's corner 4.44, the pinky being so much slower. With what the pinky types in
+its corners put on such combos, the Effort of each of the 21 bundled layouts on the 3x5+2 board with
+one layer and no combo falls, by 3.0 on average.
+
 ## Where the bundled layouts fall
 
 English news, 100,000 symbols, the Library's settings. The last two columns are the places on
@@ -58,45 +78,45 @@ Portuguese news, and on English under the cyanophage-like set's Effort.
 
 | Place | Layout | Effort | Band | Portuguese | cyanophage-like |
 |---|---|---|---|---|---|
-| 1 | Finch | 69.7 | min | 1 | 17 |
-| 2 | RSTHD | 70.3 | min | 4 | 28 |
+| 1 | RSTHD | 70.3 | min | 4 | 28 |
+| 2 | Finch | 70.6 | min | 1 | 17 |
 | 3 | Aptmak | 73.3 | low | 2 | 4 |
 | 4 | Magic Romak | 75.6 | mid low | 3 | 1 |
-| 5 | Colemak-DH | 76.0 | mid low | 11 | 22 |
-| 6 | Bird | 76.4 | mid low | 14 | 5 |
-| 7 | Hands Down Gold | 76.7 | mid low | 7 | 23 |
-| 8 | Uno | 76.8 | mid low | 5 | 30 |
-| 9 | Colemak | 77.6 | mid | 9 | 33 |
-| 10 | T-34 | 78.0 | mid | 32 | 25 |
-| 11 | Cem Aksoylar's Colemak-DH | 78.2 | mid | 13 | 26 |
-| 12 | Bird 30 | 78.3 | mid | 21 | 13 |
-| 13 | Graphite | 79.1 | mid | 16 | 14 |
-| 14 | Dusk | 81.3 | mid high | 18 | 16 |
-| 15 | Night | 81.5 | mid high | 20 | 18 |
-| 16 | Nerps | 81.6 | mid high | 28 | 21 |
-| 17 | Hands Down Vibranium | 81.9 | mid high | 15 | 12 |
+| 5 | Colemak-DH | 76.0 | mid low | 10 | 22 |
+| 6 | Bird | 76.4 | mid low | 13 | 5 |
+| 7 | Uno | 76.8 | mid low | 5 | 30 |
+| 8 | Hands Down Gold | 76.8 | mid low | 12 | 23 |
+| 9 | Colemak | 77.6 | mid | 8 | 33 |
+| 10 | T-34 | 78.2 | mid | 33 | 25 |
+| 11 | Bird 30 | 78.3 | mid | 20 | 13 |
+| 12 | Graphite | 79.1 | mid | 15 | 14 |
+| 13 | Cem Aksoylar's Colemak-DH | 79.4 | mid | 14 | 26 |
+| 14 | Dusk | 81.3 | mid high | 17 | 16 |
+| 15 | Night | 81.5 | mid high | 19 | 18 |
+| 16 | Nerps | 81.6 | mid high | 27 | 21 |
+| 17 | Hands Down Vibranium | 82.0 | mid high | 24 | 12 |
 | 18 | Magic Sturdy | 82.7 | mid high | 25 | 31 |
-| 19 | Enthium | 82.8 | mid high | 12 | 10 |
-| 20 | Sturdy | 83.2 | mid high | 23 | 29 |
-| 21 | Hands Down Promethium | 83.7 | mid high | 27 | 7 |
+| 19 | Enthium | 82.8 | mid high | 11 | 10 |
+| 20 | Sturdy | 83.2 | mid high | 22 | 29 |
+| 21 | Hands Down Promethium | 83.8 | mid high | 30 | 7 |
 | 22 | Romak | 83.9 | mid high | 6 | 8 |
-| 23 | Canary | 84.2 | mid high | 19 | 19 |
-| 24 | Focal | 84.2 | mid high | 24 | 24 |
-| 25 | Hands Down Neu | 85.3 | mid high | 8 | 27 |
-| 26 | Gallium | 85.5 | mid high | 30 | 20 |
-| 27 | Ben Vallack Piano | 85.5 | mid high | 17 | 2 |
+| 23 | Canary | 84.2 | mid high | 18 | 19 |
+| 24 | Focal | 84.2 | mid high | 23 | 24 |
+| 25 | Hands Down Neu | 85.3 | mid high | 7 | 27 |
+| 26 | Gallium | 85.5 | mid high | 29 | 20 |
+| 27 | Ben Vallack Piano | 85.5 | mid high | 16 | 2 |
 | 28 | Sunlight | 88.5 | high | 26 | 11 |
-| 29 | Nordrassil | 89.0 | high | 10 | 9 |
+| 29 | Nordrassil | 89.0 | high | 9 | 9 |
 | 30 | SNTH | 89.1 | high | 31 | 3 |
-| 31 | APTv3 | 89.4 | high | 22 | 15 |
-| 32 | Dvorak | 92.0 | high | 29 | 34 |
-| 33 | Engram | 92.9 | high | 33 | 6 |
+| 31 | APTv3 | 89.4 | high | 21 | 15 |
+| 32 | Dvorak | 92.0 | high | 28 | 34 |
+| 33 | Engram | 92.9 | high | 32 | 6 |
 | 34 | Recurva | 95.3 | very high | 34 | 32 |
 | 35 | Qwerty | 123.6 | max | 35 | 35 |
 
 On average 56% of the number is reach, 38% presses and 6% scissors and stretches. Its rank
-correlation over these layouts is 0.04 with the cyanophage-like Effort, −0.13 with SFB, −0.07 with
-SFS, −0.12 with LSB, 0.28 with FSB and 0.66 with pinky off.
+correlation over these layouts is 0.04 with the cyanophage-like Effort, −0.13 with SFB, −0.06 with
+SFS, −0.12 with LSB, 0.29 with FSB and 0.65 with pinky off.
 
 ## How much each constant matters
 
@@ -108,20 +128,21 @@ it is, and the last column the most places any layout moves.
 | A 3 mm key depth | 1.00 | 2 |
 | Fingers home at once after any other press | 0.99 | 2 |
 | Thumb 5.5, as fast as the index | 0.99 | 5 |
-| Oxeylyzer's weights | 0.98 | 6 |
+| A combo's cheaper keys at half | 1.00 | 1 |
+| Oxeylyzer's weights | 0.98 | 7 |
 | No scissors or stretches | 0.98 | 5 |
-| Key depth doubled | 0.98 | 5 |
-| Thumb 3.3, as Oxeylyzer has it | 0.97 | 7 |
-| No key depth | 0.97 | 8 |
-| Fingers still at their last key after three presses | 0.97 | 13 |
-| Scissors and stretches counted twice | 0.96 | 8 |
+| Key depth doubled | 0.98 | 4 |
+| Thumb 3.3, as Oxeylyzer has it | 0.97 | 8 |
+| Scissors and stretches counted twice | 0.97 | 8 |
+| No key depth | 0.96 | 9 |
+| Fingers still at their last key after three presses | 0.96 | 14 |
 | Pinky 3, twice as fast | 0.85 | 12 |
-| Finger weights nearer Colemak Mod-DH's (1, 1.1, 1.3, 1.6, the thumb as it is) | 0.82 | 13 |
-| Every finger alike | 0.61 | 17 |
+| Finger weights nearer Colemak Mod-DH's (1, 1.1, 1.3, 1.6, the thumb as it is) | 0.81 | 14 |
+| Every finger alike | 0.60 | 17 |
 
-So the parts that are LayerBench's own, the return home, the depth and the thumb's speed, change the
-order little. **How slow each finger is decides most, the pinky above all.** A layout that spares the
-pinkies reads low.
+So the parts that are LayerBench's own, the return home, the depth, the combos and the thumb's
+speed, change the order little. **How slow each finger is decides most, the pinky above all.** A
+layout that spares the pinkies reads low.
 
 ## Checked against typists
 
@@ -162,5 +183,7 @@ set on the table above, so that the best of the bundled layouts are *min* and Qw
   layout, and LayerBench knows of no such measurement.
 - **The finger speeds are an analyzer's, not a measurement's**, and they decide most of the order.
 - **Fingers one at a time.** Hands that lean, or roll a key with the next finger, move less than this.
+- **Pressing keys at once.** Two fingers have to land together, which costs nothing here, and neither
+  does a combo whose own two keys are a scissor. No bundled layout types English with one of those.
 - **The return home** is a reading of weights the Doc gives for another use.
 - **Boards.** Keys are where the board has them, but every board's keys are taken to be as deep.

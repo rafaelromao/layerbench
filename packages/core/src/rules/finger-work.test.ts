@@ -73,6 +73,18 @@ const PLAIN = board({
   RHM: 'k',
 });
 
+/** `y` on the index and middle keys of the top row, beside letters of their own. */
+const COMBO = board(
+  { LTR: 'w', LTI: 't', LBR: 'x', LBM: 'c', LBI: 'b', LHC: 'g', RHI: 'j' },
+  {},
+  {
+    combos: [
+      { id: 'y', keys: ['LTI', 'LTM'], binding: kp('y'), layers: ['base'], timeoutMs: 30 },
+      { id: 'z', keys: ['LBR', 'LBM'], binding: kp('z'), layers: ['base'], timeoutMs: 30 },
+    ],
+  },
+);
+
 describe('reach and press', () => {
   it('charges a home key its press alone, and another key the way from home', () => {
     expect(cost(PLAIN, 'f')).toBeCloseTo(D, 9);
@@ -147,18 +159,12 @@ describe('layers', () => {
     expect(cost(layout, 'the')).toBeCloseTo(1 + D, 9);
   });
 
-  it('charges a combo its costliest key in full and the others half', () => {
-    const layout = board(
-      {},
-      {},
-      {
-        combos: [
-          { id: 'c', keys: ['LTI', 'LTM'], binding: kp('y'), layers: ['base'], timeoutMs: 30 },
-        ],
-      },
-    );
-    const [i, m] = [1 + D, SLOW.middle * (1 + D)];
-    expect(cost(layout, 'y')).toBeCloseTo(Math.max(i, m) + Math.min(i, m) / 2, 9);
+  it('charges a combo each of its keys, by the finger on it', () => {
+    expect(cost(COMBO, 'y')).toBeCloseTo(1 + D + SLOW.middle * (1 + D), 9);
+    // Each finger comes from its own last key: the index from `b`, the middle finger from home.
+    expect(cost(COMBO, 'by')).toBeCloseTo(1 + D + (2 + D) + SLOW.middle * (1 + D), 9);
+    // And is where the combo left it for the next: `t` is the index's half of it.
+    expect(cost(COMBO, 'yt')).toBeCloseTo(cost(COMBO, 'y') + D, 9);
   });
 });
 
@@ -179,6 +185,11 @@ describe('hard words', () => {
     const [word] = words('hilhilt hilhilt');
     expect(word.label).toBe('hilhilt');
     expect(word.distance).toBeCloseTo(cost(layout, 'hilhilt'), 9);
+    // A combo is each of its keys there too, and pairs with the presses beside it.
+    const set = structuredClone(layoutsDoc());
+    const report = analyze(COMBO, normalizeText('wzyg wzyg', OPTS), { ruleSet: set });
+    const items = report.results.find((r) => r.id === 'hard_words')?.items;
+    expect(items?.[0].distance).toBeCloseTo(cost(COMBO, 'wzyg'), 9);
     // Any of its parameters makes it finger work: seven presses and the hold, at half a key each.
     const [bare] = words('hilhilt hilhilt', { press_depth: 0.5 });
     expect(bare.distance).toBeCloseTo(8 * 0.5 + 1 + 2, 9);
@@ -205,6 +216,62 @@ describe('fingers pulled apart', () => {
   it('charges a lateral stretch the columns past the fingers’ own', () => {
     expect(spread('d', 'g')).toBeCloseTo((1 * (SLOW.middle + 1)) / 2, 9);
     expect(spread('d', 'f')).toBeCloseTo(0, 9);
+  });
+
+  it('pairs each finger of a combo with the press before it and the one after', () => {
+    /** What typing `a` then `b` adds past the way and the press of each key of `b`. */
+    const pulls = (a: string, b: string, keys: number) =>
+      cost(COMBO, a + b) - cost(COMBO, a) - keys;
+    const half = (...slow: number[]) => slow.reduce((x, y) => x + y) / 2;
+    // The ring finger on `w`, then the middle finger of `z` two rows under it. Its own ring finger
+    // is on the same finger as `w`: a way, not a pair.
+    const z = SLOW.ring * (2 + D) + SLOW.middle * (1 + D);
+    expect(pulls('w', 'z', z)).toBeCloseTo(2 * half(SLOW.ring, SLOW.middle), 9);
+    // `x`, then the index of `y` two rows over it, no neighbour of it. The middle finger likes it so.
+    const y = 1 + D + SLOW.middle * (1 + D);
+    expect(pulls('x', 'y', y)).toBeCloseTo(2 * 0.5 * half(SLOW.ring, 1), 9);
+    // After a combo as before one: its middle finger, and the index on the inner column.
+    const c = compileLayout(COMBO);
+    const [top, inner] = ['LTI', 'LHC'].map((id) => c.keys[c.keyIndex.get(id) as number]);
+    const way = Math.hypot(top.x - inner.x, top.y - inner.y);
+    expect(pulls('y', 'g', way + D)).toBeCloseTo(1 * half(SLOW.middle, 1), 9);
+    // Two in a row: the index of `y` over both fingers of `z`.
+    const after = SLOW.ring * (1 + D) + SLOW.middle * (2 + D);
+    const [near, far] = [2 * half(1, SLOW.middle), 2 * 0.5 * half(1, SLOW.ring)];
+    expect(pulls('y', 'z', after)).toBeCloseTo(near + far, 9);
+  });
+
+  it('pulls a finger on two keys of a combo once, whichever way they are written', () => {
+    const way = (keys: string[]) => {
+      const layout = board(
+        { LBM: 'o' },
+        {},
+        { combos: [{ id: 'v', keys, binding: kp('v'), layers: ['base'], timeoutMs: 30 }] },
+      );
+      // The index on its top and home keys, over the middle finger two rows and one row down: the
+      // two of the top key, and not the one of the other on top of them.
+      const full = (2 * (1 + SLOW.middle)) / 2;
+      const alone = cost(layout, 'o') + cost(layout, 'v');
+      expect(cost(layout, 'ov') - alone, keys.join('+')).toBeCloseTo(full, 9);
+      expect(cost(layout, 'vo') - alone, keys.join('+')).toBeCloseTo(full, 9);
+    };
+    way(['LTI', 'LHI']);
+    way(['LHI', 'LTI']);
+  });
+
+  it('adds up to the number by key, finger and hand, a combo’s keys each with their own', () => {
+    const text = 'wzygzy xyby';
+    const { value, key_scale, per_key, per_finger, per_hand } = effort(COMBO, text);
+    const c = compileLayout(COMBO);
+    const at = (id: string) => (per_key?.[c.keyIndex.get(id) as number] ?? 0) * (key_scale ?? 0);
+    const sum = (parts: object | undefined) =>
+      Object.values(parts ?? {}).reduce((x: number, y: number) => x + y, 0);
+    expect(sum(per_key) * (key_scale as number)).toBeCloseTo(value as number, 9);
+    expect(sum(per_finger)).toBeCloseTo(100, 9);
+    expect(sum(per_hand)).toBeCloseTo(100, 9);
+    // `y` is on no key of its own: what its two keys have is the combo's.
+    expect(at('LTM')).toBeGreaterThan(0);
+    expect(at('LTI')).toBeGreaterThan(0);
   });
 
   it('makes no pair over a layer tap or a space', () => {

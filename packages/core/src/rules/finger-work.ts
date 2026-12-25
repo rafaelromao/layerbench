@@ -9,8 +9,8 @@ import {
 import type { CompiledLayout } from '../layout/compile.js';
 import type { PressId } from '../presses/press-log.js';
 import { MAX_MOVE_GAP, type PressStream } from '../tables/tables.js';
-import { type Attrs, adjacentFingerPair } from './attrs.js';
-import { chordShares } from './effort.js';
+import { type Attrs, adjacentFingerPair, keyPresses } from './attrs.js';
+import type { CompiledPredicate } from './predicates.js';
 import type { Globals, Rule, SpreadSpec, WeightSpec } from './types.js';
 
 /**
@@ -28,7 +28,9 @@ import type { Globals, Rule, SpreadSpec, WeightSpec } from './types.js';
  *   scissors, by the rows between them (§6.2, §6.7), and lateral stretches, by the columns past the
  *   fingers' own (§7.2). Each finger makes half of it.
  *
- * Each is multiplied by how much slower the finger is than the fastest.
+ * Each is multiplied by how much slower the finger is than the fastest. A combo is each of its keys:
+ * every finger of it goes its own way, presses its own key, and may be pulled apart from the finger of
+ * the press before or after.
  */
 
 /**
@@ -48,6 +50,12 @@ export const FINGER_SPEED: Readonly<Record<FingerName, number>> = {
 
 /** A standard switch goes down 4 mm, and keys are 19.05 mm apart. */
 export const PRESS_DEPTH = 0.21;
+
+/** A spread a rule counts, with its condition read. */
+export interface Spread {
+  spec: SpreadSpec;
+  match: CompiledPredicate;
+}
 
 /** Presses in the order they were made. */
 export interface Typed {
@@ -73,6 +81,8 @@ export class FingerWork {
   private readonly fingers: readonly number[];
   /** By press: the one key it is of, or -1 where it is of more. */
   private readonly only: Int32Array;
+  /** By press: its keys, each as a press of its own, once they have been asked for. */
+  private readonly pressed: Attrs[][] = [];
 
   constructor(
     private readonly compiled: CompiledLayout,
@@ -133,23 +143,54 @@ export class FingerWork {
     return this.slow[member] * (reach + this.depth);
   }
 
-  /** What each key of the press at a place costs, a chord's at their shares, as the other Effort's. */
-  press(members: readonly number[], at: number, typed: Typed): number[] {
-    const costs = members.map((m) => this.key(m, at, typed));
-    return costs.length > 1 ? chordShares(costs) : costs;
+  /**
+   * Gives `each` what two presses in a row cost by pulling fingers apart, for every finger of `a` with
+   * every finger of `b`, by the place of their keys in the press. A finger on two keys of a combo is
+   * pulled once, from the one it is pulled from the most.
+   */
+  spread(
+    spreads: readonly Spread[],
+    a: Attrs,
+    b: Attrs,
+    each: (i: number, j: number, costs: [number, number]) => void,
+  ): void {
+    const [from, to] = [this.keysOf(a), this.keysOf(b)];
+    const pulled: { i: number; j: number; costs: [number, number] }[] = [];
+    from.forEach((x, i) => {
+      to.forEach((y, j) => {
+        const costs = this.pull(spreads, x, y);
+        if (costs[0] + costs[1] === 0) return;
+        const same = pulled.findIndex(
+          (p) => from[p.i].finger === x.finger && to[p.j].finger === y.finger,
+        );
+        if (same < 0) pulled.push({ i, j, costs });
+        else if (costs[0] + costs[1] > pulled[same].costs[0] + pulled[same].costs[1])
+          pulled[same] = { i, j, costs };
+      });
+    });
+    for (const { i, j, costs } of pulled) each(i, j, costs);
   }
 
-  /** What a pair's spread costs each of its two fingers. */
-  spread(spec: SpreadSpec, a: Attrs, b: Attrs): [number, number] {
+  private keysOf(press: Attrs): readonly Attrs[] {
+    this.pressed[press.id] ??= keyPresses(this.compiled, press);
+    return this.pressed[press.id];
+  }
+
+  /** What pulling the fingers of two keys apart costs each of them, in every way it does. */
+  private pull(spreads: readonly Spread[], a: Attrs, b: Attrs): [number, number] {
     if (!a.finger || !b.finger) return [0, 0];
-    const apart =
-      spec.by === 'rows'
-        ? Math.abs(a.row - b.row)
-        : Math.max(
-            0,
-            Math.abs(a.x - b.x) - Math.abs(FINGER_RANK[a.finger] - FINGER_RANK[b.finger]),
-          );
-    const half = (apart * pairWeight(spec.weight, a, b)) / 2;
+    let half = 0;
+    for (const { spec, match } of spreads) {
+      if (!match([a, b])) continue;
+      const apart =
+        spec.by === 'rows'
+          ? Math.abs(a.row - b.row)
+          : Math.max(
+              0,
+              Math.abs(a.x - b.x) - Math.abs(FINGER_RANK[a.finger] - FINGER_RANK[b.finger]),
+            );
+      half += (apart * pairWeight(spec.weight, a, b)) / 2;
+    }
     return [half * this.slow[a.members[0]], half * this.slow[b.members[0]]];
   }
 }
