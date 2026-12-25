@@ -1,0 +1,294 @@
+import { describe, expect, it } from 'vitest';
+import { compileLayout } from '../layout/compile.js';
+import type { Binding, Layout } from '../layout/types.js';
+import { explain, simulate } from './resolver.js';
+
+/**
+ * A key held for a layer presses nothing else until it is let go, and nor does the other thumb of a
+ * hand whose thumb holds one.
+ */
+
+const kp = (symbol: string, shifted?: string): Binding => ({ kind: 'kp', symbol, shifted });
+const mo = (layer: string): Binding => ({ kind: 'mo', layer });
+const sl = (layer: string): Binding => ({ kind: 'sl', layer });
+const to = (layer: string): Binding => ({ kind: 'to', layer });
+const tog = (layer: string): Binding => ({ kind: 'tog', layer });
+const tapHold = (tap: Binding, hold: Binding): Binding => ({ kind: 'hold_tap', tap, hold });
+const none: Binding = { kind: 'none' };
+const sticky: Binding = { kind: 'sk', mod: 'LSHIFT' };
+
+/** The base layer, and others over it in the order given, transparent but for what they are given. */
+function board(
+  base: Record<string, Binding>,
+  layers: Record<string, Record<string, Binding>>,
+): Layout {
+  return {
+    format: 'layerbench/layout@1',
+    name: 'Held layer keys',
+    hostLocale: 'symbols',
+    geometry: { preset: '3x5+2' },
+    keys: { space: 'L0' },
+    layers: [
+      { id: 'base', bindings: { L0: kp(' '), ...base } },
+      ...Object.entries(layers).map(([id, bindings]) => ({
+        id,
+        bindings: { '*': { kind: 'trans' } as Binding, ...bindings },
+      })),
+    ],
+  };
+}
+
+/** The presses as `L1↓` held, `L1↑` let go and `L1` tapped, none of them one no hand can make. */
+function press(layout: Layout, text: string, caseMode: 'fold' | 'model' = 'fold') {
+  const compiled = compileLayout(layout);
+  const t = explain(compiled, text, { caseMode, crossWord: 'reset' });
+  const thumbs = new Map(compiled.keys.filter((k) => k.thumb).map((k) => [k.id, k.hand]));
+  const down = new Set<string>();
+  for (const { key, kind } of t.steps) {
+    if (kind === 'hold_release') {
+      down.delete(key);
+      continue;
+    }
+    const beside = [...down].filter((k) => thumbs.has(key) && thumbs.get(k) === thumbs.get(key));
+    expect([key, down.has(key), beside]).toEqual([key, false, []]);
+    if (kind === 'hold_press') down.add(key);
+  }
+  const mark = { hold_press: '↓', hold_release: '↑' } as Record<string, string>;
+  return {
+    keys: t.steps.map((s) => s.key + (mark[s.kind] ?? '')).join(' '),
+    out: t.steps.map((s) => s.symbols).join(''),
+    missing: Object.fromEntries(t.coverage.unproducible),
+  };
+}
+
+const typed = (text: string, keys: string) => ({ keys, out: text, missing: {} });
+
+const shift: Binding = { kind: 'mod', mod: 'LSHIFT' };
+
+describe('a key held for a layer', () => {
+  describe('is let go before', () => {
+    it('it types a character of its own', () => {
+      const layout = board({ LHI: tapHold(kp('a'), mo('nav')) }, { nav: { RHI: kp('1') } });
+      expect(press(layout, '1a')).toEqual(typed('1a', 'LHI↓ RHI LHI↑ LHI'));
+    });
+
+    it('the other thumb of its hand types one', () => {
+      const layout = board({ R1: mo('nav'), R0: kp('e') }, { nav: { LHI: kp('1') } });
+      expect(press(layout, '1e')).toEqual(typed('1e', 'R1↓ LHI R1↑ R0'));
+    });
+
+    it('it types the space, and is held again after it', () => {
+      const layout = board({ L0: tapHold(kp(' '), mo('nav')) }, { nav: { RHI: kp('1') } });
+      expect(press(layout, '1 1').keys).toBe('L0↓ RHI L0↑ L0 L0↓ RHI L0↑');
+    });
+
+    it('the other thumb types the space', () => {
+      const layout = board({ L1: mo('nav') }, { nav: { RHI: kp('1') } });
+      expect(press(layout, '1 1').keys).toBe('L1↓ RHI L1↑ L0 L1↓ RHI L1↑');
+    });
+
+    it.each([
+      ['holds', mo('sym'), 'R0↓ LHM R0↑'],
+      ['taps a one-shot to', sl('sym'), 'R0 LHM'],
+      ['toggles', tog('sym'), 'R0 LHM'],
+    ])('the other thumb %s another layer', (_, way, keys) => {
+      const layout = board(
+        { R1: mo('num'), R0: way },
+        { num: { LHI: kp('1') }, sym: { LHM: kp('(') } },
+      );
+      expect(press(layout, '1(')).toEqual(typed('1(', `R1↓ LHI R1↑ ${keys}`));
+    });
+
+    it('it taps a one-shot Shift, and is held again after it', () => {
+      const layout = board({ L1: tapHold(sticky, mo('nav')) }, { nav: { RHI: kp(';', ':') } });
+      for (const caseMode of ['fold', 'model'] as const)
+        expect(press(layout, ';:', caseMode)).toEqual(typed(';:', 'L1↓ RHI L1↑ L1 L1↓ RHI L1↑'));
+    });
+
+    it('the other thumb holds Shift', () => {
+      const layout = board({ R1: mo('nav'), R0: shift, LHM: kp('a') }, { nav: { LHI: kp('1') } });
+      expect(press(layout, '1A', 'model')).toEqual(typed('1A', 'R1↓ LHI R1↑ R0↓ LHM R0↑'));
+    });
+
+    it('the other thumb repeats a character', () => {
+      const layout = board(
+        { L1: mo('nav'), L0: { kind: 'key_repeat' }, LHP: kp(' ') },
+        { nav: { RHI: kp('1') } },
+      );
+      layout.keys.space = 'LHP';
+      expect(press(layout, '11')).toEqual(typed('11', 'L1↓ RHI L1↑ L0'));
+    });
+
+    it('the first way of a typing path, which stays the first', () => {
+      const layout = board({ R1: mo('nav'), R0: kp('e'), LHM: kp('e') }, { nav: { LHI: kp('1') } });
+      layout.typingPaths = { e: [{ producer: 'direct:base/R0' }, { producer: 'direct:base/LHM' }] };
+      expect(press(layout, '1e')).toEqual(typed('1e', 'R1↓ LHI R1↑ R0'));
+    });
+  });
+
+  it('stays held through what it is not in the way of', () => {
+    const layout = board({ L1: mo('nav'), RHR: kp('a') }, { nav: { RHI: kp('1'), RHM: kp('2') } });
+    expect(press(layout, '112a1')).toEqual(typed('112a1', 'L1↓ RHI RHI RHM RHR RHI L1↑'));
+  });
+
+  it('stays held for a key within reach over one that costs as much and is not', () => {
+    const nav = { LHM: kp('1'), LBP: kp('e') };
+    const layout = board({ R1: mo('nav'), R0: kp('e') }, { nav });
+    expect(press(layout, '1e1')).toEqual(typed('1e1', 'R1↓ LHM LBP LHM R1↑'));
+  });
+
+  it('stays held where another key makes the tap it would make', () => {
+    const nav = { RHM: kp('1'), LHI: sl('sym'), RHI: sl('sym') };
+    const layout = board({ LHI: mo('nav') }, { nav, sym: { RTI: kp('(') } });
+    expect(press(layout, '1(')).toEqual(typed('1(', 'LHI↓ RHM RHI RTI LHI↑'));
+  });
+
+  describe('with a character of its layer on it', () => {
+    const nav = { LBI: kp('('), LHM: kp('-') };
+
+    it('leaves the layer to another key that holds it', () => {
+      const layout = board({ LHM: mo('nav'), RHM: mo('nav') }, { nav });
+      expect(press(layout, '-')).toEqual(typed('-', 'RHM↓ LHM RHM↑'));
+      expect(press(layout, '(-')).toEqual(typed('(-', 'LHM↓ LBI LHM↑ RHM↓ LHM RHM↑'));
+    });
+
+    it.each([
+      ['switches to it', to('nav')],
+      ['toggles it', tog('nav')],
+    ])('leaves it to one that %s', (_, way) => {
+      const layout = board({ LHM: mo('nav'), RBR: way }, { nav });
+      expect(press(layout, '-')).toEqual(typed('-', 'RBR LHM'));
+      expect(press(layout, '(-')).toEqual(typed('(-', 'LHM↓ LBI LHM↑ RBR LHM'));
+    });
+
+    it('passes over one that leaves a Shift for the character', () => {
+      // RHM toggles `nav` with Shift, which R0 taps and `-` would take.
+      const morph: Binding = {
+        kind: 'mod_morph',
+        mods: ['LSHIFT'],
+        default: none,
+        morphed: tog('nav'),
+      };
+      const layout = board(
+        { LHM: mo('nav'), RHM: morph, R0: sticky, RBR: to('nav') },
+        { nav: { LBI: kp('('), LHM: kp('-', '+') } },
+      );
+      expect(press(layout, '(-')).toEqual(typed('(-', 'LHM↓ LBI LHM↑ RBR LHM'));
+    });
+
+    it('does not type it where there is none, and goes on', () => {
+      const layout = board({ LHM: mo('nav') }, { nav });
+      expect(press(layout, '(-(')).toEqual({
+        keys: 'LHM↓ LBI LHM↑ LHM↓ LBI LHM↑',
+        out: '((',
+        missing: { '-': 1 },
+      });
+    });
+  });
+
+  describe('for one of two layers held together', () => {
+    const both = (base: Record<string, Binding>, on: Record<string, Binding>): Layout => ({
+      ...board(base, { num: {}, sym: {}, both: on }),
+      conditionalLayers: [{ if: ['num', 'sym'], then: 'both' }],
+    });
+
+    it('leaves its layer to another key where the character is on it', () => {
+      const layout = both({ L1: mo('num'), R0: mo('num'), LHI: mo('sym') }, { L1: kp('x') });
+      expect(press(layout, 'x')).toEqual(typed('x', 'R0↓ LHI↓ L1 R0↑ LHI↑'));
+    });
+
+    it('leaves it to another where one thumb would hold both', () => {
+      const layout = both({ R1: mo('num'), R0: mo('sym'), LBI: mo('sym') }, { LHM: kp('x') });
+      expect(press(layout, 'x')).toEqual(typed('x', 'R1↓ LBI↓ LHM R1↑ LBI↑'));
+    });
+
+    it('types nothing there where only one thumb holds both', () => {
+      const layout = both({ R1: mo('num'), R0: mo('sym') }, { LHM: kp('x') });
+      expect(press(layout, 'x')).toEqual({ keys: '', out: '', missing: { x: 1 } });
+    });
+  });
+
+  describe('on the way to another layer is let go', () => {
+    it('once the one-shot it reached is tapped', () => {
+      const layout = board({ L1: mo('nav') }, { nav: { RHI: sl('sym') }, sym: { L1: kp('x') } });
+      expect(press(layout, 'x')).toEqual(typed('x', 'L1↓ RHI L1↑ L1'));
+    });
+
+    it('where its layer covers the one it turned on', () => {
+      // `nav` is under `sym`: RHM toggles it, and R0, which holds `sym`, would hold it.
+      const layout = board(
+        { R0: mo('sym') },
+        { nav: { RHI: kp('5') }, sym: { R0: mo('nav'), RHI: kp('['), RHM: tog('nav') } },
+      );
+      expect(press(layout, '5')).toEqual(typed('5', 'R0↓ RHM R0↑ RHI'));
+    });
+  });
+
+  describe('leaves a toggled layer', () => {
+    // `num` hides the key that toggles it, and `a`, which `nav` hides too.
+    const base = { RHI: kp('a'), RBR: tog('num'), L1: mo('nav') };
+    const num = { RHI: kp('1'), RBR: none };
+
+    it('by another key that holds the layer of the way out', () => {
+      const layout = board({ ...base, R0: mo('nav') }, { num, nav: { L1: tog('num'), RHI: none } });
+      expect(press(layout, '1a')).toEqual(typed('1a', 'RBR RHI R0↓ L1 R0↑ RHI'));
+    });
+
+    it('by a second way out where a thumb holds its layer beside the first', () => {
+      const nav = { L0: tog('num'), LHI: tog('num'), RHI: none };
+      expect(press(board(base, { num, nav }), '1a')).toEqual(
+        typed('1a', 'RBR RHI L1↓ LHI L1↑ RHI'),
+      );
+    });
+
+    it('not at all where there is none, and it stays on', () => {
+      const nav = { L0: tog('num'), RHI: none };
+      expect(press(board(base, { num, nav }), '1a1')).toEqual({
+        keys: 'RBR RHI RHI',
+        out: '11',
+        missing: { a: 1 },
+      });
+    });
+
+    it('and one over it, letting go of what left the first', () => {
+      // `sym` is over `num`: LHI on `nav` toggles it off, and L0, beside the L1 that holds `nav`, `num`.
+      const layout = board(
+        { ...base, RBI: tog('sym') },
+        {
+          num: { ...num, L0: tog('num') },
+          sym: { RHI: kp('('), RBR: none, RBI: none },
+          nav: { LHI: tog('sym'), RHI: none },
+        },
+      );
+      expect(press(layout, '1(a')).toEqual(typed('1(a', 'RBR RHI RBI RHI L1↓ LHI L1↑ L0 RHI'));
+    });
+  });
+
+  it('stands in for no tap made while it was held', () => {
+    // R0 and LBM on `sym` switch to `nav`, where R0 is held for it: R0 is let go after the switch.
+    const layout = board(
+      { R0: mo('sym') },
+      { nav: { R0: mo('nav'), RBR: kp('2') }, sym: { R0: to('nav'), LBM: to('nav'), RBR: none } },
+    );
+    expect(press(layout, '2')).toMatchObject({ out: '2', missing: {} });
+  });
+
+  it('takes no time to speak of over a long text nobody can press', () => {
+    // `x` is on the key that holds `nav`. Ten others switch to it, each on a layer it holds itself.
+    const spare = ['LTP', 'LTR', 'LTM', 'LTI', 'LTC', 'RTC', 'RTI', 'RTM', 'RTR', 'RTP'];
+    const layout = board(
+      { LHI: mo('nav'), ...Object.fromEntries(spare.map((key, i) => [key, mo(`x${i}`)])) },
+      {
+        nav: { LHI: kp('x'), RHI: kp('1') },
+        ...Object.fromEntries(spare.map((key, i) => [`x${i}`, { [key]: to('nav'), LHI: none }])),
+      },
+    );
+    const started = performance.now();
+    const t = simulate(compileLayout(layout), '1x'.repeat(5_000), {
+      caseMode: 'fold',
+      crossWord: 'reset',
+    });
+    expect(t.coverage.unproducible.get('x')).toBe(5_000);
+    expect(performance.now() - started).toBeLessThan(5000);
+  });
+});
