@@ -128,6 +128,53 @@ describe('a layer left on by a toggle', () => {
       }
     });
 
+    describe('with a modifier chosen as for any other press', () => {
+      const shift: Binding = { kind: 'mod', mod: 'LSHIFT' };
+      const morph: Binding = {
+        kind: 'mod_morph',
+        mods: ['LSHIFT'],
+        default: kp('3'),
+        morphed: tog('num'),
+      };
+
+      it.each(['fold', 'model'] as const)('of those that give it (%s)', (caseMode) => {
+        // R0 taps a one-shot Shift, which the letter would take; LHI holds one.
+        const layout = oneWay(
+          { RBM: morph },
+          {},
+          { R0: { kind: 'sk', mod: 'LSHIFT' }, LHI: shift },
+        );
+        const t = run(layout, '1a', { ...fold, caseMode });
+        expect(t.missing).toEqual({});
+        expect(t.keys).toEqual(['RBR', 'RHI', 'LHI', 'RBM', 'RHI']);
+      });
+
+      it('never on the key that reaches the layer', () => {
+        // L1 taps for `nav`, where the way out is, and holds Shift, as LHI does.
+        const both: Binding = { kind: 'hold_tap', tap: { kind: 'sl', layer: 'nav' }, hold: shift };
+        const layout = oneWay({}, {}, { L1: both, LHI: shift });
+        layout.layers.push({
+          id: 'nav',
+          bindings: { '*': { kind: 'trans' }, RHI: none, RBM: morph },
+        });
+        const t = run(layout, '1a');
+        expect(t.missing).toEqual({});
+        expect(t.keys).toEqual(['RBR', 'RHI', 'LHI', 'L1', 'RBM', 'RHI']);
+      });
+
+      it('whatever was tried before', () => {
+        // The other `:` is Shift and `;` on `sym`: L1 is all that reaches it and all that holds Shift.
+        const both: Binding = { kind: 'hold_tap', tap: { kind: 'sl', layer: 'sym' }, hold: shift };
+        const layout = oneWay({ RBM: morph, RTM: none }, {}, { L1: both, RTM: kp(':') });
+        const colon: Binding = { kind: 'kp', symbol: ';', shifted: ':' };
+        layout.layers.push({ id: 'sym', bindings: { '*': none, RTI: colon } });
+        expect(run(layout, '1a:').missing).toEqual({});
+        const t = run(layout, '1:');
+        expect(t.missing).toEqual({});
+        expect(t.keys).toEqual(['RBR', 'RHI', 'L1', 'RBM', 'RTM']);
+      });
+    });
+
     it('a key on a layer a held key brings on', () => {
       const layout = oneWay({}, {}, { L1: { kind: 'mo', layer: 'nav' } });
       layout.layers.push({

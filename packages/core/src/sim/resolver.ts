@@ -981,19 +981,21 @@ export class Simulator {
     const wasDirect = this.directOnly;
     this.directOnly = this.repeatSet.has(p);
     try {
-      return this.tryProducerWithMods(p, token);
+      return this.withMods(() => this.tryProducerOnce(p, token));
     } finally {
       this.directOnly = wasDirect;
     }
   }
 
-  private tryProducerWithMods(p: Producer, token: string): KeyEvent[] | null {
+  /** Try a way again with other modifiers until it works or none is left (`tryProducer`). */
+  private withMods(way: () => KeyEvent[] | null): KeyEvent[] | null {
     this.modStarts.length = 0;
     this.modAvoid.clear();
     for (let tries = 1; ; tries++) {
       this.modPicks.length = 0;
+      this.shiftAt = 0;
       const avoided = this.modAvoid.size;
-      const events = this.tryProducerOnce(p, token);
+      const events = way();
       if (events || tries === MOD_TRIES) return events;
       if (this.modAvoid.size === avoided && !this.nextModStarts()) return null;
     }
@@ -1029,9 +1031,18 @@ export class Simulator {
     return out;
   }
 
+  /**
+   * Whether a key is pressed while a modifier is held on it, or on a thumb of its hand, which cannot
+   * be: the way is then tried again with the modifier held elsewhere (`modAvoid`).
+   */
+  private modsClash(events: readonly KeyEvent[]): boolean {
+    const clashes = this.heldAndPressed(events);
+    for (const pos of clashes) this.modAvoid.add(pos);
+    return clashes.length > 0;
+  }
+
   private tryProducerOnce(p: Producer, token: string): KeyEvent[] | null {
     const m = this.machine;
-    this.shiftAt = 0;
     const snap = m.state.snapshot();
     const holdsBefore = [...this.plannerHolds];
     const events: KeyEvent[] = [];
@@ -1095,14 +1106,7 @@ export class Simulator {
       // The corpus was already normalized. A different physical output is not a match.
       ok = emitted === token;
     }
-    // No key is pressed while a modifier is held on it, or on a thumb of its hand: a way that pressed
-    // one is tried again with the modifier held elsewhere.
-    if (ok) {
-      const clashes = this.heldAndPressed(events);
-      for (const pos of clashes) this.modAvoid.add(pos);
-      ok = clashes.length === 0;
-    }
-    if (!ok) {
+    if (!ok || this.modsClash(events)) {
       m.state.restore(snap);
       m.recomputeMask();
       this.plannerHolds.clear();
@@ -1440,11 +1444,8 @@ export class Simulator {
       let best: Leaving | null = null;
       const next = new Map<number, Leaving>();
       for (const from of boards) {
-        for (const key of this.waysOut) {
-          const events = this.leaveBy(key, from);
-          if (!events) continue;
-          const board = this.leavingBy(events);
-          const typed = this.typedAfter(token, events);
+        for (const board of this.waysOut.flatMap((key) => this.leaveBy(key, from))) {
+          const typed = this.typedAfter(token, board);
           if (typed) {
             if (!best || this.leavesBetter(typed, best, on)) best = typed;
             continue;
@@ -1464,35 +1465,53 @@ export class Simulator {
 
   /**
    * Press a key or a combo, from this board, to turn a layer left on off: with the layer keys that are
-   * held, then with them let go, as a layer they hold may hide it. The presses so far with these, or
-   * null when it turns none off.
+   * held, then with them let go, as a layer they hold may hide it. The boards that leaves, one for
+   * each key that may give the Shift it asks for (`cheapest`); none when it turns none off.
    */
-  private leaveBy(key: ActivatorCandidate, from: Leaving): KeyEvent[] | null {
+  private leaveBy(key: ActivatorCandidate, from: Leaving): Leaving[] {
+    const shifts =
+      this.shiftChoice &&
+      ((key.requiredMods?.some(asksForShift) ?? false) ||
+        (this.fold && this.shiftActivation && key.viaLayer !== 0));
+    const boards: Leaving[] = [];
     for (const letGo of from.holds.length > 0 ? [false, true] : [false]) {
-      this.putBack(from.state, from.holds);
-      const events = [...from.events];
-      if (letGo) events.push(...this.releaseHolds());
-      if (this.turnsOff(key, events)) return events;
+      this.shiftPicks.length = 0;
+      this.shiftsFound.length = 0;
+      for (let tries = 1; ; tries++) {
+        const events = this.withMods(() => {
+          this.putBack(from.state, from.holds);
+          const before = letGo ? [...from.events, ...this.releaseHolds()] : from.events;
+          const pressed = this.turnOff(key);
+          return pressed && [...before, ...pressed];
+        });
+        if (events) boards.push(this.leavingBy(events));
+        if (!shifts || tries === SHIFT_TRIES || !this.nextShiftPicks()) break;
+      }
+      if (boards.length > 0) break;
     }
-    return null;
+    this.shiftPicks.length = 0;
+    return boards;
   }
 
-  /** Press a key or a combo where the board is: whether that turns off a layer left on. */
-  private turnsOff(key: ActivatorCandidate, events: KeyEvent[]): boolean {
+  /** Press a key or a combo where the board is: its presses, or null when no layer left on goes off. */
+  private turnOff(key: ActivatorCandidate): KeyEvent[] | null {
     const m = this.machine;
-    if (key.from !== undefined && key.from !== m.highestActiveLayer()) return false;
+    if (key.from !== undefined && key.from !== m.highestActiveLayer()) return null;
     const on = m.state.persistentMask;
+    const events: KeyEvent[] = [];
     const modHolds: number[] = [];
-    if (!this.pressLayerKey(key, events, modHolds, 0)) return false;
+    if (!this.pressLayerKey(key, events, modHolds, 0)) return null;
     for (const pos of modHolds) events.push(...m.perform({ type: 'hold_release', pos }));
-    return (on & ~m.state.persistentMask) !== 0;
+    if ((on & ~m.state.persistentMask) === 0 || this.modsClash(events)) return null;
+    return events;
   }
 
-  /** Type the token after the presses that left a layer, which are part of the word it is in. */
-  private typedAfter(token: string, left: readonly KeyEvent[]): Leaving | null {
-    const events = [...left];
+  /** Type the token from the board that leaving a layer left, its presses part of the word it is in. */
+  private typedAfter(token: string, left: Leaving): Leaving | null {
+    this.putBack(left.state, left.holds);
+    const events = [...left.events];
     const n = this.wordKeys.length;
-    for (const e of left) if (e.kind !== 'hold_release') this.wordKeys.push(e.pos);
+    for (const e of events) if (e.kind !== 'hold_release') this.wordKeys.push(e.pos);
     const typed = this.typeFrom(token, (more) => events.push(...more));
     this.wordKeys.length = n;
     return typed ? this.leavingBy(events) : null;
