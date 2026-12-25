@@ -60,14 +60,15 @@ describe('language profiles', () => {
     expect(languagesToJudge('pt', ['pt-BR'])).toEqual(['pt']);
   });
 
-  it('needs a to z and the letters of each language of the text, and no other character', () => {
+  it('needs a to z of a text, and none of the letters its language has past them', () => {
     const plain = producibleSymbols(plainQwerty());
     expect(lettersMissing('en', plain, ['ü', '—', 'ı'])).toEqual([]);
-    expect(lettersMissing('pt', plain, [])).toEqual(languageProfile('pt')?.required);
-    expect(lettersMissing('en+de', plain, [])).toEqual(['ä', 'ö', 'ü', 'ß']);
+    expect(lettersMissing('pt', plain, ['ã', 'ç'])).toEqual([]);
+    expect(lettersMissing('en+de', plain, ['ä', 'ß'])).toEqual([]);
     // Lost by an edit, before the text is typed again.
     const less = new Set([...plain].filter((c) => c !== 'f'));
     expect(lettersMissing('en', less, [])).toEqual(['f']);
+    expect(lettersMissing('pt', less, [])).toEqual(['f']);
   });
 
   it('has a letter it types only in some places, and one whose capital it does not type', () => {

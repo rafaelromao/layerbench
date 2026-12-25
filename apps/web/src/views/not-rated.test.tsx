@@ -1,12 +1,22 @@
+import { bundledLayout, type Layout } from '@layerbench/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { freshStorage, key, openEdit } from '../test/analyze-editing.js';
+import { freshStorage, key, openEdit, seed } from '../test/analyze-editing.js';
+import { withoutLetter } from '../test/qwerty.js';
 import { renderRoute } from '../test/render.js';
 import { setPointerKind, setViewportWidth } from '../test/setup.js';
 
 const bands = (within: ParentNode = document) => within.querySelectorAll('.lb-band').length;
 const note = () => screen.queryByRole('note', { name: 'Not rated' });
+
+/** Qwerty with no key for `f`, stored as `custom:lacking`. */
+async function lacking() {
+  const storage = freshStorage();
+  const { layers } = withoutLetter(bundledLayout('qwerty') as Layout, 'f');
+  await seed(storage, 'qwerty', 'lacking', { name: 'Lacking', layers });
+  return storage;
+}
 
 describe('a layout that cannot type a letter of the text', () => {
   it('is not rated in Analyze from the edit that lost it, and is again once it has it back', async () => {
@@ -52,19 +62,31 @@ describe('a layout that cannot type a letter of the text', () => {
     expect(bands()).toBeGreaterThan(20);
   }, 90_000);
 
+  it('is rated without the accented letters of the text’s language, which are told', async () => {
+    renderRoute('/analyze?layout=qwerty&corpus=pt-br-general&sample=1000', {
+      storage: freshStorage(),
+    });
+    await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
+    expect(await screen.findByRole('note', { name: 'Language coverage' })).toHaveTextContent(
+      /cannot type \d+ characters Português needs: á à ã/,
+    );
+    expect(note()).toBeNull();
+    expect(bands()).toBeGreaterThan(20);
+  }, 90_000);
+
   it('has no rating in the popup of a number either, on a phone', async () => {
     setPointerKind('touch');
     setViewportWidth(390);
     const user = userEvent.setup();
-    renderRoute('/analyze?layout=qwerty&corpus=pt-br-general&sample=1000', {
-      storage: freshStorage(),
+    renderRoute('/analyze?layout=custom:lacking&corpus=en-general&sample=1000', {
+      storage: await lacking(),
     });
     const summary = await screen.findByRole(
       'list',
       { name: 'Summary metrics' },
       { timeout: 25_000 },
     );
-    await waitFor(() => expect(note()).toHaveTextContent(/cannot type á à ã/));
+    await waitFor(() => expect(note()).toHaveTextContent(/cannot type f,/));
     await user.click(within(summary).getByRole('button', { name: /^SFB/ }));
     expect(
       within(screen.getByRole('dialog')).getByRole('heading', { name: /^SFB/ }),
@@ -73,8 +95,8 @@ describe('a layout that cannot type a letter of the text', () => {
   }, 90_000);
 
   it('is not rated in Compare, where the other side is', async () => {
-    renderRoute('/compare?layout=qwerty&b=romak&corpus=pt-br-general&sample=1000', {
-      storage: freshStorage(),
+    renderRoute('/compare?layout=custom:lacking&b=romak&corpus=en-general&sample=1000', {
+      storage: await lacking(),
     });
     const cardOf = async (side: string) =>
       (await screen.findByRole('group', { name: `Layers of ${side}` })).closest(

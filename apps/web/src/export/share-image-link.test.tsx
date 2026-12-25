@@ -36,6 +36,7 @@ const base: ShareImage = {
       layers: [{ name: 'Base', heat: { 0: 1 }, share: 0.9 }],
       layerTotal: 1,
       summary: [],
+      lacks: [],
       unsaved: false,
       combos: true,
     },

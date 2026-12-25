@@ -11,7 +11,7 @@ import {
   producibleSymbols,
 } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
-import { qwertyAsWritten } from '../../test/qwerty.js';
+import { qwertyAsWritten, withoutLetter } from '../../test/qwerty.js';
 import {
   boardChoices,
   bundledSources,
@@ -625,9 +625,9 @@ describe('a language a layout cannot write', () => {
     expect(lackingFor('en', ['en'])).toBeUndefined();
   });
 
-  it('is the letters of the text’s language first, needed by the text', () => {
+  it('is the text’s language first, its letters said, and that it is the text’s', () => {
     const lacking = lackingFor('pt', ['es']);
-    expect(lacking?.language).toBeNull();
+    expect(lacking).toMatchObject({ language: 'Português', fromText: true });
     expect(lacking?.letters).toContain('ç');
     expect(lacking?.letters).not.toContain('ñ');
   });
@@ -642,8 +642,25 @@ describe('a language a layout cannot write', () => {
   });
 
   it('is then a language it says it is for, not the text’s, and only the first that fails', () => {
-    expect(lackingFor('en', ['pt'])).toMatchObject({ language: 'Português' });
-    expect(lackingFor(undefined, ['es', 'pt'])).toMatchObject({ language: 'Español' });
+    expect(lackingFor('en', ['pt'])).toMatchObject({ language: 'Português', fromText: false });
+    expect(lackingFor(undefined, ['es', 'pt'])).toMatchObject({
+      language: 'Español',
+      fromText: false,
+    });
+  });
+
+  it('is before any of them the letters of a to z it lacks, which no language is named for', () => {
+    const less = compileLayout(withoutLetter(own('Mine', { languages: ['es'] }), 'f'));
+    const types = producibleSymbols(less);
+    expect(types.has('f')).toBe(false);
+    const lacking = (language: string | undefined, untyped: string[] = []) =>
+      lackingOf(new Map([['b:mine', less]]), new Map([['b:mine', types]]), language, () => untyped);
+    const f = { letters: ['f'], language: null, fromText: true };
+    expect(lacking('en').get('b:mine')).toEqual(f);
+    expect(lacking('pt').get('b:mine')).toEqual(f);
+    // A text of no known language needs it once the score says it has it.
+    expect(lacking(undefined, ['f']).get('b:mine')).toEqual(f);
+    expect(lacking(undefined).get('b:mine')).toMatchObject({ language: 'Español' });
   });
 });
 

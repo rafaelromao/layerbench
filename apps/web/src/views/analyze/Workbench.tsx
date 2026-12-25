@@ -808,7 +808,7 @@ export function Workbench({
    * Cancel: the layout as it was opened or last saved, in one step that Undo takes back, so it does
    * not ask. A draft brought back from its link comes without that layout, which is read then.
    */
-  const readingOriginal = useRef(false);
+  const [cancelling, setCancelling] = useState(false);
   const discard = () => {
     const give = (original?: Original) => {
       const now = editorState.current;
@@ -822,21 +822,21 @@ export function Workbench({
       give();
       return;
     }
-    // One press at a time: another before it is read would be a step of its own to undo.
-    if (readingOriginal.current) return;
-    readingOriginal.current = true;
+    // The bar's buttons wait for it: another Cancel would be a step of its own to undo, and a save
+    // would have what is read before it given back over it.
+    setCancelling(true);
     const { opening } = session;
     const { name } = state.layout;
     void session
       .original()
       .then((original) => {
         if (!session.isCurrentOpening(opening)) return;
+        // Saved all the same, by a save on its way when it was pressed: there is nothing to cancel.
+        if (editorState.current.saved !== null) return;
         if (original) give(original);
         else toast.error(`${name} could not be read without its changes, which are still here`);
       })
-      .finally(() => {
-        readingOriginal.current = false;
-      });
+      .finally(() => setCancelling(false));
   };
 
   const pick = (ref: string) => {
@@ -985,6 +985,7 @@ export function Workbench({
           compiled: state.compiled,
           typed: typedCompiled,
           report: shown,
+          lacks: lettersLacked,
           // Unsaved edits are this tab's, made by whoever shares the image.
           unsaved: state.dirty,
           combos: showCombos,
@@ -1740,7 +1741,7 @@ export function Workbench({
       <LayoutBar
         layout={state.layout}
         dirty={state.dirty}
-        saving={session.saving}
+        saving={session.saving || cancelling}
         onMeta={(meta) => send({ type: 'edit', edit: { kind: 'setMeta', ...meta } })}
         onMeasureLanguages={measureLanguages}
         onSave={save}

@@ -30,7 +30,7 @@ import { branchWith, communityDoc } from '../test/community.js';
 import { keyNamed } from '../test/keys.js';
 import { layerShareIn, showLayer } from '../test/layers.js';
 import { MemoryStorage } from '../test/memory-storage.js';
-import { qwertyAsWritten } from '../test/qwerty.js';
+import { qwertyAsWritten, withoutLetter } from '../test/qwerty.js';
 import {
   customInLink,
   LIBRARY,
@@ -61,7 +61,7 @@ async function savePlain(
   extra: Partial<Layout> = {},
 ): Promise<void> {
   const plain = qwertyAsWritten();
-  await storage.put('layouts', id, toCanonicalJson({ ...plain, id, name: 'Plain', ...extra }));
+  await storage.put('layouts', id, toCanonicalJson({ ...plain, name: 'Plain', ...extra, id }));
 }
 
 /** The boards the bundled layouts are on. */
@@ -860,22 +860,34 @@ describe('Ranking layouts', () => {
       () => {
         const card = cards().find((c) => c.querySelector('h3')?.textContent === 'Plain');
         expect(card?.querySelector('.lb-skips')?.textContent).toMatch(
-          /skips \d+\.\d\d% of the text/,
+          /^Cannot type .*ç.*: skips \d+\.\d\d% of the text\.$/,
         );
         return card as HTMLElement;
       },
       { timeout: 30_000 },
     );
-    // Its place is its numbers': nothing holds it back, whatever it skips.
-    expect(plain.querySelector('.lb-skips')?.textContent).toMatch(/of the text\.$/);
-    // But they are not rated, as words left out flatter them; a layout with every letter is.
-    expect(plain.querySelector('.lb-skips')).toHaveTextContent(/: not rated,/);
-    expect(plain.querySelector('.lb-band')).toBeNull();
-    const magic = cards().find((c) => c.querySelector('h3')?.textContent === 'Magic Romak');
-    expect(magic?.querySelectorAll('.lb-band')).toHaveLength(2);
+    // Its numbers are rated all the same: an accented letter is told, and costs no rating.
+    expect(plain.querySelectorAll('.lb-band')).toHaveLength(2);
     // Qwerty as its author has it types no `ã` or `ç` either, and says so.
     const qwerty = cards().find((c) => c.querySelector('h3')?.textContent === 'Qwerty');
     expect(qwerty?.textContent).toMatch(/Cannot type/);
+  }, 90_000);
+  it('does not rate a layout with no key for a letter of a to z, and says so', async () => {
+    const storage = freshStorage();
+    await savePlain(storage, 'plain', withoutLetter({ ...qwertyAsWritten(), name: 'Plain' }, 'f'));
+    renderRoute('/library?corpus=en-general&sample=10000', { storage });
+    await rankingSays(/^Lower is better for both/, 60_000);
+    const card = (name: string) =>
+      cards().find((c) => c.querySelector('h3')?.textContent === name) as HTMLElement;
+    await waitFor(
+      () =>
+        expect(card('Plain').querySelector('.lb-skips')).toHaveTextContent(
+          /^Cannot type f: not rated, and skips \d+\.\d\d% of the text\.$/,
+        ),
+      { timeout: 30_000 },
+    );
+    expect(card('Plain').querySelectorAll('.lb-band')).toHaveLength(0);
+    expect(card('Qwerty').querySelectorAll('.lb-band')).toHaveLength(2);
   }, 90_000);
   it('shows on a bundled card the languages its author states, English when it states none', async () => {
     renderRoute(LIBRARY, { storage: freshStorage() });

@@ -68,6 +68,7 @@ function cardBoard(over: Partial<CardBoard> = {}): CardBoard {
     layers: [cardLayer()],
     omitted: 0,
     summary: [],
+    lacks: [],
     ...over,
   };
 }

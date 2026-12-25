@@ -13,6 +13,7 @@ import {
   type LayoutCategory,
   languageCovered,
   languageProfile,
+  languagesToJudge,
   layoutCategory,
   lettersMissing,
   messageOf,
@@ -490,17 +491,19 @@ export function summaryEntriesOf(shown: readonly Listed[]): SummaryEntry[] {
 export interface Lacking {
   letters: string[];
   /**
-   * The language that needs them, one the layout says it is for; null where the text does, which
-   * then leaves words out, and the layout is not rated. The other is only flagged: on this text it
-   * skipped nothing for it. Neither changes its place in the list, which is the sort's alone.
+   * The language that needs them, the text's or one the layout says it is for; null for letters of a
+   * to z that the text has, without which the layout is not rated. The others are only told. None
+   * changes its place in the list, which is the sort's alone.
    */
   language: string | null;
+  /** Whether the text has them, and so words of it were skipped for them. */
+  fromText: boolean;
 }
 
 /**
- * What each layout, as ranked, cannot write, by its key: the letters the text needs, or else those
- * of the first language it says it is for that it cannot write. One for Spanish without an ñ is not
- * what it claims, whatever the text. `typable` is what each types (`producibleSymbols`), and
+ * What each layout, as ranked, cannot write, by its key: the letters of a to z the text needs, or
+ * else those of the first language it cannot write, the text's and then the ones it says it is for.
+ * One for Spanish without an ñ is not what it claims, whatever the text. `typable` is what each types (`producibleSymbols`), and
  * `untyped` what its score left out of the text, once there is one.
  */
 export function lackingOf(
@@ -510,17 +513,22 @@ export function lackingOf(
   untyped: (key: string) => readonly string[],
 ): Map<string, Lacking> {
   const out = new Map<string, Lacking>();
+  const fromText = new Set(languagesToJudge(corpusLanguage));
   for (const [key, compiled] of ranked) {
     const types = typable.get(key) ?? new Set();
     const letters = lettersMissing(corpusLanguage, types, untyped(key));
     if (letters.length > 0) {
-      out.set(key, { letters, language: null });
+      out.set(key, { letters, language: null, fromText: true });
       continue;
     }
-    for (const tag of compiled.layout.languages ?? []) {
+    for (const tag of languagesToJudge(corpusLanguage, compiled.layout.languages)) {
       const coverage = coverLanguage(types, tag);
       if (coverage && !languageCovered(coverage)) {
-        out.set(key, { letters: coverage.missingRequired, language: coverage.name });
+        out.set(key, {
+          letters: coverage.missingRequired,
+          language: coverage.name,
+          fromText: fromText.has(tag),
+        });
         break;
       }
     }

@@ -11,3 +11,9 @@ export const qwertyAsWritten = (): Layout =>
     name: 'Qwerty',
     rows: 'q w e r t y u i o p\na s d f g h j k l ;\nz x c v b n m , . /',
   });
+
+/** A layout with no key for `letter`, whose place on every layer is empty. */
+export function withoutLetter(layout: Layout, letter: string): Layout {
+  const layers = JSON.stringify(layout.layers).replaceAll(JSON.stringify(letter), '""');
+  return { ...layout, layers: JSON.parse(layers) };
+}

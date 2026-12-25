@@ -156,7 +156,8 @@ languages and Space settings. The [measurements](../research/hand-balance-bands.
 show how the ratings vary across layouts.
 
 A layout that has no key for letters the text's language needs skips them, and skipping is free, so
-its numbers flatter it. They are shown, and [not rated](#when-a-layout-is-not-rated). Each card says
+its numbers flatter it. They are shown, and [not rated](#when-a-layout-is-not-rated) where one of the
+letters is of `a` to `z`. Each card says
 what share of the text it skips, and which letters, but the
 list stays in one order, by the sort alone: neither a layout that skips them nor its type or category
 is set apart, so on a Portuguese text, say, a layout without `ã` or `ç` sits where its Effort or SFB
@@ -561,19 +562,18 @@ The [glossary](../METRICS.md#bands) lists every band, and says where each comes 
 
 #### When a layout is not rated
 
-A layout that cannot type a letter of the text has no badges, no bars and no composite score, in
+A layout that lacks a letter of `a` to `z` has no badges, no bars and no composite score, in
 **Library**, **Analyze**, **Compare** and an exported image: the words with that letter are left out,
 so its numbers look better than they are. The numbers themselves stay, under a note, **Not rated**,
-that names the letters. They are `a` to `z`, and the ones the language of the text needs, as `ã` and
-`ç` for Portuguese; for a text whose language is not known, `a` to `z` alone, where the text has them.
+that names the letters. For a text whose language is not known, only the letters the text has count.
 In **Analyze** the badges go with the edit that takes a letter's last key away, and come back once the
 layout has been analyzed with it again. In **Compare** only the side that lacks one is left without
 them, and the table names neither side the better.
 
-Any other character a layout lacks, a mark, a symbol, a letter of another language, or a capital
-where **Shift** is on and the layout has no key for it, leaves the
-badges alone, and so does a letter it types only within others, as `q` in a `qu` key: it is told, under the numbers and in the [missing keys](editing.md#missing-keys), as is
-a letter of a language the layout says it is for that is not the text's.
+Any other character a layout lacks leaves the badges alone and is told, under the numbers and in the
+[missing keys](editing.md#missing-keys): a mark, a symbol, an accented letter or any other past the
+26, as `ã` and `ç`, even where the language of the text needs it, and a capital where **Shift** is on
+and the layout has no key for it. So is a letter it types only within others, as `q` in a `qu` key.
 
 The ruler is part of the rule set. Every rule carries its own, so two sets can rate the same number
 differently, and a custom set keeps the rulers it was saved with and edits them in **Rules**. Click

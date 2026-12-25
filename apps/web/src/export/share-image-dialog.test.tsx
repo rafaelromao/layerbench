@@ -42,6 +42,7 @@ function board(over: Partial<ShareBoard> = {}): ShareBoard {
     layers: [{ name: 'Base', heat: { 0: 1, 1: 0.25 }, share: 0.9 }],
     layerTotal: 1,
     summary: SUMMARY,
+    lacks: [],
     unsaved: false,
     combos: true,
     ...over,
@@ -112,6 +113,19 @@ describe('the image to share', () => {
     await previewSvg();
     const alt = screen.getByRole('img', { name: /Preview of the image/ }).getAttribute('alt');
     expect(alt).toContain('Effort 6.55 Good, SFB 0.84% Great');
+  });
+
+  it('says over the numbers that a layout is not rated, and why', async () => {
+    const unrated = SUMMARY.map((c) => ({ ...c, band: '', rating: null }));
+    const lacks = ['f', 'q'];
+    render(
+      <ShareImageDialog image={image([board({ summary: unrated, lacks })])} onClose={() => {}} />,
+    );
+    const svg = await previewSvg();
+    expect(svg).toContain('Not rated: this layout cannot type f q, and words left out make');
+    expect(svg.indexOf('Not rated')).toBeLessThan(svg.indexOf('6.55'));
+    const alt = screen.getByRole('img', { name: /Preview of the image/ }).getAttribute('alt');
+    expect(alt).toContain('Effort 6.55, SFB 0.84%, not rated for lack of f q');
   });
 
   it('has no Summary to show for a layout with none', async () => {

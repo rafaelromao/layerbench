@@ -77,6 +77,7 @@ const READERS: Record<string, (text: string) => unknown> = {
           ],
           omitted: 3,
           summary: [{ id: 'x', label: t, value: t, band: t, rating: 'good' }],
+          lacks: [t],
         },
       ],
       heat: t,
@@ -97,6 +98,7 @@ const READERS: Record<string, (text: string) => unknown> = {
       ],
       omitted: 3,
       summary: [{ id: 'x', label: t, value: t, band: t, rating: 'good' as const }],
+      lacks: [t],
     });
     return composeCard({
       boards: [hostile('A'), hostile('B')],
