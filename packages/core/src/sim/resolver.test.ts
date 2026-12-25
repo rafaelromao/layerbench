@@ -2350,6 +2350,70 @@ describe('the key tapped for a layer, chosen word by word', () => {
     expect(trace(held, 'lq').keys).toEqual(['RTI', 'RBI', 'LTM']);
   });
 
+  describe('takes no key that could not be pressed with what is held', () => {
+    const shift: Binding = { kind: 'mod', mod: 'LSHIFT' };
+    const nav = sl('nav');
+    /** `nav` has `;`, and `:` with Shift, on the right index's home key. */
+    const board = (base: Record<string, Binding>, keys: Partial<Layout['keys']> = {}): Layout => ({
+      format: 'layerbench/layout@1',
+      name: 'Held keys',
+      hostLocale: 'symbols',
+      geometry: { preset: '3x5+2' },
+      keys: { space: 'LHP', ...keys },
+      layers: [
+        { id: 'base', bindings: { LHP: kp(' '), ...base } },
+        {
+          id: 'nav',
+          bindings: { '*': { kind: 'trans' }, RHI: { kind: 'kp', symbol: ';', shifted: ':' } },
+        },
+      ],
+    });
+    const both: Binding = { kind: 'hold_tap', tap: nav, hold: shift };
+    const sticky: Binding = { kind: 'sk', mod: 'LSHIFT' };
+    const byRBI = { shift: { key: 'RBI', kind: 'sk' as const } };
+    const inBothModes = (layout: Layout, text: string, keys: string[]) => {
+      for (const caseMode of ['fold', 'model'] as const) {
+        const t = trace(layout, text, { caseMode });
+        expect(t.out).toBe(text);
+        expect(t.keys).toEqual(keys);
+      }
+    };
+
+    it('the key that holds Shift, nor the thumb beside it', () => {
+      inBothModes(board({ L1: both, LBM: nav }), ':', ['L1', 'LBM', 'RHI']);
+      inBothModes(board({ L0: shift, L1: nav, RBI: nav }), ':', ['L0', 'RBI', 'RHI']);
+    });
+
+    it('but any other, and that one once it is let go', () => {
+      inBothModes(board({ L1: both, LBM: nav, R0: nav }), ':', ['L1', 'R0', 'RHI']);
+      inBothModes(board({ L1: both, LBM: nav }), ':;', ['L1', 'LBM', 'RHI', 'L1', 'RHI']);
+    });
+
+    it('and holds Shift elsewhere where that makes the cheaper tap', () => {
+      inBothModes(board({ L1: both, LBM: nav, LHR: shift }), ':', ['LHR', 'L1', 'RHI']);
+    });
+
+    it('for a one-shot Shift, a key held for a layer or the thumb beside it', () => {
+      const hold: Binding = { kind: 'mo', layer: 'nav' };
+      const beside = board({ L1: hold, L0: sticky, RBI: sticky }, byRBI);
+      inBothModes(beside, ';:', ['L1', 'RHI', 'RBI', 'RHI']);
+      const itself = board({ L1: { kind: 'hold_tap', tap: sticky, hold }, RBI: sticky }, byRBI);
+      inBothModes(itself, ';:', ['L1', 'RHI', 'RBI', 'RHI']);
+      inBothModes(itself, ':', ['L1', 'L1', 'RHI']);
+    });
+
+    it('a key held for a layer that a switch has turned off since', () => {
+      const hold: Binding = { kind: 'mo', layer: 'nav' };
+      const layout = board({ L1: { kind: 'hold_tap', tap: sticky, hold }, RBI: sticky }, byRBI);
+      layout.layers[1].bindings.RTI = { kind: 'to', layer: 'sym' };
+      layout.layers.push({
+        id: 'sym',
+        bindings: { '*': { kind: 'trans' }, LHI: { kind: 'kp', symbol: '/', shifted: '?' } },
+      });
+      inBothModes(layout, ';/?', ['L1', 'RHI', 'RTI', 'LHI', 'RBI', 'LHI']);
+    });
+  });
+
   it('weighs a declared way in like any other, which it beats only on a tie', () => {
     const declared = threeWays(
       {},
