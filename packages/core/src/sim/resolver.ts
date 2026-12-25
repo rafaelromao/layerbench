@@ -22,7 +22,12 @@ import type {
   SimulationTables,
   WordTrace,
 } from '../tables/tables.js';
-import { type ActivatorCandidate, discoverActivators, standInPeers } from './activators.js';
+import {
+  type ActivatorCandidate,
+  discoverActivators,
+  discoverWaysOut,
+  standInPeers,
+} from './activators.js';
 import {
   type Choosable,
   chooseKeys,
@@ -80,6 +85,12 @@ const SHIFT_TRIES = 16;
 /** Layer taps another key can make instead: nothing they do depends on which key it was. */
 const STAND_IN_KINDS: ReadonlySet<BindingKind> = new Set(['sl', 'tog', 'to']);
 
+/**
+ * How many layers left on may be left one after another for a character, as `activate` goes through
+ * so many to bring one on.
+ */
+const LEAVE_DEPTH = 3;
+
 const NO_KEYS: ReadonlySet<number> = new Set();
 
 /** A press that gives a modifier: a key tapped as a sticky one or held, or a combo tapped. */
@@ -92,6 +103,25 @@ const asksForShift = (choice: readonly Mod[]) => choice.some(isShiftMod);
 /** A choice names the modifiers that actually satisfy it. Generic Shift names both sides. */
 function choiceMet(choice: ModChoice, held: ReadonlySet<Mod>): boolean {
   return modsMet(choice, held);
+}
+
+/** A press that changed the layers that are on, and what it takes to try it on another key. */
+interface LayerPress {
+  /** The press, when it was one tap or one hold. */
+  tapped: KeyEvent | null;
+  /** Where the board was just before a tap other keys could make too, and the kind of that tap. */
+  before: Snapshot | null;
+  kind: BindingKind | null;
+}
+
+/** A token typed after leaving a layer left on: its presses, and where they leave the board. */
+interface Leaving {
+  events: KeyEvent[];
+  /** Physical keys pressed, each key of a chord counted. */
+  presses: number;
+  cost: PressCost;
+  state: Snapshot;
+  holds: number[];
 }
 
 /** A press of the word another key could make: where it is, and every key's event for it. */
@@ -154,6 +184,8 @@ export class Simulator {
   readonly machine: Machine;
   readonly index: ProducerIndex;
   private readonly activators: Map<number, ActivatorCandidate[]>;
+  /** The presses that may turn off a layer left on by a toggle or a switch. */
+  private readonly waysOut: readonly ActivatorCandidate[];
   private readonly shiftActivation: boolean;
   /** For each layer tap, the keys after it that could make the same tap. */
   private readonly peers: Map<ActivatorCandidate, ActivatorCandidate[]>;
@@ -296,6 +328,7 @@ export class Simulator {
     this.shiftActivation = [...this.activators.values()].some((candidates) =>
       candidates.some((candidate) => candidate.requiredMods?.some(asksForShift)),
     );
+    this.waysOut = discoverWaysOut(compiled, this.activators);
     this.peers = standInPeers(this.activators);
     // Effort of a press at each position, a chord's keys at their shares, on cyanophage's own grid.
     const effort = cyanophageEffort(compiled);
@@ -457,78 +490,12 @@ export class Simulator {
       const snap = m.state.snapshot();
       const startLen = events.length;
       const holdsBefore = new Set(this.plannerHolds);
-      let ok = true;
       const modHolds: number[] = [];
-      // Where the board is just before a tap other keys could make too, and the kind of that tap.
-      let beforeTap: Snapshot | null = null;
-      let tapKind: BindingKind | null = null;
-      let tapped: KeyEvent | null = null;
-      // A one-shot, toggle or switch on a tap-hold's hold: held past its term, then let go.
-      let heldThenLetGo = false;
-      if (cand.requiredMods?.length) {
-        const keys = cand.combo === undefined ? [cand.pos] : this.compiled.combos[cand.combo].keys;
-        ok = this.ensureMods(cand.requiredMods, events, modHolds, new Set(keys));
-      }
-      // The key that brings the layer on is on a layer that is on: a layer reached by way of another
-      // is not reached directly.
-      if (ok && !m.isLayerActive(cand.viaLayer))
-        ok = !this.directOnly && this.activate(cand.viaLayer, events, depth + 1);
-      if (ok && cand.combo !== undefined) {
-        // A combo's keys pressed together, on a layer it fires on, typing nothing.
-        if (!m.comboAvailable(cand.combo)) ok = false;
-        else {
-          const evs = m.perform({
-            type: 'chord',
-            combo: cand.combo,
-            hold: cand.mode === 'hold',
-            ...(cand.taps ? { taps: cand.taps } : {}),
-          });
-          if (evs.some((e) => e.symbols.length)) ok = false;
-          else events.push(...evs);
-        }
-      } else if (ok) {
-        const r = m.resolve(cand.pos);
-        if (r.layer !== cand.viaLayer) ok = false;
-        else {
-          let peeled = peelBinding(m, r.binding, cand.mode);
-          // A tap dance is the branch its taps choose, one inside it too; held, it is pressed once.
-          const taps = cand.mode === 'hold' ? 1 : (cand.taps ?? 1);
-          for (let depth = 0; peeled.kind === 'tap_dance' && depth < 8; depth++) {
-            const branch: Binding | undefined =
-              peeled.bindings[Math.min(taps, peeled.bindings.length) - 1];
-            if (!branch) break;
-            peeled = peelBinding(m, branch, cand.mode);
-          }
-          const kinds =
-            cand.mode === 'hold'
-              ? ['mo', 'lt', 'sl', 'tog', 'to']
-              : ['sl', 'tog', 'to', 'adaptive', 'macro'];
-          if (!kinds.includes(peeled.kind)) ok = false;
-          else if (cand.mode === 'hold' && STAND_IN_KINDS.has(peeled.kind)) heldThenLetGo = true;
-          // Another key stands in for one tap, not for a tap dance's taps.
-          else if (!cand.taps && this.peers.has(cand) && STAND_IN_KINDS.has(peeled.kind)) {
-            beforeTap = m.state.snapshot();
-            tapKind = peeled.kind;
-          }
-        }
-      }
-      if (ok && cand.combo === undefined) {
-        const action: Action =
-          cand.mode === 'hold'
-            ? { type: 'hold_press', pos: cand.pos }
-            : { type: 'tap', pos: cand.pos, ...(cand.taps ? { taps: cand.taps } : {}) };
-        const evs = m.perform(action);
-        if (heldThenLetGo) evs.push(...m.perform({ type: 'hold_release', pos: cand.pos }));
-        if (evs.some((e) => e.symbols.length)) ok = false;
-        else {
-          events.push(...evs);
-          if (cand.mode === 'hold' && !heldThenLetGo) this.plannerHolds.add(cand.pos);
-          if (evs.length === 1) tapped = evs[0];
-        }
-      }
-      if (ok && m.isLayerActive(target)) {
-        if (beforeTap && tapKind && tapped) {
-          this.offerStandIns(tapped, tapKind, this.peers.get(cand) ?? [], beforeTap, top);
+      const pressed = this.pressLayerKey(cand, events, modHolds, depth);
+      if (pressed && m.isLayerActive(target)) {
+        const { tapped, before, kind } = pressed;
+        if (before && kind && tapped) {
+          this.offerStandIns(tapped, kind, this.peers.get(cand) ?? [], before, top);
         }
         // A held modifier acquired only for the activator need not affect the lowercase
         // output. Producer modifiers were acquired separately and remain held.
@@ -546,6 +513,77 @@ export class Simulator {
     }
     // The machine turns a conditional layer off however else it came on: its condition may still.
     return !this.directOnly && this.activateWhen(target, events, depth);
+  }
+
+  /**
+   * Press a key or a combo that changes the layers that are on, once the modifiers it needs are held
+   * and the layer it is on is brought on. Null when it cannot be pressed from here or types
+   * something; the caller then puts the board back. The modifiers held are added to `modHolds`, for
+   * the caller to let go.
+   */
+  private pressLayerKey(
+    cand: ActivatorCandidate,
+    events: KeyEvent[],
+    modHolds: number[],
+    depth: number,
+  ): LayerPress | null {
+    const m = this.machine;
+    const press: LayerPress = { tapped: null, before: null, kind: null };
+    if (cand.requiredMods?.length) {
+      const keys = cand.combo === undefined ? [cand.pos] : this.compiled.combos[cand.combo].keys;
+      if (!this.ensureMods(cand.requiredMods, events, modHolds, new Set(keys))) return null;
+    }
+    // The key is on a layer that is on: a layer reached by way of another is not reached directly.
+    if (!m.isLayerActive(cand.viaLayer)) {
+      if (this.directOnly || !this.activate(cand.viaLayer, events, depth + 1)) return null;
+    }
+    if (cand.combo !== undefined) {
+      // A combo's keys pressed together, on a layer it fires on, typing nothing.
+      if (!m.comboAvailable(cand.combo)) return null;
+      const evs = m.perform({
+        type: 'chord',
+        combo: cand.combo,
+        hold: cand.mode === 'hold',
+        ...(cand.taps ? { taps: cand.taps } : {}),
+      });
+      if (evs.some((e) => e.symbols.length)) return null;
+      events.push(...evs);
+      return press;
+    }
+    const r = m.resolve(cand.pos);
+    if (r.layer !== cand.viaLayer) return null;
+    let peeled = peelBinding(m, r.binding, cand.mode);
+    // A tap dance is the branch its taps choose, one inside it too; held, it is pressed once.
+    const taps = cand.mode === 'hold' ? 1 : (cand.taps ?? 1);
+    for (let deep = 0; peeled.kind === 'tap_dance' && deep < 8; deep++) {
+      const branch: Binding | undefined =
+        peeled.bindings[Math.min(taps, peeled.bindings.length) - 1];
+      if (!branch) break;
+      peeled = peelBinding(m, branch, cand.mode);
+    }
+    const kinds =
+      cand.mode === 'hold'
+        ? ['mo', 'lt', 'sl', 'tog', 'to']
+        : ['sl', 'tog', 'to', 'adaptive', 'macro'];
+    if (!kinds.includes(peeled.kind)) return null;
+    // A one-shot, toggle or switch on a tap-hold's hold: held past its term, then let go.
+    const heldThenLetGo = cand.mode === 'hold' && STAND_IN_KINDS.has(peeled.kind);
+    // Another key stands in for one tap, not for a tap dance's taps.
+    if (!heldThenLetGo && !cand.taps && this.peers.has(cand) && STAND_IN_KINDS.has(peeled.kind)) {
+      press.before = m.state.snapshot();
+      press.kind = peeled.kind;
+    }
+    const action: Action =
+      cand.mode === 'hold'
+        ? { type: 'hold_press', pos: cand.pos }
+        : { type: 'tap', pos: cand.pos, ...(cand.taps ? { taps: cand.taps } : {}) };
+    const evs = m.perform(action);
+    if (heldThenLetGo) evs.push(...m.perform({ type: 'hold_release', pos: cand.pos }));
+    if (evs.some((e) => e.symbols.length)) return null;
+    events.push(...evs);
+    if (cand.mode === 'hold' && !heldThenLetGo) this.plannerHolds.add(cand.pos);
+    if (evs.length === 1) press.tapped = evs[0];
+    return press;
   }
 
   /**
@@ -1302,16 +1340,25 @@ export class Simulator {
    */
   private typeToken(token: string): boolean {
     this.standIns.clear();
+    return this.typeFrom(token, (events) => this.addToWord(events));
+  }
+
+  /**
+   * Type the token from where the board is, handing its presses to `emit` as they are made: first
+   * with what is held, then with it let go, then with what firmware lets expire gone. When nothing
+   * types it, what was held stays let go.
+   */
+  private typeFrom(token: string, emit: (events: KeyEvent[]) => void): boolean {
     const handSet = (this.userPaths.get(this.pathSymbol(token))?.length ?? 0) > 0;
     let tiers = this.candidatesFor(token);
     for (let attempt = 0; attempt < 2; attempt++) {
       const events = this.pick(tiers, token, handSet);
       if (events) {
-        this.addToWord(events);
+        emit(events);
         return true;
       }
       if (this.plannerHolds.size === 0) break;
-      this.addToWord(this.releaseHolds());
+      emit(this.releaseHolds());
       tiers = this.candidatesFor(token);
     }
     // Try the pending sentence capital first, then the one-shot layers: firmware lets both
@@ -1327,13 +1374,114 @@ export class Simulator {
       this.machine.recomputeMask();
       const events = this.pick(this.candidatesFor(token), token, handSet);
       if (events) {
-        this.addToWord(events);
+        emit(events);
         return true;
       }
       state.restore(before);
       this.machine.recomputeMask();
     }
     return false;
+  }
+
+  /**
+   * Type a token that a layer left on hides: turn the layer off, by whichever press does it, then
+   * type the token from there. The layer is one a toggle or a switch left on, so nothing but a press
+   * turns it off.
+   */
+  private typeLeaving(token: string): boolean {
+    const way = this.leaveFor(token);
+    if (!way) return false;
+    this.putBack(way.state, way.holds);
+    this.addToWord(way.events);
+    return true;
+  }
+
+  /**
+   * The cheapest way to type the token by leaving layers left on, or null; the board stays where it
+   * is. One layer is left where that is enough, else one more, up to `LEAVE_DEPTH`, never coming
+   * back to layers already tried. Of the ways that leave as many, the fewest physical keys win, then
+   * what the word costs, as in `cheapest`.
+   */
+  private leaveFor(token: string): Leaving | null {
+    const m = this.machine;
+    this.standIns.clear();
+    if (this.waysOut.length === 0 || m.state.persistentMask === 1) return null;
+    if (this.candidatesFor(token).every((tier) => tier.length === 0)) return null;
+    const start = { state: m.state.snapshot(), holds: [...this.plannerHolds] };
+    const seen = new Set([m.state.persistentMask]);
+    let boards = [{ ...start, events: [] as KeyEvent[] }];
+    let best: Leaving | null = null;
+    for (let left = 0; left < LEAVE_DEPTH && boards.length > 0 && !best; left++) {
+      const next: typeof boards = [];
+      for (const from of boards) {
+        for (const key of this.waysOut) {
+          this.putBack(from.state, from.holds);
+          const events = [...from.events];
+          if (!this.leaveBy(key, events)) continue;
+          const board = { state: m.state.snapshot(), holds: [...this.plannerHolds], events };
+          const typed = this.typedAfter(token, events);
+          if (typed) {
+            if (!best || this.leavesBetter(typed, best)) best = typed;
+          } else if (!seen.has(board.state.persistentMask)) {
+            seen.add(board.state.persistentMask);
+            next.push(board);
+          }
+        }
+      }
+      boards = next;
+    }
+    this.putBack(start.state, start.holds);
+    return best;
+  }
+
+  /** Press a key or a combo to turn a layer left on off. False when it turns none off. */
+  private leaveBy(key: ActivatorCandidate, events: KeyEvent[]): boolean {
+    const m = this.machine;
+    if (key.from !== undefined && key.from !== m.highestActiveLayer()) return false;
+    const on = m.state.persistentMask;
+    const modHolds: number[] = [];
+    if (!this.pressLayerKey(key, events, modHolds, 0)) return false;
+    for (const pos of modHolds) events.push(...m.perform({ type: 'hold_release', pos }));
+    return (on & ~m.state.persistentMask) !== 0;
+  }
+
+  /** Type the token after the presses that left a layer, which are part of the word it is in. */
+  private typedAfter(token: string, left: readonly KeyEvent[]): Leaving | null {
+    const events = [...left];
+    const n = this.wordKeys.length;
+    for (const e of left) if (e.kind !== 'hold_release') this.wordKeys.push(e.pos);
+    const typed = this.typeFrom(token, (more) => events.push(...more));
+    this.wordKeys.length = n;
+    if (!typed) return null;
+    return {
+      events,
+      presses: this.keysPressed(events),
+      cost: this.wordCostWith(events),
+      state: this.machine.state.snapshot(),
+      holds: [...this.plannerHolds],
+    };
+  }
+
+  private leavesBetter(a: Leaving, b: Leaving): boolean {
+    if (a.presses !== b.presses) return a.presses < b.presses;
+    if (a.holds.length !== b.holds.length) return a.holds.length < b.holds.length;
+    return compareCost(a.cost, b.cost) < 0;
+  }
+
+  /** Put the board where a snapshot has it, with these keys held by the planner. */
+  private putBack(state: Snapshot, holds: readonly number[]): void {
+    this.machine.state.restore(state);
+    this.machine.recomputeMask();
+    this.plannerHolds.clear();
+    for (const pos of holds) this.plannerHolds.add(pos);
+  }
+
+  /** How many physical keys these presses press, each key of a chord counted. */
+  private keysPressed(events: readonly KeyEvent[]): number {
+    let presses = 0;
+    for (const e of events)
+      if (e.kind !== 'hold_release') presses += this.compiled.positions[e.pos].members.length;
+    return presses;
   }
 
   /**
@@ -1662,7 +1810,8 @@ export class Simulator {
         continue;
       }
       let typed = false;
-      for (const [token, len, next] of this.tokenCandidates(stream, i)) {
+      const candidates = this.tokenCandidates(stream, i);
+      for (const [token, len, next] of candidates) {
         // A token that ends on a space types the word's space with its mark, when that is cheaper.
         const spaced = len > 1 && token.endsWith(' ');
         if (spaced && !this.together(token)) continue;
@@ -1684,6 +1833,15 @@ export class Simulator {
           }
           break;
         }
+      }
+      // A layer left on is left only for what nothing types with it on.
+      if (!typed && this.typeLeaving(g)) {
+        this.curWord.push(g);
+        this.presses.symbol('both');
+        this.stats.symbols += 1;
+        symbols += 1;
+        i += g.length;
+        typed = true;
       }
       if (!typed) {
         const soft = this.softSymbols.has(g);
