@@ -12,8 +12,8 @@ const kp = (symbol: string): Binding => ({ kind: 'kp', symbol });
 const tog = (layer: string): Binding => ({ kind: 'tog', layer });
 
 /**
- * Letters on the base layer, `a` `b` `c` on the right home row, and digits over them on `num`,
- * which RBR toggles. `num` is transparent but for the digits, so RBR turns it off as well.
+ * Letters on the base layer, `a` `b` `c` on the right home row, and `1` `2` `€` over them on `num`,
+ * which RBR toggles. `num` is transparent but for those, so RBR turns it off as well.
  */
 function board(
   base: Record<string, Binding> = {},
@@ -174,6 +174,16 @@ describe('a layer left on by a toggle', () => {
     expect(run(two, '1a').keys).toEqual(['RBR', 'RHI', 'LBI', 'RHI']);
   });
 
+  it('is left with no other layer turned on rather than for one, whatever the finger', () => {
+    // LBI switches to `nav`, which has no way out and hides `b`; RBI, the finger of `1`, toggles.
+    const none: Binding = { kind: 'none' };
+    const layout = board({}, { RBR: none, RBI: tog('num'), LBI: { kind: 'to', layer: 'nav' } });
+    layout.layers.push({ id: 'nav', bindings: { '*': { kind: 'trans' }, RHM: none, RBR: none } });
+    const t = run(layout, '1ab');
+    expect(t.missing).toEqual({});
+    expect(t.keys).toEqual(['RBR', 'RHI', 'RBI', 'RHI', 'RHM']);
+  });
+
   describe('is stayed on', () => {
     it('for what it types, and what shows through it', () => {
       const t = run(board({ LHI: kp('d'), RBM: kp(',') }, { LBM: kp(',') }), '12,d1');
@@ -230,6 +240,19 @@ describe('a layer left on by a toggle', () => {
       expect(run(layout, '1(2').keys.slice(-2)).toEqual(['RBI', 'RHM']);
     });
 
+    it('is left by the cheapest route where two hide the character', () => {
+      // `sym` goes off by its own key, or by one behind a held key, found first: a press more.
+      const layout = board({ RBI: tog('sym'), L1: { kind: 'mo', layer: 'nav' } });
+      layout.layers.splice(1, 0, { id: 'nav', bindings: { '*': trans, LHI: tog('sym') } });
+      layout.layers.push({
+        id: 'sym',
+        bindings: { '*': trans, RHI: kp('('), RBR: none, RBI: none, RBM: tog('sym') },
+      });
+      const t = run(layout, '1(a');
+      expect(t.missing).toEqual({});
+      expect(t.keys).toEqual(['RBR', 'RHI', 'RBI', 'RHI', 'RBM', 'RBR', 'RHI']);
+    });
+
     it('is not left round and round where two switches lead only to each other', () => {
       const layout = board(
         { RBR: { kind: 'to', layer: 'num' } },
@@ -269,6 +292,11 @@ describe('a layer left on by a toggle', () => {
       const t = run(layout, '3a');
       expect(t.missing).toEqual({});
       expect(t.out).toBe('3a');
+      // Hidden by the armed layer, the way out is there once that has expired.
+      layout.layers[2].bindings = { '*': none };
+      const hidden = run(layout, '3abab');
+      expect(hidden.missing).toEqual({});
+      expect(hidden.keys).toEqual(['RBR', 'LHI', 'RBR', 'RHI', 'RHM', 'RHI', 'RHM']);
     });
   });
 

@@ -109,12 +109,13 @@ function choiceMet(choice: ModChoice, held: ReadonlySet<Mod>): boolean {
 interface LayerPress {
   /** The press, when it was one tap or one hold. */
   tapped: KeyEvent | null;
-  /** Where the board was just before a tap other keys could make too, and the kind of that tap. */
+  /** Where the board was just before a tap other keys could make too. */
   before: Snapshot | null;
+  /** The kind of that tap, which another key's has to be too. */
   kind: BindingKind | null;
 }
 
-/** A token typed after leaving a layer left on: its presses, and where they leave the board. */
+/** Presses that leave a layer left on, with a token typed after them or not, and the board then. */
 interface Leaving {
   events: KeyEvent[];
   /** Physical keys pressed, each key of a chord counted. */
@@ -1403,43 +1404,62 @@ export class Simulator {
 
   /**
    * The cheapest way to type the token by leaving layers left on, or null; the board stays where it
-   * is. One layer is left where that is enough, else one more, up to `LEAVE_DEPTH`, never coming
-   * back to layers already tried. Of the ways that leave as many, the fewest physical keys win, then
-   * what the word costs, as in `cheapest`.
+   * is. An armed one-shot layer may hide every way out, so where there is none they are looked for
+   * again with it expired, as firmware lets it.
    */
   private leaveFor(token: string): Leaving | null {
-    const m = this.machine;
+    const { state } = this.machine;
     this.standIns.clear();
-    if (this.waysOut.length === 0 || m.state.persistentMask === 1) return null;
+    if (this.waysOut.length === 0 || state.persistentMask === 1) return null;
     if (this.candidatesFor(token).every((tier) => tier.length === 0)) return null;
-    const start = { state: m.state.snapshot(), holds: [...this.plannerHolds] };
-    const asked = JSON.stringify([token, start]);
+    const start = this.leavingBy([]);
+    const asked = JSON.stringify([token, start.state, start.holds]);
     if (this.noWayOut.has(asked)) return null;
-    const seen = new Set([m.state.persistentMask]);
-    let boards = [{ ...start, events: [] as KeyEvent[] }];
-    let best: Leaving | null = null;
-    for (let left = 0; left < LEAVE_DEPTH && boards.length > 0 && !best; left++) {
-      const next: typeof boards = [];
+    let way = this.leaveFrom(start, token);
+    if (!way && state.oneShots.length > 0) {
+      state.oneShots = [];
+      this.machine.recomputeMask();
+      way = this.leaveFrom(this.leavingBy([]), token);
+    }
+    this.putBack(start.state, start.holds);
+    if (!way) this.noWayOut.add(asked);
+    return way;
+  }
+
+  /**
+   * The cheapest way to type the token by leaving layers from this board, or null. One layer is left
+   * where that is enough, else one more, up to `LEAVE_DEPTH`, by the cheapest route to each set of
+   * layers left on and never back to one already tried (`leavesBetter`).
+   */
+  private leaveFrom(start: Leaving, token: string): Leaving | null {
+    const on = start.state.persistentMask;
+    const seen = new Set([on]);
+    let boards = [start];
+    for (let left = 0; left < LEAVE_DEPTH && boards.length > 0; left++) {
+      let best: Leaving | null = null;
+      const next = new Map<number, Leaving>();
       for (const from of boards) {
         for (const key of this.waysOut) {
           this.putBack(from.state, from.holds);
           const events = [...from.events];
           if (!this.leaveBy(key, events)) continue;
-          const board = { state: m.state.snapshot(), holds: [...this.plannerHolds], events };
+          const board = this.leavingBy(events);
           const typed = this.typedAfter(token, events);
           if (typed) {
-            if (!best || this.leavesBetter(typed, best)) best = typed;
-          } else if (!seen.has(board.state.persistentMask)) {
-            seen.add(board.state.persistentMask);
-            next.push(board);
+            if (!best || this.leavesBetter(typed, best, on)) best = typed;
+            continue;
           }
+          const mask = board.state.persistentMask;
+          const other = next.get(mask);
+          if (!seen.has(mask) && (!other || this.leavesBetter(board, other, on)))
+            next.set(mask, board);
         }
       }
-      boards = next;
+      if (best) return best;
+      for (const mask of next.keys()) seen.add(mask);
+      boards = [...next.values()];
     }
-    this.putBack(start.state, start.holds);
-    if (!best) this.noWayOut.add(asked);
-    return best;
+    return null;
   }
 
   /** Press a key or a combo to turn a layer left on off. False when it turns none off. */
@@ -1460,7 +1480,11 @@ export class Simulator {
     for (const e of left) if (e.kind !== 'hold_release') this.wordKeys.push(e.pos);
     const typed = this.typeFrom(token, (more) => events.push(...more));
     this.wordKeys.length = n;
-    if (!typed) return null;
+    return typed ? this.leavingBy(events) : null;
+  }
+
+  /** These presses, what they cost the word, and the board as they left it: where it is now. */
+  private leavingBy(events: KeyEvent[]): Leaving {
     return {
       events,
       presses: this.keysPressed(events),
@@ -1470,7 +1494,15 @@ export class Simulator {
     };
   }
 
-  private leavesBetter(a: Leaving, b: Leaving): boolean {
+  /**
+   * Whether one way of leaving layers is better than another, `on` being the layers left on before:
+   * one that turns on no other layer, which would have to be left in its turn and may have no way
+   * out; then, as in `cheapest`, the fewest physical keys, the fewest layer keys left held, and what
+   * the word costs.
+   */
+  private leavesBetter(a: Leaving, b: Leaving, on: number): boolean {
+    const [x, y] = [a, b].map((way) => (way.state.persistentMask & ~on) !== 0);
+    if (x !== y) return y;
     if (a.presses !== b.presses) return a.presses < b.presses;
     if (a.holds.length !== b.holds.length) return a.holds.length < b.holds.length;
     return compareCost(a.cost, b.cost) < 0;
