@@ -67,4 +67,150 @@ describe('a layer left on by a toggle', () => {
     expect(t.out).toBe('1a');
     expect(t.keys).toEqual(['RBR', 'RHI', 'RBR', 'RHI']);
   });
+
+  it('is left in the middle of a word, and the press that leaves it counts', () => {
+    const t = run(board(), 'a€b');
+    expect(t.missing).toEqual({});
+    expect(t.keys).toEqual(['RHI', 'RBR', 'RHR', 'RBR', 'RHM']);
+    expect(t.stats).toMatchObject({ symbols: 3, words: 1, keystrokes: 5, layer_taps: 2 });
+  });
+
+  describe('by whatever turns it off', () => {
+    const none: Binding = { kind: 'none' };
+    /** The layer hides the key that turned it on, so only what a test gives turns it off. */
+    const oneWay = (num: Record<string, Binding>, more: Partial<Layout> = {}, base = {}) =>
+      board(base, { RBR: none, ...num }, more);
+
+    it.each<[string, Binding]>([
+      ['a toggle on the layer itself', tog('num')],
+      ['a toggle that only turns it off', { kind: 'tog', layer: 'num', mode: 'off' }],
+      ['a switch to the base layer', { kind: 'to', layer: 'base' }],
+      ['a toggle on a hold', { kind: 'hold_tap', tap: kp('3'), hold: tog('num') }],
+    ])('%s', (_, binding) => {
+      const t = run(oneWay({ RBM: binding }), '1a');
+      expect(t.missing).toEqual({});
+      expect(t.keys).toEqual(['RBR', 'RHI', 'RBM', 'RHI']);
+    });
+
+    it('not a toggle that only turns it on', () => {
+      const t = run(oneWay({ RBM: { kind: 'tog', layer: 'num', mode: 'on' } }), '1a');
+      expect(t.missing).toEqual({ a: 1 });
+    });
+
+    it('a switch to another layer the character shows through', () => {
+      const layout = oneWay({ RBM: { kind: 'to', layer: 'nav' } });
+      layout.layers.push({ id: 'nav', bindings: { '*': { kind: 'trans' } } });
+      const t = run(layout, '1a');
+      expect(t.missing).toEqual({});
+      expect(t.keys).toEqual(['RBR', 'RHI', 'RBM', 'RHI']);
+    });
+
+    it('a later tap of a tap dance', () => {
+      const dance: Binding = { kind: 'tap_dance', bindings: [kp('3'), tog('num')] };
+      const t = run(oneWay({ RBM: dance }), '1a');
+      expect(t.missing).toEqual({});
+      expect(t.keys).toEqual(['RBR', 'RHI', 'RBM', 'RBM', 'RHI']);
+    });
+
+    it("a mod-morph's part, with the modifier held for that press alone", () => {
+      const morph: Binding = {
+        kind: 'mod_morph',
+        mods: ['LSHIFT'],
+        default: kp('3'),
+        morphed: tog('num'),
+      };
+      const layout = oneWay({ RBM: morph }, {}, { LHI: { kind: 'mod', mod: 'LSHIFT' } });
+      for (const caseMode of ['fold', 'model'] as const) {
+        const t = run(layout, '1a', { ...fold, caseMode });
+        expect(t.missing).toEqual({});
+        expect(t.out).toBe('1a');
+        expect(t.keys).toEqual(['RBR', 'RHI', 'LHI', 'RBM', 'RHI']);
+      }
+    });
+
+    it('a key on a layer a held key brings on', () => {
+      const layout = oneWay({}, {}, { L1: { kind: 'mo', layer: 'nav' } });
+      layout.layers.push({
+        id: 'nav',
+        bindings: { '*': { kind: 'trans' }, LHI: tog('num'), RHI: none },
+      });
+      const t = run(layout, '1a');
+      expect(t.missing).toEqual({});
+      expect(t.keys).toEqual(['RBR', 'RHI', 'L1', 'LHI', 'RHI']);
+    });
+
+    it('a silent macro the layout declares as the way in', () => {
+      const toggle: Binding = { kind: 'macro', steps: [tog('num')] };
+      const activators = { num: [{ via: 'key:base/RBR' }] };
+      const t = run(board({ RBR: toggle }, {}, { activators }), '1a');
+      expect(t.missing).toEqual({});
+      expect(t.keys).toEqual(['RBR', 'RHI', 'RBR', 'RHI']);
+    });
+
+    it.each([
+      ['on every layer', undefined],
+      ['on the layer alone', ['num']],
+    ])('a typing combo that fires %s', (_, layers) => {
+      const combo = { id: 'off', keys: ['LBI', 'LBM'], binding: tog('num'), layers };
+      const t = run(oneWay({}, { combos: [combo] }), '1a');
+      expect(t.missing).toEqual({});
+      expect(t.keys.slice(-2)).toEqual(['combo:off', 'RHI']);
+    });
+
+    it('not a combo that is a command', () => {
+      const combos: Layout['combos'] = [
+        { id: 'off', keys: ['LBI', 'LBM'], binding: tog('num'), role: 'command' },
+      ];
+      expect(run(oneWay({}, { combos }), '1a').missing).toEqual({ a: 1 });
+    });
+  });
+
+  it('is left by the way that presses the fewest keys, then the one that costs the word least', () => {
+    // A combo of two keys, and a key: the key.
+    const combos: Layout['combos'] = [{ id: 'off', keys: ['LBI', 'LBM'], binding: tog('num') }];
+    expect(run(board({}, {}, { combos }), '1a').keys).toEqual(['RBR', 'RHI', 'RBR', 'RHI']);
+    // RBI and LBI turn it off alike; RBI is the finger of `1` and of `a`, LBI is not.
+    const two = board({}, { RBR: { kind: 'none' }, RBI: tog('num'), LBI: tog('num') });
+    expect(run(two, '1a').keys).toEqual(['RBR', 'RHI', 'LBI', 'RHI']);
+  });
+
+  describe('is stayed on', () => {
+    it('for what it types, and what shows through it', () => {
+      const t = run(board({ LHI: kp('d'), RBM: kp(',') }, { LBM: kp(',') }), '12,d1');
+      expect(t.missing).toEqual({});
+      expect(t.keys.filter((k) => k === 'RBR')).toHaveLength(1);
+    });
+
+    it('for a pair of letters it types, over a macro for the pair it hides', () => {
+      const layout = board(
+        { LHI: kp('q'), LHM: kp('u'), LHR: { kind: 'macro', symbols: 'qu' } },
+        { LHR: kp('3') },
+      );
+      expect(run(layout, '1qu')).toMatchObject({
+        out: '1qu',
+        keys: ['RBR', 'RHI', 'LHI', 'LHM'],
+      });
+    });
+  });
+
+  describe('is left for a macro it hides', () => {
+    const macro = (...steps: Binding[]): Binding => ({ kind: 'macro', steps });
+
+    it('that types several characters', () => {
+      const layout = board({ LHR: { kind: 'macro', symbols: 'qu' } }, { LHR: kp('3') });
+      const t = run(layout, '1qu');
+      expect(t.missing).toEqual({});
+      expect(t.keys).toEqual(['RBR', 'RHI', 'RBR', 'LHR']);
+    });
+
+    it('that types a mark and the space, alone or over the mark on a key of its own', () => {
+      const comma = macro(kp(','), kp(' '));
+      const alone = run(board({ LHR: comma }, { LHR: kp('3') }), '1, a');
+      expect(alone.missing).toEqual({});
+      expect(alone.out).toBe('1, a');
+      expect(alone.keys).toEqual(['RBR', 'RHI', 'RBR', 'LHR', 'RHI']);
+      const both = run(board({ LHR: comma, LHM: kp(',') }, { LHR: kp('3'), LHM: kp('4') }), '1, a');
+      expect(both.keys).toEqual(alone.keys);
+    });
+  });
 });

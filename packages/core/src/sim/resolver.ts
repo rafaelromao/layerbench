@@ -1721,13 +1721,15 @@ export class Simulator {
   /**
    * Whether a token that ends on a space, a macro's `, `, is typed in one press rather than its mark
    * and then the space bar: by the fewest physical keys pressed, as any way of typing is chosen, the
-   * press that types both winning a tie. Each is tried from where the board is, and the board is
-   * left there.
+   * press that types both winning a tie. Each is tried from where the board is, or by leaving a
+   * layer left on, and the board is left there.
    */
-  private together(token: string): boolean {
-    const both = this.pressesFor(token);
+  private together(token: string, leaving: boolean): boolean {
+    const keys = (t: string) =>
+      leaving ? (this.leaveFor(t)?.presses ?? null) : this.pressesFor(t);
+    const both = keys(token);
     if (both === null) return false;
-    const apart = this.pressesFor(token.slice(0, -1));
+    const apart = keys(token.slice(0, -1));
     return apart === null || both <= apart + 1;
   }
 
@@ -1741,17 +1743,9 @@ export class Simulator {
     const holds = [...this.plannerHolds];
     const handSet = (this.userPaths.get(this.pathSymbol(token))?.length ?? 0) > 0;
     const events = this.pick(this.candidatesFor(token), token, handSet);
-    m.state.restore(start);
-    m.recomputeMask();
-    this.plannerHolds.clear();
-    for (const pos of holds) this.plannerHolds.add(pos);
+    this.putBack(start, holds);
     this.standIns.clear();
-    if (events === null) return null;
-    let presses = 0;
-    for (const e of events) {
-      if (e.kind !== 'hold_release') presses += this.compiled.positions[e.pos].members.length;
-    }
-    return presses;
+    return events && this.keysPressed(events);
   }
 
   /** Always typed right after `wordBoundary`, so no word is waiting and the space commits at once. */
@@ -1776,6 +1770,36 @@ export class Simulator {
     }
     for (const e of events) if (e.symbols === ' ') e.keyKind = 'space';
     this.commit(events, true);
+  }
+
+  /**
+   * Type the first of the tokens that can be typed, from where the board is or, with `leaving`, by
+   * leaving a layer left on: how many symbols it was and where the text goes on, or null.
+   */
+  private typeFirst(
+    candidates: readonly [string, number, number][],
+    leaving: boolean,
+  ): { symbols: number; next: number } | null {
+    for (const [token, len, next] of candidates) {
+      // A token that ends on a space types the word's space with its mark, when that is cheaper.
+      const spaced = len > 1 && token.endsWith(' ');
+      if (spaced && !this.together(token, leaving)) continue;
+      if (!(leaving ? this.typeLeaving(token) : this.typeToken(token))) continue;
+      const n = spaced ? len - 1 : len;
+      this.curWord.push(spaced ? token.slice(0, -1) : token);
+      for (let k = 0; k < n; k++) {
+        this.presses.symbol('both');
+      }
+      this.stats.symbols += n;
+      // Its press is the word's last, counted as the mark's key is; its space ends the word, and
+      // is counted with space only, as every space is.
+      if (spaced) {
+        this.wordBoundary(false);
+        this.presses.symbol('with_space');
+      }
+      return { symbols: n, next };
+    }
+    return null;
   }
 
   run(stream: string): SimulationResult {
@@ -1809,41 +1833,13 @@ export class Simulator {
         i += 1;
         continue;
       }
-      let typed = false;
       const candidates = this.tokenCandidates(stream, i);
-      for (const [token, len, next] of candidates) {
-        // A token that ends on a space types the word's space with its mark, when that is cheaper.
-        const spaced = len > 1 && token.endsWith(' ');
-        if (spaced && !this.together(token)) continue;
-        if (this.typeToken(token)) {
-          const n = spaced ? len - 1 : len;
-          this.curWord.push(spaced ? token.slice(0, -1) : token);
-          for (let k = 0; k < n; k++) {
-            this.presses.symbol('both');
-          }
-          this.stats.symbols += n;
-          symbols += n;
-          i = next;
-          typed = true;
-          // Its press is the word's last, counted as the mark's key is; its space ends the word, and
-          // is counted with space only, as every space is.
-          if (spaced) {
-            this.wordBoundary(false);
-            this.presses.symbol('with_space');
-          }
-          break;
-        }
-      }
       // A layer left on is left only for what nothing types with it on.
-      if (!typed && this.typeLeaving(g)) {
-        this.curWord.push(g);
-        this.presses.symbol('both');
-        this.stats.symbols += 1;
-        symbols += 1;
-        i += g.length;
-        typed = true;
-      }
-      if (!typed) {
+      const typed = this.typeFirst(candidates, false) ?? this.typeFirst(candidates, true);
+      if (typed) {
+        symbols += typed.symbols;
+        i = typed.next;
+      } else {
         const soft = this.softSymbols.has(g);
         const map = soft ? this.coverage.softDropped : this.coverage.unproducible;
         map.set(g, (map.get(g) ?? 0) + 1);
