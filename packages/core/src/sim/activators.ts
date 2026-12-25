@@ -274,6 +274,41 @@ export function discoverActivators(
 }
 
 /**
+ * Every press that may turn off a layer left on, best first: the keys and the typing combos that
+ * toggle a layer or switch to one, on the layer itself too, and the keys a layout declares as ways
+ * in, which may toggle by a macro. Whether one does turn a layer off is seen when it is pressed: a
+ * toggle turns its layer on as well, and a switch turns off every layer but its own.
+ */
+export function discoverWaysOut(
+  c: CompiledLayout,
+  activators: Map<number, ActivatorCandidate[]>,
+): ActivatorCandidate[] {
+  const out = [...activators.values()].flatMap((list) => list.filter((a) => a.user));
+  let order = 0;
+  const add = (b: Binding, at: { pos: number; viaLayer: number; combo?: number }) => {
+    for (const mode of ['tap', 'hold'] as const) {
+      const targets: LayerTarget[] = [];
+      collectLayerTargets(c, b, mode, targets);
+      for (const t of targets)
+        if (t.kind === 'tog' || t.kind === 'to')
+          out.push({ ...t, ...at, user: false, order: orderOf(t, order++) });
+    }
+  };
+  for (const layer of c.layers)
+    layer.bindings.forEach((b, pos) => {
+      if (b.kind !== 'trans' && b.kind !== 'none') add(b, { pos, viaLayer: layer.idx });
+    });
+  for (const combo of c.combos) {
+    if (combo.role !== 'typing') continue;
+    // One that fires on every layer needs none brought on: the base layer is always on.
+    for (const layer of combo.layerMask === null ? c.layers.slice(0, 1) : c.layers)
+      if (combo.layerMask === null || (combo.layerMask & (1 << layer.idx)) !== 0)
+        add(combo.binding, { pos: combo.pos, viaLayer: layer.idx, combo: combo.idx });
+  }
+  return out.sort((a, b) => a.order - b.order);
+}
+
+/**
  * The keys that could each make the same tap. For each tap that brings a layer on, the other keys
  * that bring the same layer on from the same layer by a tap, needing no modifier, in the order they
  * are tried after it. A declared way in is among them, so it is not a key no other can stand in

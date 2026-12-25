@@ -195,6 +195,10 @@ keep a layer active cannot press another key. The board marks those unavailable 
 key inspector explains the restriction. Move the character to a free key or change how the layer
 is reached. A one-shot or toggle that lets the thumb go does not block its other keys.
 
+A character a toggled layer hides is typed by turning the layer off first, so it joins the tray only
+where nothing does that. Leave the key that toggles the layer transparent on it, or give the layer a
+key of its own that toggles it off or switches back.
+
 ## Layers
 
 The layer navigator under the board switches between layers: ‹ and › step through them, the
