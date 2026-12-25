@@ -128,7 +128,7 @@ it is, and the last column the most places any layout moves.
 | A 3 mm key depth | 1.00 | 2 |
 | Fingers home at once after any other press | 0.99 | 2 |
 | Thumb 5.5, as fast as the index | 0.99 | 5 |
-| A combo's cheaper keys at half | 1.00 | 2 |
+| A combo's cheaper keys at half | 1.00 | 1 |
 | Oxeylyzer's weights | 0.98 | 7 |
 | No scissors or stretches | 0.98 | 5 |
 | Key depth doubled | 0.98 | 4 |
