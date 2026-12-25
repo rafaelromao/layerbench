@@ -51,6 +51,12 @@ export const FINGER_SPEED: Readonly<Record<FingerName, number>> = {
 /** A standard switch goes down 4 mm, and keys are 19.05 mm apart. */
 export const PRESS_DEPTH = 0.21;
 
+/** A spread a rule counts, with its condition read. */
+export interface Spread {
+  spec: SpreadSpec;
+  match: CompiledPredicate;
+}
+
 /** Presses in the order they were made. */
 export interface Typed {
   presses: readonly PressId[];
@@ -138,22 +144,31 @@ export class FingerWork {
   }
 
   /**
-   * Gives `each` what a spread costs the two fingers it pulls apart, for every finger of `a` with
-   * every finger of `b`, by the place of their keys in the press.
+   * Gives `each` what two presses in a row cost by pulling fingers apart, for every finger of `a` with
+   * every finger of `b`, by the place of their keys in the press. A finger on two keys of a combo is
+   * pulled once, from the one it is pulled from the most.
    */
   spread(
-    spec: SpreadSpec,
-    match: CompiledPredicate,
+    spreads: readonly Spread[],
     a: Attrs,
     b: Attrs,
     each: (i: number, j: number, costs: [number, number]) => void,
   ): void {
     const [from, to] = [this.keysOf(a), this.keysOf(b)];
+    const pulled: { i: number; j: number; costs: [number, number] }[] = [];
     from.forEach((x, i) => {
       to.forEach((y, j) => {
-        if (match([x, y])) each(i, j, this.pull(spec, x, y));
+        const costs = this.pull(spreads, x, y);
+        if (costs[0] + costs[1] === 0) return;
+        const same = pulled.findIndex(
+          (p) => from[p.i].finger === x.finger && to[p.j].finger === y.finger,
+        );
+        if (same < 0) pulled.push({ i, j, costs });
+        else if (costs[0] + costs[1] > pulled[same].costs[0] + pulled[same].costs[1])
+          pulled[same] = { i, j, costs };
       });
     });
+    for (const { i, j, costs } of pulled) each(i, j, costs);
   }
 
   private keysOf(press: Attrs): readonly Attrs[] {
@@ -161,17 +176,21 @@ export class FingerWork {
     return this.pressed[press.id];
   }
 
-  /** What pulling the fingers of two keys apart costs each of them. */
-  private pull(spec: SpreadSpec, a: Attrs, b: Attrs): [number, number] {
+  /** What pulling the fingers of two keys apart costs each of them, in every way it does. */
+  private pull(spreads: readonly Spread[], a: Attrs, b: Attrs): [number, number] {
     if (!a.finger || !b.finger) return [0, 0];
-    const apart =
-      spec.by === 'rows'
-        ? Math.abs(a.row - b.row)
-        : Math.max(
-            0,
-            Math.abs(a.x - b.x) - Math.abs(FINGER_RANK[a.finger] - FINGER_RANK[b.finger]),
-          );
-    const half = (apart * pairWeight(spec.weight, a, b)) / 2;
+    let half = 0;
+    for (const { spec, match } of spreads) {
+      if (!match([a, b])) continue;
+      const apart =
+        spec.by === 'rows'
+          ? Math.abs(a.row - b.row)
+          : Math.max(
+              0,
+              Math.abs(a.x - b.x) - Math.abs(FINGER_RANK[a.finger] - FINGER_RANK[b.finger]),
+            );
+      half += (apart * pairWeight(spec.weight, a, b)) / 2;
+    }
     return [half * this.slow[a.members[0]], half * this.slow[b.members[0]]];
   }
 }

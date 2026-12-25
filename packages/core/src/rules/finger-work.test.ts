@@ -241,6 +241,24 @@ describe('fingers pulled apart', () => {
     expect(pulls('y', 'z', after)).toBeCloseTo(near + far, 9);
   });
 
+  it('pulls a finger on two keys of a combo once, whichever way they are written', () => {
+    const way = (keys: string[]) => {
+      const layout = board(
+        { LBM: 'o' },
+        {},
+        { combos: [{ id: 'v', keys, binding: kp('v'), layers: ['base'], timeoutMs: 30 }] },
+      );
+      // The index on its top and home keys, over the middle finger two rows and one row down: the
+      // two of the top key, and not the one of the other on top of them.
+      const full = (2 * (1 + SLOW.middle)) / 2;
+      const alone = cost(layout, 'o') + cost(layout, 'v');
+      expect(cost(layout, 'ov') - alone, keys.join('+')).toBeCloseTo(full, 9);
+      expect(cost(layout, 'vo') - alone, keys.join('+')).toBeCloseTo(full, 9);
+    };
+    way(['LTI', 'LHI']);
+    way(['LHI', 'LTI']);
+  });
+
   it('adds up to the number by key, finger and hand, a combo’s keys each with their own', () => {
     const text = 'wzygzy xyby';
     const { value, key_scale, per_key, per_finger, per_hand } = effort(COMBO, text);

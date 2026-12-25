@@ -13,7 +13,7 @@ import {
 } from './attrs.js';
 import { classifyBand } from './bands.js';
 import { chordEffort, chordShares, defaultEffort, keyEffort } from './effort.js';
-import { FingerWork, hasFingerWork } from './finger-work.js';
+import { FingerWork, hasFingerWork, type Spread } from './finger-work.js';
 import {
   compilePredicate,
   type Ngram,
@@ -622,6 +622,9 @@ function evalRun(rule: Rule, ctx: Ctx): RuleResult {
 
 // --------------------------------------------------------------------- words
 
+const readSpreads = (rule: Rule, ctx: Ctx): Spread[] =>
+  (rule.params?.spreads ?? []).map((spec) => ({ spec, match: compilePredicate(spec.where, ctx) }));
+
 /** What one word costs typed from rest; `spread` is what a press after another adds. */
 function wordWork(
   work: FingerWork,
@@ -646,10 +649,7 @@ function evalWord(rule: Rule, ctx: Ctx): RuleResult {
   const work = hasFingerWork(rule.params)
     ? new FingerWork(ctx.compiled, ctx.attrs, ctx.sim.travel.rest, ctx.globals, rule.params)
     : null;
-  const spreads = (rule.params?.spreads ?? []).map((spec) => ({
-    spec,
-    match: compilePredicate(spec.where, ctx),
-  }));
+  const spreads = readSpreads(rule, ctx);
   /** What a pair of presses adds by pulling two fingers apart: words share most of their pairs. */
   const pulls = new Map<number, number>();
   const spread = (last: number, id: number): number => {
@@ -657,10 +657,9 @@ function evalWord(rule: Rule, ctx: Ctx): RuleResult {
     let cost = pulls.get(key);
     if (cost === undefined) {
       let sum = 0;
-      for (const { spec, match } of spreads)
-        work?.spread(spec, match, ctx.attrs[last], ctx.attrs[id], (_i, _j, [a, b]) => {
-          sum += a + b;
-        });
+      work?.spread(spreads, ctx.attrs[last], ctx.attrs[id], (_i, _j, [a, b]) => {
+        sum += a + b;
+      });
       cost = sum;
       pulls.set(key, cost);
     }
@@ -797,16 +796,14 @@ function evalFingerWork(rule: Rule, ctx: Ctx): RuleResult {
   // Counted with the space, so that no pair is made over one, whatever Space is set to.
   const pairs = ctx.log.ngrams('with_space', 'bigram');
   const pair: Attrs[] = new Array(2);
-  for (const spec of rule.params?.spreads ?? []) {
-    const match = compilePredicate(spec.where, ctx);
-    for (let i = 0; i < pairs.size; i++) {
-      ngramAt(ctx, pairs, i, pair);
-      const [a, b] = pair;
-      work.spread(spec, match, a, b, (from, to, [costA, costB]) => {
-        costs[a.id][from] += costA * pairs.counts[i];
-        costs[b.id][to] += costB * pairs.counts[i];
-      });
-    }
+  const spreads = readSpreads(rule, ctx);
+  for (let i = 0; i < pairs.size; i++) {
+    ngramAt(ctx, pairs, i, pair);
+    const [a, b] = pair;
+    work.spread(spreads, a, b, (from, to, [costA, costB]) => {
+      costs[a.id][from] += costA * pairs.counts[i];
+      costs[b.id][to] += costB * pairs.counts[i];
+    });
   }
 
   let total = 0;

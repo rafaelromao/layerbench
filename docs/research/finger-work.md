@@ -59,7 +59,8 @@ The Doc and the analyzers it names have no combos, so how one counts is LayerBen
   its keys would cost together. The Keystroke-Level Model counts every key of a chord too, Finger
   travel has the whole way of each finger, and what is typed is chosen by how many keys it takes.
 - **Each finger is pulled apart like any other.** One that a combo leaves on the top row, before a
-  key two rows down, makes the scissor it would make after a key.
+  key two rows down, makes the scissor it would make after a key. A finger that presses two of the
+  combo's keys pays for both, and is pulled apart once: from the one it is pulled from the most.
 - **Time says less.** Keys pressed together overlap: five people practised on a one-handed chording
   keyboard took 354 ms for a chord of two buttons and 244 ms for one button ([Lyons, Plaisted and
   Starner](https://sites.cc.gatech.edu/fac/Thad.Starner/p/030_10_MTE/twiddler-iswc.pdf), §2.2), 1.45
@@ -67,7 +68,7 @@ The Doc and the analyzers it names have no combos, so how one counts is LayerBen
 
 A combo can still be the lighter way. On the top row, the ring and middle fingers together cost 3.24
 from rest and the pinky's corner 4.44, the pinky being so much slower. With what the pinky types in
-its corners put on such combos, the Effort of each of the 21 bundled layouts that have thirty keys,
+its corners put on such combos, the Effort of each of the 21 bundled layouts on the 3x5+2 board with
 one layer and no combo falls, by 3.0 on average.
 
 ## Where the bundled layouts fall
