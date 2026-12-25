@@ -1,5 +1,6 @@
 {
   "layouts": [
-    "polyglot"
+    "polyglot",
+    "xlcgb"
   ]
 }
