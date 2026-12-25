@@ -1808,13 +1808,17 @@ button.lb-combo-apart:focus-visible {
   --lb-rate-line: var(--lb-rate-low);
 }
 .lb-band {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   padding: 0.1875rem 0.375rem;
   border-radius: var(--radius-selector);
   font-family: var(--font-sans);
   font-size: 0.6875rem;
   font-weight: 600;
-  line-height: 1;
+  /* 12px, not the font's 11: what is left round 8px capitals is even, so they sit in the middle. An
+     odd line is rounded up, which leaves the word high in its pill. */
+  line-height: 0.75rem;
   white-space: nowrap;
   background: var(--lb-rate);
   color: var(--lb-rate-ink);

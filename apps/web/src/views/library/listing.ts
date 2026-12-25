@@ -1,7 +1,6 @@
 import {
   type CompiledLayout,
   compileLayout,
-  coverLanguage,
   declaredLanguages,
   GEOMETRY_PRESET_IDS,
   getGeometryPreset,
@@ -11,7 +10,7 @@ import {
   LAYOUT_CATEGORIES,
   type Layout,
   type LayoutCategory,
-  languageCovered,
+  languageGaps,
   languageProfile,
   layoutCategory,
   lettersMissing,
@@ -489,19 +488,23 @@ export function summaryEntriesOf(shown: readonly Listed[]): SummaryEntry[] {
 /** Letters a layout cannot type, of the text or of a language it says it is for. */
 export interface Lacking {
   letters: string[];
+  /** The languages that need them past a to z, by name: the text's, or one it says it is for. */
+  languages: string[];
   /**
-   * The language that needs them, one the layout says it is for; null where the text does, which
-   * then leaves words out, and the layout is not rated. The other is only flagged: on this text it
-   * skipped nothing for it. Neither changes its place in the list, which is the sort's alone.
+   * Whether it is rated all the same: not without a letter of a to z that the text has. The others
+   * are only told. None changes its place in the list, which is the sort's alone.
    */
-  language: string | null;
+  rated: boolean;
+  /** Whether the text has them, and so words of it were skipped for them. */
+  fromText: boolean;
 }
 
 /**
- * What each layout, as ranked, cannot write, by its key: the letters the text needs, or else those
- * of the first language it says it is for that it cannot write. One for Spanish without an ñ is not
- * what it claims, whatever the text. `typable` is what each types (`producibleSymbols`), and
- * `untyped` what its score left out of the text, once there is one.
+ * What each layout, as ranked, cannot write, by its key: every letter the text needs, those of a to z
+ * and those of its languages, as the share skipped is of them all, or else those of the first language
+ * it says it is for and cannot write. One for Spanish without an ñ is not what it claims, whatever the
+ * text. `typable` is what each types (`producibleSymbols`), and `untyped` what its score left out of
+ * the text, once there is one.
  */
 export function lackingOf(
   ranked: ReadonlyMap<string, CompiledLayout>,
@@ -512,18 +515,17 @@ export function lackingOf(
   const out = new Map<string, Lacking>();
   for (const [key, compiled] of ranked) {
     const types = typable.get(key) ?? new Set();
-    const letters = lettersMissing(corpusLanguage, types, untyped(key));
-    if (letters.length > 0) {
-      out.set(key, { letters, language: null });
-      continue;
-    }
-    for (const tag of compiled.layout.languages ?? []) {
-      const coverage = coverLanguage(types, tag);
-      if (coverage && !languageCovered(coverage)) {
-        out.set(key, { letters: coverage.missingRequired, language: coverage.name });
-        break;
-      }
-    }
+    const basic = lettersMissing(corpusLanguage, types, untyped(key));
+    const gaps = languageGaps(types, corpusLanguage, compiled.layout.languages);
+    // The text's come before a language it only says it is for: words were skipped for them.
+    const languages = basic.length > 0 && !gaps.fromText ? [] : gaps.languages;
+    if (basic.length === 0 && languages.length === 0) continue;
+    out.set(key, {
+      letters: [...new Set([...basic, ...languages.flatMap((c) => c.missingRequired)])],
+      languages: languages.map((c) => c.name),
+      rated: basic.length === 0,
+      fromText: basic.length > 0 || gaps.fromText,
+    });
   }
   return out;
 }

@@ -12,6 +12,7 @@ import {
 } from './coverage.js';
 import {
   declaredLanguages,
+  languageGaps,
   languageKeep,
   languageProfile,
   languageSoft,
@@ -60,14 +61,15 @@ describe('language profiles', () => {
     expect(languagesToJudge('pt', ['pt-BR'])).toEqual(['pt']);
   });
 
-  it('needs a to z and the letters of each language of the text, and no other character', () => {
+  it('needs a to z of a text, and none of the letters its language has past them', () => {
     const plain = producibleSymbols(plainQwerty());
     expect(lettersMissing('en', plain, ['ü', '—', 'ı'])).toEqual([]);
-    expect(lettersMissing('pt', plain, [])).toEqual(languageProfile('pt')?.required);
-    expect(lettersMissing('en+de', plain, [])).toEqual(['ä', 'ö', 'ü', 'ß']);
+    expect(lettersMissing('pt', plain, ['ã', 'ç'])).toEqual([]);
+    expect(lettersMissing('en+de', plain, ['ä', 'ß'])).toEqual([]);
     // Lost by an edit, before the text is typed again.
     const less = new Set([...plain].filter((c) => c !== 'f'));
     expect(lettersMissing('en', less, [])).toEqual(['f']);
+    expect(lettersMissing('pt', less, [])).toEqual(['f']);
   });
 
   it('has a letter it types only in some places, and one whose capital it does not type', () => {
@@ -165,6 +167,30 @@ describe('layout coverage', () => {
 
   it('has nothing to say about a language it does not know', () => {
     expect(layoutLanguageCoverage(magic, 'klingon')).toBeUndefined();
+  });
+});
+
+describe('languages a layout cannot write', () => {
+  const plain = new Set('abcdefghijklmnopqrstuvwxyz');
+  const gaps = (text: string | undefined, own?: string[], types = plain) => {
+    const { fromText, languages } = languageGaps(types, text, own);
+    return { fromText, tags: languages.map((c) => c.tag) };
+  };
+
+  it('is each of the text’s, before any the layout says it is for', () => {
+    expect(gaps('pt+es', ['de'])).toEqual({ fromText: true, tags: ['pt', 'es'] });
+    expect(gaps('en+pt')).toEqual({ fromText: true, tags: ['pt'] });
+  });
+
+  it('is else the first that fails of its own', () => {
+    expect(gaps('en', ['en', 'es', 'de'])).toEqual({ fromText: false, tags: ['es'] });
+    expect(gaps(undefined, ['de'])).toEqual({ fromText: false, tags: ['de'] });
+  });
+
+  it('is none where it writes them all, or no language of either is known', () => {
+    expect(gaps('en', ['en'])).toEqual({ fromText: false, tags: [] });
+    expect(gaps('code', ['xx'])).toEqual({ fromText: false, tags: [] });
+    expect(gaps('de', [], new Set([...plain, ...'äöüß'])).tags).toEqual([]);
   });
 });
 

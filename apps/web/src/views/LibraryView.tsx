@@ -165,8 +165,8 @@ function Ranking({
   if (!summary) {
     return <p className="text-xs opacity-50">scoring…</p>;
   }
-  // A text with words left out flatters both numbers: they are shown, and not rated.
-  const rated = lacking?.language !== null;
+  // Without a letter of a to z the words left out flatter both numbers: shown, and not rated.
+  const rated = lacking?.rated !== false;
   const missing =
     summary.missing.slice(0, MISSING_SHOWN).join(' ') +
     (summary.missing.length > MISSING_SHOWN ? ' …' : '');
@@ -188,16 +188,24 @@ function Ranking({
           ruler={bands.ruler}
         />
       </dl>
-      {!rated ? (
-        <p className="lb-skips text-xs lb-warn">
-          Cannot type {lacking.letters.join(' ')}: not rated, and skips {summary.skipped.toFixed(2)}
-          % of the text.
+      {lacking?.fromText ? (
+        <p
+          className="lb-skips text-xs lb-warn"
+          title={
+            lacking.languages.length > 0
+              ? `Letters of ${lacking.languages.join(' and ')}`
+              : undefined
+          }
+        >
+          Cannot type {lacking.letters.join(' ')}: {rated ? '' : 'not rated, and '}skips{' '}
+          {summary.skipped.toFixed(2)}% of the text.
         </p>
       ) : (
         <>
           {lacking && (
             <p className="lb-lacks text-xs lb-warn">
-              Cannot type {lacking.letters.join(' ')}, which {lacking.language} needs.
+              Cannot type {lacking.letters.join(' ')}, which {lacking.languages.join(' and ')}{' '}
+              needs.
             </p>
           )}
           {summary.skipped > 0 && (

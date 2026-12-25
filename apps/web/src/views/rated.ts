@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { ReportDTO } from '../engine/protocol.js';
 
 /**
- * A report as it is shown, and the letters its layout lacks. Without a letter the text needs, words
+ * A report as it is shown, and the letters its layout lacks. Without a letter of a to z, words
  * are left out of it, which makes every number look better than it is: the numbers are shown, and
  * none is rated, by a badge, a colour or a score. A letter lost by an edit takes the ratings with it
  * at once; one put back brings them when the layout has been typed with it.

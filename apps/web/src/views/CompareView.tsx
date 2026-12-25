@@ -1,7 +1,10 @@
 import {
   BUNDLED_IDS,
+  type CompiledLayout,
   type CorpusManifest,
+  languageGaps,
   layoutLanguages,
+  producibleSymbols,
   toCanonicalJson,
 } from '@layerbench/core';
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
@@ -21,7 +24,7 @@ import { HelpLink } from '../components/HelpLink.js';
 import { LanguageChips } from '../components/LanguageChips.js';
 import { LegendButton, type LegendEntry } from '../components/LegendDialog.js';
 import { BandBadge, isHeadline } from '../components/Metrics.js';
-import { NotRated } from '../components/NotRated.js';
+import { LanguageGaps, NotRated } from '../components/NotRated.js';
 import { PreviewBoard } from '../components/PreviewBoard.js';
 import { SummaryStrip } from '../components/SummaryStrip.js';
 import { useMediaQuery, WIDE } from '../components/use-media-query.js';
@@ -78,6 +81,13 @@ async function capturedLayoutRef(ref: string, loaded: LayoutState): Promise<stri
   }
   if (loaded.storedId === null || isInlineRef(ref)) return ref;
   return snapshotRef(loaded.layout, loaded.storedId);
+}
+
+/** The languages a side cannot write, as Analyze tells them. */
+function gapsOf(typed: CompiledLayout | null, textLanguage: string | undefined) {
+  return typed
+    ? languageGaps(producibleSymbols(typed), textLanguage, typed.layout.languages).languages
+    : [];
 }
 
 function parsedLayer(value: string | undefined): number {
@@ -239,6 +249,8 @@ function ComparePage({ search }: { search: RawSearch }) {
   const corpusLanguage = textLanguage(settings.linked, corpora);
   const ratedA = useRated(analysisA.report, typedA, corpusLanguage);
   const ratedB = useRated(analysisB.report, typedB, corpusLanguage);
+  const gapsA = useMemo(() => gapsOf(typedA, corpusLanguage), [typedA, corpusLanguage]);
+  const gapsB = useMemo(() => gapsOf(typedB, corpusLanguage), [typedB, corpusLanguage]);
 
   // Both boards are coloured on one scale, the busiest key of either layout on any layer, so the
   // same colour is the same amount on both. The scale is of the two, so neither is coloured until
@@ -369,6 +381,7 @@ function ComparePage({ search }: { search: RawSearch }) {
           compiled: a.compiled,
           typed: typedA ?? a.compiled,
           report: scoredA,
+          lacks: ratedA.missing,
           unsaved: unsavedVersion(a, madeHere),
           combos: true,
         },
@@ -377,6 +390,7 @@ function ComparePage({ search }: { search: RawSearch }) {
           compiled: b.compiled,
           typed: typedB ?? b.compiled,
           report: scoredB,
+          lacks: ratedB.missing,
           unsaved: unsavedVersion(b, madeHere),
           combos: true,
         },
@@ -656,6 +670,7 @@ function ComparePage({ search }: { search: RawSearch }) {
                           <>
                             <NotRated missing={missing} />
                             <SummaryStrip results={report.results} ruler={ruler} />
+                            <LanguageGaps languages={side === 'A' ? gapsA : gapsB} />
                           </>
                         ) : settings.status === 'failed' ? null : (
                           <div className="flex items-center gap-2 py-4">

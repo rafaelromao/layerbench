@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { useDraft } from '../state/draft.js';
-import { freshStorage, key } from '../test/analyze-editing.js';
+import { freshStorage, key, seed } from '../test/analyze-editing.js';
 import { holdNextCompression } from '../test/held-compression.js';
 import { renderRoute } from '../test/render.js';
 
@@ -17,9 +17,9 @@ const left = () =>
   within(nav()).queryByRole('link', { name: /^Analyze.*unsaved changes to Qwerty/i });
 
 /** Analyze on Qwerty with its `f` key emptied, that edit in the address, and nothing saved. */
-async function edited() {
+async function edited(ref = 'qwerty', storage = freshStorage()) {
   const user = userEvent.setup();
-  const route = renderRoute(QWERTY, { storage: freshStorage() });
+  const route = renderRoute(QWERTY.replace('qwerty', ref), { storage });
   await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
   key('Key LHI: f').focus();
   await user.keyboard('{Delete}');
@@ -111,6 +111,32 @@ describe('a layout left in Analyze with edits not saved', () => {
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByRole('button', { name: EMPTIED })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+  }, 60_000);
+
+  it('is not saved while Cancel reads the layout it is an edit of', async () => {
+    const storage = freshStorage();
+    await seed(storage, 'qwerty', 'mine', { name: 'Qwerty' });
+    const { user } = await edited('custom:mine', storage);
+    await go(user, 'Rules');
+    await comesBack(user, left() as HTMLElement);
+    // The storage takes a moment to answer, as a GitHub account does.
+    const read = storage.get.bind(storage);
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    vi.spyOn(storage, 'get').mockImplementation(async (...asked) => {
+      await answered;
+      return read(...asked);
+    });
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    // What is read is about to replace the edits: a save now would be of what Cancel takes back.
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    answer();
+    expect(await screen.findByRole('button', { name: /^Key LHI: f/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(screen.queryByText('unsaved')).toBeNull();
   }, 60_000);
 
   it('is no longer once another is picked over it', async () => {

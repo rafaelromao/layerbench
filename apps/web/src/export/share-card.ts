@@ -157,6 +157,8 @@ export interface CardBoard {
   omitted: number;
   /** The page's Summary for this layout, drawn as a compact table under its boards; empty for none. */
   summary: SummaryCell[];
+  /** The letters the layout lacks for which its numbers are not rated, said over the table. */
+  lacks: readonly string[];
 }
 
 export interface CardSpec {
@@ -537,10 +539,28 @@ function omittedNote(body: SVGGElement, omitted: number, col: Column, y: number,
   return y + 38;
 }
 
-/** A layout's Summary, under what comes before it. Returns the next y. */
-function summaryBlock(body: SVGGElement, cells: SummaryCell[], col: Column, y: number, p: Palette) {
-  if (cells.length === 0) return y;
-  return y + 6 + summaryTable(body, cells, col, y + 6, p);
+/**
+ * A layout's Summary, under what comes before it, with the page's *Not rated* note over it where a
+ * letter is lacking: numbers that look better than they are do not travel without the reason.
+ * Returns the next y.
+ */
+function summaryBlock(
+  body: SVGGElement,
+  { summary, lacks }: CardBoard,
+  col: Column,
+  y: number,
+  p: Palette,
+) {
+  if (summary.length === 0) return y;
+  if (lacks.length > 0) {
+    const note = `Not rated: this layout cannot type ${lacks.join(' ')}, and words left out make the numbers look better than they are.`;
+    for (const line of wrapLines(note, col.width, SMALL, 3)) {
+      body.append(label(line, col.x, y + 24, { size: SMALL, fill: p.text }));
+      y += 30;
+    }
+    y += 8;
+  }
+  return y + 6 + summaryTable(body, summary, col, y + 6, p);
 }
 
 /**
@@ -593,7 +613,7 @@ export function composeCard({
       );
     }
     y = lowest(boards.map((b, i) => omittedNote(body, b.omitted, column(i), y, p)));
-    y = lowest(boards.map((b, i) => summaryBlock(body, b.summary, column(i), y, p)));
+    y = lowest(boards.map((b, i) => summaryBlock(body, b, column(i), y, p)));
   } else {
     boards.forEach((board, i) => {
       const col = column(i);
@@ -604,7 +624,7 @@ export function composeCard({
         y = boardLayer(body, layer, { index: l, total: board.layers.length, several }, col, y, p);
       }
       y = omittedNote(body, board.omitted, col, y, p);
-      y = summaryBlock(body, board.summary, col, y, p);
+      y = summaryBlock(body, board, col, y, p);
     });
   }
 

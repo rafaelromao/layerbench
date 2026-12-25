@@ -619,9 +619,11 @@ picture about as high as one layout's. It also holds:
   edit of yours, and is credited to its author alone.
 - **Summary.** Under each layout's board, the numbers of the **Summary** the page shows there
   (**Effort** and **SFB** first), in a compact table: each with its value as the page writes it, and
-  its band's name after a dot coloured by how the band rates it, so colour is never the only way to
-  read it. A metric the rule set does not have is left out, as on the page; in **Compare** each
-  layout has its own table.
+  its rating in the word of its [badge](analyzing.md#what-the-badges-mean), after a dot of the
+  badge's colour. A metric the rule set does not have is left out, as on the page; in **Compare**
+  each layout has its own table. Over the table of a layout [that is not
+  rated](analyzing.md#when-a-layout-is-not-rated) is the page's note, **Not rated**, with the letters
+  it lacks.
 - **What the numbers were made on.** The text, the rule set and the switches, as the line in the bar
   at the top says them, so a picture of one text is not read as a picture of another.
 - **A link, if you choose one.** The footer names LayerBench and, when you tick **Print the link to
