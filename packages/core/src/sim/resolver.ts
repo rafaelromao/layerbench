@@ -1563,7 +1563,7 @@ export class Simulator {
    * the board no worse: no key pressed that cannot be, no layer left on that the chord leaves off
    * or another one, no key left held that the chord does not hold. Otherwise the chord stays the
    * way, as it was before the keys counted, since a layer left on or a key held can hide or block
-   * what comes next, and nothing here turns it off.
+   * what comes next, and a layer left on takes a press to turn off.
    */
   private cheapest(cands: Producer[], token: string): KeyEvent[] | null {
     if (cands.length === 0 || (cands.length === 1 && !this.asksShift(cands[0])))
