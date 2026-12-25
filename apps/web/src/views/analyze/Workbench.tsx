@@ -5,8 +5,7 @@ import {
   coverLanguage,
   freeName,
   type LanguageCoverage,
-  languagesToJudge,
-  layoutLanguageCoverage,
+  languageGaps,
   nameTaken,
   producibleSymbols,
   type RuleItem,
@@ -48,7 +47,7 @@ import { LanguageChips } from '../../components/LanguageChips.js';
 import { LegendButton } from '../../components/LegendDialog.js';
 import { MetricCard, MetricDialog } from '../../components/MetricCard.js';
 import { NameDialog, type TakenLayout } from '../../components/NameDialog.js';
-import { NotRated } from '../../components/NotRated.js';
+import { LanguageGaps, NotRated } from '../../components/NotRated.js';
 import { PairBreakdown } from '../../components/PairBreakdown.js';
 import { SummaryStrip } from '../../components/SummaryStrip.js';
 import { OTHER_DETAILS, summaryDetails } from '../../components/summary-details.js';
@@ -1382,19 +1381,15 @@ export function Workbench({
     }
   };
 
-  // The text's languages, then those the layout says it is for.
   const layoutLanguages = state.layout.languages;
-  const languageGap = useMemo(() => {
-    for (const tag of languagesToJudge(corpusLanguage, layoutLanguages)) {
-      const c = layoutLanguageCoverage(typedCompiled, tag);
-      if (c && c.missingRequired.length > 0) return c;
-    }
-    return null;
-  }, [typedCompiled, corpusLanguage, layoutLanguages]);
   const corpusName = textName(settings.linked, corpora);
   // What the layout cannot type, as it is now: the text's characters the last report found, the
-  // letters the language needs, and what edits from the tray left without a key.
+  // letters its languages need, and what edits from the tray left without a key.
   const producible = useMemo(() => producibleSymbols(typedCompiled), [typedCompiled]);
+  const gaps = useMemo(
+    () => languageGaps(producible, corpusLanguage, layoutLanguages).languages,
+    [producible, corpusLanguage, layoutLanguages],
+  );
   // The languages the layout is for, as its list has them, each a chip in the Summary; what each
   // lacks is of the layout as written, as on its Library card.
   const languageChips = useMemo(() => {
@@ -1414,13 +1409,13 @@ export function Workbench({
     () =>
       missingKeys({
         unproducible: shown?.coverage.unproducible ?? [],
-        required: languageGap?.missingRequired ?? [],
+        required: gaps.flatMap((c) => c.missingRequired),
         strays: state.strays,
         producible,
         unreachable,
         reportCurrent: current || provisional,
       }),
-    [shown, current, provisional, languageGap, state.strays, producible, unreachable],
+    [shown, current, provisional, gaps, state.strays, producible, unreachable],
   );
   /** What share of the text, typed or not, a character the layout cannot type is. */
   const share = (n: number) => {
@@ -1714,7 +1709,7 @@ export function Workbench({
       history={stacked ? <LastChange {...lastChange} /> : null}
       historyControls={stacked ? undoRedo : null}
       onText={(corpus) => setParams({ corpus, corpus2: null })}
-      languageGap={languageGap}
+      gaps={gaps}
       lettersLacked={lettersLacked}
       onSelect={stacked ? setDetailsOf : selectMetric}
       details={details}
@@ -2041,11 +2036,10 @@ export function Workbench({
                         <MissingKeysTray
                           chars={tray}
                           placing={state.placing}
-                          why={(c) =>
-                            languageGap?.missingRequired.includes(c)
-                              ? `${languageGap.name} needs it`
-                              : 'No key types it now'
-                          }
+                          why={(char) => {
+                            const needs = gaps.find((c) => c.missingRequired.includes(char));
+                            return needs ? `${needs.name} needs it` : 'No key types it now';
+                          }}
                           share={share}
                           onArm={(char) => {
                             stopPlaying();
@@ -2239,7 +2233,7 @@ function SummaryCard({
   history,
   historyControls,
   onText,
-  languageGap,
+  gaps,
   lettersLacked,
   onSelect,
   details,
@@ -2261,7 +2255,8 @@ function SummaryCard({
   historyControls: ReactNode;
   /** Put the page on this corpus alone. */
   onText: (corpus: string) => void;
-  languageGap: { name: string; missingRequired: string[] } | null;
+  /** The languages it cannot write, told whether or not it is rated. */
+  gaps: readonly LanguageCoverage[];
   /** The letters of the text the layout cannot type, for which its numbers are not rated. */
   lettersLacked: readonly string[];
   onSelect: (id: string) => void;
@@ -2326,7 +2321,7 @@ function SummaryCard({
 
           {shown ? (
             <>
-              {/* Over the numbers, where the ratings are missed; it says what the note under them would. */}
+              {/* Over the numbers, where the ratings are missed. */}
               <NotRated missing={lettersLacked} />
               {details && <p className="text-xs opacity-70">Tap a number for its details.</p>}
               <SummaryStrip
@@ -2352,13 +2347,7 @@ function SummaryCard({
             </div>
           )}
 
-          {languageGap && lettersLacked.length === 0 && (
-            <p className="lb-warn-note text-xs" role="note" aria-label="Language coverage">
-              This layout cannot type {languageGap.missingRequired.length} character
-              {languageGap.missingRequired.length === 1 ? '' : 's'} {languageGap.name} needs:{' '}
-              <span className="font-mono">{languageGap.missingRequired.join(' ')}</span>.
-            </p>
-          )}
+          <LanguageGaps languages={gaps} />
 
           {shown && (
             <div className="space-y-1 text-xs">

@@ -627,13 +627,16 @@ describe('a language a layout cannot write', () => {
 
   it('is the text’s language first, its letters said, and that it is the text’s', () => {
     const lacking = lackingFor('pt', ['es']);
-    expect(lacking).toMatchObject({ language: 'Português', fromText: true });
+    expect(lacking).toMatchObject({ languages: ['Português'], fromText: true, rated: true });
     expect(lacking?.letters).toContain('ç');
     expect(lacking?.letters).not.toContain('ñ');
   });
 
-  it('is one of a mixed text’s languages that it cannot write', () => {
+  it('is each of a mixed text’s languages that it cannot write, a letter of two said once', () => {
     expect(lackingFor('en+pt')).toEqual(lackingFor('pt'));
+    const both = lackingFor('pt+es');
+    expect(both).toMatchObject({ languages: ['Português', 'Español'], fromText: true });
+    expect(both?.letters).toEqual([...(lackingFor('pt')?.letters ?? []), 'ñ', 'ü']);
   });
 
   it('is none for what its score left out that it types, or that no language needs', () => {
@@ -642,25 +645,32 @@ describe('a language a layout cannot write', () => {
   });
 
   it('is then a language it says it is for, not the text’s, and only the first that fails', () => {
-    expect(lackingFor('en', ['pt'])).toMatchObject({ language: 'Português', fromText: false });
+    expect(lackingFor('en', ['pt'])).toMatchObject({ languages: ['Português'], fromText: false });
     expect(lackingFor(undefined, ['es', 'pt'])).toMatchObject({
-      language: 'Español',
+      languages: ['Español'],
       fromText: false,
+      rated: true,
     });
   });
 
-  it('is before any of them the letters of a to z it lacks, which no language is named for', () => {
+  it('has the letters of a to z it lacks first, without which it is not rated', () => {
     const less = compileLayout(withoutLetter(own('Mine', { languages: ['es'] }), 'f'));
     const types = producibleSymbols(less);
     expect(types.has('f')).toBe(false);
     const lacking = (language: string | undefined, untyped: string[] = []) =>
       lackingOf(new Map([['b:mine', less]]), new Map([['b:mine', types]]), language, () => untyped);
-    const f = { letters: ['f'], language: null, fromText: true };
+    // Not with the ñ of the Spanish it says it is for: no word of the text was skipped for it.
+    const f = { letters: ['f'], languages: [], rated: false, fromText: true };
     expect(lacking('en').get('b:mine')).toEqual(f);
-    expect(lacking('pt').get('b:mine')).toEqual(f);
+    // With those of the text's language, as the share skipped is of them all.
+    expect(lacking('pt').get('b:mine')).toEqual({
+      ...f,
+      letters: ['f', ...(lackingFor('pt')?.letters ?? [])],
+      languages: ['Português'],
+    });
     // A text of no known language needs it once the score says it has it.
     expect(lacking(undefined, ['f']).get('b:mine')).toEqual(f);
-    expect(lacking(undefined).get('b:mine')).toMatchObject({ language: 'Español' });
+    expect(lacking(undefined).get('b:mine')).toMatchObject({ languages: ['Español'], rated: true });
   });
 });
 

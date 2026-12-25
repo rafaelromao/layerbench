@@ -570,10 +570,12 @@ In **Analyze** the badges go with the edit that takes a letter's last key away, 
 layout has been analyzed with it again. In **Compare** only the side that lacks one is left without
 them, and the table names neither side the better.
 
-Any other character a layout lacks leaves the badges alone and is told, under the numbers and in the
-[missing keys](editing.md#missing-keys): a mark, a symbol, an accented letter or any other past the
-26, as `ã` and `ç`, even where the language of the text needs it, and a capital where **Shift** is on
-and the layout has no key for it. So is a letter it types only within others, as `q` in a `qu` key.
+Any other character a layout lacks leaves the badges alone: a mark, a symbol, an accented letter or
+any other past the 26, as `ã` and `ç`, even where the language of the text needs it, and a capital
+where **Shift** is on and the layout has no key for it. So does a letter it types only within others,
+as `q` in a `qu` key. **Analyze** tells them all, under the numbers and in the
+[missing keys](editing.md#missing-keys). The letters a language needs are told on the Library's card
+and under each side's numbers in **Compare** too, and not in an exported image.
 
 The ruler is part of the rule set. Every rule carries its own, so two sets can rate the same number
 differently, and a custom set keeps the rulers it was saved with and edits them in **Rules**. Click

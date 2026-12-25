@@ -74,6 +74,32 @@ describe('a layout that cannot type a letter of the text', () => {
     expect(bands()).toBeGreaterThan(20);
   }, 90_000);
 
+  it('is told the accented letters beside the one it is not rated for', async () => {
+    renderRoute('/analyze?layout=custom:lacking&corpus=pt-br-general&sample=1000', {
+      storage: await lacking(),
+    });
+    await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
+    await waitFor(() => expect(note()).toHaveTextContent(/cannot type f,/));
+    expect(screen.getByRole('note', { name: 'Language coverage' })).toHaveTextContent(
+      /characters Português needs: á à ã/,
+    );
+  }, 90_000);
+
+  it('is told them in Compare, on the side that lacks them, and rated', async () => {
+    renderRoute('/compare?layout=qwerty&b=romak&corpus=pt-br-general&sample=1000', {
+      storage: freshStorage(),
+    });
+    const told = await screen.findByRole(
+      'note',
+      { name: 'Language coverage' },
+      { timeout: 25_000 },
+    );
+    expect(told).toHaveTextContent(/characters Português needs: á à ã/);
+    const board = screen.getByRole('group', { name: 'Layers of A' });
+    expect(board.closest('section')).toContainElement(told);
+    expect(note()).toBeNull();
+  }, 90_000);
+
   it('has no rating in the popup of a number either, on a phone', async () => {
     setPointerKind('touch');
     setViewportWidth(390);

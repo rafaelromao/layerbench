@@ -189,3 +189,26 @@ export function coverLanguage(producible: Set<string>, tag: string): LanguageCov
     missingPunctuation: missing(profile.punctuation ?? []),
   };
 }
+
+/**
+ * The languages a layout is told it cannot write, of those it is held to (`languagesToJudge`): each
+ * of the text's, whose words with their letters are left out, or, where it writes all of those, the
+ * first that fails of the ones it says it is for.
+ */
+export function languageGaps(
+  producible: Set<string>,
+  textLanguage: string | undefined,
+  layoutLanguages: readonly string[] = [],
+): { fromText: boolean; languages: LanguageCoverage[] } {
+  const unwritten = (tags: readonly string[]) =>
+    tags.flatMap((tag) => {
+      const c = coverLanguage(producible, tag);
+      return c && !languageCovered(c) ? [c] : [];
+    });
+  const ofText = unwritten(languagesToJudge(textLanguage));
+  if (ofText.length > 0) return { fromText: true, languages: ofText };
+  return {
+    fromText: false,
+    languages: unwritten(languagesToJudge(textLanguage, layoutLanguages)).slice(0, 1),
+  };
+}
