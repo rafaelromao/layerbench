@@ -276,11 +276,11 @@ describe('what the number is said to be', () => {
 
   it('is the work of the fingers, by what the rule has it count', () => {
     expect(inPreset(layoutsDoc(), 'effort')).toBe(
-      'The distance the fingers move for every 100 characters typed, spaces included. It is in key widths (U). Each press adds the way to its key, and 0.21 for going down. Full scissors, half scissors and lateral stretches add how far they pull two fingers apart, half to each. It counts for more on a finger slower than the fastest.',
+      'The distance the fingers move for every 100 characters typed, spaces included. It is in key widths (U). Each press adds the way to its key, and 0.21 for going down. A combo counts as each of its keys. Full scissors, half scissors and lateral stretches add how far they pull two fingers apart, half to each. It counts for more on a finger slower than the fastest.',
     );
     const bare = { ...catalog('effort'), scale: 1, params: {} } as Rule;
     expect(number(bare)).toBe(
-      'The distance the fingers move for each character typed, spaces included. It is in key widths (U). Each press adds the way to its key.',
+      'The distance the fingers move for each character typed, spaces included. It is in key widths (U). Each press adds the way to its key. A combo counts as each of its keys.',
     );
     expect(number(catalog('effort'), { untyped_in_keystrokes: true })).toContain(
       'and those the layout cannot type',

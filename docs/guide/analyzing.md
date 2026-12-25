@@ -30,6 +30,8 @@ These are the two numbers every layout is shown and ranked by.
   before, and from nearer its home key the more presses have passed since;
 - **every press**, as a key's depth: letters, spaces, layer keys tapped or held, and thumbs, so a
   layer is never free;
+- **every key of a combo**, as each of its fingers moves: two keys pressed together cost what the two
+  cost;
 - **scissors and lateral stretches**, by how far apart they pull two fingers of a hand.
 
 Moving a slow finger counts for more: the same move costs a pinky more than three times what it
@@ -629,7 +631,7 @@ them the progression of the Doc's SFB bounds (0.525, 0.625, 0.735, 0.875, 1.075,
 by about half from the fourth) at the same relative places, rounded to whole numbers: narrow where
 the layouts cluster, wide where only the worst are. The SFB ruler above leaves 1.375 out, its *mid
 high* running to 1.825, and Effort's keeps it, so the two are not step for step the same. On the
-English news sample, 100,000 symbols, the layouts that come with the app run from Finch's 69.7 to
+English news sample, 100,000 symbols, the layouts that come with the app run from RSTHD's 70.3 to
 Qwerty's 123.6: Aptmak, at 73.3, is *low*, Colemak-DH, at 76.0, *mid low*, Colemak, at 77.6, *mid*,
 Romak, at 83.9, *mid high*, Dvorak, at 92.0, *high*, and only Qwerty is *max*. Another text or sample
 moves them a little.

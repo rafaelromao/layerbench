@@ -9,8 +9,8 @@ import {
 import type { CompiledLayout } from '../layout/compile.js';
 import type { PressId } from '../presses/press-log.js';
 import { MAX_MOVE_GAP, type PressStream } from '../tables/tables.js';
-import { type Attrs, adjacentFingerPair } from './attrs.js';
-import { chordShares } from './effort.js';
+import { type Attrs, adjacentFingerPair, keyPresses } from './attrs.js';
+import type { CompiledPredicate } from './predicates.js';
 import type { Globals, Rule, SpreadSpec, WeightSpec } from './types.js';
 
 /**
@@ -28,7 +28,9 @@ import type { Globals, Rule, SpreadSpec, WeightSpec } from './types.js';
  *   scissors, by the rows between them (§6.2, §6.7), and lateral stretches, by the columns past the
  *   fingers' own (§7.2). Each finger makes half of it.
  *
- * Each is multiplied by how much slower the finger is than the fastest.
+ * Each is multiplied by how much slower the finger is than the fastest. A combo is each of its keys:
+ * every finger of it goes its own way, presses its own key, and may be pulled apart from the finger of
+ * the press before or after.
  */
 
 /**
@@ -73,6 +75,8 @@ export class FingerWork {
   private readonly fingers: readonly number[];
   /** By press: the one key it is of, or -1 where it is of more. */
   private readonly only: Int32Array;
+  /** By press: its keys, each as a press of its own, once they have been asked for. */
+  private readonly pressed: Attrs[][] = [];
 
   constructor(
     private readonly compiled: CompiledLayout,
@@ -133,14 +137,32 @@ export class FingerWork {
     return this.slow[member] * (reach + this.depth);
   }
 
-  /** What each key of the press at a place costs, a chord's at their shares, as the other Effort's. */
-  press(members: readonly number[], at: number, typed: Typed): number[] {
-    const costs = members.map((m) => this.key(m, at, typed));
-    return costs.length > 1 ? chordShares(costs) : costs;
+  /**
+   * Gives `each` what a spread costs the two fingers it pulls apart, for every finger of `a` with
+   * every finger of `b`, by the place of their keys in the press.
+   */
+  spread(
+    spec: SpreadSpec,
+    match: CompiledPredicate,
+    a: Attrs,
+    b: Attrs,
+    each: (i: number, j: number, costs: [number, number]) => void,
+  ): void {
+    const [from, to] = [this.keysOf(a), this.keysOf(b)];
+    from.forEach((x, i) => {
+      to.forEach((y, j) => {
+        if (match([x, y])) each(i, j, this.pull(spec, x, y));
+      });
+    });
   }
 
-  /** What a pair's spread costs each of its two fingers. */
-  spread(spec: SpreadSpec, a: Attrs, b: Attrs): [number, number] {
+  private keysOf(press: Attrs): readonly Attrs[] {
+    this.pressed[press.id] ??= keyPresses(this.compiled, press);
+    return this.pressed[press.id];
+  }
+
+  /** What pulling the fingers of two keys apart costs each of them. */
+  private pull(spec: SpreadSpec, a: Attrs, b: Attrs): [number, number] {
     if (!a.finger || !b.finger) return [0, 0];
     const apart =
       spec.by === 'rows'

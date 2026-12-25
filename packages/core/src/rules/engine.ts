@@ -632,7 +632,7 @@ function wordWork(
   const typed = { presses: word.keys, holds: word.holds };
   let cost = 0;
   word.keys.forEach((id, at) => {
-    for (const c of work.press(attrs[id].members, at, typed)) cost += c;
+    for (const member of attrs[id].members) cost += work.key(member, at, typed);
     if (at > 0) cost += spread(word.keys[at - 1], id);
   });
   return cost;
@@ -656,10 +656,12 @@ function evalWord(rule: Rule, ctx: Ctx): RuleResult {
     const key = last * ctx.attrs.length + id;
     let cost = pulls.get(key);
     if (cost === undefined) {
-      const pair = [ctx.attrs[last], ctx.attrs[id]];
-      cost = 0;
+      let sum = 0;
       for (const { spec, match } of spreads)
-        if (match(pair)) for (const c of work?.spread(spec, pair[0], pair[1]) ?? []) cost += c;
+        work?.spread(spec, match, ctx.attrs[last], ctx.attrs[id], (_i, _j, [a, b]) => {
+          sum += a + b;
+        });
+      cost = sum;
       pulls.set(key, cost);
     }
     return cost;
@@ -788,12 +790,7 @@ function evalFingerWork(rule: Rule, ctx: Ctx): RuleResult {
     const id = typed.presses[at];
     const { members } = ctx.attrs[id];
     const own = costs[id];
-    // One key, as nearly every press is, needs no list of shares.
-    if (members.length === 1) own[0] += work.key(members[0], at, typed);
-    else
-      work.press(members, at, typed).forEach((cost, i) => {
-        own[i] += cost;
-      });
+    for (let i = 0; i < members.length; i++) own[i] += work.key(members[i], at, typed);
     counts[id]++;
   }
 
@@ -804,9 +801,10 @@ function evalFingerWork(rule: Rule, ctx: Ctx): RuleResult {
     const match = compilePredicate(spec.where, ctx);
     for (let i = 0; i < pairs.size; i++) {
       ngramAt(ctx, pairs, i, pair);
-      if (!match(pair)) continue;
-      work.spread(spec, pair[0], pair[1]).forEach((cost, j) => {
-        costs[pair[j].id][0] += cost * pairs.counts[i];
+      const [a, b] = pair;
+      work.spread(spec, match, a, b, (from, to, [costA, costB]) => {
+        costs[a.id][from] += costA * pairs.counts[i];
+        costs[b.id][to] += costB * pairs.counts[i];
       });
     }
   }

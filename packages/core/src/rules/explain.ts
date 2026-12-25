@@ -309,6 +309,7 @@ function fingerWorkNumber(rule: Rule, globals: Globals): string {
   }`;
   const parts = [
     `Each press adds the way to its key${press_depth ? `, and ${press_depth} for going down` : ''}.`,
+    'A combo counts as each of its keys.',
     spreads?.length
       ? `${listed(spreads.map(({ name }, i) => (i === 0 ? name : name.toLowerCase())))} add how far they pull two fingers apart, half to each.`
       : '',
