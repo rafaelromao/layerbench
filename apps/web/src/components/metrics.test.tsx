@@ -1,16 +1,17 @@
 import {
   analyze,
   getPreset,
-  humanBand,
   normalizeText,
   type Rule,
   type RuleResult,
+  ratingOf,
 } from '@layerbench/core';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { rulerHelp } from '../guide/help.js';
 import { qwertyAsWritten } from '../test/qwerty.js';
+import { RATING_NAMES } from './format.js';
 import { MetricCard } from './MetricCard.js';
 import { SummaryStrip } from './SummaryStrip.js';
 
@@ -138,23 +139,25 @@ describe('a metric card’s items', () => {
 });
 
 describe('the badge of Effort and SFB', () => {
-  const rated = (id: string, label = 'high'): RuleResult => ({
+  const rated = (id: string, goodness = 0.25): RuleResult => ({
     ...result,
     id,
     label:
       id === 'sfb' ? 'Same finger bigrams' : id === 'effort' ? 'Effort' : 'Same finger skipgrams',
-    band: { index: 6, label, quality: 'bad', goodness: 0.25 },
+    band: { index: 6, label: 'very_high', quality: 'bad', goodness },
   });
 
   it('leads to the guide’s ruler for the rule set, in a new tab', () => {
     render(<MetricCard result={rated('sfb')} ruler={rulerHelp('cyanophage')} />);
-    const link = screen.getByRole('link', { name: /^high: how it is rated/ });
+    const link = screen.getByRole('link', { name: /^Weak: how it is rated/ });
     expect(link).toHaveAttribute(
       'href',
       expect.stringMatching(/\/guide\/analyzing#the-cyanophage-like-rule-set$/),
     );
     expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveTextContent('high');
+    expect(link).toHaveTextContent('Weak');
+    // Which step of its own ruler that is, for whoever asks.
+    expect(link).toHaveAttribute('title', expect.stringMatching(/^“very high” on its ruler\. /));
   });
 
   it('says which ruler it leads to: a preset’s own, or the general one for any other set', () => {
@@ -181,16 +184,36 @@ describe('the badge of Effort and SFB', () => {
       <MetricCard result={rated('sfs')} ruler={rulerHelp('layouts_doc')} />,
     );
     expect(screen.queryByRole('link', { name: /how it is rated/ })).toBeNull();
-    expect(screen.getByText('high')).toBeInTheDocument();
+    expect(screen.getByText('Weak')).toHaveAttribute('title', '“very high” on its ruler');
     rerender(<MetricCard result={rated('effort')} />);
     expect(screen.queryByRole('link', { name: /how it is rated/ })).toBeNull();
+  });
+
+  it('has bars under it in the summary, more of them lit the better the number', () => {
+    const goodness = [1, 0.75, 0.5, 0.25, 0];
+    const ids = ['effort', 'sfb', 'sfs', 'lsb', 'fsb'];
+    const { container } = render(
+      <SummaryStrip results={ids.map((id, i) => rated(id, goodness[i]))} ids={ids} />,
+    );
+    const stats = [...container.querySelectorAll('.lb-stat')];
+    expect(stats.map((s) => s.querySelector('.lb-band')?.textContent)).toEqual([
+      'Great',
+      'Good',
+      'Fair',
+      'Weak',
+      'Poor',
+    ]);
+    expect(stats.map((s) => s.querySelectorAll('.lb-bar-lit').length)).toEqual([5, 4, 3, 2, 1]);
+    // The badge says it: the bars are for the eye alone.
+    for (const bars of container.querySelectorAll('.lb-rating-bars'))
+      expect(bars).toHaveAttribute('aria-hidden', 'true');
   });
 
   it('sits beside the stat’s button in the summary, not inside it', async () => {
     const onSelect = vi.fn();
     render(
       <SummaryStrip
-        results={[rated('effort', 'mid'), rated('sfb'), rated('sfs')]}
+        results={[rated('effort', 0.5), rated('sfb'), rated('sfs')]}
         ids={['effort', 'sfb', 'sfs']}
         onSelect={onSelect}
         ruler={rulerHelp('layouts_doc')}
@@ -198,7 +221,7 @@ describe('the badge of Effort and SFB', () => {
     );
     const links = screen.getAllByRole('link', { name: /how it is rated/ });
     // Effort and SFB have one; the third stat does not.
-    expect(links.map((l) => l.textContent)).toEqual(['mid', 'high']);
+    expect(links.map((l) => l.textContent)).toEqual(['Fair', 'Weak']);
     const stat = screen.getByRole('button', { name: /^SFB/i });
     expect(stat.contains(links[1])).toBe(false);
     expect(links[1].closest('.lb-stat')).toBe(stat.closest('.lb-stat'));
@@ -222,7 +245,7 @@ describe('the summary strip', () => {
     render(<SummaryStrip results={results} />);
     const balance = screen.getByText('Hand Δ').closest('li')!;
     expect(balance.nextElementSibling).toHaveTextContent('Total Δ');
-    expect(balance.nextElementSibling).toHaveTextContent('even');
+    expect(balance.nextElementSibling).toHaveTextContent('Great');
     const total = results.find((r) => r.id === 'total_hand_balance')!;
     expect(total.label).toBe('Total Hand Balance');
     render(<MetricCard result={total} />);
@@ -244,9 +267,9 @@ describe('the summary strip', () => {
       const result = results.find((r) => r.id === id)!;
       const stat = screen.getByText(label).closest('.lb-stat') as HTMLElement;
       expect(result.band.label).not.toBeNull();
-      expect(within(stat).getByText(humanBand(result.band.label))).toBeInTheDocument();
+      expect(within(stat).getByText(RATING_NAMES[ratingOf(result.band)!])).toBeInTheDocument();
       const { container } = render(<MetricCard result={result} />);
-      expect(within(container).getByText(humanBand(result.band.label))).toBeInTheDocument();
+      expect(within(container).getByText(RATING_NAMES[ratingOf(result.band)!])).toBeInTheDocument();
     }
   });
 
@@ -259,7 +282,7 @@ describe('the summary strip', () => {
     const onehand = results.find((r) => r.id === 'onehand')!;
     render(<SummaryStrip results={results} />);
     const stat = screen.getByText('Onehand').closest('.lb-stat') as HTMLElement;
-    expect(within(stat).getByText(humanBand(onehand.band.label))).toBeTruthy();
+    expect(within(stat).getByText(RATING_NAMES[ratingOf(onehand.band)!])).toBeTruthy();
   });
 });
 

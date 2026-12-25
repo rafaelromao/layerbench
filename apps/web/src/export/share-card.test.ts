@@ -50,9 +50,9 @@ const palette: Palette = {
   border: 'rgb(2, 2, 2)',
   text: 'rgb(250, 250, 250)',
   warning: 'rgb(200, 100, 0)',
-  good: 'rgb(0, 160, 0)',
-  ok: 'rgb(220, 150, 0)',
-  bad: 'rgb(200, 0, 0)',
+  high: 'rgb(0, 160, 0)',
+  mid: 'rgb(220, 150, 0)',
+  low: 'rgb(200, 0, 0)',
   heat: ['rgb(10, 10, 10)', 'rgb(40, 40, 60)', 'rgb(70, 70, 120)', 'rgb(100, 100, 180)', 'blue'],
 };
 
@@ -473,7 +473,7 @@ describe('several layers of a layout', () => {
 
   it('puts the Summary once, after the last layer', () => {
     const summary: SummaryCell[] = [
-      { id: 'effort', label: 'Effort', value: '6.55', band: 'good', quality: 'good' },
+      { id: 'effort', label: 'Effort', value: '6.55', band: 'Good', rating: 'good' },
     ];
     const text = parse(compose({ summary }).svg).documentElement.textContent ?? '';
     expect(text.match(/Effort/g)).toHaveLength(1);
@@ -619,7 +619,7 @@ describe('two layouts side by side', () => {
 
   it('puts each layout’s Summary under its column, once, after the last row', () => {
     const summary: SummaryCell[] = [
-      { id: 'effort', label: 'Effort', value: '6.55', band: 'good', quality: 'good' },
+      { id: 'effort', label: 'Effort', value: '6.55', band: 'Good', rating: 'good' },
     ];
     const card = compose(two({ summary }, { summary }));
     const frames = [...parse(card.svg).getElementsByTagName('rect')].filter(
@@ -739,16 +739,16 @@ describe('the Summary table under a board', () => {
     id,
     label: id.toUpperCase(),
     value: '1.23%',
-    band: 'good',
-    quality: 'good',
+    band: 'Good',
+    rating: 'good',
     ...over,
   });
-  /** The real summary captions, including the longest, and representative full values and bands. */
+  /** The real summary captions, including the longest, and representative full values and ratings. */
   const full = SUMMARY_IDS.map((id, i) =>
     cell(id, {
       label: shortLabel(id, id),
       value: id === 'effort' ? '1054.23' : '25.42%',
-      band: ['very high', 'very low', 'mid high'][i % 3],
+      band: ['Great', 'Weak', 'Good'][i % 3],
     }),
   );
   const compose = (summary: SummaryCell[]) =>
@@ -760,13 +760,13 @@ describe('the Summary table under a board', () => {
       palette,
     });
 
-  it('draws every number of the Summary, with its caption, value and band', () => {
+  it('draws every number of the Summary, with its caption, value and rating', () => {
     const { svg } = compose([
-      cell('effort', { label: 'Effort', value: '6.55', band: 'good' }),
-      cell('sfb', { label: 'SFB', value: '0.84%', band: 'very good' }),
+      cell('effort', { label: 'Effort', value: '6.55' }),
+      cell('sfb', { label: 'SFB', value: '0.84%', band: 'Great', rating: 'great' }),
     ]);
     const text = parse(svg).documentElement.textContent ?? '';
-    for (const part of ['Effort', '6.55', 'SFB', '0.84%', 'very good']) {
+    for (const part of ['Effort', '6.55', 'SFB', '0.84%', 'Good', 'Great']) {
       expect(text).toContain(part);
     }
   });
@@ -786,7 +786,7 @@ describe('the Summary table under a board', () => {
     expect(three.svg.match(/<line[^>]*stroke-width="1.5"/g)).toHaveLength(2);
   });
 
-  it('keeps the real summary captions, four-digit Effort and long band names intact', () => {
+  it('keeps the real summary captions, four-digit Effort and the ratings intact', () => {
     const { svg } = compose(full);
     const labels = Array.from(parse(svg).querySelectorAll('text'), (node) => node.textContent);
     for (const metric of full) {
@@ -802,23 +802,23 @@ describe('the Summary table under a board', () => {
     expect(svg).not.toContain('<circle');
   });
 
-  it('marks each band by how it rates the number, in the palette’s colours, and in words too', () => {
+  it('marks each rating with a dot in the palette’s colours, and says it in words', () => {
     const { svg } = compose([
-      cell('a', { band: 'excellent', quality: 'good' }),
-      cell('b', { band: 'fair', quality: 'ok' }),
-      cell('c', { band: 'poor', quality: 'bad' }),
-      cell('d', { band: 'plain', quality: 'neutral' }),
+      cell('a', { band: 'Great', rating: 'great' }),
+      cell('b', { band: 'Fair', rating: 'fair' }),
+      cell('c', { band: 'Weak', rating: 'weak' }),
+      cell('d', { band: 'Poor', rating: 'poor' }),
     ]);
-    for (const colour of [palette.good, palette.ok, palette.bad]) {
+    for (const colour of [palette.high, palette.mid, palette.low]) {
       expect(svg).toContain(`fill="${colour}"`);
     }
     const text = parse(svg).documentElement.textContent ?? '';
-    for (const word of ['excellent', 'fair', 'poor', 'plain']) expect(text).toContain(word);
+    for (const word of ['Great', 'Fair', 'Weak', 'Poor']) expect(text).toContain(word);
     expect(svg.match(/<circle/g)).toHaveLength(4);
   });
 
-  it('draws no dot for a rule that has no band', () => {
-    const { svg } = compose([cell('a', { band: '', quality: 'neutral' })]);
+  it('draws no dot for a number that is not rated', () => {
+    const { svg } = compose([cell('a', { band: '', rating: null })]);
     expect(svg).not.toContain('<circle');
   });
 

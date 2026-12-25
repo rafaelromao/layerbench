@@ -31,7 +31,7 @@ import {
 } from '../auth/github-session.js';
 import { refreshCommunity, useCommunity } from '../community/community.js';
 import { featureList } from '../components/FeatureSwitches.js';
-import { formatValue, qualityBorder } from '../components/format.js';
+import { formatValue } from '../components/format.js';
 import { HeatLegend } from '../components/HeatLegend.js';
 import { HelpLink, HelpWord } from '../components/HelpLink.js';
 import { LanguageChips, type PageText } from '../components/LanguageChips.js';
@@ -120,8 +120,7 @@ function headlineBands(ruleSet: RuleSet | undefined, rulesRef: string): Headline
 }
 
 /**
- * One of a card's two numbers, with its band's badge and colour on its border, as Analyze's summary
- * shows it. A rule set that gives the metric no bands leaves it plain.
+ * One of a card's two numbers, with its rating, as Analyze's summary shows it. A rule set that gives the metric no bands leaves it plain.
  */
 function HeadlineStat({
   name,
@@ -138,9 +137,7 @@ function HeadlineStat({
 }) {
   const band = classifyBand(value, bands);
   return (
-    <div
-      className={`flex items-center gap-1 rounded-box border px-1.5 py-0.5 ${qualityBorder(band)}`}
-    >
+    <div className="flex items-center gap-1 rounded-box border border-base-300 px-1.5 py-0.5">
       <dt className="opacity-60">{name}</dt>
       {/* The band is part of the value, so it is read with it. */}
       <dd className="m-0 flex items-center gap-1">

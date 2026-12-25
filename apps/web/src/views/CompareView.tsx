@@ -728,11 +728,7 @@ function ComparePage({ search }: { search: RawSearch }) {
                         </td>
                         <td
                           className={`text-right font-mono tabular-nums ${
-                            row.winner === 'b'
-                              ? 'text-success'
-                              : row.winner === 'a'
-                                ? 'text-error'
-                                : ''
+                            row.winner === 'b' ? 'lb-better' : row.winner === 'a' ? 'lb-worse' : ''
                           }`}
                         >
                           {row.delta === null

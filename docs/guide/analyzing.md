@@ -17,7 +17,8 @@ phone, and in each layout's card in **Compare**.
 
 Two numbers lead: **Effort**, how far the fingers move to type the text, and **SFB**, how often
 one finger presses two keys in a row. Lower is better for both. Both, and some other numbers, also
-carry a badge that places them among other layouts: green is good, red is poor.
+carry a [badge](#what-the-badges-mean) that says how good the number is, in the same five words for
+every one: *Great*, *Good*, *Fair*, *Weak* and *Poor*.
 
 ## Effort and SFB
 
@@ -150,7 +151,7 @@ between the hands if both take part. The summary shows the gap in percentage poi
 while Total Hand Balance reads 33.3% left and 66.7% right (*heavy*).
 
 The busier hand’s share determines the Total Hand Balance rating. Up to 55% is *even*, above
-55% through 60% is *leans*, and above 60% is *heavy*. Both presets use the same cutoffs across
+55% through 60% is *leans*, and above 60% is *heavy*: Great, Fair and Poor on the badge. Both presets use the same cutoffs across
 languages and Space settings. The [measurements](../research/hand-balance-bands.md#total-hand-balance)
 show how the ratings vary across layouts.
 
@@ -525,7 +526,22 @@ the hand balances, it is the one between the shares.
 
 ### What the badges mean
 
-A rule's **ruler** turns its number into a badge: a list of upper bounds, and the name of each step.
+A badge says how good a number is, in one of five words that mean the same on every metric, whether
+more of it is better or less:
+
+| Badge | Bars | Where the number is on a ruler of nine steps |
+|---|---|---|
+| Great | 5 | the best two |
+| Good | 4 | the next two |
+| Fair | 3 | the middle one |
+| Weak | 2 | the next two |
+| Poor | 1 | the worst two |
+
+In the **Summary** the badge has bars under it, more of them the better the number. The good ones are
+blue, the middle one grey and the others red, on the badge, on the bars and on the edge of each of [a
+key's numbers](#a-keys-numbers). Rest the pointer on a badge for the step it comes from.
+
+A rule's **ruler** is what gives the step: a list of upper bounds, and the name of each step.
 A number falls in the first step whose bound it does not exceed, and above the last bound in the
 step after it. The steps are named *min*, *very low*, *low*, *mid low*, *mid*, *mid high*, *high*,
 *very high* and *max*, as many as the ruler has, and the Keyboard Layouts Doc sets their bounds for
@@ -535,17 +551,17 @@ and draws full and half scissors' (**FSB**, **HSB**) and one-hand rolls' (**Oneh
 Doc's: FSB and HSB on the Doc's scissors ruler, drawn on another analyzer's count and carried to
 LayerBench's by place among layouts (the cyanophage-like set's full scissors, the playground's, on
 one carried to them the same way), and Onehand, the one-hand rolls both ways, on nine equal steps
-that fit the Doc's labelled 3rolls. The colour is the step's place on the ruler, not a judgement of
-the value: with nine steps the first three are green, the next three amber and the last three red,
-where lower is better (alternation, rolls, one-hand rolls and the in:out roll ratio are the other
-way round). Inward and Outward rolls appear separately in the Summary, rated higher-is-better on
+that fit the Doc's labelled 3rolls. The badge is the step's place on the ruler, split in five from its
+best end to its worst, however many steps it has: of three, as the hand balances have, *even* is
+Great, *leans* Fair and *heavy* Poor. The best end is the lowest, but for alternation, rolls,
+one-hand rolls and the in:out roll ratio, which are the other way round. Inward and Outward rolls appear separately in the Summary, rated higher-is-better on
 independent rulers calibrated on bundled layouts. The in:out ratio measures directional preference
 separately.
 The [glossary](../METRICS.md#bands) lists every band, and says where each comes from.
 
 #### When a layout is not rated
 
-A layout that cannot type a letter of the text has no badges, no colours and no composite score, in
+A layout that cannot type a letter of the text has no badges, no bars and no composite score, in
 **Library**, **Analyze**, **Compare** and an exported image: the words with that letter are left out,
 so its numbers look better than they are. The numbers themselves stay, under a note, **Not rated**,
 that names the letters. They are `a` to `z`, and the ones the language of the text needs, as `ã` and
@@ -579,17 +595,17 @@ given: *high* above 1.825, *very high* above 2.485, *max* above 3.425. *Mid high
 1.825, past the 1.375 where the Doc ends it, and every SFB in the Doc's own tables keeps its
 category.
 
-| Step | SFB up to | Colour |
+| Step | SFB up to | Badge |
 |---|---|---|
-| min | 0.525 | green |
-| very low | 0.625 | green |
-| low | 0.735 | green |
-| mid low | 0.875 | amber |
-| mid | 1.075 | amber |
-| mid high | 1.825 | amber |
-| high | 2.485 | red |
-| very high | 3.425 | red |
-| max | above 3.425 | red |
+| min | 0.525 | Great |
+| very low | 0.625 | Great |
+| low | 0.735 | Good |
+| mid low | 0.875 | Good |
+| mid | 1.075 | Fair |
+| mid high | 1.825 | Weak |
+| high | 2.485 | Weak |
+| very high | 3.425 | Poor |
+| max | above 3.425 | Poor |
 
 Colemak-DH reads 1.133 on the English sample, which cannot type the apostrophe its author puts past
 the 34 keys, where the Doc has 1.177: *mid high*. Dvorak, about 2.2, is *high*, and Qwerty, about
@@ -597,7 +613,7 @@ the 34 keys, where the Doc has 1.177: *mid high*. Dvorak, about 2.2, is *high*, 
 
 The Doc's bounds came from numbers counted without the space bar and with capitals folded, as a share
 of the letters typed, and these rules count SFB the same way, so with **Space** and **Shift** off the
-badge is the Doc's band for the Doc's number. Turn them on and the SFB includes pairs the Doc never
+step is the Doc's band for the Doc's number. Turn them on and the SFB includes pairs the Doc never
 had, such as Repeat then space on one thumb or the Shift presses, so its band can differ from the
 Doc's for the same layout, though it is still a share of the letters. SFS, scissors, redirects and
 pinky off keep the next name after their last threshold, as the Doc's own layout tables name those
@@ -616,17 +632,17 @@ Qwerty's 123.6: Aptmak, at 73.3, is *low*, Colemak-DH, at 76.0, *mid low*, Colem
 Romak, at 83.9, *mid high*, Dvorak, at 92.0, *high*, and only Qwerty is *max*. Another text or sample
 moves them a little.
 
-| Step | Effort up to | Colour |
+| Step | Effort up to | Badge |
 |---|---|---|
-| min | 71 | green |
-| very low | 73 | green |
-| low | 75 | green |
-| mid low | 77 | amber |
-| mid | 81 | amber |
-| mid high | 86 | amber |
-| high | 94 | red |
-| very high | 106 | red |
-| max | above 106 | red |
+| min | 71 | Great |
+| very low | 73 | Great |
+| low | 75 | Good |
+| mid low | 77 | Good |
+| mid | 81 | Fair |
+| mid high | 86 | Weak |
+| high | 94 | Weak |
+| very high | 106 | Poor |
+| max | above 106 | Poor |
 
 ### The cyanophage-like rule set
 
@@ -639,17 +655,17 @@ reference there is, and this set's SFB ruler is drawn on it: nine equal steps fr
 it stops, 0.235 apiece, the ninth, *max*, from 1.881 on. It is one finger's share that his ramp
 colours and this reads it as a layout's total, which is LayerBench's assumption and not his.
 
-| Step | SFB up to | Colour |
+| Step | SFB up to | Badge |
 |---|---|---|
-| min | 0.235 | green |
-| very low | 0.47 | green |
-| low | 0.706 | green |
-| mid low | 0.941 | amber |
-| mid | 1.176 | amber |
-| mid high | 1.411 | amber |
-| high | 1.646 | red |
-| very high | 1.881 | red |
-| max | above 1.881 | red |
+| min | 0.235 | Great |
+| very low | 0.47 | Great |
+| low | 0.706 | Good |
+| mid low | 0.941 | Good |
+| mid | 1.176 | Fair |
+| mid high | 1.411 | Weak |
+| high | 1.646 | Weak |
+| very high | 1.881 | Poor |
+| max | above 1.881 | Poor |
 
 These rules divide by keystrokes, with a space per word, and count the characters a layout cannot
 type as keystrokes too, as he does (on the English sample, `'` and `-` are some 0.6% of the
@@ -665,23 +681,23 @@ with *min* up to 400 and *max* above 900. On the English news sample the layouts
 app run from Magic Romak's 353 to Qwerty's 1238: Romak, at 456, is *mid low*, Colemak-DH, at 520,
 *mid*, Colemak, at 626, *high*, Dvorak, at 762, *very high*.
 
-| Step | Effort up to | Colour |
+| Step | Effort up to | Badge |
 |---|---|---|
-| min | 400 | green |
-| very low | 426 | green |
-| low | 454 | green |
-| mid low | 489 | amber |
-| mid | 540 | amber |
-| mid high | 617 | amber |
-| high | 732 | red |
-| very high | 900 | red |
-| max | above 900 | red |
+| min | 400 | Great |
+| very low | 426 | Great |
+| low | 454 | Good |
+| mid low | 489 | Good |
+| mid | 540 | Fair |
+| mid high | 617 | Weak |
+| high | 732 | Weak |
+| very high | 900 | Poor |
+| max | above 900 | Poor |
 
 ### Custom rule sets
 
 A custom rule set carries the rulers it was saved with, and its badge for Effort or SFB leads to
 [The rulers](#the-rulers). The bounds belong to the set, so one saved with other bounds keeps
-them, and its badges name bands by them, until they are changed in **Rules**, under **Bands (upper
+them, and its badges rate by them, until they are changed in **Rules**, under **Bands (upper
 bounds)**. A set made from one of the presets above starts with that preset's rulers. A link that names a
 custom set needs it to be saved in the browser or account that opens it; **Share link** carries
 layouts only, never a rule set (see [Sharing a link](saving.md#sharing-a-link)).

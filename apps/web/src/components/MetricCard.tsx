@@ -1,7 +1,7 @@
 import type { RuleItem, RuleResult, RuleSet } from '@layerbench/core';
 import { type MouseEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import type { HelpTopic } from '../guide/help.js';
-import { formatItem, formatValue, metricCode, qualityBorder } from './format.js';
+import { formatItem, formatValue, metricCode } from './format.js';
 import { type CardParts, MetricHelp } from './MetricHelp.js';
 import { BandBadge, isHeadline } from './Metrics.js';
 import { RuleSources } from './RuleSources.js';
@@ -211,7 +211,7 @@ export function MetricCard(props: MetricProps) {
       {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: a click anywhere is a shortcut; the keyboard has the Enlarge button in the header. */}
       <section
         id={`metric-${result.id}`}
-        className={`lb-card card bg-base-100 border shadow-sm cursor-zoom-in ${qualityBorder(result.band)}`}
+        className={`lb-card card bg-base-100 border shadow-sm cursor-zoom-in border-base-300`}
         onClick={(e) => {
           if (!onControl(e)) setOpen(true);
         }}
@@ -295,7 +295,7 @@ export function MetricDialog({
         onKeyDown={(e) => e.stopPropagation()}
       >
         <div
-          className={`modal-box max-w-3xl border ${qualityBorder(result.band)} flex flex-col gap-4 ${
+          className={`modal-box max-w-3xl border border-base-300 flex flex-col gap-4 ${
             // One height for all of them, so the navigator stays under the finger that steps.
             many ? 'h-[min(85dvh,44rem)]' : ''
           }`}

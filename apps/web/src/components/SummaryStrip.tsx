@@ -1,8 +1,25 @@
-import type { RuleResult } from '@layerbench/core';
+import { RATINGS, type RuleResult, ratingOf } from '@layerbench/core';
 import type { MouseEvent } from 'react';
 import type { HelpTopic } from '../guide/help.js';
-import { formatValue, qualityBorder, shortLabel } from './format.js';
+import { formatValue, shortLabel } from './format.js';
 import { BandBadge, isHeadline, SUMMARY_IDS } from './Metrics.js';
+
+/**
+ * A rating as bars, one lit for poor to five for great, so that a strip of numbers is read at a glance
+ * and not by colour alone. The badge over it says it in a word.
+ */
+function RatingBars({ band }: { band: RuleResult['band'] }) {
+  const rating = ratingOf(band);
+  if (!rating) return null;
+  const lit = RATINGS.length - RATINGS.indexOf(rating);
+  return (
+    <span className={`lb-rating-bars lb-rate-${rating}`} aria-hidden="true">
+      {RATINGS.map((r, i) => (
+        <span key={r} className={i < lit ? 'lb-bar-lit' : ''} />
+      ))}
+    </span>
+  );
+}
 
 /**
  * The numbers a layout is summed up in, each a box with its badge. Apart from `Metrics`, whose badge
@@ -45,7 +62,7 @@ export function SummaryStrip({
             <span className="lb-stat-value">{formatValue(r.value, r.unit)}</span>
           </>
         );
-        const look = `lb-stat ${qualityBorder(r.band)}`;
+        const look = 'lb-stat border-base-300';
         if (ruler && !popup && isHeadline(id)) {
           // The badge leads to the guide, and a link cannot sit inside the stat's button: the button
           // holds the name and the number, stretched over the whole box so that a click anywhere
@@ -64,6 +81,7 @@ export function SummaryStrip({
                   inner
                 )}
                 <BandBadge band={r.band} ruler={ruler} />
+                <RatingBars band={r.band} />
               </div>
             </li>
           );
@@ -72,6 +90,7 @@ export function SummaryStrip({
           <>
             {inner}
             <BandBadge band={r.band} />
+            <RatingBars band={r.band} />
           </>
         );
         return (

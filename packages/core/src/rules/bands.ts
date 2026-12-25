@@ -41,6 +41,26 @@ export function classifyBand(value: number | null | undefined, bands?: Bands | n
   return { index: idx, label, quality, goodness };
 }
 
+/**
+ * How good a number is, best first: one ruler for every metric, whatever its own ruler's steps are
+ * called, how many there are and which end of it is good.
+ */
+export const RATINGS = ['great', 'good', 'fair', 'weak', 'poor'] as const;
+export type Rating = (typeof RATINGS)[number];
+
+/**
+ * What a band rates its number: the ruler's steps from best to worst in five equal parts. Of nine
+ * steps the best two are great, the next two good, the middle one fair, the next two weak and the
+ * worst two poor. Null for a number with no band.
+ */
+export function ratingOf({ index, goodness }: BandResult): Rating | null {
+  if (index === null || goodness === undefined) return null;
+  const top = RATINGS.length - 1;
+  // A step where one part ends and the better begins is the better's, whatever a division leaves in
+  // the last digit.
+  return RATINGS[top - Math.min(top, Math.floor(goodness * RATINGS.length + 1e-9))];
+}
+
 /** The same numbers with no band, for a layout whose numbers say nothing of how good it is. */
 export function unrated(results: readonly RuleResult[]): RuleResult[] {
   return results.map((r) => ({ ...r, band: NEUTRAL }));
