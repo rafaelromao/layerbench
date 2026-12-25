@@ -610,7 +610,8 @@ export class Simulator {
   /**
    * The other keys that could have made a layer tap: each is pressed from where the board was just
    * before it, and stands in if it is the same kind of tap, types nothing, and leaves the board
-   * exactly where the planner's key left it. Which of them the word presses is chosen when it ends.
+   * exactly where the planner's key left it. One held down, or the other thumb of a hand whose thumb
+   * holds one, cannot. Which of them the word presses is chosen when it ends.
    */
   private offerStandIns(
     tapped: KeyEvent,
@@ -621,11 +622,11 @@ export class Simulator {
   ): void {
     const m = this.machine;
     const afterTap = m.state.snapshot();
+    const down = this.keysDown();
     const found: KeyEvent[] = [];
     for (const peer of peers) {
       if (peer.from !== undefined && peer.from !== top) continue;
-      // A key held down, or the other thumb of a hand whose thumb holds one, cannot stand in.
-      if (this.outOfReach(peer.pos, this.plannerHolds)) continue;
+      if (this.outOfReach(peer.pos, down)) continue;
       m.state.restore(beforeTap);
       m.recomputeMask();
       const r = m.resolve(peer.pos);
@@ -841,14 +842,16 @@ export class Simulator {
   /**
    * The other keys that tap a one-shot Shift where the planner tapped one: each is tapped from
    * where the board was just before, and stands in if it types nothing and leaves the board where
-   * the planner's key left it, either Shift standing for the other. Which of them the word presses
-   * is chosen when it ends, as for a layer tap.
+   * the planner's key left it, either Shift standing for the other. One out of reach of what is held
+   * down cannot. Which of them the word presses is chosen when it ends, as for a layer tap.
    */
   private offerShiftStandIns(tapped: KeyEvent, others: number[], before: Snapshot): void {
     const m = this.machine;
     const after = m.state.snapshot();
+    const down = this.keysDown();
     const found: KeyEvent[] = [];
     for (const pos of others) {
+      if (this.outOfReach(pos, down)) continue;
       m.state.restore(before);
       m.recomputeMask();
       const evs = m.perform({ type: 'tap', pos });
@@ -1530,6 +1533,14 @@ export class Simulator {
     }
     restore(taken.state, taken.holds);
     return taken.events;
+  }
+
+  /**
+   * The keys held down now, for a layer or for a modifier. The machine forgets a layer key that a
+   * switch to another layer overrode, though the planner still holds it.
+   */
+  private keysDown(): ReadonlySet<number> {
+    return new Set([...this.plannerHolds, ...this.machine.state.held.keys()]);
   }
 
   /** Whether a key cannot be pressed now: it is held, or it and a held key are one hand's thumbs. */
