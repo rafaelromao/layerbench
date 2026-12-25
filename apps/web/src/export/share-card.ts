@@ -94,10 +94,10 @@ export interface Palette {
   text: string;
   /** The pill that says a version is unsaved, tinted with this and written in the text colour. */
   warning: string;
-  /** The dot beside a band's name, by how the band rates the number. */
-  good: string;
-  ok: string;
-  bad: string;
+  /** The dot beside a rating's word: the good ones, the middle one and the others. */
+  high: string;
+  mid: string;
+  low: string;
   /** The heat scale, from a key with none to the busiest one: the board's own mix at each stop. */
   heat: string[];
 }
@@ -124,9 +124,9 @@ export function readPalette(host: SVGSVGElement): Palette {
     border: probe('var(--color-base-300)'),
     text: probe('var(--color-base-content)'),
     warning: probe('var(--color-warning)'),
-    good: probe('var(--color-success)'),
-    ok: probe('var(--color-warning)'),
-    bad: probe('var(--color-error)'),
+    high: probe('var(--lb-rate-high)'),
+    mid: probe('var(--lb-rate-mid)'),
+    low: probe('var(--lb-rate-low)'),
     heat: HEAT_STOPS.map((pct) =>
       probe(`color-mix(in oklab, var(--lb-key-bg) ${100 - pct}%, var(--lb-heat) ${pct}%)`),
     ),
@@ -304,16 +304,15 @@ const CREDIT = 26;
 const SMALL = 22;
 const FOOT = 24;
 
-/** Seven cells leave room for the full captions, values and band names; more rows as needed. */
+/** Seven cells leave room for the full captions, values and ratings; more rows as needed. */
 const SUMMARY_COLUMNS = 7;
 const SUMMARY_ROW = 88;
 const SUMMARY_PAD = 10;
 
 /**
  * The page's Summary as a compact table in a frame, `SUMMARY_COLUMNS` to a row: each cell its
- * caption, its value in the board's monospace, and its band's name after a dot that says, by colour,
- * how the band rates it. The word says it too, so colour is never the only way to read it. Returns
- * the height it took, from `y`.
+ * caption, its value in the board's monospace, and its rating in a word, after a dot of its colour.
+ * Returns the height it took, from `y`.
  */
 function summaryTable(
   body: SVGGElement,
@@ -350,7 +349,7 @@ function summaryTable(
       }),
     );
   }
-  const dot = { good: p.good, ok: p.ok, bad: p.bad, neutral: p.text } as const;
+  const dot = { great: p.high, good: p.high, fair: p.mid, weak: p.low, poor: p.low } as const;
   cells.forEach((cell, i) => {
     const x = col.x + (i % SUMMARY_COLUMNS) * cellWidth + 16;
     const top = y + SUMMARY_PAD + Math.floor(i / SUMMARY_COLUMNS) * SUMMARY_ROW;
@@ -368,14 +367,13 @@ function summaryTable(
         mono: true,
       }),
     );
-    if (cell.band) {
+    if (cell.rating) {
       body.append(
         node('circle', {
           cx: x + 6,
           cy: top + 72,
           r: 6,
-          fill: dot[cell.quality] ?? p.text,
-          ...(cell.quality === 'neutral' ? { 'fill-opacity': 0.45 } : {}),
+          fill: dot[cell.rating],
         }),
         label(ellipsize(cell.band, room - 20, 20), x + 20, top + 78, {
           size: 20,

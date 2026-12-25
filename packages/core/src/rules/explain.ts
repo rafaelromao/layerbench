@@ -407,7 +407,7 @@ function listOf(rule: Rule, globals: Globals): string | null {
 function badgeOf(rule: Rule): string | null {
   if (!rule.bands) return null;
   const better = rule.bands.direction === 'higher_is_better' ? 'Higher' : 'Lower';
-  return `${better} is better. The badge names the step of the rule set’s ruler that the number falls on.`;
+  return `${better} is better. The badge says how good the number is, by where it falls on the rule set’s ruler.`;
 }
 
 /**

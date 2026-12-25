@@ -46,6 +46,17 @@ describe('the drafts a tab made', () => {
     expect(again.shaOf('inline:unknown')).toBeNull();
   });
 
+  it('knows the link a draft of someone else’s layout was opened by, across a reload', () => {
+    const store = mapStore();
+    webDrafts(store).remember('inline:aaa', null, null, null, null, 'inline:theirs');
+    webDrafts(store).remember('inline:bbb', 'mine');
+    const again = webDrafts(store);
+    expect(again.fromOf('inline:aaa')).toBe('inline:theirs');
+    expect(again.originOf('inline:aaa')).toBeNull();
+    expect(again.fromOf('inline:bbb')).toBeNull();
+    expect(again.fromOf('inline:unknown')).toBeNull();
+  });
+
   it('keeps them for the tab, across a reload', () => {
     const store = mapStore();
     webDrafts(store).remember('inline:aaa', 'mine');

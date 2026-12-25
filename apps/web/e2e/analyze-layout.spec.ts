@@ -156,7 +156,7 @@ test('every panel but the Board is a carousel as tall as the Combos one, its sli
   if (phone) expect(heights.Combos).toBeLessThan(heights[tall[0]]);
 });
 
-test('the Board tab holds the Key hint and A word, typed over the board, whose card holds the Legend’s button, with the Summary beside it at a desk', async ({
+test('the Board tab holds the Key hint and A word, typed over the board on a phone, and beside and under it at a desk, with the Legend’s button in the board’s card', async ({
   page,
   isMobile,
 }) => {
@@ -167,17 +167,23 @@ test('the Board tab holds the Key hint and A word, typed over the board, whose c
   await expect(hint).toBeVisible();
   await expect(word).toBeVisible();
 
-  // Both are in the editor's card, above the board's.
   const [h, w, area] = await Promise.all(
     [hint, word, page.locator('.lb-board-area')].map((it) => it.boundingBox()),
   );
-  expect(h && w && area).toBeTruthy();
-  if (!h || !w || !area) return;
-  expect(h.y + h.height).toBeLessThanOrEqual(area.y);
-  expect(w.y + w.height).toBeLessThanOrEqual(area.y);
-  // Side by side, and as tall as each other.
-  expect(Math.abs(h.y - w.y)).toBeLessThanOrEqual(1);
-  expect(Math.abs(h.height - w.height)).toBeLessThanOrEqual(1);
+  if (!h || !w || !area) throw new Error('the hint, the word or the board is not drawn');
+  if (isMobile) {
+    // Both are in the editor's card, above the board's, side by side and as tall as each other.
+    expect(h.y + h.height).toBeLessThanOrEqual(area.y);
+    expect(w.y + w.height).toBeLessThanOrEqual(area.y);
+    expect(Math.abs(h.y - w.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(h.height - w.height)).toBeLessThanOrEqual(1);
+  } else {
+    // The editor is beside the board, and the word, which is played on it, right under it.
+    expect(h.x).toBeGreaterThanOrEqual(area.x + area.width);
+    expect(h.y).toBeLessThan(area.y + area.height);
+    expect(w.y).toBeGreaterThanOrEqual(area.y + area.height);
+    expect(w.x + w.width).toBeLessThanOrEqual(h.x);
+  }
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 
   // The summary is in the board's card on a phone, and beside it at a desk. The legend is a button
@@ -213,16 +219,18 @@ test('the Board tab holds the Key hint and A word, typed over the board, whose c
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
-test("a metric's ? costs its card nothing, and explains it from the keyboard and at 320px", async ({
+test("a metric's ? costs its card nothing, and explains it from the keyboard", async ({
   page,
+  isMobile,
 }) => {
+  test.skip(isMobile, 'a phone has no cards on the page');
   await openEdit(page);
   const cards = page.locator('section[id^="metric-"]');
   await expect(cards.first()).toBeVisible();
   const screen = page.viewportSize() ?? { width: 1280, height: 800 };
-  // On every card, at the widths where names wrap: a target of its size, clear of the number and
-  // of the card's other controls, on a card that is as tall without it.
-  for (const width of [320, 360, 412, screen.width]) {
+  // On every card, down to the narrowest desk, where names wrap: a target of its size, clear of the
+  // number and of the card's other controls, on a card that is as tall without it.
+  for (const width of [1024, 1152, screen.width]) {
     await page.setViewportSize({ ...screen, width });
     const costs = await cards.evaluateAll((all) =>
       all.flatMap((card) => {
@@ -250,7 +258,7 @@ test("a metric's ? costs its card nothing, and explains it from the keyboard and
     expect(costs, `${width}px`).toEqual([]);
   }
 
-  await page.setViewportSize({ ...screen, width: 320 });
+  await page.setViewportSize({ ...screen, width: 1024 });
   const help = page.getByRole('button', { name: 'About Redirects', exact: true });
   const popup = page.getByRole('dialog', { name: 'About Redirects' });
   const closings: [string, () => Promise<void>][] = [
@@ -264,7 +272,7 @@ test("a metric's ? costs its card nothing, and explains it from the keyboard and
     await expect(popup, how).toBeVisible();
     await expect(page.getByRole('dialog'), 'the card is not enlarged').toHaveCount(1);
     const box = await popup.locator('.modal-box').boundingBox();
-    expect(box && box.x >= 0 && box.x + box.width <= 320).toBe(true);
+    expect(box && box.x >= 0 && box.x + box.width <= 1024).toBe(true);
     expect(
       await popup.locator('.modal-box').evaluate((el) => el.scrollWidth - el.clientWidth),
     ).toBe(0);
@@ -440,13 +448,12 @@ test("no width draws the bar's controls over each other, however long a name in 
   }
 });
 
-test('Undo and Redo share the language row, to the right and above the metrics, where nothing is beside the board', async ({
+test('Undo and Redo share the language row on a phone, to the right and above the metrics', async ({
   page,
   isMobile,
 }) => {
+  test.skip(!isMobile, 'at a desk they are beside the board');
   await openEdit(page);
-  // At a desk, a tab that draws no board has nothing beside it.
-  if (!isMobile) await page.getByRole('tab', { name: 'Layers' }).click();
   const summary = page.getByRole('region', { name: 'Summary' });
   const languages = summary.getByRole('group', { name: 'Languages it is for' });
   const undo = summary.getByRole('button', { name: 'Undo' });
@@ -619,10 +626,65 @@ test.describe('on a phone', () => {
     await expect(inspector).toBeVisible();
   });
 
+  test('a number of the Summary opens its details in a popup that fits the smallest screen, the arrows of its navigator staying put', async ({
+    page,
+  }) => {
+    await openEdit(page);
+    await expect(page.locator('section[id^="metric-"]')).toHaveCount(0);
+    await page.setViewportSize({ width: 320, height: 568 });
+    const summary = page.getByRole('list', { name: 'Summary metrics' });
+    const item = summary.getByRole('button', { name: /^SFB/ });
+    await item.tap();
+    const popup = page.getByRole('dialog');
+    const box = popup.locator('.modal-box');
+    const next = popup.getByRole('button', { name: 'Next metric' });
+    const close = popup.getByRole('button', { name: 'Close', exact: true });
+    const at = await next.boundingBox();
+    const names = new Set<string>();
+    for (const n of [1, 2, 3, 4, 5]) {
+      const nav = popup.getByRole('group', { name: 'Metrics' });
+      await expect(nav).toContainText(`${n} / 5`);
+      names.add(await popup.getByRole('heading').first().innerText());
+      await expect(next).toBeInViewport({ ratio: 1 });
+      await expect(close).toBeInViewport({ ratio: 1 });
+      expect(await next.boundingBox()).toEqual(at);
+      expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      if (n < 5) await next.tap();
+    }
+    expect(names.size).toBe(5);
+
+    // Its ? explains the metric over it, and closing that leaves it open.
+    await popup.getByRole('button', { name: /^About / }).tap();
+    const about = page.getByRole('dialog', { name: /^About / });
+    await expect(about).toBeVisible();
+    await about.getByRole('button', { name: 'Close', exact: true }).tap();
+    await expect(about).toHaveCount(0);
+    await expect(next).toBeVisible();
+
+    await close.tap();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(item).toBeFocused();
+  });
+
+  test("a pair tapped in a number's details is outlined on the board, all in view", async ({
+    page,
+  }) => {
+    await openEdit(page);
+    await page
+      .getByRole('list', { name: 'Summary metrics' })
+      .getByRole('button', { name: /^SFB/ })
+      .tap();
+    await page.getByRole('dialog').locator('.lb-items button').first().tap();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expectBoardWhole(page);
+  });
+
   test("the Summary's heading stays on one row with the key's metrics beside a swap's estimate", async ({
     page,
   }) => {
-    // The largest sample, whose estimate stays long enough to be measured.
+    // Five analyses of the largest sample, whose estimate stays long enough to be measured.
+    test.slow();
     await page.goto('/analyze?layout=qwerty&corpus=en-general&sample=1000000');
     const summary = page.getByRole('region', { name: 'Summary', exact: true });
     await expect(summary.getByRole('list', { name: 'Summary metrics' })).toBeVisible({
@@ -661,6 +723,10 @@ test.describe('on a phone', () => {
       expect.soft(now.height, `${width}px`).toBeLessThanOrEqual(alone + 1);
       expect.soft(await overflow(page), `${width}px`).toBeLessThanOrEqual(0);
       await page.getByRole('button', { name: 'Close the key editor' }).tap();
+      // The next swap is estimated from this one's analysis, so it waits for it.
+      await expect
+        .poll(async () => (await row()).text, { timeout: 45_000 })
+        .not.toMatch(/estimate|updating/);
     }
   });
 
@@ -1098,7 +1164,7 @@ test.describe('at a desk', () => {
     if (!board || !at) throw new Error('the board or Undo is not drawn');
     expect(at.x).toBeGreaterThanOrEqual(board.x + board.width);
 
-    // An edit says what it did beside it, though the key's editor has taken the Summary's place.
+    // An edit says what it did beside it, though the key's editor has moved the Summary down.
     await page.getByRole('button', { name: /^Key LHI:/ }).click();
     await page.getByRole('button', { name: /^Key LHI:/ }).press('Delete');
     const change = page.getByRole('region', { name: 'Last change' });
@@ -1121,6 +1187,28 @@ test.describe('at a desk', () => {
           .map((box) => box.textContent),
       );
     expect(cut).toEqual([]);
+  });
+
+  test('the board stays where it is beside every tab of the editor, down to the narrowest desk', async ({
+    page,
+  }) => {
+    await openEdit(page);
+    const board = page.locator('.lb-board-area');
+    const editor = page.getByRole('region', { name: 'Editor', exact: true });
+    for (const width of [1440, 1024]) {
+      await page.setViewportSize({ width, height: 800 });
+      const at = await board.boundingBox();
+      for (const tab of await editor.getByRole('tab').all()) {
+        await tab.click();
+        const where = `${width}px ${await tab.innerText()}`;
+        const [b, e] = await Promise.all([board, editor].map((it) => it.boundingBox()));
+        if (!b || !e) throw new Error(`${where}: the board or the editor is not drawn`);
+        expect.soft(b, where).toEqual(at);
+        expect.soft(e.x, where).toBeGreaterThanOrEqual(b.x + b.width);
+        expect.soft(e.y, where).toBeLessThan(b.y + b.height);
+        expect.soft(await overflow(page), where).toBeLessThanOrEqual(0);
+      }
+    }
   });
 
   test('Swap with… brings the whole board into view, though the page was scrolled past its top', async ({

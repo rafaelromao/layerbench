@@ -1,4 +1,4 @@
-import type { BandResult, CompiledLayout, RuleItem, Unit } from '@layerbench/core';
+import type { CompiledLayout, Rating, RuleItem, Unit } from '@layerbench/core';
 import { legend, legendText } from '@layerbench/core';
 
 // The engine writes numbers too (`measure-languages.ts`), so the shape they take lives there.
@@ -75,31 +75,14 @@ export function describeKeys(compiled: CompiledLayout, item: RuleItem): string |
   return `${names.join(' → ')}${shared.length > 0 ? ` · same finger, ${shared.join('/')}` : ''}`;
 }
 
-export function qualityBorder(band: BandResult): string {
-  switch (band.quality) {
-    case 'good':
-      return 'border-success/60';
-    case 'ok':
-      return 'border-warning/60';
-    case 'bad':
-      return 'border-error/60';
-    default:
-      return 'border-base-300';
-  }
-}
-
-export function qualityBadge(band: BandResult): string {
-  switch (band.quality) {
-    case 'good':
-      return 'badge-success';
-    case 'ok':
-      return 'badge-warning';
-    case 'bad':
-      return 'badge-error';
-    default:
-      return 'badge-ghost';
-  }
-}
+/** How good a number is, as its badge says it. */
+export const RATING_NAMES: Record<Rating, string> = {
+  great: 'Great',
+  good: 'Good',
+  fair: 'Fair',
+  weak: 'Weak',
+  poor: 'Poor',
+};
 
 /** Compact captions for the summary strip, where the full labels do not fit. */
 const SHORT_LABELS: Record<string, string> = {

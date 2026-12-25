@@ -9,6 +9,7 @@ import {
   toCanonicalJson,
 } from '@layerbench/core';
 import { track } from '../analytics/client.js';
+import { sourceRef } from '../community/ref.js';
 import { customRef } from '../custom/ref.js';
 import {
   idToStoreAt,
@@ -132,6 +133,12 @@ export type SessionState =
       base: string | null;
       /** The bundled or community layout this is, or a draft of, while it is not saved here. */
       source: LayoutSource | null;
+      /**
+       * What opens the layout unsaved edits are of, as it is stored or as it came: the custom layout,
+       * the variant, the bundled or community layout, or the link of any other. Null where the edits
+       * were unsaved when they were opened and what they are of is not known.
+       */
+      editsOf: string | null;
       /** What a layout picker shows: the layout stored while nothing is unsaved, else the link. */
       pickedRef: string;
       saving: boolean;
@@ -149,6 +156,17 @@ export type DuplicateResult =
   /** Another custom layout has the name: a duplicate never overwrites it, so it needs another. */
   | { ok: false; reason: 'name-taken'; taken: { id: string; name: string }; error: string };
 
+/** The layout unsaved edits are of, read again: what Cancel gives back. */
+export interface Original {
+  layout: Layout;
+  compiled: CompiledLayout;
+  /** The link that carries it. */
+  carried: { ref: string; tooLarge: boolean };
+  /** The version read, which an edit of it is made on. */
+  sha: string | null;
+  base: string | null;
+}
+
 export type NewVariantResult = { ok: true; id: string } | { ok: false; error: string };
 
 export interface LayoutSession {
@@ -160,7 +178,17 @@ export interface LayoutSession {
    * once; unsaved, a draft follows a moment after the last edit.
    */
   edited(layout: Layout, unsaved: boolean, draft?: DraftUpdate): void;
-  restoreClean(layout: Layout, layer: number): boolean;
+  /**
+   * What the edits in hand are of (`editsOf`), read as it is now: for edits that were unsaved when
+   * they were opened, which leave the editor with no layout to go back to. Null where it cannot be
+   * read, or another layout is open by then.
+   */
+  original(): Promise<Original | null>;
+  /**
+   * Put the link of the layout with nothing unsaved in the address, on `layer`: with `original`,
+   * that one's, which is from then on the layout edited here. False where the address cannot take it.
+   */
+  restoreClean(layout: Layout, layer: number, original?: Original): boolean;
   /**
    * Store the layout, under the id its name gives, in place of the one this is, if any. Saves run one
    * after another. Once it resolves, the editor marks the layout saved, and reports it so. Where
@@ -305,6 +333,17 @@ export function createLayoutSession(
   let basedOn: string | null = null;
   let source: LayoutSource | null = null;
   let base: string | null = null;
+  /** For a layout stored nowhere and of no source, the link of it with nothing unsaved. */
+  let from: string | null = null;
+  /** The layouts reported unsaved in this opening since it was opened, saved or given back. */
+  let reported = new WeakSet<Layout>();
+  /**
+   * Once Cancel has given back a version of what is stored newer than the one the edits were made on:
+   * those edits, which Undo brings back, with what is edited on them since, and the two versions, as
+   * each is weighed against its own.
+   */
+  let older: { layouts: WeakSet<Layout>; basedOn: string | null; newer: string | null } | null =
+    null;
   let opened: { layout: Layout; startsUnsaved: boolean } | null = null;
   let editor: { layout: Layout; unsaved: boolean; draft?: DraftUpdate } | null = null;
   let editorRevision = 0;
@@ -331,6 +370,11 @@ export function createLayoutSession(
       ? storedRef(storedId)
       : link.current();
 
+  const editsOf = (): string | null => {
+    if (storedId !== null) return storedRef(storedId);
+    return source ? sourceRef(source) : from;
+  };
+
   const publish = () => {
     if (state.status === 'open') {
       const next = {
@@ -340,6 +384,7 @@ export function createLayoutSession(
         base,
         source,
         startsUnsaved: opened?.startsUnsaved ?? state.startsUnsaved,
+        editsOf: editsOf(),
         pickedRef: pickedRef(),
         saving,
       };
@@ -349,6 +394,7 @@ export function createLayoutSession(
         next.base !== state.base ||
         next.source !== state.source ||
         next.startsUnsaved !== state.startsUnsaved ||
+        next.editsOf !== state.editsOf ||
         next.pickedRef !== state.pickedRef ||
         next.saving !== state.saving
       ) {
@@ -384,6 +430,7 @@ export function createLayoutSession(
       ...(base !== null && { base }),
       ...(basedOn && { sha: basedOn }),
       ...(unsaved && { unsaved: true as const }),
+      ...(from !== null && { from }),
     });
 
   const cancelPending = () => {
@@ -398,7 +445,8 @@ export function createLayoutSession(
   ) => {
     const publishDraft = () => {
       if (state.opening !== opening || editorRevision !== revision || disposed) return;
-      drafts.remember(ref, storedId, source, basedOn, base);
+      const other = storedId === null && source === null ? from : null;
+      drafts.remember(ref, storedId, source, basedOn, base, other);
       const current = editor;
       if (!current) return;
       const checkpoint = checkpoints.at(-1);
@@ -458,6 +506,8 @@ export function createLayoutSession(
     editor = null;
     editorRevision += 1;
     opened = null;
+    reported = new WeakSet();
+    older = null;
     publish();
 
     const origin = drafts.originOf(ref);
@@ -494,6 +544,8 @@ export function createLayoutSession(
         : await carriedLayout(ref, { layout: result.layout, storedId }));
     if (state.opening !== opening || disposed) return;
     clean = carried;
+    if (!startsUnsaved) from = carried.ref;
+    else from = draft ? drafts.fromOf(ref) : (result.from ?? null);
     opened = { layout: result.layout, startsUnsaved };
     saving = false;
     state = {
@@ -506,6 +558,7 @@ export function createLayoutSession(
       version: basedOn,
       base,
       source,
+      editsOf: editsOf(),
       pickedRef: '',
       saving,
     };
@@ -649,6 +702,8 @@ export function createLayoutSession(
     storedId = id;
     // What was saved is what the next edit is an edit of.
     basedOn = version;
+    reported = new WeakSet();
+    older = null;
     // Saved here, it is a layout of one's own, whatever it was made from.
     source = null;
     // Saved with nothing unsaved, it is in the link at once; otherwise once the editor says the
@@ -704,11 +759,41 @@ export function createLayoutSession(
       );
     },
 
-    restoreClean(layout, layer) {
+    async original() {
+      const { opening } = state;
+      const ref = editsOf();
+      if (disposed || state.status !== 'open' || ref === null) return null;
+      const read = await openLayout(ref, ports.storage());
+      if (!read.ok) return null;
+      let compiled: CompiledLayout;
+      try {
+        compiled = compileLayout(read.layout);
+      } catch {
+        return null;
+      }
+      const carried = await carriedLayout(ref, read);
+      if (disposed || state.opening !== opening) return null;
+      const { layout, sha = null, base: of = null } = read;
+      return { layout, compiled, carried, sha, base: of };
+    },
+
+    restoreClean(layout, layer, original) {
       if (disposed || state.status !== 'open') return false;
-      if (!link.restore) return true;
       const localRef = storedId === null ? undefined : storedRef(storedId);
-      if (!link.restore(clean, layer, localRef)) return false;
+      if (link.restore && !link.restore(original?.carried ?? clean, layer, localRef)) return false;
+      if (original) {
+        clean = original.carried;
+        base = original.base;
+        if (original.sha !== basedOn) {
+          older = { layouts: reported, basedOn, newer: original.sha };
+          reported = new WeakSet();
+        }
+        // As if it had been opened with nothing unsaved: the draft it was is now an edit of it.
+        opened = { layout, startsUnsaved: false };
+        state = { ...state, layout, compiled: original.compiled };
+      }
+      if (older) basedOn = older.newer;
+      if (!link.restore) return true;
       editor = { layout, unsaved: false };
       ++editorRevision;
       cancelPending();
@@ -730,7 +815,11 @@ export function createLayoutSession(
         editor.draft?.selection?.layer === draft?.selection?.layer
       )
         return;
+      // An edit made on what Undo brought back is as old as that.
+      if (unsaved && older && editor && older.layouts.has(editor.layout)) older.layouts.add(layout);
       editor = { layout, unsaved, draft };
+      if (older) basedOn = unsaved && older.layouts.has(layout) ? older.basedOn : older.newer;
+      if (unsaved) reported.add(layout);
       const revision = ++editorRevision;
       cancelPending();
       if (!unsaved) {

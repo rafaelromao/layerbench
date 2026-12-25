@@ -1,6 +1,6 @@
-import { humanBand, type RuleResult } from '@layerbench/core';
+import { humanBand, type RuleResult, ratingOf } from '@layerbench/core';
 import { type HelpTopic, helpHref } from '../guide/help.js';
-import { formatValue, qualityBadge, qualityBorder, shortLabel } from './format.js';
+import { RATING_NAMES } from './format.js';
 
 /**
  * The two numbers a layout is judged by first, and sorted by wherever layouts are listed:
@@ -44,15 +44,23 @@ export const KEY_STATS_IDS = [
 ];
 
 /**
- * A band's name on a pill, coloured by whether it is good. Given the part of the guide that
- * explains the ruler it was read on, the pill is a link to it: Effort and SFB, the two numbers a
- * layout is ranked by, say how they are rated. It opens in a new tab, as a "?" does.
+ * How good a number is, on a pill: one of five words, the same for every metric, with the step of
+ * the metric's own ruler it comes from as its tooltip. Given the part of the guide that explains that
+ * ruler, the pill is a link to it: Effort and SFB, the two numbers a layout is ranked by, say how they
+ * are rated. It opens in a new tab, as a "?" does.
  */
 export function BandBadge({ band, ruler }: { band: RuleResult['band']; ruler?: HelpTopic }) {
-  if (!band.label) return null;
-  const name = humanBand(band.label);
-  const look = `lb-band badge badge-xs ${qualityBadge(band)}`;
-  if (!ruler) return <span className={look}>{name}</span>;
+  const rating = ratingOf(band);
+  if (!rating) return null;
+  const name = RATING_NAMES[rating];
+  const look = `lb-band lb-rate-${rating}`;
+  const step = `“${humanBand(band.label)}” on its ruler`;
+  if (!ruler)
+    return (
+      <span className={look} title={step}>
+        {name}
+      </span>
+    );
   return (
     <a
       href={helpHref(ruler)}
@@ -60,7 +68,7 @@ export function BandBadge({ band, ruler }: { band: RuleResult['band']; ruler?: H
       rel="noopener"
       className={`${look} lb-band-link`}
       aria-label={`${name}: how it is rated, ${ruler.topic} (opens in a new tab)`}
-      title={`How it is rated: ${ruler.topic}`}
+      title={`${step}. How it is rated: ${ruler.topic}`}
     >
       {name}
     </a>
@@ -70,82 +78,4 @@ export function BandBadge({ band, ruler }: { band: RuleResult['band']; ruler?: H
 /** Whether a metric is one of the two a layout is judged by, whose badge leads to its ruler. */
 export function isHeadline(id: string): boolean {
   return (HEADLINE_IDS as readonly string[]).includes(id);
-}
-
-export function SummaryStrip({
-  results,
-  ids = SUMMARY_IDS,
-  onSelect,
-  ruler,
-}: {
-  results: RuleResult[];
-  ids?: string[];
-  onSelect?: (id: string) => void;
-  /** Where Effort's and SFB's badges lead: the ruler of the rule set the numbers were rated on. */
-  ruler?: HelpTopic;
-}) {
-  const byId = new Map(results.map((r) => [r.id, r]));
-  return (
-    // Every number in a box of the same width, so the strip reads as a table rather than a pile.
-    <ul className="lb-stats" aria-label="Summary metrics">
-      {ids.map((id) => {
-        const r = byId.get(id);
-        if (!r) return null;
-        const inner = (
-          <>
-            <span className="lb-stat-label">{shortLabel(r.id, r.label)}</span>
-            <span className="lb-stat-value">{formatValue(r.value, r.unit)}</span>
-          </>
-        );
-        const look = `lb-stat ${qualityBorder(r.band)}`;
-        if (ruler && isHeadline(id)) {
-          // The badge leads to the guide, and a link cannot sit inside the stat's button: the button
-          // holds the name and the number, stretched over the whole box so that a click anywhere
-          // in it selects the metric, and the badge sits above it in the same box.
-          return (
-            <li key={id}>
-              <div
-                title={r.note ?? r.label}
-                className={`${look} ${onSelect ? 'relative transition hover:border-[var(--lb-ring)]' : ''}`}
-              >
-                {onSelect ? (
-                  <button type="button" className="lb-stat-main" onClick={() => onSelect(id)}>
-                    {inner}
-                  </button>
-                ) : (
-                  inner
-                )}
-                <BandBadge band={r.band} ruler={ruler} />
-              </div>
-            </li>
-          );
-        }
-        const body = (
-          <>
-            {inner}
-            <BandBadge band={r.band} />
-          </>
-        );
-        return (
-          <li key={id}>
-            {/* A card that leads nowhere is not a button: it would be a tab stop that does nothing. */}
-            {onSelect ? (
-              <button
-                type="button"
-                title={r.note ?? r.label}
-                onClick={() => onSelect(id)}
-                className={`${look} transition hover:border-[var(--lb-ring)]`}
-              >
-                {body}
-              </button>
-            ) : (
-              <div title={r.note ?? r.label} className={look}>
-                {body}
-              </div>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
 }

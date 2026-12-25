@@ -13,7 +13,7 @@ import type { Binding, Layout } from '../layout/types.js';
 import { BUNDLED_LAYOUTS, bundledLayout, CLASSIC_LAYOUTS } from '../layouts/index.js';
 import { SHAPES } from '../presses/press-log.js';
 import { simulate } from '../sim/resolver.js';
-import { classifyBand, humanBand } from './bands.js';
+import { classifyBand, humanBand, RATINGS, ratingOf } from './bands.js';
 import {
   BANDS,
   CYANOPHAGE_BANDS,
@@ -172,6 +172,31 @@ describe('rules engine', () => {
     expect(classifyBand(2.0, BANDS.sfb).quality).toBe('bad');
     expect(classifyBand(40.0, BANDS.alt).quality).toBe('good');
     expect(classifyBand(null, BANDS.sfb).quality).toBe('neutral');
+  });
+
+  it('rates every number on one ruler of five, whatever its own has and which end is good', () => {
+    /** The rating of each step of a ruler with `n`, in the order of its bounds. */
+    const steps = (n: number, direction: 'lower_is_better' | 'higher_is_better') =>
+      Array.from({ length: n }, (_, i) =>
+        ratingOf(
+          classifyBand(i, { direction, bounds: Array.from({ length: n - 1 }, (_, b) => b) }),
+        ),
+      );
+    const nine = ['great', 'great', 'good', 'good', 'fair', 'weak', 'weak', 'poor', 'poor'];
+    expect(steps(9, 'lower_is_better')).toEqual(nine);
+    expect(steps(9, 'higher_is_better')).toEqual([...nine].reverse());
+    expect(steps(5, 'lower_is_better')).toEqual([...RATINGS]);
+    expect(steps(3, 'lower_is_better')).toEqual(['great', 'fair', 'poor']);
+    for (let n = 2; n <= 12; n++) {
+      const rated = steps(n, 'lower_is_better').map((r) => RATINGS.indexOf(r!));
+      expect([rated[0], rated.at(-1)], `${n} steps`).toEqual([0, RATINGS.length - 1]);
+      expect(rated, `${n} steps`).toEqual([...rated].sort((a, b) => a - b));
+    }
+    // The same name of a step is another rating on another ruler: the rating is what compares.
+    expect(ratingOf(classifyBand(40.0, BANDS.alt))).toBe('good');
+    expect(ratingOf(classifyBand(1.2, BANDS.sfb))).toBe('weak');
+    expect(ratingOf(classifyBand(null, BANDS.sfb))).toBeNull();
+    expect(ratingOf(classifyBand(1, null))).toBeNull();
   });
 
   it('bands hand balance as the Doc counts it: even to 52-48, leans to 55-45, heavy past it', () => {

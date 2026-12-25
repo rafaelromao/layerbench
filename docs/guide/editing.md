@@ -1,17 +1,17 @@
 # Editing a layout
 
-A layout is edited where it is analyzed, in **Analyze**: the board shows one layer at a time, with
-the layer navigator under it. The tabs above it, **Board**, **Layers**, **Combos**, **Special Behaviors**,
-**Typing paths**, **Configuration** and **Export**, hold everything there is to edit:
-**Board** is the first, and holds **Key**, which says how a key is picked and moved, and **A word,
-typed**, side by side. The board is under the tabs in a card of its own, with the selected key's numbers
-and a **Legend** button at the right of its **Board** heading, which opens the list of
-numbered keys in a popup, and the **Summary** beside it (under it, in the same card, on a phone);
-**Combos** and **Special Behaviors** draw the board too, with the **Legend** button and the
-**Summary**, and the other tabs the **Summary** alone. The numbers sit under all of them. Tap or click a
-key to select it. The editor beside the board, above the **Summary** (under the board, on a phone), says
-what the key does and lets you change it; what the key adds to the numbers is in the board's card,
-under the board, or in a popup on a phone, opened by **Key metrics** in the **Summary**'s heading. Tap or
+A layout is edited where it is analyzed, in **Analyze**, with the board and the editor side by side.
+The board shows one layer at a time, with the layer navigator under it, and a **Legend** button at the
+right of its **Board** heading opens the list of numbered keys in a popup; **A word, typed** is under
+it. The editor's tabs, **Board**, **Layers**, **Combos**, **Special Behaviors**, **Typing paths**,
+**Configuration** and **Export**, hold everything there is to edit, and the board stays beside them
+all. **Board** is the first, and says how a key is picked and moved until one is selected. The
+**Summary** is under the editor, and the rest of the numbers under both. On a phone, or a tablet held
+upright, there is one column: see [On a phone](#on-a-phone).
+
+Tap or click a key to select it. Its editor, under the tab's own, says what the key does and lets you
+change it; what the key adds to the numbers is under the board, or in a popup on a phone, opened by
+**Key metrics** in the **Summary**'s heading. Tap or
 click the board between the keys to put the selection away, cancel a swap or a
 [missing key](#missing-keys) tapped, or clear an outline; the end of a drag or a swipe does not,
 though a key dropped on another puts the selection away itself.
@@ -21,9 +21,9 @@ though a key dropped on another puts the selection away itself.
 3. **Fill in the rest**, such as the symbol it types, the layer it reaches or what a hold does.
 
 Every change is kept as you make it, so there is nothing to apply. **Undo** (↶) and **Redo** (↷)
-step back and forth through your changes on every tab. They are beside the board, above the editor
-and the **Summary**, where they stay whatever is selected; on a phone, and on the tabs that draw no
-board, they are in the **Summary**, to the right of the languages above the metrics. With them is
+step back and forth through your changes on every tab. They are beside the board, above the editor,
+where they stay whatever is selected; on a phone they are in the **Summary**, to the right of the
+languages above the metrics. With them is
 the **last change**: Effort and SFB before and after the last edit, **Undo** or **Redo**, and the
 characters of the text the layout no longer types, or types now. Read those with the numbers: a
 word with a character the layout cannot type is left out of them, so a letter lost can make both
@@ -472,7 +472,7 @@ keeps the page where it is, at either end too:
 
 - **Combos** are keys pressed together. The top of the tab is a strip of small boards, one for each
   combo, with its keys marked and what it types on a key under them. A combo picked as a box on
-  the board below, even the one already open, scrolls into view in the strip and takes focus there.
+  the board, even the one already open, scrolls into view in the strip and takes focus there.
   A combo picked in the strip turns the board to the first layer the combo works on, with its keys
   and its box outlined there.
   The last card is **New combo**: tap it, tap the keys on the board, then **Add combo on** the layer
@@ -563,8 +563,13 @@ keeps the page where it is, at either end too:
 
 ## On a phone
 
-Everything works by tapping. Selecting a key opens its editor right under the board, above the
-**Summary**, and the page scrolls down to it. **Key metrics**, at the right of the **Summary**
+Everything works by tapping. The page is one column: the tabs, with **Key** and **A word, typed** side
+by side on **Board**, then the board and the **Summary**, in one card. **Combos** and **Special
+Behaviors** draw the board too, and the other tabs the **Summary** alone. Tap a number of the
+**Summary** for [its details](analyzing.md#every-other-number), in a popup.
+
+Selecting a key opens its editor right under the board, above the **Summary**, and the page scrolls
+down to it. **Key metrics**, at the right of the **Summary**
 heading, opens [the key's numbers](analyzing.md#a-keys-numbers) in a popup; a pair or trigram tapped
 there closes it and is outlined on the board. A tablet held upright has the same page. The board
 scrolls away with the page as you work through the editor, leaving it the screen; scroll back up for

@@ -1,5 +1,14 @@
-import { type Bands, classifyBand, cyanophage, humanBand, layoutsDoc } from '@layerbench/core';
+import {
+  type Bands,
+  classifyBand,
+  cyanophage,
+  humanBand,
+  layoutsDoc,
+  RATINGS,
+  ratingOf,
+} from '@layerbench/core';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { RATING_NAMES } from '../components/format.js';
 import { guidePage } from './pages.js';
 
 let analyzing = '';
@@ -22,24 +31,22 @@ interface Step {
   name: string;
   /** The bound the row gives, or the last bound for the open step above it. */
   bound: number;
-  colour: string;
+  badge: string;
 }
 
-/** The steps of every ruler table in a piece of the guide, in order: name, bound, colour. */
+/** The steps of every ruler table in a piece of the guide, in order: name, bound, badge. */
 function tables(text: string): Step[][] {
   const rulers: Step[][] = [];
   for (const line of text.split('\n')) {
-    const m = /^\| ([a-z ]+) \| (?:above )?([\d.]+) \| (green|amber|red) \|$/.exec(line);
+    const m = /^\| ([a-z ]+) \| (?:above )?([\d.]+) \| (Great|Good|Fair|Weak|Poor) \|$/.exec(line);
     if (!m) continue;
     if (m[1] === 'min') rulers.push([]);
-    rulers[rulers.length - 1].push({ name: m[1], bound: Number(m[2]), colour: m[3] });
+    rulers[rulers.length - 1].push({ name: m[1], bound: Number(m[2]), badge: m[3] });
   }
   return rulers;
 }
 
-const COLOURS = { good: 'green', ok: 'amber', bad: 'red' } as const;
-
-/** What the engine says of a ruler, step by step: the name and colour each bound's value gets. */
+/** What the engine says of a ruler, step by step: the name and badge each bound's value gets. */
 function expected(bands: Bands): Step[] {
   const { bounds } = bands;
   return [...bounds, bounds.at(-1)! + 1].map((value, i) => {
@@ -47,7 +54,7 @@ function expected(bands: Bands): Step[] {
     return {
       name: humanBand(band.label),
       bound: bounds[Math.min(i, bounds.length - 1)],
-      colour: COLOURS[band.quality as keyof typeof COLOURS],
+      badge: RATING_NAMES[ratingOf(band)!],
     };
   });
 }
@@ -102,9 +109,9 @@ describe('the guide’s rulers', () => {
       const row = metrics.split('\n').find((l) => l.startsWith(`| \`${id}\` |`));
       expect(row, id).toContain(`Bands ${dot(bands)}`);
     }
-    // The badges' colours read one-hand rolls the other way round, as alternation and rolls.
+    // The badges read one-hand rolls the other way round, as alternation and rolls.
     expect(section('What the badges mean').replace(/\s+/g, ' ')).toMatch(
-      /alternation, rolls, one-hand rolls and the in:out roll ratio are the other way round/,
+      /alternation, rolls, one-hand rolls and the in:out roll ratio, which are the other way round/,
     );
   });
 
@@ -125,13 +132,12 @@ describe('the guide’s rulers', () => {
     );
   });
 
-  it('colour nine steps in thirds, green then amber then red', () => {
-    for (const ruler of tables(section('The Layouts Doc rule set'))) {
-      expect(ruler.map((s) => s.colour)).toEqual([
-        ...Array(3).fill('green'),
-        ...Array(3).fill('amber'),
-        ...Array(3).fill('red'),
-      ]);
-    }
+  it('rate nine steps as the table of the badges says, best to worst', () => {
+    const parts = [...section('What the badges mean').matchAll(/^\| (\w+) \| (\d) \| (.+) \|$/gm)];
+    expect(parts.map((m) => m[1])).toEqual(RATINGS.map((r) => RATING_NAMES[r]));
+    expect(parts.map((m) => Number(m[2]))).toEqual([5, 4, 3, 2, 1]);
+    const steps = parts.flatMap((m) => Array(m[3].endsWith('two') ? 2 : 1).fill(m[1]));
+    for (const ruler of tables(section('The Layouts Doc rule set')))
+      expect(ruler.map((s) => s.badge)).toEqual(steps);
   });
 });

@@ -67,6 +67,11 @@ describe('comparing two reports', () => {
     expect(rows[0].winner).toBe('b');
   });
 
+  it('gives the difference and names neither side the better where one is not rated', () => {
+    const [row] = compareRows([result('sfb', 2)], [result('sfb', 1)], false);
+    expect(row).toMatchObject({ delta: -1, winner: 'tie' });
+  });
+
   it('calls an immaterial difference a tie', () => {
     expect(compareRows([result('sfb', 1)], [result('sfb', 1)])[0].winner).toBe('tie');
     expect(compareRows([result('sfb', 1)], [result('sfb', 1 + 1e-12)])[0].winner).toBe('tie');

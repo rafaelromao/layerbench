@@ -192,9 +192,9 @@ export function BehaviorsPanel({
         {slides}
       </Carousel>
       <CarouselHint short="Pick a use to see it on the board below.">
-        Pick a use to see it on the board below: its layer turned up with the key selected, or the
-        combo open. Adaptive keys, alt repeats and sentence spaces need a ZMK module, linked in the
-        key editor.
+        Pick a use to see it on the board: its layer turned up with the key selected, or the combo
+        open. Adaptive keys, alt repeats and sentence spaces need a ZMK module, linked in the key
+        editor.
       </CarouselHint>
     </section>
   );

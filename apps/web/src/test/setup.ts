@@ -5,6 +5,7 @@ import { cleanup, configure, getConfig } from '@testing-library/react';
 import { afterEach } from 'vitest';
 import { setCommunitySource } from '../community/community.js';
 import { useDraft } from '../state/draft.js';
+import { useLibraryName } from '../state/library-name.js';
 import { useSession } from '../state/session.js';
 import { useToasts } from '../state/toasts.js';
 
@@ -27,6 +28,8 @@ afterEach(() => useToasts.setState({ toasts: [] }));
 afterEach(() => useSession.setState({ collapsedGroups: [], openedGroups: [] }));
 // Nor a layout it left in Analyze unsaved, which the next one's links to Analyze would open.
 afterEach(() => useDraft.setState({ draft: null, owner: null }));
+// The name the Library lists by is kept for the visit, and a test file is one visit.
+afterEach(() => useLibraryName.setState({ name: '' }));
 
 /**
  * A query that finds nothing prints the page into its error. A wait retries its query after every

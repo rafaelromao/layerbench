@@ -15,6 +15,7 @@ import {
   messageOf,
   NameTakenError,
   nameTaken,
+  producibleSymbols,
   type RuleSet,
   toCanonicalJson,
   typedLayout,
@@ -30,7 +31,7 @@ import {
 } from '../auth/github-session.js';
 import { refreshCommunity, useCommunity } from '../community/community.js';
 import { featureList } from '../components/FeatureSwitches.js';
-import { formatValue, qualityBorder } from '../components/format.js';
+import { formatValue } from '../components/format.js';
 import { HeatLegend } from '../components/HeatLegend.js';
 import { HelpLink, HelpWord } from '../components/HelpLink.js';
 import { LanguageChips, type PageText } from '../components/LanguageChips.js';
@@ -45,6 +46,7 @@ import { HELP, type HelpTopic, rulerHelp } from '../guide/help.js';
 import { ProposedBadge } from '../proposals/ProposedBadge.js';
 import { forgetProposal, proposalOf } from '../proposals/proposals.js';
 import { useSettleProposals } from '../proposals/use-settle.js';
+import { useLibraryName } from '../state/library-name.js';
 import { useRememberSelection } from '../state/selection.js';
 import { useSession } from '../state/session.js';
 import { toast } from '../state/toasts.js';
@@ -118,8 +120,7 @@ function headlineBands(ruleSet: RuleSet | undefined, rulesRef: string): Headline
 }
 
 /**
- * One of a card's two numbers, with its band's badge and colour on its border, as Analyze's summary
- * shows it. A rule set that gives the metric no bands leaves it plain.
+ * One of a card's two numbers, with its rating, as Analyze's summary shows it. A rule set that gives the metric no bands leaves it plain.
  */
 function HeadlineStat({
   name,
@@ -136,9 +137,7 @@ function HeadlineStat({
 }) {
   const band = classifyBand(value, bands);
   return (
-    <div
-      className={`flex items-center gap-1 rounded-box border px-1.5 py-0.5 ${qualityBorder(band)}`}
-    >
+    <div className="flex items-center gap-1 rounded-box border border-base-300 px-1.5 py-0.5">
       <dt className="opacity-60">{name}</dt>
       {/* The band is part of the value, so it is read with it. */}
       <dd className="m-0 flex items-center gap-1">
@@ -160,12 +159,14 @@ function Ranking({
 }: {
   summary: LayoutSummary | undefined;
   bands: HeadlineBands;
-  /** Letters a language the layout is held to needs that it cannot type. */
+  /** Letters it cannot type, of the text or of a language it says it is for. */
   lacking?: Lacking;
 }) {
   if (!summary) {
     return <p className="text-xs opacity-50">scoring…</p>;
   }
+  // A text with words left out flatters both numbers: they are shown, and not rated.
+  const rated = lacking?.language !== null;
   const missing =
     summary.missing.slice(0, MISSING_SHOWN).join(' ') +
     (summary.missing.length > MISSING_SHOWN ? ' …' : '');
@@ -176,25 +177,26 @@ function Ranking({
           name="Effort"
           value={summary.effort}
           unit="effort"
-          bands={bands.effort}
+          bands={rated ? bands.effort : null}
           ruler={bands.ruler}
         />
         <HeadlineStat
           name="SFB"
           value={summary.sfb}
           unit="percent"
-          bands={bands.sfb}
+          bands={rated ? bands.sfb : null}
           ruler={bands.ruler}
         />
       </dl>
-      {lacking?.fromText ? (
-        <p className="lb-skips text-xs text-warning" title={`Letters ${lacking.language} needs`}>
-          Cannot type {lacking.letters.join(' ')}: skips {summary.skipped.toFixed(2)}% of the text.
+      {!rated ? (
+        <p className="lb-skips text-xs lb-warn">
+          Cannot type {lacking.letters.join(' ')}: not rated, and skips {summary.skipped.toFixed(2)}
+          % of the text.
         </p>
       ) : (
         <>
           {lacking && (
-            <p className="lb-lacks text-xs text-warning">
+            <p className="lb-lacks text-xs lb-warn">
               Cannot type {lacking.letters.join(' ')}, which {lacking.language} needs.
             </p>
           )}
@@ -675,21 +677,23 @@ export function LibraryView() {
   const hiddenLanguages = useSession((s) => s.hiddenLanguages);
   const languages = useMemo(() => languageChoices(pool), [pool]);
   const noLanguage = noLanguageTicked(hiddenLanguages);
+  const name = useLibraryName((s) => s.name);
   const shownListed = useMemo(
     () =>
       shownOf(pool, {
         boards: hiddenBoards,
         categories: hiddenCategories,
         languages: hiddenLanguages,
+        name,
       }),
-    [pool, hiddenBoards, hiddenCategories, hiddenLanguages],
+    [pool, hiddenBoards, hiddenCategories, hiddenLanguages, name],
   );
   /** Why fewer layouts are listed than there are, for the line under the sort. */
   const leftOut = leftOutOf(
     listed,
     pool,
     { bundled: hideBundled, custom: hideCustom, community: hideCommunity },
-    { boards: hiddenBoards, categories: hiddenCategories, languages: hiddenLanguages },
+    { boards: hiddenBoards, categories: hiddenCategories, languages: hiddenLanguages, name },
   );
 
   const summaryEntries = useMemo(() => summaryEntriesOf(shownListed), [shownListed]);
@@ -720,7 +724,14 @@ export function LibraryView() {
   );
 
   // What each layout cannot write of the text's language, or of one it says it is for.
-  const lacking = useMemo(() => lackingOf(ranked, corpusLanguage), [corpusLanguage, ranked]);
+  const typable = useMemo(
+    () => new Map([...ranked].map(([key, compiled]) => [key, producibleSymbols(compiled)])),
+    [ranked],
+  );
+  const lacking = useMemo(
+    () => lackingOf(ranked, typable, corpusLanguage, (key) => summaries.get(key)?.missing ?? []),
+    [corpusLanguage, ranked, typable, summaries],
+  );
   // Every layout failing at once means the corpus or rule set is at fault, not the layouts.
   const unscored =
     summaries.size > 0 && [...summaries.values()].every((s) => s.effort === null && s.sfb === null);

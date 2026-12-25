@@ -489,9 +489,9 @@ describe('Analyze', () => {
 
     const strip = screen.getByRole('list', { name: 'Summary metrics' });
     expect(strip).toBeInTheDocument();
-    // Effort leads the strip with its band, Qwerty's being the worst.
+    // Effort leads the strip with its rating, Qwerty's being the worst.
     const effort = within(strip).getByText('Effort').closest('li');
-    expect(effort?.querySelector('.lb-band')).toHaveTextContent('max');
+    expect(effort?.querySelector('.lb-band')).toHaveTextContent('Poor');
     // Qwerty never leaves its base layer.
     expect(screen.getByText('Layer taps per 100 symbols')).toBeInTheDocument();
   });

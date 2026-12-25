@@ -18,12 +18,18 @@ export interface Drafts {
   shaOf(ref: string): string | null;
   /** For a draft of a variant, the layout it is a variant of; null for any other. */
   baseOf(ref: string): string | null;
+  /**
+   * For a draft of a layout that is none of these, as one from someone's link, the link it was
+   * opened by; null for any other, and where that is not known.
+   */
+  fromOf(ref: string): string | null;
   remember(
     ref: string,
     storedId: string | null,
     source?: LayoutSource | null,
     sha?: string | null,
     base?: string | null,
+    from?: string | null,
   ): void;
   /** No longer a draft: what it holds was saved, so opening it again is opening what is stored. */
   forget(ref: string): void;
@@ -36,6 +42,7 @@ interface Origin {
   source: LayoutSource | null;
   sha?: string;
   base?: string;
+  from?: string;
 }
 
 type Kept = string | null | Origin;
@@ -73,11 +80,18 @@ export function webDrafts(store: Store | null, keep = KEEP): Drafts {
     sourceOf: (ref) => (ref in byRef ? kept(ref).source : null),
     shaOf: (ref) => (ref in byRef ? (kept(ref).sha ?? null) : null),
     baseOf: (ref) => (ref in byRef ? (kept(ref).base ?? null) : null),
-    remember(ref, storedId, source = null, sha = null, base = null) {
+    fromOf: (ref) => (ref in byRef ? (kept(ref).from ?? null) : null),
+    remember(ref, storedId, source = null, sha = null, base = null, from = null) {
       const { [ref]: _old, ...rest } = byRef;
       const value: Kept =
-        source || sha || base
-          ? { storedId, source, ...(sha && { sha }), ...(base && { base }) }
+        source || sha || base || from
+          ? {
+              storedId,
+              source,
+              ...(sha && { sha }),
+              ...(base && { base }),
+              ...(from && { from }),
+            }
           : storedId;
       byRef = Object.fromEntries(Object.entries({ ...rest, [ref]: value }).slice(-keep));
       save();

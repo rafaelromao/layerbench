@@ -1,13 +1,7 @@
 import type { LayerColor } from '@layerbench/core';
-import {
-  type KeyboardEvent,
-  type PointerEvent,
-  useEffect,
-  useRef,
-  useState,
-  type WheelEvent,
-} from 'react';
+import { type PointerEvent, useEffect, useRef, useState, type WheelEvent } from 'react';
 import { layerColourOf } from './layer-colour.js';
+import { STEP_NAME, StepNav } from './StepNav.js';
 import { useSwipe } from './use-swipe.js';
 
 export interface NavLayer {
@@ -77,7 +71,6 @@ export function LayerNav({
     if (renaming !== null && renaming !== layer?.id) setRenaming(null);
   }, [renaming, layer?.id]);
   if (!layer) return null;
-  const many = layers.length > 1;
   const colour = layerColourOf(layer.idx, layer.color);
 
   const step = (delta: number) => {
@@ -97,114 +90,75 @@ export function LayerNav({
     requestAnimationFrame(() => name.current?.focus());
   };
 
-  const arrow = (delta: number, text: string, what: string) => {
-    const edge = at + delta < 0 || at + delta >= layers.length;
-    return (
-      // Not `disabled`: a button that is focused when it dies takes the keyboard with it.
-      <button
-        type="button"
-        aria-label={what}
-        aria-disabled={edge}
-        className={`btn btn-ghost btn-xs ${edge ? 'opacity-30' : ''}`}
-        onClick={() => step(delta)}
-      >
-        {text}
-      </button>
-    );
-  };
-
   const nameStyle = colour ? { color: colour } : undefined;
-  // The name is centred in the slot and shortens rather than covering the arrows.
-  const nameClass = 'min-w-0 max-w-full truncate text-sm font-medium';
 
   return (
-    <fieldset
-      aria-label={label}
-      className={`flex min-w-0 items-center gap-1 ${className}`}
-      onKeyDown={(e: KeyboardEvent<HTMLFieldSetElement>) => {
-        // A field being typed in keeps its arrow keys.
-        if (!many || e.target instanceof HTMLInputElement) return;
-        if (e.key === 'ArrowRight') {
-          e.preventDefault();
-          step(1);
-        } else if (e.key === 'ArrowLeft') {
-          e.preventDefault();
-          step(-1);
-        }
-      }}
+    <StepNav
+      label={label}
+      what="layer"
+      at={at}
+      count={layers.length}
+      onStep={step}
+      slotTestId="layer-name-slot"
+      className={className}
     >
-      {many && arrow(-1, '‹', 'Previous layer')}
-      {/* The counter sits under the name, so a long name and the arrows keep one line. The slot has
-          one width whatever the name, so the arrows stay where they are and a second click lands on
-          the same spot; a page cannot move the pointer to follow them. */}
-      <div
-        data-testid="layer-name-slot"
-        className="flex w-40 min-w-0 max-w-full flex-col items-center leading-tight"
-      >
-        {renaming === layer.id ? (
-          <input
-            ref={field}
-            aria-label={`Rename ${layer.name}`}
-            className="input input-xs w-full max-w-28"
-            defaultValue={layer.name}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                finish(e.currentTarget.value);
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                finish(null);
-              }
-            }}
-            onBlur={(e) => finish(e.currentTarget.value)}
-          />
-        ) : onRename ? (
-          <button
-            ref={name}
-            type="button"
-            className={`${nameClass} cursor-text rounded px-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--lb-ring)]`}
-            style={nameStyle}
-            // The name may be cut short: the tooltip has it whole.
-            title={`${layer.name}: double-click or press F2 to rename`}
-            // Enter and Space reach here with no pointer (detail 0): they are the keyboard's way in.
-            onClick={(e) => e.detail === 0 && setRenaming(layer.id)}
-            onDoubleClick={() => setRenaming(layer.id)}
-            onPointerDown={(e: PointerEvent<HTMLButtonElement>) => {
-              pointer.current = e.pointerType;
-              if (e.pointerType !== 'touch') return;
-              cancelPress();
-              press.current = setTimeout(() => setRenaming(layer.id), LONG_PRESS_MS);
-            }}
-            onPointerUp={cancelPress}
-            onPointerLeave={cancelPress}
-            onPointerCancel={cancelPress}
-            // A finger held on the name would otherwise also open the browser's menu for it.
-            onContextMenu={(e) => {
-              if (pointer.current === 'touch') e.preventDefault();
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'F2') {
-                e.preventDefault();
-                setRenaming(layer.id);
-              }
-            }}
-          >
-            {layer.name}
-          </button>
-        ) : (
-          <span className={nameClass} style={nameStyle} title={layer.name}>
-            {layer.name}
-          </span>
-        )}
-        {many && (
-          <span className="text-xs tabular-nums opacity-60" aria-live="polite">
-            {at + 1} / {layers.length}
-          </span>
-        )}
-      </div>
-      {many && arrow(1, '›', 'Next layer')}
-    </fieldset>
+      {renaming === layer.id ? (
+        <input
+          ref={field}
+          aria-label={`Rename ${layer.name}`}
+          className="input input-xs w-full max-w-28"
+          defaultValue={layer.name}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              finish(e.currentTarget.value);
+            } else if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              finish(null);
+            }
+          }}
+          onBlur={(e) => finish(e.currentTarget.value)}
+        />
+      ) : onRename ? (
+        <button
+          ref={name}
+          type="button"
+          className={`${STEP_NAME} cursor-text rounded px-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--lb-ring)]`}
+          style={nameStyle}
+          // The name may be cut short: the tooltip has it whole.
+          title={`${layer.name}: double-click or press F2 to rename`}
+          // Enter and Space reach here with no pointer (detail 0): they are the keyboard's way in.
+          onClick={(e) => e.detail === 0 && setRenaming(layer.id)}
+          onDoubleClick={() => setRenaming(layer.id)}
+          onPointerDown={(e: PointerEvent<HTMLButtonElement>) => {
+            pointer.current = e.pointerType;
+            if (e.pointerType !== 'touch') return;
+            cancelPress();
+            press.current = setTimeout(() => setRenaming(layer.id), LONG_PRESS_MS);
+          }}
+          onPointerUp={cancelPress}
+          onPointerLeave={cancelPress}
+          onPointerCancel={cancelPress}
+          // A finger held on the name would otherwise also open the browser's menu for it.
+          onContextMenu={(e) => {
+            if (pointer.current === 'touch') e.preventDefault();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'F2') {
+              e.preventDefault();
+              setRenaming(layer.id);
+            }
+          }}
+        >
+          {layer.name}
+        </button>
+      ) : (
+        <span className={STEP_NAME} style={nameStyle} title={layer.name}>
+          {layer.name}
+        </span>
+      )}
+    </StepNav>
   );
 }
 

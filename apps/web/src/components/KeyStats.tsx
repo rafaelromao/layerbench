@@ -1,4 +1,4 @@
-import type { CompiledLayout, RuleItem } from '@layerbench/core';
+import { type CompiledLayout, type RuleItem, ratingOf } from '@layerbench/core';
 import { useState } from 'react';
 import { type KeyNumberRow, keyNumbers } from '../engine/key-numbers.js';
 import type { KeyStatsDTO, ReportDTO } from '../engine/protocol.js';
@@ -10,7 +10,7 @@ import {
   formatKeyShare,
   formatPart,
   formatValue,
-  qualityBorder,
+  RATING_NAMES,
   shortLabel,
 } from './format.js';
 import { HelpLink } from './HelpLink.js';
@@ -146,11 +146,16 @@ export function KeyStatsBody({
                 </span>
               </>
             );
-            const look = `lb-key-part border-l-4 ${qualityBorder(result.band)} ${
+            const rating = ratingOf(result.band);
+            const look = `lb-key-part border-l-4 ${rating ? `lb-rate-${rating}` : ''} ${
               part === 0 ? 'opacity-50' : ''
             }`;
             return (
-              <li key={result.id}>
+              <li
+                key={result.id}
+                // Its edge is the number's rating, not the part's: the word for it is here.
+                title={rating ? `${result.label}: ${RATING_NAMES[rating]}` : undefined}
+              >
                 {list && list.items.length > 0 ? (
                   <button
                     type="button"
