@@ -132,9 +132,9 @@ it is, and the last column the most places any layout moves.
 | No scissors or stretches | 0.98 | 5 |
 | Key depth doubled | 0.98 | 4 |
 | Thumb 3.3, as Oxeylyzer has it | 0.97 | 8 |
-| No key depth | 0.97 | 9 |
-| Fingers still at their last key after three presses | 0.97 | 14 |
 | Scissors and stretches counted twice | 0.97 | 8 |
+| No key depth | 0.96 | 9 |
+| Fingers still at their last key after three presses | 0.96 | 14 |
 | Pinky 3, twice as fast | 0.85 | 12 |
 | Finger weights nearer Colemak Mod-DH's (1, 1.1, 1.3, 1.6, the thumb as it is) | 0.81 | 14 |
 | Every finger alike | 0.60 | 17 |
