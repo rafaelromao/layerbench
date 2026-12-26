@@ -16,6 +16,14 @@ const tog = (layer: string): Binding => ({ kind: 'tog', layer });
 const tapHold = (tap: Binding, hold: Binding): Binding => ({ kind: 'hold_tap', tap, hold });
 const none: Binding = { kind: 'none' };
 const sticky: Binding = { kind: 'sk', mod: 'LSHIFT' };
+const shift: Binding = { kind: 'mod', mod: 'LSHIFT' };
+/** A key that does nothing without Shift. */
+const withShift = (morphed: Binding): Binding => ({
+  kind: 'mod_morph',
+  mods: ['LSHIFT'],
+  default: none,
+  morphed,
+});
 
 /** The base layer, and others over it in the order given, transparent but for what they are given. */
 function board(
@@ -62,8 +70,6 @@ function press(layout: Layout, text: string, caseMode: 'fold' | 'model' = 'fold'
 }
 
 const typed = (text: string, keys: string) => ({ keys, out: text, missing: {} });
-
-const shift: Binding = { kind: 'mod', mod: 'LSHIFT' };
 
 describe('a key held for a layer', () => {
   describe('is let go before', () => {
@@ -171,16 +177,10 @@ describe('a key held for a layer', () => {
 
     it('for a one-shot Shift', () => {
       // `{` is three presses away on `sym`, L1 toggling it with Shift, and three on `far`.
-      const morph: Binding = {
-        kind: 'mod_morph',
-        mods: ['LSHIFT'],
-        default: none,
-        morphed: tog('sym'),
-      };
       const layout = board(
         { R0: mo('nav'), LBP: sl('way') },
         {
-          nav: { RHI: kp('1'), L1: morph, R1: sticky, RHR: sticky },
+          nav: { RHI: kp('1'), L1: withShift(tog('sym')), R1: sticky, RHR: sticky },
           way: { LBR: sl('far') },
           far: { RHI: kp('{') },
           sym: { RHM: kp('{') },
@@ -190,20 +190,53 @@ describe('a key held for a layer', () => {
     });
   });
 
-  it('leaves Shift to a key within reach', () => {
-    // On `nav`, which R0 holds, R1 beside it and RHR tap a one-shot Shift, which L1 toggles `sym` by.
-    const morph: Binding = {
-      kind: 'mod_morph',
-      mods: ['LSHIFT'],
-      default: none,
-      morphed: tog('sym'),
-    };
+  it('is not let go for a Shift that a key within reach holds as well', () => {
+    // On `nav`, which R0 holds, R1 beside it and RHR hold Shift, and RHR taps a one-shot, for LBI.
     const layout = board(
       { R0: mo('nav') },
-      { nav: { RHI: kp('1'), L1: morph, R1: sticky, RHR: sticky }, sym: { RHM: kp('[', '{') } },
+      {
+        nav: { RHM: kp('4'), R1: shift, RHR: tapHold(sticky, shift), LBI: withShift(tog('sym')) },
+        sym: { LHI: kp('g'), LHM: tog('sym'), LBM: sl('sym') },
+      },
+    );
+    expect(press(layout, '4g')).toEqual(typed('4g', 'R0↓ RHM RHR↓ LBI RHR↑ LHI R0↑'));
+  });
+
+  it('is not let go for a way that can be pressed as it comes', () => {
+    // On `nav`, which R0 holds, LBM and R1 beside it hold Shift, for RBR to toggle `sym`.
+    const layout = board(
+      { R0: mo('nav'), RBM: sl('sym') },
+      {
+        nav: { LHI: kp('3'), LBM: shift, R1: shift, RBR: withShift(tog('sym')) },
+        sym: { RBI: kp('&') },
+      },
+    );
+    expect(press(layout, '3&')).toEqual(typed('3&', 'R0↓ LHI LBM↓ RBR LBM↑ RBI R0↑'));
+  });
+
+  it('leaves Shift to a key within reach', () => {
+    // On `nav`, which R0 holds, R1 beside it and RHR tap a one-shot Shift, which L1 toggles `sym` by.
+    const layout = board(
+      { R0: mo('nav') },
+      {
+        nav: { RHI: kp('1'), L1: withShift(tog('sym')), R1: sticky, RHR: sticky },
+        sym: { RHM: kp('[', '{') },
+      },
     );
     for (const caseMode of ['fold', 'model'] as const)
       expect(press(layout, '1{', caseMode)).toEqual(typed('1{', 'R0↓ RHI RHR L1 RHM R0↑'));
+  });
+
+  it('leaves Shift for a tapped layer to a key within reach', () => {
+    // On `nav`, which R0 holds, R1 beside it taps a one-shot Shift and LBM holds one.
+    const layout = board(
+      { L1: tapHold(sticky, mo('sym')), R0: mo('nav'), R1: sticky },
+      {
+        nav: { RHM: kp('5'), RBR: sl('sym'), LBM: tapHold(sl('sym'), shift), L1: none },
+        sym: { RBR: kp('7', '&') },
+      },
+    );
+    expect(press(layout, '5&', 'model')).toEqual(typed('5&', 'R0↓ RHM LBM↓ RBR RBR LBM↑ R0↑'));
   });
 
   describe('is typed with as it comes over a way that cannot be, of as many presses', () => {
@@ -317,14 +350,8 @@ describe('a key held for a layer', () => {
 
     it('passes over one that leaves a Shift for the character', () => {
       // RHM toggles `nav` with Shift, which R0 taps and `-` would take.
-      const morph: Binding = {
-        kind: 'mod_morph',
-        mods: ['LSHIFT'],
-        default: none,
-        morphed: tog('nav'),
-      };
       const layout = board(
-        { LHM: mo('nav'), RHM: morph, R0: sticky, RBR: to('nav') },
+        { LHM: mo('nav'), RHM: withShift(tog('nav')), R0: sticky, RBR: to('nav') },
         { nav: { LBI: kp('('), LHM: kp('-', '+') } },
       );
       expect(press(layout, '(-')).toEqual(typed('(-', 'LHM↓ LBI LHM↑ RBR LHM'));
@@ -368,6 +395,26 @@ describe('a key held for a layer', () => {
       layout.keys.space = 'LHP';
       expect(press(layout, 'y')).toEqual(typed('y', 'L1↓ R1↓ RHI L1↑ R1↑'));
       expect(press(layout, '1y')).toEqual(typed('1y', 'L1↓ RHM R1↓ RHI L1↑ R1↑'));
+    });
+
+    it.each([
+      ['num', '1@', 'L1↓ R1↓ RHI R1↑ R0↓ RHM R0↑ L1↑'],
+      ['sym', '1#', 'L1↓ R1↓ RHI L1↑ L0↓ LHM L0↑ R1↑'],
+    ])('lets go of the other alone for a Shift on %s, beside it', (_, text, keys) => {
+      // L0 and R0 hold Shift on either, beside L1 and R1, which hold them.
+      const shifts = { L0: shift, R0: shift };
+      const layout = {
+        ...board(
+          { L1: mo('num'), R1: mo('sym') },
+          {
+            num: { ...shifts, RHM: kp('2', '@') },
+            sym: { ...shifts, LHM: kp('3', '#') },
+            both: { RHI: kp('1') },
+          },
+        ),
+        conditionalLayers: [{ if: ['num', 'sym'], then: 'both' }],
+      };
+      expect(press(layout, text, 'model')).toEqual(typed(text, keys));
     });
 
     it('types nothing there where only one thumb holds both', () => {
@@ -435,16 +482,17 @@ describe('a key held for a layer', () => {
     it('by a way out the character can be typed from as it comes, too', () => {
       // On `num`, L1 holds `nav`, where LHI toggles `num`, and LTR toggles it with the Shift of LTP.
       // `[` is on `sym`, which L1 taps on the base layer, and a longer way off on `upper`.
-      const morph: Binding = {
-        kind: 'mod_morph',
-        mods: ['LSHIFT'],
-        default: none,
-        morphed: tog('num'),
-      };
       const layout = board(
         { RBR: tog('num'), L1: sl('sym'), LBM: sl('way') },
         {
-          num: { RHI: kp('1'), RBR: none, L1: mo('nav'), LTP: sticky, LTR: morph, LBM: none },
+          num: {
+            RHI: kp('1'),
+            RBR: none,
+            L1: mo('nav'),
+            LTP: sticky,
+            LTR: withShift(tog('num')),
+            LBM: none,
+          },
           nav: { LHI: tog('num') },
           sym: { RHM: kp('[') },
           way: { LBR: sl('upper') },
@@ -473,11 +521,50 @@ describe('a key held for a layer', () => {
       );
     });
 
+    it('by the same one whatever other way out comes last', () => {
+      // As above, and LBI, one key, switches to `upper`, which nothing leaves.
+      const layout = board(
+        { ...base, R0: mo('nav') },
+        {
+          num: { ...num, LTP: sl('one'), LBI: to('upper') },
+          one: { LTR: sl('two') },
+          two: { LTM: tog('num') },
+          nav: { L1: tog('num'), RHI: none },
+          upper: { RBR: none, LBI: none, L1: none, R0: none },
+        },
+      );
+      expect(press(layout, '1a1')).toEqual(typed('1a1', 'RBR RHI R0↓ L1 R0↑ RHI RBR RHI'));
+    });
+
     it('by a second way out where a thumb holds its layer beside the first', () => {
       const nav = { L0: tog('num'), LHI: tog('num'), RHI: none };
       expect(press(board(base, { num, nav }), '1a')).toEqual(
         typed('1a', 'RBR RHI L1↓ LHI L1↑ RHI'),
       );
+    });
+
+    it('by one key, not by a longer way with one that also holds Shift', () => {
+      // On `num`, RHR and RBR tap `nav`, RHR holding Shift, and L1 switches to it.
+      const layout: Layout = {
+        ...board(
+          { RBM: kp('e'), L1: mo('nav') },
+          {
+            nav: { R0: tog('num') },
+            sym: {},
+            num: {
+              RHM: kp('1'),
+              RHR: tapHold(sl('nav'), shift),
+              RBR: sl('nav'),
+              RBM: none,
+              L1: to('nav'),
+              R0: withShift(tog('sym')),
+            },
+            both: { R0: to('base') },
+          },
+        ),
+        conditionalLayers: [{ if: ['nav', 'sym'], then: 'both' }],
+      };
+      expect(press(layout, '1e', 'model')).toEqual(typed('1e', 'L1↓ R0 RHM L1↑ L1 RBM'));
     });
 
     it('not at all where there is none, and it stays on', () => {
