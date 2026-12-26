@@ -185,6 +185,23 @@ describe('a key held for a layer', () => {
       );
     });
 
+    it.each([
+      ['LHI', 'LHM'],
+      ['L1', 'L0'],
+    ])('a combo that %s, held, is one key of', (held, other) => {
+      const layout = board({ [held]: mo('nav') }, { nav: { RHI: kp('1'), RHM: kp('(') } });
+      layout.keys.space = 'LHP';
+      layout.combos = [{ id: 'c', keys: [held, other], binding: kp('(') }];
+      expect(press(layout, '1(1')).toEqual(typed('1(1', `${held}↓ RHI RHM RHI ${held}↑`));
+    });
+
+    it('a combo on a layer that a key of it holds', () => {
+      // LHM toggles `nav` as well, for the combo of LTI and the R0 that holds it.
+      const layout = board({ R0: mo('nav'), LHM: tog('nav') }, { nav: { LBI: kp('&') } });
+      layout.combos = [{ id: 'c', keys: ['LTI', 'R0'], binding: kp('&'), layers: ['nav'] }];
+      expect(press(layout, '&&')).toEqual(typed('&&', 'R0↓ LBI LBI R0↑'));
+    });
+
     it('one that would let go of the key it held itself', () => {
       const layout = board(
         { R1: mo('nav') },
@@ -214,6 +231,15 @@ describe('a key held for a layer', () => {
       );
       const keys = `${first}↓ ${second}↓ ${first}↑ ${last} ${second}↑`;
       expect(press(layout, 'x')).toEqual(typed('x', keys));
+    });
+
+    it('for a character its layer covers', () => {
+      // R1 holds `sym`, over `nav`, which RHI holds there.
+      const layout = board(
+        { LHI: tapHold(kp('a'), mo('nav')), R1: mo('sym') },
+        { nav: { LHI: kp('-') }, sym: { RHI: mo('nav'), LHI: kp('(') } },
+      );
+      expect(press(layout, '-')).toEqual(typed('-', 'R1↓ RHI↓ R1↑ LHI RHI↑'));
     });
 
     it('for a character of the layer the other holds', () => {
@@ -247,6 +273,12 @@ describe('a key held for a layer', () => {
       const layout = board({ LHM: mo('nav'), RBR: way }, { nav });
       expect(press(layout, '-')).toEqual(typed('-', 'RBR LHM'));
       expect(press(layout, '(-')).toEqual(typed('(-', 'LHM↓ LBI LHM↑ RBR LHM'));
+    });
+
+    it('leaves it to another where a combo that types on the layer has it for a key', () => {
+      const layout = board({ L1: mo('nav'), RBR: to('nav') }, { nav });
+      layout.combos = [{ id: 'c', keys: ['LTI', 'L1'], binding: kp('x'), layers: ['nav'] }];
+      expect(press(layout, '(x')).toEqual(typed('(x', 'L1↓ LBI L1↑ RBR combo:c'));
     });
 
     it('passes over one that leaves a Shift for the character', () => {

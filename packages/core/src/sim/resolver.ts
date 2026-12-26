@@ -1087,9 +1087,8 @@ export class Simulator {
 
   /**
    * Whether a layer just brought on serves the next press, letting go of what is in its way: the
-   * layer keys that keep its key out of reach, then all of them, as one may hold a layer over it. A
-   * layer that goes off with them does not. Only once a way is tried again (`byRoutes`); otherwise it
-   * is let be.
+   * layer keys that keep its key out of reach, then those that hold a layer over it. A layer that
+   * goes off with them does not. Only once a way is tried again (`byRoutes`); otherwise it is let be.
    */
   private leadsTo(next: NextPress, on: number, events: KeyEvent[]): boolean {
     if (!this.reachOnly) return true;
@@ -1101,7 +1100,10 @@ export class Simulator {
       !this.outOfReach(next.pos, this.plannerHolds) &&
       (elsewhere || m.resolve(next.pos).layer === on);
     if (!serves()) events.push(...this.releaseHolds(this.inTheWayOf(next.pos)));
-    if (!serves()) events.push(...this.releaseHolds());
+    for (let over = this.holdingLayerOf(next.pos); !serves() && over.length > 0; ) {
+      events.push(...this.releaseHolds(over));
+      over = this.holdingLayerOf(next.pos);
+    }
     if (!serves()) return false;
     if (this.routesToSkip === 0) return true;
     this.routesToSkip--;
@@ -1250,6 +1252,14 @@ export class Simulator {
       this.plannerHolds.delete(pos);
     }
     return out;
+  }
+
+  /** The layer keys that hold the layer a key is pressed on now: none for a combo, on no one layer. */
+  private holdingLayerOf(pos: number): number[] {
+    if (pos >= this.compiled.keys.length) return [];
+    const { layer } = this.machine.resolve(pos);
+    const { held } = this.machine.state;
+    return [...this.plannerHolds].filter((key) => held.get(key)?.layer === layer);
   }
 
   /** The layer keys held that keep a key out of reach. */
@@ -1761,9 +1771,9 @@ export class Simulator {
    * the least effort (`wordCostWith`); then the candidates' own order. Those measures are fixed —
    * the default effort grid, not the rule set's — so what is typed never depends on the rules it
    * is scored by. A way that asks for Shift, where more than one key gives it, is a way for each of
-   * them, in `holdMod`'s order: Shift is part of the word, held or one-shot. Of two ways of as many
-   * presses, one that cannot be pressed as it comes, a key of it being out of reach, comes after one
-   * that can (`inReach`).
+   * them, in `holdMod`'s order: Shift is part of the word, held or one-shot. One that cannot be
+   * pressed as it comes, a key of it being out of reach (`inReach`), takes the place only of a way of
+   * single keys, and only by fewer presses.
    *
    * Where a chord is among the ways, each key of it is a press, so a key of its own beats a combo
    * that is redundant. Such a way takes the place of what a chord would have typed only if it leaves
@@ -1808,7 +1818,7 @@ export class Simulator {
       /** A typing combo types it whole: the way it came first before the keys counted. */
       viaCombo: boolean;
       /** Whether it could not be pressed as it came, a key of it being out of reach. */
-      far: boolean;
+      rerouted: boolean;
       /** The layer keys it leaves held. */
       held: number;
       /** Worked out only when another way ties with it in presses and held keys. */
@@ -1819,7 +1829,6 @@ export class Simulator {
     const beats = (a: Way, b: Way, keys: boolean): boolean => {
       const [x, y] = keys ? [a.presses, b.presses] : [a.eventPresses, b.eventPresses];
       if (x !== y) return x < y;
-      if (a.far !== b.far) return b.far;
       if (a.held !== b.held) return a.held < b.held;
       a.cost ??= this.wordCostWith(a.events);
       b.cost ??= this.wordCostWith(b.events);
@@ -1849,7 +1858,7 @@ export class Simulator {
             eventPresses,
             chord: events.some((e) => e.kind === 'chord'),
             viaCombo: pressesCombo(p),
-            far: this.rerouted,
+            rerouted: this.rerouted,
             held: this.plannerHolds.size,
             cost: null,
             state: m.state.snapshot(),
@@ -1862,28 +1871,32 @@ export class Simulator {
     }
     this.shiftPicks.length = 0;
     if (ways.length === 0) return null;
-    // The way before the keys of a chord counted: a typing combo first, else the fewest presses.
-    const combos = ways.filter((w) => w.viaCombo);
-    const pool = combos.length > 0 ? combos : ways;
-    let taken = pool[0];
-    for (const w of pool) if (beats(w, taken, false)) taken = w;
-    if (ways.some((w) => w.chord)) {
+    const choose = (from: Way[]): Way => {
+      // The way before the keys of a chord counted: a typing combo first, else the fewest presses.
+      const combos = from.filter((w) => w.viaCombo);
+      const pool = combos.length > 0 ? combos : from;
+      let taken = pool[0];
+      for (const w of pool) if (beats(w, taken, false)) taken = w;
+      if (!from.some((w) => w.chord)) return taken;
       const before = taken;
       const same = (a: typeof start, b: typeof start) =>
         a.persistentMask === b.persistentMask && a.locks === b.locks;
       const safe = (w: Way) =>
-        w === before ||
-        (!w.far &&
-          (same(w.state, start) || same(w.state, before.state)) &&
-          w.holds.every((pos) => before.holds.includes(pos)));
-      taken = before;
-      for (const w of ways) {
-        if (w === taken || !safe(w)) continue;
-        if ((taken.far && !w.far) || (taken.far === w.far && beats(w, taken, true))) taken = w;
-      }
+        (same(w.state, start) || same(w.state, before.state)) &&
+        w.holds.every((pos) => before.holds.includes(pos));
+      for (const w of from) if (w !== taken && safe(w) && beats(w, taken, true)) taken = w;
+      return taken;
+    };
+    // Of the ways that can be pressed as they come, where there are any. One that cannot takes the
+    // place of a way of single keys, and only by fewer presses.
+    const asTheyCome = ways.filter((w) => !w.rerouted);
+    let taken = choose(asTheyCome.length > 0 ? asTheyCome : ways);
+    if (asTheyCome.length > 0 && asTheyCome.length < ways.length && !taken.chord) {
+      const other = choose(ways.filter((w) => w.rerouted));
+      if (other.presses < taken.presses) taken = other;
     }
     restore(taken.state, taken.holds);
-    this.rerouted = taken.far;
+    this.rerouted = taken.rerouted;
     return taken.events;
   }
 
