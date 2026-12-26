@@ -93,6 +93,15 @@ const LEAVE_DEPTH = 3;
 
 const NO_KEYS: ReadonlySet<number> = new Set();
 
+/** How many routes to its layers a way is tried by, once its first presses a key out of reach. */
+const ROUTE_TRIES = 16;
+
+/** The key pressed once a layer is on, and the layer it is on: what the layer is brought on for. */
+interface NextPress {
+  pos: number;
+  layer: number;
+}
+
 /** A press that gives a modifier: a key tapped as a sticky one or held, or a combo tapped. */
 type ModPress = { type: 'tap' | 'hold'; pos: number } | { type: 'chord'; combo: number };
 
@@ -120,6 +129,8 @@ interface Leaving {
   events: KeyEvent[];
   /** Physical keys pressed, each key of a chord counted. */
   presses: number;
+  /** Whether a press of it could not be made as it came (`withinReach`). */
+  rerouted: boolean;
   cost: PressCost;
   state: Snapshot;
   holds: number[];
@@ -250,6 +261,17 @@ export class Simulator {
    * layer already on, never by way of another layer.
    */
   private directOnly = false;
+  /**
+   * Set while a way is tried again by the keys within reach (`byRoutes`): a layer key it holds then
+   * comes up as soon as it is in the way of the next press.
+   */
+  private reachOnly = false;
+  /** The key the way being tried pressed out of reach of a layer key held, if any (`withinReach`). */
+  private tooFar: number | null = null;
+  /** Whether the way taken last could not be pressed as it came, and was found another route. */
+  private rerouted = false;
+  /** How many routes to a layer that try passes over, those before it having failed. */
+  private routesToSkip = 0;
   private readonly repeatPolicy: 'repeat_key' | 'tap_twice';
   /**
    * The ways a doubled letter is typed that the layout declared, those on, in the order they are
@@ -475,13 +497,14 @@ export class Simulator {
     return ordered;
   }
 
-  private activate(target: number, events: KeyEvent[], depth: number): boolean {
+  /** Bring a layer on, for the `next` press, by the first way into it that works. */
+  private activate(target: number, events: KeyEvent[], depth: number, next: NextPress): boolean {
     if (depth > 2) return false;
     const m = this.machine;
     if (m.isLayerActive(target)) return true;
     const list = this.activators.get(target);
     // A layer that comes on only as others do together is not reached by one key.
-    if (!list) return !this.directOnly && this.activateWhen(target, events, depth);
+    if (!list) return !this.directOnly && this.activateWhen(target, events, depth, next);
     const top = m.highestActiveLayer();
     const own = list
       .filter((c) => c.from === undefined || c.from === top)
@@ -502,14 +525,17 @@ export class Simulator {
         const { tapped, before, kind } = pressed;
         if (before && kind && tapped) {
           this.offerStandIns(tapped, kind, this.peers.get(cand) ?? [], before, top);
+          this.tapWithinReach(tapped, events);
         }
-        // A held modifier acquired only for the activator need not affect the lowercase
-        // output. Producer modifiers were acquired separately and remain held.
-        for (const pos of modHolds) {
-          if (this.fold) events.push(...m.perform({ type: 'hold_release', pos }));
-          else this.plannerHolds.add(pos);
+        if (this.leadsTo(next, target, events)) {
+          // A held modifier acquired only for the activator need not affect the lowercase
+          // output. Producer modifiers were acquired separately and remain held.
+          for (const pos of modHolds) {
+            if (this.fold) events.push(...m.perform({ type: 'hold_release', pos }));
+            else this.plannerHolds.add(pos);
+          }
+          return true;
         }
-        return true;
       }
       m.state.restore(snap);
       m.recomputeMask();
@@ -518,7 +544,7 @@ export class Simulator {
       for (const p of holdsBefore) this.plannerHolds.add(p);
     }
     // The machine turns a conditional layer off however else it came on: its condition may still.
-    return !this.directOnly && this.activateWhen(target, events, depth);
+    return !this.directOnly && this.activateWhen(target, events, depth, next);
   }
 
   /**
@@ -541,8 +567,11 @@ export class Simulator {
     }
     // The key is on a layer that is on: a layer reached by way of another is not reached directly.
     if (!m.isLayerActive(cand.viaLayer)) {
-      if (this.directOnly || !this.activate(cand.viaLayer, events, depth + 1)) return null;
+      const next = { pos: cand.pos, layer: cand.viaLayer };
+      if (this.directOnly || !this.activate(cand.viaLayer, events, depth + 1, next)) return null;
     }
+    // When a way is tried again by the keys within reach (`byRoutes`), another key may do.
+    if (this.reachOnly && this.outOfReach(cand.pos, this.plannerHolds)) return null;
     if (cand.combo !== undefined) {
       // A combo's keys pressed together, on a layer it fires on, typing nothing.
       if (!m.comboAvailable(cand.combo)) return null;
@@ -630,7 +659,12 @@ export class Simulator {
    * Numbers. The condition is a set, not a sequence, so where that order cannot be pressed, the
    * others are tried, one layer at a time: an order is given up as soon as a layer in it fails.
    */
-  private activateWhen(target: number, events: KeyEvent[], depth: number): boolean {
+  private activateWhen(
+    target: number,
+    events: KeyEvent[],
+    depth: number,
+    next: NextPress,
+  ): boolean {
     // Two layers that each come on only with the other are never reached.
     if (this.conditionsOpen.has(target)) return false;
     this.conditionsOpen.add(target);
@@ -644,7 +678,7 @@ export class Simulator {
         // there naming more, or met on the way to another's, is tried in its own order only, so the
         // tries add up along a chain of them rather than multiply.
         const any = ifs.length <= MAX_CONDITION_LAYERS && this.conditionsOpen.size === 1;
-        if (this.activateEach(ifs, [], target, events, depth, any)) return true;
+        if (this.activateEach(ifs, [], target, events, depth, next, any)) return true;
       }
       return false;
     } finally {
@@ -663,6 +697,7 @@ export class Simulator {
     target: number,
     events: KeyEvent[],
     depth: number,
+    next: NextPress,
     any: boolean,
   ): boolean {
     const m = this.machine;
@@ -676,9 +711,9 @@ export class Simulator {
       // At the same depth: each layer is reached as it would be on its own, the condition taking
       // none of the route's steps.
       if (
-        this.activate(layers[i], events, depth) &&
+        this.activate(layers[i], events, depth, next) &&
         now.every((li) => m.isLayerActive(li)) &&
-        this.activateEach(rest, now, target, events, depth, any)
+        this.activateEach(rest, now, target, events, depth, next, any)
       )
         return true;
       m.state.restore(snap);
@@ -722,6 +757,22 @@ export class Simulator {
     m.state.restore(afterTap);
     m.recomputeMask();
     if (found.length) this.standIns.set(tapped, found);
+  }
+
+  /**
+   * Where a layer key held keeps the planner's key for a tap out of reach, the first that can stand in
+   * for it makes the tap: it leaves the board the same.
+   */
+  private tapWithinReach(tapped: KeyEvent, events: KeyEvent[]): void {
+    const [other, ...rest] = this.standIns.get(tapped) ?? [];
+    if (!other) return;
+    // One held for a modifier is chosen anew instead (`modAvoid`).
+    const { held } = this.machine.state;
+    const forLayers = [...this.plannerHolds].filter((key) => !held.get(key)?.mod);
+    if (!this.outOfReach(tapped.pos, new Set(forLayers))) return;
+    events[events.lastIndexOf(tapped)] = other;
+    this.standIns.delete(tapped);
+    if (rest.length > 0) this.standIns.set(other, rest);
   }
 
   /**
@@ -801,7 +852,11 @@ export class Simulator {
   ): boolean {
     const m = this.machine;
     const { keys, positions } = this.compiled;
-    const free = (pos: number) => !pressed.has(pos) && !this.modAvoid.has(pos);
+    // Nor one out of reach, when a way is tried again by the keys within it (`byRoutes`).
+    const free = (pos: number) =>
+      !pressed.has(pos) &&
+      !this.modAvoid.has(pos) &&
+      !(this.reachOnly && this.outOfReach(pos, this.plannerHolds));
     const busy = new Set<string>();
     for (const pos of [...pressed, ...this.modAvoid]) if (keys[pos].thumb) busy.add(keys[pos].hand);
     const holdable = (pos: number) => free(pos) && !(keys[pos].thumb && busy.has(keys[pos].hand));
@@ -914,7 +969,10 @@ export class Simulator {
       const before = others.length ? m.state.snapshot() : null;
       const evs = m.perform({ type: 'tap', pos: press.pos });
       events.push(...evs);
-      if (before && evs.length === 1) this.offerShiftStandIns(evs[0], [...others], before);
+      if (before && evs.length === 1) {
+        this.offerShiftStandIns(evs[0], [...others], before);
+        this.tapWithinReach(evs[0], events);
+      }
     } else {
       events.push(...m.perform({ type: 'hold_press', pos: press.pos }));
       holdsOut.push(press.pos);
@@ -966,7 +1024,8 @@ export class Simulator {
     const top = m.highestActiveLayer();
     for (let li = top + 1; li < this.compiled.layers.length; li++) {
       if ((mask & (1 << li)) === 0) continue;
-      if (this.activate(li, events, 0) && m.comboAvailable(comboIdx)) return true;
+      if (this.activate(li, events, 0, { pos: combo.pos, layer: li }) && m.comboAvailable(comboIdx))
+        return true;
     }
     return false;
   }
@@ -981,13 +1040,141 @@ export class Simulator {
    * is reached directly (`directOnly`); a Repeat behind a third layer is no way to type.
    */
   private tryProducer(p: Producer, token: string): KeyEvent[] | null {
-    const wasDirect = this.directOnly;
-    this.directOnly = this.repeatSet.has(p);
-    try {
-      return this.withMods(() => this.tryProducerOnce(p, token));
-    } finally {
-      this.directOnly = wasDirect;
+    return this.inReach(this.wayOf(p, token));
+  }
+
+  /** How a producer types the token from where the board is. */
+  private wayOf(p: Producer, token: string): () => KeyEvent[] | null {
+    return () => {
+      const wasDirect = this.directOnly;
+      this.directOnly = this.repeatSet.has(p);
+      try {
+        return this.withMods(() => this.tryProducerOnce(p, token));
+      } finally {
+        this.directOnly = wasDirect;
+      }
+    };
+  }
+
+  /**
+   * Try a way from where the board is with each key that may give a Shift it asks for, where `shifts`
+   * says that is a choice, handing `found` each that works while the board is as it leaves it. The
+   * ways are pressed as they come; only where none works so, and one pressed a key out of reach of a
+   * layer key held, by the keys within reach (`withinReach`).
+   */
+  private eachWay(
+    way: () => KeyEvent[] | null,
+    shifts: boolean,
+    found: (events: KeyEvent[]) => void,
+  ): void {
+    const start = this.machine.state.snapshot();
+    const holds = [...this.plannerHolds];
+    const each = (press: () => KeyEvent[] | null): boolean => {
+      let any = false;
+      this.shiftPicks.length = 0;
+      this.shiftsFound.length = 0;
+      for (let tries = 1; ; tries++) {
+        const events = press();
+        if (events) {
+          any = true;
+          found(events);
+        }
+        this.putBack(start, holds);
+        if (!shifts || tries === SHIFT_TRIES || !this.nextShiftPicks()) break;
+      }
+      this.shiftPicks.length = 0;
+      return any;
+    };
+    this.tooFar = null;
+    this.rerouted = false;
+    if (!each(way) && this.tooFar !== null) each(() => this.inReach(way));
+  }
+
+  /** Try a way as it comes, and where it presses a key out of reach, by the keys within it. */
+  private inReach(way: () => KeyEvent[] | null): KeyEvent[] | null {
+    this.tooFar = null;
+    this.rerouted = false;
+    const events = way();
+    if (events || this.tooFar === null) return events;
+    const other = this.withinReach(way, this.tooFar);
+    this.rerouted = other !== null;
+    return other;
+  }
+
+  /**
+   * Try a way by the keys within reach of the layer keys held, one of its own, `tooFar`, being out of
+   * it: a thumb that holds a layer presses nothing else. It is tried with what is held left down, and
+   * with what is in that key's way let go first, which is no press, and the fewer presses win. Null,
+   * with the board as it was, when neither types it: it counts as one nobody can press.
+   */
+  private withinReach(way: () => KeyEvent[] | null, tooFar: number): KeyEvent[] | null {
+    const start = this.machine.state.snapshot();
+    const holds = [...this.plannerHolds];
+    const inTheWay = this.inTheWayOf(tooFar);
+    let best: { events: KeyEvent[]; state: Snapshot; holds: number[] } | null = null;
+    for (const letGo of inTheWay.length > 0 ? [[], inTheWay] : [[]]) {
+      const events = this.byRoutes(way, letGo);
+      if (events && (!best || this.keysPressed(events) < this.keysPressed(best.events)))
+        best = {
+          events,
+          state: this.machine.state.snapshot(),
+          holds: [...this.plannerHolds],
+        };
+      this.putBack(start, holds);
     }
+    if (best) this.putBack(best.state, best.holds);
+    return best?.events ?? null;
+  }
+
+  /**
+   * Try a way by one route to its layers after another, these layer keys let go first, until one
+   * presses only keys within reach. A layer key it holds itself can be in its way too, and comes up
+   * as soon as it is (`leadsTo`).
+   */
+  private byRoutes(way: () => KeyEvent[] | null, letGo: readonly number[]): KeyEvent[] | null {
+    const start = this.machine.state.snapshot();
+    const holds = [...this.plannerHolds];
+    this.reachOnly = true;
+    try {
+      for (let route = 0; route < ROUTE_TRIES; route++) {
+        const before = this.releaseHolds(letGo);
+        this.routesToSkip = route;
+        const events = way();
+        if (events) return [...before, ...events];
+        this.putBack(start, holds);
+        // It came to fewer routes than it was to skip: none is left.
+        if (this.routesToSkip > 0) break;
+      }
+      return null;
+    } finally {
+      this.reachOnly = false;
+      this.routesToSkip = 0;
+    }
+  }
+
+  /**
+   * Whether a layer just brought on serves the next press, letting go of what is in its way: the
+   * layer keys that keep its key out of reach, then those that hold a layer over it. A layer that
+   * goes off with them does not. Only once a way is tried again (`byRoutes`); otherwise it is let be.
+   */
+  private leadsTo(next: NextPress, on: number, events: KeyEvent[]): boolean {
+    if (!this.reachOnly) return true;
+    const m = this.machine;
+    // A combo is on no key of a layer: whether it fires there is asked where it is pressed.
+    const elsewhere = next.layer !== on || next.pos >= this.compiled.keys.length;
+    const serves = () =>
+      m.isLayerActive(on) &&
+      !this.outOfReach(next.pos, this.plannerHolds) &&
+      (elsewhere || m.resolve(next.pos).layer === on);
+    if (!serves()) events.push(...this.releaseHolds(this.inTheWayOf(next.pos)));
+    for (let over = this.holdingLayerOf(next.pos); !serves() && over.length > 0; ) {
+      events.push(...this.releaseHolds(over));
+      over = this.holdingLayerOf(next.pos);
+    }
+    if (!serves()) return false;
+    if (this.routesToSkip === 0) return true;
+    this.routesToSkip--;
+    return false;
   }
 
   /** Try a way again with other modifiers until it works or none is left (`tryProducer`). */
@@ -1088,7 +1275,10 @@ export class Simulator {
       }
       let r = m.resolve(step.pos);
       if (!(r.layer === step.layer && r.binding === step.binding)) {
-        if (step.layer === null || !this.activate(step.layer, events, 0)) {
+        if (
+          step.layer === null ||
+          !this.activate(step.layer, events, 0, { pos: step.pos, layer: step.layer })
+        ) {
           ok = false;
           break;
         }
@@ -1109,7 +1299,7 @@ export class Simulator {
       // The corpus was already normalized. A different physical output is not a match.
       ok = emitted === token;
     }
-    if (!ok || this.modsClash(events)) {
+    if (!ok || this.modsClash(events) || this.pressesOutOfReach(events, holdsBefore)) {
       m.state.restore(snap);
       m.recomputeMask();
       this.plannerHolds.clear();
@@ -1121,12 +1311,27 @@ export class Simulator {
     return events;
   }
 
-  private releaseHolds(): KeyEvent[] {
+  /** Let go of the layer keys held, or of these alone. */
+  private releaseHolds(keys: Iterable<number> = [...this.plannerHolds]): KeyEvent[] {
     const out: KeyEvent[] = [];
-    for (const pos of this.plannerHolds)
+    for (const pos of keys) {
       out.push(...this.machine.perform({ type: 'hold_release', pos }));
-    this.plannerHolds.clear();
+      this.plannerHolds.delete(pos);
+    }
     return out;
+  }
+
+  /** The layer keys that hold the layer a key is pressed on now: none for a combo, on no one layer. */
+  private holdingLayerOf(pos: number): number[] {
+    if (pos >= this.compiled.keys.length) return [];
+    const { layer } = this.machine.resolve(pos);
+    const { held } = this.machine.state;
+    return [...this.plannerHolds].filter((key) => held.get(key)?.layer === layer);
+  }
+
+  /** The layer keys held that keep a key out of reach. */
+  private inTheWayOf(pos: number): number[] {
+    return [...this.plannerHolds].filter((held) => this.outOfReach(pos, new Set([held])));
   }
 
   // ------------------------------------------------------------ accumulation
@@ -1444,13 +1649,20 @@ export class Simulator {
     const seen = new Set([on]);
     let boards = [start];
     for (let left = 0; left < LEAVE_DEPTH && boards.length > 0; left++) {
-      let best: Leaving | null = null;
+      // The best that can be pressed as it comes, and the best that cannot: one weighed against the
+      // other only once each is known, as `cheapest` does.
+      let asItComes: Leaving | null = null;
+      let rerouted: Leaving | null = null;
       const next = new Map<number, Leaving>();
       for (const from of boards) {
         for (const board of this.waysOut.flatMap((key) => this.leaveBy(key, from))) {
           const typed = this.typedAfter(token, board);
+          if (typed?.rerouted) {
+            if (!rerouted || this.leavesBetter(typed, rerouted, on)) rerouted = typed;
+            continue;
+          }
           if (typed) {
-            if (!best || this.leavesBetter(typed, best, on)) best = typed;
+            if (!asItComes || this.leavesBetter(typed, asItComes, on)) asItComes = typed;
             continue;
           }
           const mask = board.state.persistentMask;
@@ -1459,7 +1671,8 @@ export class Simulator {
             next.set(mask, board);
         }
       }
-      if (best) return best;
+      if (rerouted && (!asItComes || this.leavesBetter(rerouted, asItComes, on))) return rerouted;
+      if (asItComes) return asItComes;
       for (const mask of next.keys()) seen.add(mask);
       boards = [...next.values()];
     }
@@ -1478,35 +1691,37 @@ export class Simulator {
         (this.fold && this.shiftActivation && key.viaLayer !== 0));
     const boards: Leaving[] = [];
     for (const letGo of from.holds.length > 0 ? [false, true] : [false]) {
-      this.shiftPicks.length = 0;
-      this.shiftsFound.length = 0;
-      for (let tries = 1; ; tries++) {
-        const events = this.withMods(() => {
-          this.putBack(from.state, from.holds);
-          const before = letGo ? [...from.events, ...this.releaseHolds()] : from.events;
-          const pressed = this.turnOff(key);
-          return pressed && [...before, ...pressed];
-        });
-        if (events) boards.push(this.leavingBy(events));
-        if (!shifts || tries === SHIFT_TRIES || !this.nextShiftPicks()) break;
-      }
+      this.putBack(from.state, from.holds);
+      const before = letGo ? [...from.events, ...this.releaseHolds()] : from.events;
+      const way = () => this.withMods(() => this.turnOff(key));
+      this.eachWay(way, shifts, (pressed) => {
+        const events = [...before, ...pressed];
+        boards.push(this.leavingBy(events, from.rerouted || this.rerouted));
+      });
       if (boards.length > 0) break;
     }
-    this.shiftPicks.length = 0;
     return boards;
   }
 
-  /** Press a key or a combo where the board is: its presses, or null when no layer left on goes off. */
+  /**
+   * Press a key or a combo where the board is: its presses, or null, with the board as it was, when no
+   * layer left on goes off.
+   */
   private turnOff(key: ActivatorCandidate): KeyEvent[] | null {
     const m = this.machine;
     if (key.from !== undefined && key.from !== m.highestActiveLayer()) return null;
-    const on = m.state.persistentMask;
+    const start = m.state.snapshot();
+    const holds = [...this.plannerHolds];
     const events: KeyEvent[] = [];
     const modHolds: number[] = [];
-    if (!this.pressLayerKey(key, events, modHolds, 0)) return null;
-    for (const pos of modHolds) events.push(...m.perform({ type: 'hold_release', pos }));
-    if ((on & ~m.state.persistentMask) === 0 || this.modsClash(events)) return null;
-    return events;
+    if (this.pressLayerKey(key, events, modHolds, 0)) {
+      for (const pos of modHolds) events.push(...m.perform({ type: 'hold_release', pos }));
+      const off = start.persistentMask & ~m.state.persistentMask;
+      if (off !== 0 && !this.modsClash(events) && !this.pressesOutOfReach(events, holds))
+        return events;
+    }
+    this.putBack(start, holds);
+    return null;
   }
 
   /** Type the token from the board that leaving a layer left, its presses part of the word it is in. */
@@ -1517,14 +1732,15 @@ export class Simulator {
     for (const e of events) if (e.kind !== 'hold_release') this.wordKeys.push(e.pos);
     const typed = this.typeFrom(token, (more) => events.push(...more));
     this.wordKeys.length = n;
-    return typed ? this.leavingBy(events) : null;
+    return typed ? this.leavingBy(events, left.rerouted || this.rerouted) : null;
   }
 
   /** These presses, what they cost the word, and the board as they left it: where it is now. */
-  private leavingBy(events: KeyEvent[]): Leaving {
+  private leavingBy(events: KeyEvent[], rerouted = false): Leaving {
     return {
       events,
       presses: this.keysPressed(events),
+      rerouted,
       cost: this.wordCostWith(events),
       state: this.machine.state.snapshot(),
       holds: [...this.plannerHolds],
@@ -1535,10 +1751,13 @@ export class Simulator {
    * Whether one way of leaving layers is better than another, `on` being the layers left on before:
    * one that turns on no other layer, which would have to be left in its turn and may have no way
    * out; then, as in `cheapest`, the fewest physical keys, the fewest layer keys left held, and what
-   * the word costs.
+   * the word costs. One that cannot be pressed as it comes is better than one that can only by fewer
+   * presses, and never by turning on another layer.
    */
   private leavesBetter(a: Leaving, b: Leaving, on: number): boolean {
     const [x, y] = [a, b].map((way) => (way.state.persistentMask & ~on) !== 0);
+    if (a.rerouted && !b.rerouted) return a.presses < b.presses && (!x || y);
+    if (b.rerouted && !a.rerouted) return !this.leavesBetter(b, a, on);
     if (x !== y) return y;
     if (a.presses !== b.presses) return a.presses < b.presses;
     if (a.holds.length !== b.holds.length) return a.holds.length < b.holds.length;
@@ -1625,7 +1844,9 @@ export class Simulator {
    * the least effort (`wordCostWith`); then the candidates' own order. Those measures are fixed —
    * the default effort grid, not the rule set's — so what is typed never depends on the rules it
    * is scored by. A way that asks for Shift, where more than one key gives it, is a way for each of
-   * them, in `holdMod`'s order: Shift is part of the word, held or one-shot.
+   * them, in `holdMod`'s order: Shift is part of the word, held or one-shot. One that cannot be
+   * pressed as it comes, a key of it being out of reach (`withinReach`), takes the place only of a
+   * way of single keys, and only by fewer presses.
    *
    * Where a chord is among the ways, each key of it is a press, so a key of its own beats a combo
    * that is redundant. Such a way takes the place of what a chord would have typed only if it leaves
@@ -1669,8 +1890,8 @@ export class Simulator {
       chord: boolean;
       /** A typing combo types it whole: the way it came first before the keys counted. */
       viaCombo: boolean;
-      /** Whether it presses a key out of reach of what is held down. */
-      far: boolean;
+      /** Whether it could not be pressed as it came, a key of it being out of reach. */
+      rerouted: boolean;
       /** The layer keys it leaves held. */
       held: number;
       /** Worked out only when another way ties with it in presses and held keys. */
@@ -1688,62 +1909,58 @@ export class Simulator {
     };
     const ways: Way[] = [];
     for (const p of cands) {
-      const shifts = this.asksShift(p);
-      this.shiftPicks.length = 0;
-      this.shiftsFound.length = 0;
-      for (let tries = 1; ; tries++) {
-        const events = this.tryProducer(p, token);
-        if (events) {
-          let presses = 0;
-          let eventPresses = 0;
-          let before = this.wordKeys.length > 0 ? this.wordKeys[this.wordKeys.length - 1] : -1;
-          for (const e of events) {
-            if (e.kind === 'hold_release') continue;
-            const again = weigh && e.pos === before ? REPEATED_TAP_EXTRA : 0;
-            presses += this.compiled.positions[e.pos].members.length + again;
-            eventPresses += 1 + again;
-            before = e.pos;
-          }
-          ways.push({
-            events,
-            presses,
-            eventPresses,
-            chord: events.some((e) => e.kind === 'chord'),
-            viaCombo: pressesCombo(p),
-            far: this.pressesOutOfReach(events, holds),
-            held: this.plannerHolds.size,
-            cost: null,
-            state: m.state.snapshot(),
-            holds: [...this.plannerHolds],
-          });
+      this.eachWay(this.wayOf(p, token), this.asksShift(p), (events) => {
+        let presses = 0;
+        let eventPresses = 0;
+        let before = this.wordKeys.length > 0 ? this.wordKeys[this.wordKeys.length - 1] : -1;
+        for (const e of events) {
+          if (e.kind === 'hold_release') continue;
+          const again = weigh && e.pos === before ? REPEATED_TAP_EXTRA : 0;
+          presses += this.compiled.positions[e.pos].members.length + again;
+          eventPresses += 1 + again;
+          before = e.pos;
         }
-        restore(start, holds);
-        if (!shifts || tries === SHIFT_TRIES || !this.nextShiftPicks()) break;
-      }
+        ways.push({
+          events,
+          presses,
+          eventPresses,
+          chord: events.some((e) => e.kind === 'chord'),
+          viaCombo: pressesCombo(p),
+          rerouted: this.rerouted,
+          held: this.plannerHolds.size,
+          cost: null,
+          state: m.state.snapshot(),
+          holds: [...this.plannerHolds],
+        });
+      });
     }
-    this.shiftPicks.length = 0;
     if (ways.length === 0) return null;
-    // The way before the keys of a chord counted: a typing combo first, else the fewest presses.
-    const combos = ways.filter((w) => w.viaCombo);
-    const pool = combos.length > 0 ? combos : ways;
-    let taken = pool[0];
-    for (const w of pool) if (beats(w, taken, false)) taken = w;
-    if (ways.some((w) => w.chord)) {
+    const choose = (from: Way[]): Way => {
+      // The way before the keys of a chord counted: a typing combo first, else the fewest presses.
+      const combos = from.filter((w) => w.viaCombo);
+      const pool = combos.length > 0 ? combos : from;
+      let taken = pool[0];
+      for (const w of pool) if (beats(w, taken, false)) taken = w;
+      if (!from.some((w) => w.chord)) return taken;
       const before = taken;
       const same = (a: typeof start, b: typeof start) =>
         a.persistentMask === b.persistentMask && a.locks === b.locks;
       const safe = (w: Way) =>
-        w === before ||
-        (!w.far &&
-          (same(w.state, start) || same(w.state, before.state)) &&
-          w.holds.every((pos) => before.holds.includes(pos)));
-      taken = before;
-      for (const w of ways) {
-        if (w === taken || !safe(w)) continue;
-        if ((taken.far && !w.far) || (taken.far === w.far && beats(w, taken, true))) taken = w;
-      }
+        (same(w.state, start) || same(w.state, before.state)) &&
+        w.holds.every((pos) => before.holds.includes(pos));
+      for (const w of from) if (w !== taken && safe(w) && beats(w, taken, true)) taken = w;
+      return taken;
+    };
+    // Of the ways that can be pressed as they come, where there are any. One that cannot takes the
+    // place of a way of single keys, and only by fewer presses.
+    const asTheyCome = ways.filter((w) => !w.rerouted);
+    let taken = choose(asTheyCome.length > 0 ? asTheyCome : ways);
+    if (asTheyCome.length > 0 && asTheyCome.length < ways.length && !taken.chord) {
+      const other = choose(ways.filter((w) => w.rerouted));
+      if (other.presses < taken.presses) taken = other;
     }
     restore(taken.state, taken.holds);
+    this.rerouted = taken.rerouted;
     return taken.events;
   }
 
@@ -1768,13 +1985,19 @@ export class Simulator {
     return this.compiled.positions[pos].members.some((k) => this.keyOutOfReach(k, held));
   }
 
-  /** Whether a way presses a key out of reach of what is held down when it comes to it. */
+  /**
+   * Whether a way presses a key out of reach of what is held down when it comes to it, which is noted
+   * for the way to be tried again (`tooFar`).
+   */
   private pressesOutOfReach(events: readonly KeyEvent[], held: readonly number[]): boolean {
+    if (held.length === 0 && !events.some((e) => e.kind === 'hold_press')) return false;
     const down = new Set(held);
     for (const e of events) {
       if (e.kind === 'hold_release') down.delete(e.pos);
-      else if (this.outOfReach(e.pos, down)) return true;
-      else if (e.kind === 'hold_press') down.add(e.pos);
+      else if (this.outOfReach(e.pos, down)) {
+        this.tooFar = e.pos;
+        return true;
+      } else if (e.kind === 'hold_press') down.add(e.pos);
     }
     return false;
   }
@@ -1837,6 +2060,8 @@ export class Simulator {
   private typeSpace(): void {
     const m = this.machine;
     const spaceKey = this.compiled.spaceKey;
+    // The thumb that types it lets go of a layer first.
+    this.commit(this.releaseHolds(this.inTheWayOf(spaceKey)), false);
     const snap = m.state.snapshot();
     let events = m.perform({ type: 'tap', pos: spaceKey });
     if (events.map((e) => e.symbols).join('') !== ' ') {
