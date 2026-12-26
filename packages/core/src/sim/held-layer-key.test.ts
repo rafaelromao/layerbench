@@ -156,6 +156,40 @@ describe('a key held for a layer', () => {
     });
   });
 
+  describe('leaves a tap to the key within reach that makes it as well', () => {
+    it.each([
+      ['toggles', tog('nav')],
+      ['switches to', to('nav')],
+    ])('where another %s the layer it is on', (_, way) => {
+      // L0 holds `nav`, where L1, beside it, and R1 tap `sym`. R0 brings `nav` on for either.
+      const layout = board(
+        { L0: tapHold(kp(' '), mo('nav')), R0: way, RHM: kp('a'), RHR: kp('b') },
+        { nav: { L1: sl('sym'), R1: sl('sym'), RHM: kp('2') }, sym: { LHM: kp(')') } },
+      );
+      expect(press(layout, 'b)a')).toEqual(typed('b)a', 'RHR L0↓ R1 LHM L0↑ RHM'));
+    });
+
+    it('for a one-shot Shift', () => {
+      // `{` is three presses away on `sym`, L1 toggling it with Shift, and three on `far`.
+      const morph: Binding = {
+        kind: 'mod_morph',
+        mods: ['LSHIFT'],
+        default: none,
+        morphed: tog('sym'),
+      };
+      const layout = board(
+        { R0: mo('nav'), LBP: sl('way') },
+        {
+          nav: { RHI: kp('1'), L1: morph, R1: sticky, RHR: sticky },
+          way: { LBR: sl('far') },
+          far: { RHI: kp('{') },
+          sym: { RHM: kp('{') },
+        },
+      );
+      expect(press(layout, '1{')).toEqual(typed('1{', 'R0↓ RHI RHR L1 RHM R0↑'));
+    });
+  });
+
   it('leaves Shift to a key within reach', () => {
     // On `nav`, which R0 holds, R1 beside it and RHR tap a one-shot Shift, which L1 toggles `sym` by.
     const morph: Binding = {
@@ -381,6 +415,23 @@ describe('a key held for a layer', () => {
       expect(press(layout, '1a')).toEqual(typed('1a', 'RBR RHI R1↓ LHI RHI R1↑'));
     });
 
+    it('by a way out of fewer presses, as it comes, though it turns another layer on', () => {
+      // LBI leaves `num`, and a combo toggles `nav`, for `&`: four keys. R1 holds `nav` on `num`,
+      // which bring on `both`, whose LHM switches back, and then taps `nav` on `way`: five keys.
+      const layout = board(
+        { LBI: tog('num'), RHM: sl('way') },
+        {
+          num: { RBR: kp('5'), R1: mo('nav') },
+          nav: { LHM: kp('&') },
+          way: { R1: sl('nav') },
+          both: { LHM: to('base') },
+        },
+      );
+      layout.conditionalLayers = [{ if: ['num', 'nav'], then: 'both' }];
+      layout.combos = [{ id: 'c', keys: ['LBI', 'R1'], binding: tog('nav') }];
+      expect(press(layout, '5&')).toEqual(typed('5&', 'LBI RBR LBI combo:c LHM'));
+    });
+
     it('by a way out the character can be typed from as it comes, too', () => {
       // On `num`, L1 holds `nav`, where LHI toggles `num`, and LTR toggles it with the Shift of LTP.
       // `[` is on `sym`, which L1 taps on the base layer, and a longer way off on `upper`.
@@ -401,6 +452,25 @@ describe('a key held for a layer', () => {
         },
       );
       expect(press(layout, '1[')).toEqual(typed('1[', 'RBR RHI LTP LTR L1 RHM'));
+    });
+
+    it('by one that cannot be pressed as it comes for fewer presses, if it turns no other on', () => {
+      // LTP, LTR and LTM leave `num` as they come: three keys. On `nav`, which L1 and R0 hold, L1
+      // leaves it by two, toggling it or switching to `upper`.
+      const layers = (way: Binding) => ({
+        num: { ...num, LTP: sl('one') },
+        one: { LTR: sl('two') },
+        two: { LTM: tog('num') },
+        nav: { L1: way, RHI: none },
+        upper: {},
+      });
+      const keys = { ...base, R0: mo('nav') };
+      expect(press(board(keys, layers(tog('num'))), '1a')).toEqual(
+        typed('1a', 'RBR RHI R0↓ L1 R0↑ RHI'),
+      );
+      expect(press(board(keys, layers(to('upper'))), '1a')).toEqual(
+        typed('1a', 'RBR RHI LTP LTR LTM RHI'),
+      );
     });
 
     it('by a second way out where a thumb holds its layer beside the first', () => {
