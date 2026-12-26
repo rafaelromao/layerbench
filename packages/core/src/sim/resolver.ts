@@ -525,6 +525,7 @@ export class Simulator {
         const { tapped, before, kind } = pressed;
         if (before && kind && tapped) {
           this.offerStandIns(tapped, kind, this.peers.get(cand) ?? [], before, top);
+          this.tapWithinReach(tapped, events);
         }
         if (this.leadsTo(next, target, events)) {
           // A held modifier acquired only for the activator need not affect the lowercase
@@ -759,6 +760,18 @@ export class Simulator {
   }
 
   /**
+   * Where a layer key held keeps the planner's key for a tap out of reach, the first that can stand in
+   * for it makes the tap: it leaves the board the same.
+   */
+  private tapWithinReach(tapped: KeyEvent, events: KeyEvent[]): void {
+    const [other, ...rest] = this.standIns.get(tapped) ?? [];
+    if (!other || !this.outOfReach(tapped.pos, this.plannerHolds)) return;
+    events[events.lastIndexOf(tapped)] = other;
+    this.standIns.delete(tapped);
+    if (rest.length > 0) this.standIns.set(other, rest);
+  }
+
+  /**
    * Hold one modifier of each choice not already held: the shift key, or a key that holds one,
    * never one of the keys `pressed` for the symbol itself or one the way pressed while it was held
    * (`modAvoid`), nor a thumb of a hand whose thumb presses one of them; a thumb first, then a
@@ -952,7 +965,10 @@ export class Simulator {
       const before = others.length ? m.state.snapshot() : null;
       const evs = m.perform({ type: 'tap', pos: press.pos });
       events.push(...evs);
-      if (before && evs.length === 1) this.offerShiftStandIns(evs[0], [...others], before);
+      if (before && evs.length === 1) {
+        this.offerShiftStandIns(evs[0], [...others], before);
+        this.tapWithinReach(evs[0], events);
+      }
     } else {
       events.push(...m.perform({ type: 'hold_press', pos: press.pos }));
       holdsOut.push(press.pos);
@@ -1680,14 +1696,16 @@ export class Simulator {
   /**
    * Whether one way of leaving layers is better than another, `on` being the layers left on before:
    * one that turns on no other layer, which would have to be left in its turn and may have no way
-   * out; then, as in `cheapest`, the fewest physical keys, one pressed as it comes, the fewest layer
-   * keys left held, and what the word costs.
+   * out; then, as in `cheapest`, the fewest physical keys, the fewest layer keys left held, and what
+   * the word costs. One that cannot be pressed as it comes is better than one that can only by fewer
+   * presses, and never by turning on another layer.
    */
   private leavesBetter(a: Leaving, b: Leaving, on: number): boolean {
     const [x, y] = [a, b].map((way) => (way.state.persistentMask & ~on) !== 0);
+    if (a.rerouted && !b.rerouted) return a.presses < b.presses && (!x || y);
+    if (b.rerouted && !a.rerouted) return !this.leavesBetter(b, a, on);
     if (x !== y) return y;
     if (a.presses !== b.presses) return a.presses < b.presses;
-    if (a.rerouted !== b.rerouted) return b.rerouted;
     if (a.holds.length !== b.holds.length) return a.holds.length < b.holds.length;
     return compareCost(a.cost, b.cost) < 0;
   }
