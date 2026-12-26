@@ -113,8 +113,6 @@ interface LayerPress {
   tapped: KeyEvent | null;
   /** Where the board was just before a tap other keys could make too. */
   before: Snapshot | null;
-  /** The keys that were held down then. */
-  down: ReadonlySet<number>;
   /** The kind of that tap, which another key's has to be too. */
   kind: BindingKind | null;
 }
@@ -440,18 +438,20 @@ export class Simulator {
       const holdsBefore = new Set(this.plannerHolds);
       const modHolds: number[] = [];
       const pressed = this.pressLayerKey(cand, events, modHolds, depth);
-      if (pressed && m.isLayerActive(target) && this.leadsTo(next, target, events)) {
-        const { tapped, before, down, kind } = pressed;
+      if (pressed && m.isLayerActive(target)) {
+        const { tapped, before, kind } = pressed;
         if (before && kind && tapped) {
-          this.offerStandIns(tapped, kind, this.peers.get(cand) ?? [], before, down, top);
+          this.offerStandIns(tapped, kind, this.peers.get(cand) ?? [], before, top);
         }
-        // A held modifier acquired only for the activator need not affect the lowercase
-        // output. Producer modifiers were acquired separately and remain held.
-        for (const pos of modHolds) {
-          if (this.fold) events.push(...m.perform({ type: 'hold_release', pos }));
-          else this.plannerHolds.add(pos);
+        if (this.leadsTo(next, target, events)) {
+          // A held modifier acquired only for the activator need not affect the lowercase
+          // output. Producer modifiers were acquired separately and remain held.
+          for (const pos of modHolds) {
+            if (this.fold) events.push(...m.perform({ type: 'hold_release', pos }));
+            else this.plannerHolds.add(pos);
+          }
+          return true;
         }
-        return true;
       }
       m.state.restore(snap);
       m.recomputeMask();
@@ -476,7 +476,7 @@ export class Simulator {
     depth: number,
   ): LayerPress | null {
     const m = this.machine;
-    const press: LayerPress = { tapped: null, before: null, down: NO_KEYS, kind: null };
+    const press: LayerPress = { tapped: null, before: null, kind: null };
     if (cand.requiredMods?.length) {
       const keys = cand.combo === undefined ? [cand.pos] : this.compiled.combos[cand.combo].keys;
       if (!this.ensureMods(cand.requiredMods, events, modHolds, new Set(keys))) return null;
@@ -486,6 +486,8 @@ export class Simulator {
       const next = { pos: cand.pos, layer: cand.viaLayer };
       if (this.directOnly || !this.activate(cand.viaLayer, events, depth + 1, next)) return null;
     }
+    // When a way is tried again by the keys within reach (`byRoutes`), another key may do.
+    if (this.reachOnly && this.outOfReach(cand.pos, this.plannerHolds)) return null;
     if (cand.combo !== undefined) {
       // A combo's keys pressed together, on a layer it fires on, typing nothing.
       if (!m.comboAvailable(cand.combo)) return null;
@@ -520,7 +522,6 @@ export class Simulator {
     // Another key stands in for one tap, not for a tap dance's taps.
     if (!heldThenLetGo && !cand.taps && this.peers.has(cand) && STAND_IN_KINDS.has(peeled.kind)) {
       press.before = m.state.snapshot();
-      press.down = this.keysDown();
       press.kind = peeled.kind;
     }
     const action: Action =
@@ -651,11 +652,11 @@ export class Simulator {
     kind: BindingKind,
     peers: ActivatorCandidate[],
     beforeTap: Snapshot,
-    down: ReadonlySet<number>,
     top: number,
   ): void {
     const m = this.machine;
     const afterTap = m.state.snapshot();
+    const down = this.keysDown();
     const found: KeyEvent[] = [];
     for (const peer of peers) {
       if (peer.from !== undefined && peer.from !== top) continue;
@@ -751,7 +752,7 @@ export class Simulator {
   ): boolean {
     const m = this.machine;
     const { keys, positions } = this.compiled;
-    // Tried again by the keys within reach (`byRoutes`), a way takes no modifier from another.
+    // Nor one out of reach, when a way is tried again by the keys within it (`byRoutes`).
     const free = (pos: number) =>
       !pressed.has(pos) &&
       !this.modAvoid.has(pos) &&

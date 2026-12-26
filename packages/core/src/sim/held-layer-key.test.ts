@@ -322,6 +322,20 @@ describe('a key held for a layer', () => {
       expect(press(layout, 'x')).toEqual(typed('x', 'R1↓ LBI↓ LHM R1↑ LBI↑'));
     });
 
+    it('takes a key within reach for the second, whichever comes first', () => {
+      // `sym` has nothing on L1, so `num` goes first; L0, beside it, is the first key for `sym`.
+      const layout = {
+        ...board(
+          { L1: mo('num'), L0: mo('sym'), R1: mo('sym') },
+          { num: { RHM: kp('1') }, sym: { L1: none }, both: { RHI: kp('y') } },
+        ),
+        conditionalLayers: [{ if: ['num', 'sym'], then: 'both' }],
+      };
+      layout.keys.space = 'LHP';
+      expect(press(layout, 'y')).toEqual(typed('y', 'L1↓ R1↓ RHI L1↑ R1↑'));
+      expect(press(layout, '1y')).toEqual(typed('1y', 'L1↓ RHM R1↓ RHI L1↑ R1↑'));
+    });
+
     it('types nothing there where only one thumb holds both', () => {
       const layout = both({ R1: mo('num'), R0: mo('sym') }, { LHM: kp('x') });
       expect(press(layout, 'x')).toEqual({ keys: '', out: '', missing: { x: 1 } });
@@ -417,6 +431,15 @@ describe('a key held for a layer', () => {
       );
       expect(press(layout, '1(a')).toEqual(typed('1(a', 'RBR RHI RBI RHI L1↓ LHI L1↑ L0 RHI'));
     });
+  });
+
+  it('is let go after a tap that the word still weighs on every key', () => {
+    // LHM and RHI on `nav` tap `sym`. LHM is the finger of `c`, one press before.
+    const layout = board(
+      { L1: mo('nav'), LBM: kp('c') },
+      { nav: { LHM: sl('sym'), RHI: sl('sym') }, sym: { L1: kp('x') } },
+    );
+    expect(press(layout, 'cx')).toEqual(typed('cx', 'LBM L1↓ RHI L1↑ L1'));
   });
 
   it('stands in for no tap made while it was held', () => {
