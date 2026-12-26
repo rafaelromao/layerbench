@@ -5,7 +5,7 @@ import type { HeatMode } from '../url/params.js';
 const HEAT_MEANING: Record<HeatMode, string> = {
   usage: 'how often the key is pressed',
   sfb: 'its part of the same-finger pairs',
-  effort: 'its cost times its presses',
+  effort: 'the work of pressing it',
   travel: 'the distance its finger moved to press it',
   layer_taps: 'how often it is tapped to reach a layer',
 };

@@ -1,17 +1,15 @@
 import {
-  type AnalysisSettings,
   BUNDLED_LAYOUTS,
   type CompiledLayout,
   type CorpusManifest,
   coverLanguage,
-  documentMissing,
+  freeName,
   type LanguageCoverage,
-  type Layout,
-  languagesToJudge,
-  layoutLanguageCoverage,
+  languageGaps,
   nameTaken,
   producibleSymbols,
   type RuleItem,
+  type RuleResult,
   type RuleSet,
   sameName,
   toCanonicalJson,
@@ -32,7 +30,8 @@ import {
 } from 'react';
 import { track } from '../../analytics/client.js';
 import { proposeChange } from '../../auth/github-session.js';
-import { readCommunityOnce, useCommunity } from '../../community/community.js';
+import { communityByNow } from '../../community/by-now.js';
+import { useCommunity } from '../../community/community.js';
 import { Board } from '../../components/Board.js';
 import { Collapsible } from '../../components/Collapsible.js';
 import { ErrorAlert } from '../../components/ErrorAlert.js';
@@ -42,14 +41,18 @@ import { describeKeys } from '../../components/format.js';
 import { HeatSelect } from '../../components/HeatSelect.js';
 import { HelpLink } from '../../components/HelpLink.js';
 import { comboPlace, type KeyboardHandle, typingCombos } from '../../components/Keyboard.js';
-import { type KeyItemSelection, KeyStats } from '../../components/KeyStats.js';
+import { KeyStats, type KeyStatsProps } from '../../components/KeyStats.js';
+import { KeyStatsButton } from '../../components/KeyStatsDialog.js';
 import { LanguageChips } from '../../components/LanguageChips.js';
 import { LegendButton } from '../../components/LegendDialog.js';
-import { MetricCard, SummaryStrip } from '../../components/Metrics.js';
+import { MetricCard, MetricDialog } from '../../components/MetricCard.js';
 import { NameDialog, type TakenLayout } from '../../components/NameDialog.js';
+import { LanguageGaps, NotRated } from '../../components/NotRated.js';
 import { PairBreakdown } from '../../components/PairBreakdown.js';
+import { SummaryStrip } from '../../components/SummaryStrip.js';
+import { OTHER_DETAILS, summaryDetails } from '../../components/summary-details.js';
 import { Tabs, tabId, tabPanelId } from '../../components/Tabs.js';
-import { customRef } from '../../custom/ref.js';
+import { SIDE_BY_SIDE, useMediaQuery } from '../../components/use-media-query.js';
 import { freeCopyName, type SaveOptions } from '../../custom/save-new.js';
 import type { useAnalysisClient } from '../../engine/client-context.js';
 import { expandPositions, heatMap, layerShare } from '../../engine/heat.js';
@@ -62,21 +65,33 @@ import { ExportImageButton } from '../../export/ExportImageButton.js';
 import { type ShareImage, ShareImageDialog } from '../../export/ShareImageDialog.js';
 import { analyzeImage } from '../../export/share-image.js';
 import { HELP, type HelpTopic, rulerShown } from '../../guide/help.js';
+import { LayerLink } from '../../layout-session/layer-link.js';
 import type { LayoutSource } from '../../layout-session/open.js';
+import {
+  duplicateLayout,
+  followSave,
+  promoteVariant,
+  saveLayout,
+} from '../../layout-session/save-layout.js';
+import type { Original } from '../../layout-session/session.js';
 import type { OpenSession } from '../../layout-session/use-layout-session.js';
 import {
-  followProposal,
-  forgetProposal,
-  proposalOf,
-  recordProposal,
-} from '../../proposals/proposals.js';
+  type CopyName,
+  type ProposeOutcome,
+  proposeCopy,
+  sendProposal,
+} from '../../proposals/propose-layout.js';
 import { libraryLayoutNamed } from '../../proposals/target.js';
 import { useProposalUrl } from '../../proposals/use-proposal.js';
 import { freezeLink } from '../../sharing/link-choice.js';
+import type { UnsavedDraft } from '../../state/draft.js';
+import { useCarried } from '../../state/selection.js';
+import { useSession } from '../../state/session.js';
 import { toast } from '../../state/toasts.js';
 import { saveDestination } from '../../storage/composite.js';
 import { useCollection, useStorage } from '../../storage/use-storage.js';
 import { addressTooLong } from '../../url/address-budget.js';
+import { openInCompare } from '../../url/open-in-compare.js';
 import {
   DEFAULT_PARAMS,
   type Params,
@@ -86,6 +101,9 @@ import {
 } from '../../url/params.js';
 import { publishedCatalog } from '../../url/published-catalog.js';
 import { captureShareOffer, type ShareOffer } from '../../url/share-offer.js';
+import { type Base, baseNow, unlistedName, useGroupedVariants } from '../../variants/base.js';
+import { baseToCompare } from '../../variants/base-by-now.js';
+import { baseRefOf, variantId } from '../../variants/ref.js';
 import { ComboInspector } from '../edit/inspector/ComboInspector.js';
 import { KeyHint, KeyInspector } from '../edit/inspector/KeyInspector.js';
 import {
@@ -99,23 +117,27 @@ import {
 import { editReducer, type Panel, refusalShownIn, selectionOf } from '../edit/reducer.js';
 import { charLabel, missingKeys, spoken } from '../edit/tray.js';
 import { initialUndoState, type UndoAction, undoable } from '../edit/undo.js';
+import { useRated } from '../rated.js';
 import { settingsSummary } from '../SettingsDialog.js';
 import { textLanguage, textName } from '../text-of.js';
 import type { AnalysisSettingsState } from '../useAnalysisSettings.js';
 import { useTypedLayout } from '../useLayout.js';
+import { LastChange, UndoRedo } from './EditHistory.js';
 import { itemLayer } from './item-layer.js';
 import { LayoutBar } from './LayoutBar.js';
+import { useLastChange } from './last-change.js';
 import { MissingKeysTray } from './MissingKeysTray.js';
-import { type CopyName, ProposeDialog, type ProposeOutcome } from './ProposeDialog.js';
+import { ProposeDialog } from './ProposeDialog.js';
 import { playFrames } from './playback.js';
 import { SubmitDialog } from './SubmitDialog.js';
+import { useDeleteVariant } from './use-delete-variant.js';
+import { useShownReport } from './use-shown-report.js';
+import { NewVariantDialog, PromoteDialog } from './VariantDialogs.js';
 
 /** Built once: a reducer rebuilt on every render would reset the editor's history. */
 const undoableEditReducer = undoable(editReducer);
 
 /** How long each press of a played word stays lit, and the rest before it plays again. */
-/** How long Submit waits for the community layouts to be read before it goes by the ones it has. */
-const COMMUNITY_WAIT_MS = 2500;
 const PLAY_STEP_MS = 750;
 const PLAY_REST_MS = 1200;
 
@@ -140,7 +162,8 @@ export interface WorkbenchProps {
   session: OpenSession;
   params: Params;
   setParams: (overrides: Partial<Params>) => Promise<boolean>;
-  /** What the layout is analyzed on, the rule set read. */
+  /** Keep the unsaved layout in hand for the links back here; null once nothing is unsaved. */
+  keepDraft: (draft: UnsavedDraft | null) => void;
   /** What the numbers are made on, as far as their rule set is read. */
   settings: AnalysisSettingsState;
   corpora: CorpusManifest[];
@@ -150,14 +173,15 @@ export interface WorkbenchProps {
 
 /**
  * Analyze, with the layout open for editing: the board, the selected key's editor, its numbers
- * above the summary, the panels, and every number of the analysis, which follows each edit. A swap
- * shows an estimate at once, re-scored from the tables already typed, until the layout as edited is
- * typed afresh.
+ * under the board (in a popup on a phone), the panels, and every number of the analysis, which
+ * follows each edit. A swap shows an estimate at once, re-scored from the tables already typed,
+ * until the layout as edited is typed afresh.
  */
 export function Workbench({
   session,
   params,
   setParams,
+  keepDraft,
   settings,
   corpora,
   client,
@@ -244,15 +268,22 @@ export function Workbench({
     }
   }, [state.lastEdit]);
 
-  /** The custom layouts, for the picker; read again after each save. */
+  /** The custom layouts, and the variants, for the picker; read again after each save. */
   const customLayouts = useCollection('layouts');
+  const variants = useCollection('variants');
+  const community = useCommunity((s) => s.layouts);
   const storage = useStorage();
+  const carried = useCarried();
+  /** The variant open, by its id; null for any other layout. */
+  const openVariant = session.storedId === null ? null : variantId(session.storedId);
+  /** The custom layout open, by its id: a change is proposed from one, and one is submitted. */
+  const openCustom = openVariant === null ? session.storedId : null;
   /** The change proposed from this layout, while its pull request is open: tagged in the bar. */
   const {
     url: proposalUrl,
     merged: proposalMerged,
     refresh: refreshProposals,
-  } = useProposalUrl(session.storedId);
+  } = useProposalUrl(openCustom);
 
   // ------------------------------------------------------------------ what is analyzed
 
@@ -275,81 +306,48 @@ export function Workbench({
   const loading = analysis.loading || settings.status === 'reading';
   const analysisError = settings.error ?? analysis.error;
 
-  /** The last report that landed, and the layout and settings it was made on. */
-  const [landed, setLanded] = useState<{
-    report: ReportDTO;
-    layout: Layout;
-    settings: AnalysisSettings | null;
-  } | null>(null);
-  const readyNow = useRef(ready);
-  readyNow.current = ready;
-  const layoutNow = useRef(state.layout);
-  layoutNow.current = state.layout;
-  useEffect(() => {
-    // A report lands only for the request still standing, so it is of the layout now on screen.
-    if (report && !report.provisional) {
-      setLanded({ report, layout: layoutNow.current, settings: readyNow.current });
-    }
-  }, [report]);
-
-  // A swap changes which key types which symbol, nothing else, so the tables already typed can be
-  // re-scored in milliseconds — as long as they are of the layout the swap was made on.
-  const [estimate, setEstimate] = useState<{
-    report: ReportDTO;
-    layout: Layout;
-    settings: AnalysisSettings;
-  } | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new edit can ask for an estimate; a report landing later must not
-  useEffect(() => {
-    const last = state.lastEdit;
-    // Re-scoring exchanges two keys of one layer: a swap across layers waits for the analysis.
-    if (last?.status !== 'landed' || last.edit.kind !== 'swap' || last.edit.toLayer) return;
-    if (!landed || landed.layout !== last.before || landed.settings !== ready) return;
-    const swap = last.edit;
-    const layerIdx = state.compiled.layerIndex.get(swap.layer);
-    const posA = state.compiled.keyIndex.get(swap.from);
-    const posB = state.compiled.keyIndex.get(swap.to);
-    if (layerIdx === undefined || posA === undefined || posB === undefined || !ready) return;
-    let cancelled = false;
-    const layout = state.layout;
-    client
-      .relabel({
-        baseKey: landed.report.key,
-        layout: toCanonicalJson(layout),
-        layerIdx,
-        posA,
-        posB,
-        settings: ready,
-      })
-      .then((dto) => {
-        if (!cancelled && dto) setEstimate({ report: dto, layout, settings: ready });
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [state.lastEdit]);
-
-  // Of this layout, on these settings: one made on rules changed since is the last there was.
-  const current = landed !== null && landed.layout === state.layout && landed.settings === ready;
-  const provisional = !current && estimate !== null && estimate.layout === state.layout;
   /**
-   * What the numbers show: the analysis of this layout, an estimate of it, or the last there was.
-   * None while a custom rule set is read, or when it will not open: the set before's would stand in.
+   * What the numbers show: the analysis of this layout, an estimate of it after a swap, or the last
+   * there was (`useShownReport`). None while a custom rule set is read, or when it will not open:
+   * the set before's would stand in. Its two effects, a report landing and an edit asking for an
+   * estimate, run here, before the link's below, as they did when they were written in this
+   * component.
    */
-  const shown =
-    settings.status !== 'read'
-      ? null
-      : provisional && estimate
-        ? estimate.report
-        : (landed?.report ?? report);
-  const stale = shown !== null && !current && !provisional;
+  const {
+    shown: counted,
+    current,
+    provisional,
+    stale,
+    rules: shownRules,
+  } = useShownReport({
+    read: settings.status === 'read',
+    layout: state.layout,
+    compiled: state.compiled,
+    lastEdit: state.lastEdit,
+    settings: ready,
+    report,
+    client,
+  });
+  const corpusLanguage = textLanguage(settings.linked, corpora);
+  const { report: shown, missing: lettersLacked } = useRated(
+    counted,
+    typedCompiled,
+    corpusLanguage,
+    current || provisional,
+  );
+  /** What the last edit did to Effort and SFB, beside Undo. */
+  const change = useLastChange({
+    shown: counted,
+    current,
+    provisional,
+    layout: state.layout,
+    settings: ready,
+  });
   /**
    * Where the badges of Effort and SFB lead. Not while the numbers shown, the last analysis or an
    * estimate made from it, were rated on other rules than the link now names: they are on a ruler
    * the link no longer names. An edit of the layout leaves the rules, and so the link, alone.
    */
-  const shownRules = provisional && estimate ? estimate.settings.rules : landed?.settings?.rules;
   const ruler = rulerShown(settings.linked.rules, shownRules, ready?.rules);
 
   // ------------------------------------------------------------------ the link
@@ -357,80 +355,49 @@ export function Workbench({
   // The link carries the layout as it is: the session is told each change, and writes a draft of
   // unsaved edits a moment after the last one, or the layout's clean reference once nothing is.
   const { edited } = session;
-  const editedLayout = useRef(state.layout);
-  const pairedLayer = useRef<{ layout: Layout; layer: number } | null>(null);
-  const localLayer = useRef<{ layout: Layout; id: string; history: number } | null>(null);
-  const publishedLayerCount = useRef(session.layout.layers.length);
   /**
-   * The layout last known to match what the URL names. A plain layer index only means the same
-   * layer there while the layer at that index has not moved since: the count alone misses a
-   * reorder, which leaves the count the written index is checked against unchanged.
+   * The selected layer, paired with the layer the address names (`LayerLink`): which selection
+   * waits for its draft, which is kept in this tab only, and which layout the address's layer index
+   * was last known to match. Made once for this opening; the two effects below drive it, in this
+   * order.
    */
-  const publishedLayout = useRef<Layout | null>(session.layout);
-  useEffect(() => {
-    const changed = editedLayout.current !== state.layout;
-    editedLayout.current = state.layout;
-    const published = () => {
-      publishedLayerCount.current = state.compiled.layers.length;
-      publishedLayout.current = state.layout;
-    };
-    const resolveLayer = (previousLayer: number) => {
-      const local = localLayer.current;
-      const id =
-        local?.layout === state.layout && local.history === layerHistoryRevision.current
-          ? local.id
-          : publishedLayout.current?.layers[previousLayer]?.id;
-      const layer = state.layout.layers.findIndex((layer) => layer.id === id);
-      return layer < 0 ? undefined : layer;
-    };
-    if (!state.dirty) {
-      pairedLayer.current = null;
-      localLayer.current = null;
-      published();
-    }
-    if (
-      state.dirty &&
-      changed &&
-      (pairedLayer.current ||
-        !publishedLayout.current ||
-        params.layer !== state.layer ||
-        publishedLayerCount.current !== state.compiled.layers.length)
-    ) {
-      const pair = { layout: state.layout, layer: state.layer };
-      const history = layerHistoryRevision.current;
-      pairedLayer.current = pair;
-      edited(state.layout, true, {
-        published,
-        resolveLayer,
-        selection: {
-          layer: state.layer,
-          count: state.compiled.layers.length,
-          current: () => pairedLayer.current === pair && history === layerHistoryRevision.current,
-          settled(layer) {
-            const current = editorState.current;
-            if (pairedLayer.current !== pair) return;
-            pairedLayer.current = null;
-            if (current.layout !== pair.layout || current.layer !== pair.layer) return;
-            if (layer !== pair.layer) {
-              const visible = Math.min(layer, current.compiled.layers.length - 1);
-              if (visible !== layer) {
-                localLayer.current = {
-                  layout: current.layout,
-                  id: current.layout.layers[visible].id,
-                  history: layerHistoryRevision.current,
-                };
-              }
-              send({ type: 'selectLayer', layer: visible });
-            }
-          },
+  const layerLinkRef = useRef<LayerLink | null>(null);
+  if (layerLinkRef.current === null) {
+    layerLinkRef.current = new LayerLink(
+      {
+        editor: () => {
+          const now = editorState.current;
+          return {
+            layout: now.layout,
+            layer: now.layer,
+            count: now.compiled.layers.length,
+            dirty: now.dirty,
+          };
         },
-      });
-    } else if (
-      !pairedLayer.current &&
-      (changed || !state.dirty || state.layout === session.layout)
-    ) {
-      edited(state.layout, state.dirty, state.dirty ? { published, resolveLayer } : undefined);
-    }
+        history: () => layerHistoryRevision.current,
+      },
+      {
+        edited: state.layout,
+        published: session.layout,
+        address: { layoutRef: params.layoutRef, layer: params.layer },
+        layerHistory,
+      },
+    );
+  }
+  const layerLink = layerLinkRef.current;
+  useEffect(() => {
+    const step = layerLinkRef.current!.draft(
+      {
+        layout: state.layout,
+        layer: state.layer,
+        count: state.compiled.layers.length,
+        dirty: state.dirty,
+      },
+      params.layer,
+      session.layout,
+      (layer) => send({ type: 'selectLayer', layer }),
+    );
+    if (step) edited(state.layout, step.unsaved, step.draft);
   }, [
     edited,
     params.layer,
@@ -443,9 +410,8 @@ export function Workbench({
   ]);
 
   // On a phone the tabs and the board fill the screen, so the editor of a key just selected opens
-  // below it: bring it into view, as little as it takes. Undo and Redo bring the selection of a
-  // snapshot back with its layout, and leave the page where it is: a tap on one in the Summary
-  // is no wish to be taken down to the editor.
+  // below it: bring it into view, as little as it takes. Undo and Redo leave the page where it is,
+  // though one that takes away the first of several keys selected leaves the next in its place.
   const restoresSeen = useRef(state.restores);
   useEffect(() => {
     const restored = restoresSeen.current !== state.restores;
@@ -483,66 +449,21 @@ export function Workbench({
   // The URL opens on a layer, but browser history can change it without an editor action. Restore
   // that selection into the existing reducer (which keeps layout undo history), and write editor
   // selections back only when the URL itself did not just change.
-  const urlLayout = useRef(params.layoutRef);
-  const urlLayer = useRef(params.layer);
-  const seenLayerHistory = useRef(layerHistory);
+  // `layer=` is still written here, by `setParams`, not through the link port: the layer link
+  // decides when, and is handed the writer.
   useEffect(() => {
-    const fromHistory = seenLayerHistory.current !== layerHistory;
-    seenLayerHistory.current = layerHistory;
-    const previousLayout = urlLayout.current;
-    urlLayout.current = params.layoutRef;
-    if (
-      state.dirty &&
-      previousLayout.startsWith('inline:') &&
-      !params.layoutRef.startsWith('inline:')
-    ) {
-      // A fallback names the saved document again. Its layer selection does not apply to the
-      // draft on the board, and later selections stay local until a draft publishes.
-      publishedLayout.current = null;
-      urlLayer.current = params.layer;
-      return;
-    }
-    if (urlLayer.current !== params.layer || fromHistory) {
-      urlLayer.current = params.layer;
-      pairedLayer.current = null;
-      localLayer.current = null;
-      const id = publishedLayout.current?.layers[params.layer]?.id;
-      const mapped = state.layout.layers.findIndex((layer) => layer.id === id);
-      const layer = mapped < 0 ? Math.min(params.layer, state.compiled.layers.length - 1) : mapped;
-      if (
-        layer !== params.layer &&
-        (id !== undefined || params.layer < publishedLayerCount.current)
-      ) {
-        localLayer.current = {
-          layout: state.layout,
-          id: state.layout.layers[layer].id,
-          history: layerHistoryRevision.current,
-        };
-      }
-      if (layer !== state.layer) send({ type: 'selectLayer', layer });
-      if (layer !== params.layer && !localLayer.current) setParams({ layer });
-      return;
-    }
-    if (
-      params.layer !== state.layer &&
-      publishedLayout.current &&
-      !pairedLayer.current &&
-      !(
-        localLayer.current?.layout === state.layout &&
-        localLayer.current.id === state.layout.layers[state.layer].id
-      )
-    ) {
-      const requested = state.layer;
-      void setParams({ layer: requested }).then((accepted) => {
-        const current = editorState.current;
-        if (!accepted && current.layout === state.layout && current.layer === requested) {
-          send({
-            type: 'selectLayer',
-            layer: Math.min(urlLayer.current, current.compiled.layers.length - 1),
-          });
-        }
-      });
-    }
+    layerLinkRef.current!.followAddress(
+      {
+        layout: state.layout,
+        layer: state.layer,
+        count: state.compiled.layers.length,
+        dirty: state.dirty,
+      },
+      { layoutRef: params.layoutRef, layer: params.layer },
+      layerHistory,
+      (layer) => send({ type: 'selectLayer', layer }),
+      (layer) => setParams({ layer }),
+    );
   }, [
     layerHistory,
     params.layer,
@@ -554,6 +475,18 @@ export function Workbench({
     state.layer,
     state.layout,
   ]);
+
+  // Leaving for another view does not ask: the links back lead to the edits. The session has the
+  // reference of each as it is made, before the router has put it in the address.
+  useEffect(
+    () =>
+      keepDraft(
+        state.dirty
+          ? { layoutRef: session.pickedRef, layer: state.layer, name: state.layout.name }
+          : null,
+      ),
+    [keepDraft, state.dirty, session.pickedRef, state.layer, state.layout.name],
+  );
 
   // An unsaved layout is easy to lose by closing the tab.
   useEffect(() => {
@@ -572,27 +505,25 @@ export function Workbench({
     // `storedAs`: the custom layout this is, where Save has just found it is one the session did not
     // know of, and `session.storedId` has not caught up with yet.
     async (name?: string, opts: SaveOptions = {}, storedAs: string | null = session.storedId) => {
-      const from = state.layout;
-      // The same name again is the layout as it is, so once saved it is clean.
-      const layout = name === undefined || name === from.name ? from : { ...from, name };
-      const saved = await session.save(layout, opts);
-      if (!saved.ok) {
-        if (saved.reason === 'name-taken') {
-          setCopyNamed(layout.name);
-          // An overwrite refused is of a name kept twice, in the gists and in this browser: only
-          // another name gets past it.
-          setNaming({ taken: saved.taken, overwrite: opts.overwrite === undefined });
+      // Each step is told as it is done, in this order: the save, then the proposal followed over
+      // the network (`analyze-action-order.test.tsx` pins it).
+      const saved = await saveLayout({ save: session.save }, { layout: state.layout, name, opts });
+      if (saved.kind !== 'saved') {
+        if (saved.kind === 'name-taken') {
+          setCopyNamed(saved.layout.name);
+          setNaming({ taken: saved.taken, overwrite: saved.overwrite });
           void customLayouts.refresh();
           return;
         }
         track('operation_failed', { operation: 'save', category: 'other' });
         toast.error(
-          saved.reason === 'conflict'
+          saved.kind === 'conflict'
             ? 'Someone else changed this layout; reload and try again'
             : `Save failed: ${saved.error}`,
         );
         return;
       }
+      const { from, layout } = saved;
       track('layout_saved', {
         destination: saveDestination(storage),
       });
@@ -602,28 +533,16 @@ export function Workbench({
       );
       setCopyNamed(null);
       void customLayouts.refresh();
+      void variants.refresh();
       if (saved.leftBehind) {
         toast.error(
           `Saved ${layout.name}; its copy under the old name was not removed and is still in the Library`,
         );
       } else toast.info(`Saved ${layout.name}`);
-      // Saved under another id than it was stored by, as a new custom layout or over another one: a
-      // proposal kept under that id is not this layout's, and goes.
-      if (saved.id !== storedAs && (await forgetProposal(storage, saved.id).catch(() => false)))
-        refreshProposals();
-      // A change proposed from this layout follows it: its pull request, while open, gets this
-      // version, under the name proposed.
-      const followed =
-        storedAs === null
-          ? null
-          : await followProposal(storage, storedAs, saved.id, (proposal) =>
-              proposeChange(
-                proposal.target,
-                toCanonicalJson({ ...layout, id: proposal.target.id, name: proposal.name }),
-              ),
-            ).catch(() => null);
-      // The proposal moved with a rename, or was sent again, settled or refused: the tag reads it.
-      if (followed && followed.kind !== 'none') refreshProposals();
+      const followed = await followSave(
+        { storage, proposeChange, proposalsChanged: refreshProposals },
+        { id: saved.id, storedAs, layout },
+      );
       if (followed?.kind === 'sent') {
         const to = followed.proposal.name;
         if (followed.outcome.kind === 'sent')
@@ -647,6 +566,7 @@ export function Workbench({
       session.save,
       session.storedId,
       customLayouts.refresh,
+      variants.refresh,
       refreshProposals,
       storage,
       send,
@@ -659,59 +579,30 @@ export function Workbench({
   const [choosing, setChoosing] = useState<{ source: LayoutSource; own: boolean } | null>(null);
   const propose = useCallback(
     async (copy?: CopyName): Promise<ProposeOutcome> => {
-      const source = choosing?.source;
       const layout = state.layout;
-      if (!source) return { kind: 'failed', error: 'this layout is not one of the Library' };
-      // The Library never lists two layouts under one name, so CI would refuse it.
-      if (
-        source.kind === 'bundled' &&
-        BUNDLED_LAYOUTS.some((l) => l.id !== source.id && l.name === layout.name)
-      ) {
-        return {
-          kind: 'refused',
-          reason: `another layout that comes with the app is called ${layout.name}`,
-        };
-      }
-      // What the Library has is signed: the sign-in server refuses a layout that names no author.
-      if (documentMissing(layout).includes('author')) {
-        return { kind: 'refused', reason: 'it names no author; give it one in Settings first' };
-      }
-      // The copy goes by the layout's name, or by another where a custom layout has that one; the
-      // pull request proposes the layout's.
-      const named = copy && copy.name !== layout.name ? { ...layout, name: copy.name } : layout;
-      const saved = await session.save(named, copy?.overwrite ? { overwrite: copy.overwrite } : {});
-      if (!saved.ok) {
-        return saved.reason === 'name-taken'
-          ? { kind: 'name-taken', taken: saved.taken }
-          : { kind: 'unsaved', error: saved.error };
-      }
+      // The copy is saved, and the editor marked saved, before the proposal is kept and sent
+      // (`analyze-action-order.test.tsx` pins the order).
+      const saved = await proposeCopy(
+        { save: session.save },
+        { source: choosing?.source, layout, copy },
+      );
+      if (saved.kind !== 'saved') return saved;
+      const { named } = saved;
       send(
         named === layout
           ? { type: 'saved', layout }
           : { type: 'savedAs', from: layout, layout: named },
       );
       void customLayouts.refresh();
-      // Kept before it is sent, so a send that fails is tried again by the copy's next save. The
-      // pull request already open for this layout stays its own until the server answers, as a
-      // layout proposed again from Submit holds one.
-      const open = await proposalOf(storage, saved.id).catch(() => null);
-      const sameTarget = open?.target.kind === source.kind && open.target.id === source.id;
-      const proposed = { name: layout.name, target: source, url: sameTarget ? open.url : null };
-      await recordProposal(storage, saved.id, proposed);
-      const sent = await proposeChange(source, toCanonicalJson({ ...layout, id: source.id }));
-      if (sent.kind === 'refused') {
-        // What the sign-in server refuses it would refuse again, with no pull request open: the copy
-        // is a layout of one's own. One that is open stays followed.
-        if (proposed.url === null) await forgetProposal(storage, saved.id).catch(() => false);
-        refreshProposals();
-        return { kind: 'refused', reason: `${sent.reason}. Your copy is saved among your layouts` };
-      }
-      if (sent.kind === 'sent') {
-        await recordProposal(storage, saved.id, { ...proposed, url: sent.url });
-        void customLayouts.refresh();
-      }
-      refreshProposals();
-      return sent;
+      return sendProposal(
+        {
+          storage,
+          proposeChange,
+          layoutsChanged: () => void customLayouts.refresh(),
+          proposalsChanged: refreshProposals,
+        },
+        { id: saved.id, source: saved.source, layout },
+      );
     },
     [choosing, session.save, state.layout, storage, customLayouts.refresh, refreshProposals, send],
   );
@@ -771,9 +662,12 @@ export function Workbench({
   const [duplicateNamed, setDuplicateNamed] = useState<string | null>(null);
   const duplicate = useCallback(
     async (name: string) => {
-      const result = await session.duplicate({ ...state.layout, name });
-      if (!result.ok) {
-        if (result.reason === 'name-taken') {
+      const result = await duplicateLayout(
+        { duplicate: session.duplicate },
+        { layout: state.layout, name },
+      );
+      if (result.kind !== 'saved') {
+        if (result.kind === 'name-taken') {
           // Storage has a layout by the name that the list this page read did not: ask again.
           setDuplicating({ name, taken: result.taken });
           void customLayouts.refresh();
@@ -796,6 +690,102 @@ export function Workbench({
     [session.duplicate, state.layout, customLayouts.refresh, storage],
   );
 
+  /**
+   * What a new variant would be a variant of: the layout open, where it is stored somewhere, or, for
+   * a variant, its own base, by its id where that is not listed. None for a layout stored nowhere.
+   */
+  const baseRef = baseRefOf(session);
+  const base = useMemo((): Base | null => {
+    if (baseRef === null) return null;
+    // One not listed goes by the name in hand or, for a variant's, by its id.
+    const name = session.base === null ? state.layout.name : unlistedName(baseRef);
+    const listed = baseNow(baseRef, { community, custom: customLayouts.entries });
+    return listed ?? { ref: baseRef, name };
+  }, [baseRef, session.base, state.layout.name, community, customLayouts.entries]);
+  const grouped = useGroupedVariants(variants.entries, customLayouts.entries);
+  /** Its variants, whose names a new one cannot have. */
+  const siblings = useMemo(
+    () =>
+      base ? (grouped.of.get(base.ref) ?? grouped.alone.filter((v) => v.base === base.ref)) : [],
+    [grouped, base],
+  );
+  /** `name`, numbered while a layout listed, or one of `others`, goes by it. */
+  const freeLayoutName = (name: string, others: readonly string[] = []) =>
+    freeName(name, [
+      ...BUNDLED_LAYOUTS.map((l) => l.name),
+      ...customLayouts.entries.map((e) => e.name),
+      ...others,
+    ]);
+  /**
+   * The custom layout that has a name a new one is asked under: the one storage just refused it for
+   * (`refused`), even before the list is read again, or another listed.
+   */
+  const takenBy = (refused: TakenLayout | null) => (name: string) =>
+    refused && sameName(refused.name, name)
+      ? refused
+      : nameTaken(customLayouts.entries, name, null);
+  const [varying, setVarying] = useState(false);
+  const makeVariant = async (name: string) => {
+    const made = await session.newVariant({ ...state.layout, name });
+    if (!made.ok) {
+      track('operation_failed', { operation: 'save', category: 'other' });
+      toast.error(`New variant failed: ${made.error}`);
+      return;
+    }
+    track('layout_saved', { destination: saveDestination(storage) });
+    void variants.refresh();
+    toast.info(`Saved ${name}`);
+  };
+
+  // Promote makes a custom layout of the variant as the editor shows it, under a name asked for as
+  // Save as copy asks for one, and opens it.
+  const [promoting, setPromoting] = useState<{
+    name: string;
+    remove: boolean;
+    taken: TakenLayout | null;
+  } | null>(null);
+  const promote = async (name: string, remove: boolean) => {
+    if (session.storedId === null) return;
+    const made = await promoteVariant(
+      { duplicate: session.duplicate, storage },
+      {
+        layout: state.layout,
+        name,
+        storedId: session.storedId,
+        version: session.version,
+        remove,
+      },
+    );
+    void customLayouts.refresh();
+    void variants.refresh();
+    if (made.kind === 'name-taken') {
+      setPromoting({ name, remove, taken: made.taken });
+      return;
+    }
+    if (made.kind === 'failed') {
+      track('operation_failed', { operation: 'save', category: 'other' });
+      toast.error(`Promote failed: ${made.error}`);
+      return;
+    }
+    track('layout_created', { template: 'copy' });
+    track('layout_saved', { destination: saveDestination(storage) });
+    if (made.variant === 'left') {
+      toast.error(
+        `Saved ${name}; the variant was not removed, and is still beside ${base?.name ?? 'its layout'}`,
+      );
+    } else toast.info(`Saved ${name}`);
+  };
+
+  // Delete variant opens the layout it was of, or, where that is gone, the Library.
+  const askToDelete = useDeleteVariant();
+  const deleteVariant = async (id: string) => {
+    const { opening, base: known, version } = session;
+    const deleted = await askToDelete(id, { name: state.layout.name, known, version });
+    if (!deleted || !session.isCurrentOpening(opening)) return;
+    if (deleted.base) await session.open(deleted.base.ref);
+    else navigate({ to: '/library', search: carried() });
+  };
+
   // Submit proposes the custom layout under the id it is stored by, which names its file. Where the
   // Library has a layout by the layout's name, a new one would be refused, and what is left is a
   // change to propose again: a closed one leaves its copy as one's own layout, and Save sends nothing.
@@ -804,31 +794,48 @@ export function Workbench({
     // A bundled layout is known at once; the community's are read first, for as long as it takes
     // to be sure they are not slow to come, and the ones last read stand in after that.
     let source = libraryLayoutNamed(state.layout.name, []);
-    if (!source) {
-      await Promise.race([
-        readCommunityOnce().catch(() => {}),
-        new Promise((wait) => setTimeout(wait, COMMUNITY_WAIT_MS)),
-      ]);
-      source = libraryLayoutNamed(state.layout.name, useCommunity.getState().layouts);
-    }
+    if (!source) source = libraryLayoutNamed(state.layout.name, await communityByNow());
     if (source) setChoosing({ source, own: true });
     else setSubmitting(true);
   }, [state.layout.name]);
   const submitted = useMemo(
-    () => (session.storedId === null ? null : { ...state.layout, id: session.storedId }),
-    [state.layout, session.storedId],
+    () => (openCustom === null ? null : { ...state.layout, id: openCustom }),
+    [state.layout, openCustom],
   );
 
   /**
    * Cancel: the layout as it was opened or last saved, in one step that Undo takes back, so it does
-   * not ask. A draft brought back from the link has no such state, and no Cancel.
+   * not ask. A draft brought back from its link comes without that layout, which is read then.
    */
+  const [cancelling, setCancelling] = useState(false);
   const discard = () => {
-    const action = { type: 'discard' } as const;
-    const next = undoableEditReducer(state, action);
-    if (next === state || !session.restoreClean(next.layout, next.layer)) return;
-    send(action);
-    toast.info('Discarded the changes — Undo brings them back');
+    const give = (original?: Original) => {
+      const now = editorState.current;
+      const action = { type: 'discard' as const, ...(original && { to: original.layout }) };
+      const next = undoableEditReducer(now, action);
+      if (next === now || !session.restoreClean(next.layout, next.layer, original)) return;
+      send(action);
+      toast.info('Discarded the changes — Undo brings them back');
+    };
+    if (state.saved !== null) {
+      give();
+      return;
+    }
+    // The bar's buttons wait for it: another Cancel would be a step of its own to undo, and a save
+    // would have what is read before it given back over it.
+    setCancelling(true);
+    const { opening } = session;
+    const { name } = state.layout;
+    void session
+      .original()
+      .then((original) => {
+        if (!session.isCurrentOpening(opening)) return;
+        // Saved all the same, by a save on its way when it was pressed: there is nothing to cancel.
+        if (editorState.current.saved !== null) return;
+        if (original) give(original);
+        else toast.error(`${name} could not be read without its changes, which are still here`);
+      })
+      .finally(() => setCancelling(false));
   };
 
   const pick = (ref: string) => {
@@ -840,26 +847,37 @@ export function Workbench({
   const compare = async () => {
     const opening = session.opening;
     const history = historyRevision.current;
+    // Found before the link is written out, so an edit made meanwhile is in it.
+    const base =
+      openVariant === null
+        ? null
+        : await baseToCompare(storage, openVariant, {
+            known: session.base,
+            variants: variants.entries,
+            custom: customLayouts.entries,
+          });
     const snapshot = await session.linkSnapshot(opening);
     if (!snapshot || !session.isCurrentOpening(opening) || historyRevision.current !== history)
       return;
     const { ref, tooLarge } = snapshot;
-    const layer = editorState.current.layer;
-    const next = toSearch(params, { layoutRef: ref, layer });
-    const { layer: _layer, ...compareSearch } = next;
-    const destination: RawSearch = {
-      ...compareSearch,
-      b: 'qwerty',
-      ...(layer > 0 && { layerA: String(layer) }),
-    };
-    if (tooLarge || addressTooLong('compare', destination, window.location.origin)) {
-      const localRef =
-        !editorState.current.dirty && session.storedId !== null
-          ? customRef(session.storedId)
-          : session.localSnapshot(opening);
-      if (localRef === null) {
+    // The layer and whether the layout is saved are read after the waits above, as before.
+    const handoff = openInCompare(
+      {
+        params,
+        ref,
+        tooLarge,
+        layer: editorState.current.layer,
+        dirty: editorState.current.dirty,
+        storedId: session.storedId,
+        base,
+        origin: window.location.origin,
+      },
+      () => session.localSnapshot(opening),
+    );
+    if (handoff.kind !== 'open') {
+      if (handoff.kind === 'refused' && handoff.why !== 'local-too-long') {
         toast.error(
-          tooLarge
+          handoff.why === 'too-large'
             ? [
                 'This layout is too large to open in Compare (2 MB limit).',
                 'Shorten its description or remove content; Analyze is unchanged.',
@@ -871,8 +889,7 @@ export function Workbench({
         );
         return;
       }
-      const localOnly: RawSearch = { ...destination, layout: localRef };
-      if (addressTooLong('compare', localOnly, window.location.origin)) {
+      if (handoff.kind === 'refused') {
         toast.error(
           [
             'This comparison is too long to open, even with the saved layout reference.',
@@ -882,7 +899,7 @@ export function Workbench({
         return;
       }
       toast.info(
-        tooLarge
+        handoff.tooLarge
           ? [
               'Compare is open on this device only. The layout snapshot exceeds the 2 MB limit;',
               'shorten the layout to share it.',
@@ -892,12 +909,12 @@ export function Workbench({
               'URL too long. Shorten the layout to share it.',
             ].join(' '),
       );
-      navigate({ to: '/compare', search: localOnly as never });
+      navigate({ to: '/compare', search: handoff.search });
       return;
     }
     navigate({
       to: '/compare',
-      search: destination as never,
+      search: handoff.search,
     });
   };
 
@@ -967,6 +984,7 @@ export function Workbench({
           compiled: state.compiled,
           typed: typedCompiled,
           report: shown,
+          lacks: lettersLacked,
           // Unsaved edits are this tab's, made by whoever shares the image.
           unsaved: state.dirty,
           combos: showCombos,
@@ -1068,11 +1086,7 @@ export function Workbench({
   const boardLayer = playing ? (frame ?? frames[0]).layer : state.layer;
   const boardGesture = useRef(0);
   const selectLocalLayer = (layer: number) => {
-    localLayer.current = {
-      layout: state.layout,
-      id: state.layout.layers[layer].id,
-      history: layerHistoryRevision.current,
-    };
+    layerLink.selectLocal(state.layout, layer);
     send({ type: 'selectLayer', layer });
   };
   /**
@@ -1081,9 +1095,7 @@ export function Workbench({
    * layout's own layers (a layer added since), and false where the index now names a different
    * layer (a reorder that has not published since).
    */
-  const publishedAt = (layer: number): boolean =>
-    publishedLayout.current !== null &&
-    publishedLayout.current.layers[layer]?.id === state.layout.layers[layer]?.id;
+  const publishedAt = (layer: number): boolean => layerLink.publishedAt(state.layout, layer);
 
   /** A gesture on the board while a word plays acts on the layer the board shows, then stops it. */
   const stopPlaying = (gesture?: () => void) => {
@@ -1093,8 +1105,8 @@ export function Workbench({
       gesture?.();
       return;
     }
-    if (pairedLayer.current) return;
-    if (!publishedAt(boardLayer) || boardLayer === urlLayer.current) {
+    if (layerLink.paired) return;
+    if (!publishedAt(boardLayer) || boardLayer === layerLink.addressLayer) {
       selectLocalLayer(boardLayer);
       gesture?.();
       return;
@@ -1119,9 +1131,9 @@ export function Workbench({
   const selectLayer = async (layer: number, after?: () => void) => {
     const request = ++boardGesture.current;
     setPlay(null);
-    if (layer !== state.layer && pairedLayer.current) return;
+    if (layer !== state.layer && layerLink.paired) return;
     // See `stopPlaying`.
-    if (!publishedAt(layer) || layer === urlLayer.current) {
+    if (!publishedAt(layer) || layer === layerLink.addressLayer) {
       selectLocalLayer(layer);
       after?.();
       return;
@@ -1194,6 +1206,8 @@ export function Workbench({
     outline,
   ]);
 
+  /** A phone, or a tablet held upright: one column, with no room for the editor beside the board. */
+  const stacked = !useMediaQuery(SIDE_BY_SIDE);
   const highlightItem = (ruleId: string, index: number) => {
     const rule = shown?.results.find((r) => r.id === ruleId);
     const item = rule?.items[index];
@@ -1202,15 +1216,17 @@ export function Workbench({
     setSelectedRule(ruleId);
     setSelectedItem(index);
     outlineItem(item);
-    // The outline is drawn on the board, which is the first tab.
-    send({ type: 'setPanel', panel: 'board' });
+    // The outline is drawn on the board, which in one column is the first tab's.
+    if (stacked) send({ type: 'setPanel', panel: 'board' });
     // The board turns to the layer the item happens on, so its keys are the ones drawn.
     const layer = itemLayer(item.layers);
-    if (layer !== null && layer !== state.layer && !pairedLayer.current && publishedAt(layer))
+    if (layer !== null && layer !== state.layer && !layerLink.paired && publishedAt(layer))
       setParams({ layer });
     if (item.then?.length) setPressedFor({ rule: rule.label, item });
   };
 
+  /** The item of the Summary whose metrics are open in a popup, where the page has no Numbers. */
+  const [detailsOf, setDetailsOf] = useState<string | null>(null);
   const selectMetric = (id: string) => {
     setSelectedRule(id);
     setSelectedItem(null);
@@ -1224,26 +1240,26 @@ export function Workbench({
   const selectedPos =
     state.selected !== null ? (state.compiled.keyIndex.get(state.selected) ?? null) : null;
   const keyStats = useKeyStats(shown, selectedPos, state.layer);
-  const keyStatsView =
-    shown && state.selected !== null ? (
-      <KeyStats
-        compiled={state.compiled}
-        typed={typedCompiled}
-        report={shown}
-        keyId={state.selected}
-        layer={state.layer}
-        stats={keyStats.stats}
-        updating={keyStats.updating || provisional || stale}
-        onSelectItem={({ ruleId, item }: KeyItemSelection) => {
-          outlineItem(item);
-          // A pair ending on a layer key opens what that key was pressed for, as a card's does.
-          if (item.then?.length) {
-            const label = shown.results.find((r) => r.id === ruleId)?.label ?? ruleId;
-            setPressedFor({ rule: label, item });
-          }
-        }}
-      />
-    ) : null;
+  const keyStatsOf: KeyStatsProps | null =
+    shown && state.selected !== null && selectedPos !== null
+      ? {
+          compiled: state.compiled,
+          typed: typedCompiled,
+          report: shown,
+          keyId: state.selected,
+          layer: state.layer,
+          stats: keyStats.stats,
+          updating: keyStats.updating || provisional || stale,
+          onSelectItem: ({ ruleId, item }) => {
+            outlineItem(item);
+            // A pair ending on a layer key opens what that key was pressed for, as a card's does.
+            if (item.then?.length) {
+              const label = shown.results.find((r) => r.id === ruleId)?.label ?? ruleId;
+              setPressedFor({ rule: label, item });
+            }
+          },
+        }
+      : null;
 
   // ------------------------------------------------------------------ the rest of the editor
 
@@ -1281,7 +1297,7 @@ export function Workbench({
   const measureLanguages = async () => {
     const measured = state.layout;
     const verdicts = await measureLanguagesOf(client, measured);
-    if (layoutNow.current !== measured) {
+    if (editorState.current.layout !== measured) {
       throw new Error('The layout changed while its languages were measured: measure them again.');
     }
     if (verdicts.some((v) => v.kind === 'added')) {
@@ -1365,20 +1381,15 @@ export function Workbench({
     }
   };
 
-  const corpusLanguage = textLanguage(settings.linked, corpora);
-  // The text's languages, then those the layout says it is for.
   const layoutLanguages = state.layout.languages;
-  const languageGap = useMemo(() => {
-    for (const tag of languagesToJudge(corpusLanguage, layoutLanguages)) {
-      const c = layoutLanguageCoverage(typedCompiled, tag);
-      if (c && c.missingRequired.length > 0) return c;
-    }
-    return null;
-  }, [typedCompiled, corpusLanguage, layoutLanguages]);
   const corpusName = textName(settings.linked, corpora);
   // What the layout cannot type, as it is now: the text's characters the last report found, the
-  // letters the language needs, and what edits from the tray left without a key.
+  // letters its languages need, and what edits from the tray left without a key.
   const producible = useMemo(() => producibleSymbols(typedCompiled), [typedCompiled]);
+  const gaps = useMemo(
+    () => languageGaps(producible, corpusLanguage, layoutLanguages).languages,
+    [producible, corpusLanguage, layoutLanguages],
+  );
   // The languages the layout is for, as its list has them, each a chip in the Summary; what each
   // lacks is of the layout as written, as on its Library card.
   const languageChips = useMemo(() => {
@@ -1398,13 +1409,13 @@ export function Workbench({
     () =>
       missingKeys({
         unproducible: shown?.coverage.unproducible ?? [],
-        required: languageGap?.missingRequired ?? [],
+        required: gaps.flatMap((c) => c.missingRequired),
         strays: state.strays,
         producible,
         unreachable,
         reportCurrent: current || provisional,
       }),
-    [shown, current, provisional, languageGap, state.strays, producible, unreachable],
+    [shown, current, provisional, gaps, state.strays, producible, unreachable],
   );
   /** What share of the text, typed or not, a character the layout cannot type is. */
   const share = (n: number) => {
@@ -1427,125 +1438,188 @@ export function Workbench({
   };
 
   const onBoard = state.panel === 'board';
-  // Combos draws the board under its strip of combos, to pick a combo's keys on. Special Behaviors
-  // draws it under its own, to show the key or combo picked.
-  const showBoard = onBoard || state.panel === 'combos' || state.panel === 'behaviors';
+  // With no room for every number under it, each item of the Summary opens its own in a popup.
+  const details = useMemo(
+    () => (stacked && shown ? summaryDetails(shown.results) : null),
+    [stacked, shown],
+  );
+  const detailsOpen = detailsOf === null ? undefined : details?.get(detailsOf);
+  /**
+   * Bring an outline picked in a popup into view, once that has closed: nothing may stand in its way,
+   * not a word being played, whose keys are drawn in its place, nor the board folded or scrolled past.
+   */
+  const revealOutline = () => {
+    setPlay(null);
+    const { collapsedGroups, toggleGroup } = useSession.getState();
+    if (collapsedGroups.includes('analyze.board')) toggleGroup('analyze.board');
+    revealBoard();
+  };
+  // At a desk the board is beside the editor on every tab. In one column, Combos draws it under its
+  // strip of combos, to pick a combo's keys on, and Special Behaviors under its own, to show the key
+  // or combo picked; the other tabs have none.
+  const showBoard = !stacked || onBoard || state.panel === 'combos' || state.panel === 'behaviors';
+  /**
+   * The editor of the key, the keys or the combo selected: under the tab's panel at a desk, in the
+   * card beside the board, and in the board's card on a phone, between the board and the Summary. Its
+   * slot is hidden while it is empty. It
+   * is drawn afresh when the window crosses from one to the other, as a tablet turned on its side
+   * does: the selection and every edit made stay, and a field still being typed in starts over.
+   */
+  const editor = (
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape anywhere in the inspector closes it, the way it would a dialog; the controls inside handle everything else.
+    <div
+      className="lb-edit-inspector min-w-0 empty:hidden"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented || cancelWaiting(e)) return;
+        if (state.combo !== null) {
+          e.preventDefault();
+          send({ type: 'selectCombo', combo: null });
+          return;
+        }
+        if (state.selected === null) return;
+        e.preventDefault();
+        const keyId = state.selected;
+        send({ type: 'deselect' });
+        focusKey(keyId);
+      }}
+    >
+      {state.combo !== null ? (
+        // Remounts per combo, so a half-typed field never follows the editor to another one.
+        <ComboInspector
+          key={state.combo}
+          state={state}
+          send={send}
+          combo={state.combo}
+          revealBoard={revealBoard}
+        />
+      ) : (
+        <KeyInspector state={state} send={send} focusKey={focusKey} revealBoard={revealBoard} />
+      )}
+    </div>
+  );
+  // Typed and played on the board: at a desk it is under it, on every tab. In one column it is on the
+  // Board tab, over the board, where a word being explained takes the row.
+  const word = (
+    <section
+      className={`lb-card max-sm:p-2! min-w-0 ${stacked && explain ? 'max-sm:col-span-2' : ''}`}
+      aria-label="A word, typed"
+    >
+      <Collapsible id="analyze.word" title="A word, typed">
+        <div className="flex flex-col gap-2 min-w-0">
+          <form
+            id="explain-form"
+            className="flex items-end gap-2"
+            onSubmit={(e) => e.preventDefault()}
+          >
+            <div className="form-control flex-1">
+              {/* On a phone the heading says what the field is for. */}
+              <label className="label-text text-xs max-sm:sr-only" htmlFor="explain-text">
+                How is this typed?
+              </label>
+              <input
+                id="explain-text"
+                name="text"
+                autoComplete="off"
+                placeholder="hello · don't · Keyboard"
+                className="input input-sm input-bordered w-full font-mono"
+                value={explainText}
+                onChange={(e) => setExplainText(e.target.value)}
+              />
+            </div>
+            {(outline.length > 0 || explain) && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => {
+                  clearOutline();
+                  setExplainText('');
+                }}
+              >
+                clear
+              </button>
+            )}
+          </form>
+
+          {explain && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {frames.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-xs"
+                    onClick={() => {
+                      // Playing is watched on the board: pausing is not.
+                      if (!play?.playing) revealBoard();
+                      setPlay((p) =>
+                        p?.playing
+                          ? { ...p, playing: false }
+                          : {
+                              frame: p && p.frame < frames.length ? p.frame : 0,
+                              playing: true,
+                            },
+                      );
+                    }}
+                  >
+                    {play?.playing ? '⏸ Pause' : '▶ Play'}
+                  </button>
+                )}
+                <span className="font-mono text-xs opacity-70">{explain.dto.presses} presses</span>
+              </div>
+              {/* Each press, in order: the one lit on the board is marked, and any one can be
+                      looked at on its own. */}
+              <ol className="flex flex-wrap items-center gap-1" aria-label="Presses">
+                {explain.dto.steps.map((s, i) => {
+                  const at = frames.findIndex((f) => f.step === i);
+                  const now = frame?.step === i;
+                  return (
+                    <li
+                      // biome-ignore lint/suspicious/noArrayIndexKey: a key can be pressed twice in one word
+                      key={`${s.key}-${i}`}
+                    >
+                      <button
+                        type="button"
+                        className={`btn btn-xs gap-1 font-mono ${now ? 'btn-primary' : 'btn-outline'} ${
+                          s.wastedOneShot && !now ? 'btn-warning' : ''
+                        } ${s.kind === 'hold_release' ? 'opacity-50' : ''}`}
+                        title={`${stepKey(s.key)} · ${s.layer} · ${s.finger}`}
+                        aria-current={now ? 'step' : undefined}
+                        disabled={at < 0}
+                        onClick={() => {
+                          revealBoard();
+                          setPlay({ frame: at, playing: false });
+                        }}
+                      >
+                        <span className="opacity-60">{stepKey(s.key)}</span>
+                        <span>{charLabel(s.symbols) || s.label}</span>
+                        <span className="opacity-50">{s.layer}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          )}
+        </div>
+      </Collapsible>
+    </section>
+  );
   const editorPanel = (
     <div
       role="tabpanel"
       id={tabPanelId('editor', state.panel)}
       aria-labelledby={tabId('editor', state.panel)}
-      className="min-w-0"
+      className="min-w-0 empty:hidden"
     >
-      {state.panel === 'board' && (
-        // Side by side at every width, so the board is in sight under them on a phone too, and as tall
-        // as each other. On a phone a word being explained takes the row, its presses too wide for half.
+      {/* At a desk the hint gives its place to the editor of what is selected. */}
+      {onBoard && !stacked && state.selected === null && state.combo === null && (
+        <KeyHint className="lb-card" />
+      )}
+      {onBoard && stacked && (
+        // Side by side, so the board is in sight under them on a phone too, and as tall as each other.
+        // On a phone a word being explained takes the row, its presses too wide for half.
         <div className="grid grid-cols-2 items-stretch gap-2 sm:gap-3">
           <KeyHint className={`lb-card max-sm:p-2! ${explain ? 'max-sm:hidden' : ''}`} />
-          <section
-            className={`lb-card max-sm:p-2! min-w-0 ${explain ? 'max-sm:col-span-2' : ''}`}
-            aria-label="A word, typed"
-          >
-            <Collapsible id="analyze.word" title="A word, typed">
-              <div className="flex flex-col gap-2 min-w-0">
-                <form
-                  id="explain-form"
-                  className="flex items-end gap-2"
-                  onSubmit={(e) => e.preventDefault()}
-                >
-                  <div className="form-control flex-1">
-                    {/* On a phone the heading says what the field is for. */}
-                    <label className="label-text text-xs max-sm:sr-only" htmlFor="explain-text">
-                      How is this typed?
-                    </label>
-                    <input
-                      id="explain-text"
-                      name="text"
-                      autoComplete="off"
-                      placeholder="hello · don't · Keyboard"
-                      className="input input-sm input-bordered w-full font-mono"
-                      value={explainText}
-                      onChange={(e) => setExplainText(e.target.value)}
-                    />
-                  </div>
-                  {(outline.length > 0 || explain) && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-ghost"
-                      onClick={() => {
-                        clearOutline();
-                        setExplainText('');
-                      }}
-                    >
-                      clear
-                    </button>
-                  )}
-                </form>
-
-                {explain && (
-                  <div className="space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      {frames.length > 0 && (
-                        <button
-                          type="button"
-                          className="btn btn-xs"
-                          onClick={() => {
-                            // Playing is watched on the board: pausing is not.
-                            if (!play?.playing) revealBoard();
-                            setPlay((p) =>
-                              p?.playing
-                                ? { ...p, playing: false }
-                                : {
-                                    frame: p && p.frame < frames.length ? p.frame : 0,
-                                    playing: true,
-                                  },
-                            );
-                          }}
-                        >
-                          {play?.playing ? '⏸ Pause' : '▶ Play'}
-                        </button>
-                      )}
-                      <span className="font-mono text-xs opacity-70">
-                        {explain.dto.presses} presses
-                      </span>
-                    </div>
-                    {/* Each press, in order: the one lit on the board is marked, and any one can be
-                      looked at on its own. */}
-                    <ol className="flex flex-wrap items-center gap-1" aria-label="Presses">
-                      {explain.dto.steps.map((s, i) => {
-                        const at = frames.findIndex((f) => f.step === i);
-                        const now = frame?.step === i;
-                        return (
-                          <li
-                            // biome-ignore lint/suspicious/noArrayIndexKey: a key can be pressed twice in one word
-                            key={`${s.key}-${i}`}
-                          >
-                            <button
-                              type="button"
-                              className={`btn btn-xs gap-1 font-mono ${now ? 'btn-primary' : 'btn-outline'} ${
-                                s.wastedOneShot && !now ? 'btn-warning' : ''
-                              } ${s.kind === 'hold_release' ? 'opacity-50' : ''}`}
-                              title={`${stepKey(s.key)} · ${s.layer} · ${s.finger}`}
-                              aria-current={now ? 'step' : undefined}
-                              disabled={at < 0}
-                              onClick={() => {
-                                revealBoard();
-                                setPlay({ frame: at, playing: false });
-                              }}
-                            >
-                              <span className="opacity-60">{stepKey(s.key)}</span>
-                              <span>{charLabel(s.symbols) || s.label}</span>
-                              <span className="opacity-50">{s.layer}</span>
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  </div>
-                )}
-              </div>
-            </Collapsible>
-          </section>
+          {word}
         </div>
       )}
       {state.panel === 'layers' && <LayersPanel state={state} send={send} />}
@@ -1567,44 +1641,78 @@ export function Workbench({
     </div>
   );
 
-  // The summary sits in the Board card, as the legend and the selected key's numbers do, on the
-  // tabs that draw the board; on the others, which draw none, it is a card of its own.
+  // The tabs and what they hold: over the board in one column, beside it at a desk.
+  const editorCard = (
+    <section className="card bg-base-100 border border-base-300 min-w-0" aria-label="Editor">
+      <div className="card-body gap-2 sm:gap-3 p-2 sm:p-3 sm:p-4 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <Tabs
+            label="Editor panels"
+            prefix="editor"
+            className="lb-panel-tabs min-w-0 flex-1"
+            tabs={PANEL_TABS}
+            value={state.panel}
+            onChange={(panel) => send({ type: 'setPanel', panel })}
+          />
+          <HelpLink help={PANELS.find(([p]) => p === state.panel)?.[2] ?? HELP.panels} />
+        </div>
+        <p aria-live="polite" className="sr-only">
+          {state.swapFrom
+            ? `${state.swapFrom}${armedAway} armed ${state.swapMode === 'copy' ? 'to copy' : 'for a swap'}`
+            : state.placing !== null
+              ? `${spoken(state.placing)} armed: tap a key to put it on`
+              : message}
+        </p>
+        {editorPanel}
+        {!stacked && editor}
+      </div>
+    </section>
+  );
+
+  /** The analysis of what is on screen has not landed, nor an estimate of it. */
+  const numbersBehind = stale || (loading && !provisional);
+  const lastChange = {
+    change,
+    estimate: provisional,
+    // Only once something has been edited: another text is no change, and says it is on its way.
+    updating: shown !== null && numbersBehind && state.past.length + state.future.length > 0,
+  };
+  const undoRedo = (
+    <UndoRedo canUndo={state.past.length > 0} canRedo={state.future.length > 0} onUndo={undo} />
+  );
+  // On a phone the Summary sits in the Board card, as the legend does, or in a card of its own on the
+  // tabs that draw no board; at a desk it is under the editor, beside the board.
   const summary = (
     <SummaryCard
+      // The selected key's numbers, where the page has no section for them: one key's alone.
+      keyMetrics={
+        stacked &&
+        onBoard &&
+        state.also.length === 0 &&
+        keyStatsOf && (
+          <KeyStatsButton
+            {...keyStatsOf}
+            onSelectItem={(selection) => {
+              keyStatsOf.onSelectItem?.(selection);
+              revealOutline();
+            }}
+          />
+        )
+      }
       shown={shown}
       provisional={provisional}
-      stale={stale || (loading && !provisional)}
+      stale={numbersBehind}
       progress={progress}
       params={params}
       corpusName={corpusName}
       languages={languageChips}
-      historyControls={
-        <div className="join shrink-0 ml-auto">
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost join-item"
-            aria-label="Undo"
-            title="Undo (Ctrl+Z)"
-            disabled={state.past.length === 0}
-            onClick={() => undo(false)}
-          >
-            ↶
-          </button>
-          <button
-            type="button"
-            className="btn btn-sm btn-ghost join-item"
-            aria-label="Redo"
-            title="Redo (Ctrl+Shift+Z)"
-            disabled={state.future.length === 0}
-            onClick={() => undo(true)}
-          >
-            ↷
-          </button>
-        </div>
-      }
+      history={stacked ? <LastChange {...lastChange} /> : null}
+      historyControls={stacked ? undoRedo : null}
       onText={(corpus) => setParams({ corpus, corpus2: null })}
-      languageGap={languageGap}
-      onSelect={selectMetric}
+      gaps={gaps}
+      lettersLacked={lettersLacked}
+      onSelect={stacked ? setDetailsOf : selectMetric}
+      details={details}
       ruler={ruler}
       failed={settings.status === 'failed'}
     />
@@ -1628,13 +1736,27 @@ export function Workbench({
       <LayoutBar
         layout={state.layout}
         dirty={state.dirty}
-        saving={session.saving}
+        saving={session.saving || cancelling}
         onMeta={(meta) => send({ type: 'edit', edit: { kind: 'setMeta', ...meta } })}
         onMeasureLanguages={measureLanguages}
         onSave={save}
-        onCancel={state.dirty && state.saved !== null ? discard : undefined}
+        onCancel={
+          state.dirty && (state.saved !== null || session.editsOf !== null) ? discard : undefined
+        }
         onSubmit={submitted ? () => void submit() : undefined}
         onSaveAsCopy={() => setDuplicating({ name: duplicateNamed ?? copyName, taken: null })}
+        onPromote={
+          openVariant === null
+            ? undefined
+            : () =>
+                setPromoting({
+                  name: freeLayoutName(state.layout.name),
+                  remove: false,
+                  taken: null,
+                })
+        }
+        onDeleteVariant={openVariant === null ? undefined : () => void deleteVariant(openVariant)}
+        onNewVariant={base ? () => setVarying(true) : undefined}
         copiesOnSave={session.storedId === null}
         proposal={proposalUrl ?? undefined}
         proposalMerged={proposalMerged}
@@ -1642,6 +1764,7 @@ export function Workbench({
         layoutRef={session.pickedRef}
         onPick={pick}
         custom={customLayouts.entries}
+        variants={variants.entries}
         corpora={corpora}
         params={params}
         settings={settings}
@@ -1722,12 +1845,7 @@ export function Workbench({
           initialName={duplicating.name}
           submitLabel="Save copy"
           // Two custom layouts never share a name, and a duplicate does not take another's place.
-          // The one storage just refused the name for is taken even before the list is read again.
-          taken={(name) =>
-            duplicating.taken && sameName(duplicating.taken.name, name)
-              ? duplicating.taken
-              : nameTaken(customLayouts.entries, name, null)
-          }
+          taken={takenBy(duplicating.taken)}
           neverOverwrites
           onSubmit={(name) => {
             setDuplicating(null);
@@ -1737,6 +1855,39 @@ export function Workbench({
             setDuplicating(null);
             setDuplicateNamed(null);
           }}
+        />
+      )}
+
+      {promoting && (
+        <PromoteDialog
+          variantName={state.layout.name}
+          dirty={state.dirty}
+          initialName={promoting.name}
+          initialRemove={promoting.remove}
+          taken={takenBy(promoting.taken)}
+          onSubmit={(name, remove) => {
+            setPromoting(null);
+            void promote(name, remove);
+          }}
+          onClose={() => setPromoting(null)}
+        />
+      )}
+
+      {varying && base && (
+        <NewVariantDialog
+          baseName={base.name}
+          layoutName={state.layout.name}
+          dirty={state.dirty}
+          initialName={freeLayoutName(
+            `${base.name} variant`,
+            variants.entries.map((e) => e.name),
+          )}
+          siblings={siblings}
+          onSubmit={(name) => {
+            setVarying(false);
+            void makeVariant(name);
+          }}
+          onClose={() => setVarying(false)}
         />
       )}
 
@@ -1756,36 +1907,16 @@ export function Workbench({
       {state.error && <ErrorAlert message={state.error} />}
       {analysisError && <ErrorAlert message={`Could not analyze: ${analysisError}`} />}
 
-      <section className="card bg-base-100 border border-base-300 min-w-0" aria-label="Editor">
-        <div className="card-body gap-2 sm:gap-3 p-2 sm:p-3 sm:p-4 min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <Tabs
-              label="Editor panels"
-              prefix="editor"
-              className="lb-panel-tabs min-w-0 flex-1"
-              tabs={PANEL_TABS}
-              value={state.panel}
-              onChange={(panel) => send({ type: 'setPanel', panel })}
-            />
-            <HelpLink help={PANELS.find(([p]) => p === state.panel)?.[2] ?? HELP.panels} />
-          </div>
-          <p aria-live="polite" className="sr-only">
-            {state.swapFrom
-              ? `${state.swapFrom}${armedAway} armed ${state.swapMode === 'copy' ? 'to copy' : 'for a swap'}`
-              : state.placing !== null
-                ? `${spoken(state.placing)} armed: tap a key to put it on`
-                : message}
-          </p>
-          {editorPanel}
-        </div>
-      </section>
+      {stacked && editorCard}
 
       {showBoard && (
         <div className="min-w-0">
-          {/* The board's card first, with the board, the legend, the selected key's numbers and the
-          summary in it; then the selected key's editor, under the card on a phone (the page is
-          brought down to it) and beside it at a desk. The board scrolls with the page at every
-          width. */}
+          {/* At a desk, the board's card, with the board, the legend and the selected key's numbers in
+          it, over the word typed, and beside them Undo and Redo with what the last edit did, which
+          stay where they are whatever is selected, the editor, its tabs over the selected key's, and
+          the summary. On a phone the board's card has the selected key's editor and the summary under
+          the board (the page is brought down to the editor), and the key's numbers are in a popup.
+          The board scrolls with the page at every width. */}
           <div className={`lb-edit-grid ${state.selected ? 'lb-editing' : ''}`}>
             <div className="lb-edit-main">
               {showBoard && (
@@ -1905,11 +2036,10 @@ export function Workbench({
                         <MissingKeysTray
                           chars={tray}
                           placing={state.placing}
-                          why={(c) =>
-                            languageGap?.missingRequired.includes(c)
-                              ? `${languageGap.name} needs it`
-                              : 'No key types it now'
-                          }
+                          why={(char) => {
+                            const needs = gaps.find((c) => c.missingRequired.includes(char));
+                            return needs ? `${needs.name} needs it` : 'No key types it now';
+                          }}
                           share={share}
                           onArm={(char) => {
                             stopPlaying();
@@ -1978,8 +2108,8 @@ export function Workbench({
                       </div>
                     </Collapsible>
 
-                    {/* The selected key's numbers, right above the layout's: what the key adds to them. */}
-                    {onBoard && keyStatsView && (
+                    {/* The selected key's numbers: what the key adds to the layout's, beside them. */}
+                    {!stacked && keyStatsOf && (
                       // Escape in the key's numbers does what it does in the editor itself.
                       <section
                         className="lb-edit-keynumbers card bg-base-100 border border-base-300 min-w-0"
@@ -1993,58 +2123,46 @@ export function Workbench({
                           focusKey(keyId);
                         }}
                       >
-                        <div className="card-body gap-2 p-3 sm:p-4 min-w-0">{keyStatsView}</div>
+                        <div className="card-body gap-2 p-3 sm:p-4 min-w-0">
+                          <KeyStats {...keyStatsOf} />
+                        </div>
                       </section>
                     )}
 
-                    {summary}
+                    {stacked && editor}
+
+                    {stacked && summary}
                   </div>
                 </section>
               )}
+              {!stacked && <div className="lb-edit-word">{word}</div>}
             </div>
 
-            <div className="lb-edit-side">
-              {showBoard && (
-                <>
-                  {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape anywhere in the inspector
-              closes it, the way it would a dialog; the controls inside handle everything else. */}
-                  <div
-                    className="lb-edit-inspector min-w-0 empty:hidden"
-                    onKeyDown={(e) => {
-                      if (e.key !== 'Escape' || e.defaultPrevented || cancelWaiting(e)) return;
-                      if (state.combo !== null) {
-                        e.preventDefault();
-                        send({ type: 'selectCombo', combo: null });
-                        return;
+            {!stacked && (
+              <div className="lb-edit-side">
+                <section
+                  className="card bg-base-100 border border-base-300 min-w-0"
+                  aria-label="Last change"
+                >
+                  {/* As tall for a line that wraps as for one that does not: nothing under it moves. */}
+                  <div className="flex items-center gap-2 min-w-0 min-h-12 px-3 py-1 sm:px-4">
+                    <LastChange
+                      {...lastChange}
+                      none={
+                        <p className="text-xs opacity-70">
+                          Edit a key to see here what it does to Effort and SFB.
+                        </p>
                       }
-                      if (state.selected === null) return;
-                      e.preventDefault();
-                      const keyId = state.selected;
-                      send({ type: 'deselect' });
-                      focusKey(keyId);
-                    }}
-                  >
-                    {state.combo !== null ? (
-                      // Remounts per combo, so a half-typed field never follows the editor to another one.
-                      <ComboInspector
-                        key={state.combo}
-                        state={state}
-                        send={send}
-                        combo={state.combo}
-                        revealBoard={revealBoard}
-                      />
-                    ) : (
-                      <KeyInspector
-                        state={state}
-                        send={send}
-                        focusKey={focusKey}
-                        revealBoard={revealBoard}
-                      />
-                    )}
+                    />
+                    {undoRedo}
                   </div>
-                </>
-              )}
-            </div>
+                </section>
+                {editorCard}
+                <div className="card bg-base-100 border border-base-300 min-w-0">
+                  <div className="card-body gap-2 p-3 sm:p-4 min-w-0">{summary}</div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -2055,7 +2173,7 @@ export function Workbench({
         </div>
       )}
 
-      {shown && (
+      {shown && !stacked && (
         <MetricFamilies
           report={shown}
           selectedRule={selectedRule}
@@ -2064,6 +2182,24 @@ export function Workbench({
           ruleSet={shownRules ?? ready?.rules}
           ruler={ruler}
           compiled={typedCompiled}
+        />
+      )}
+
+      {shown && detailsOpen && (
+        <MetricDialog
+          key={detailsOf}
+          results={detailsOpen}
+          selected={{ ruleId: selectedRule, item: selectedItem }}
+          closeOnPick
+          onHighlightItem={(ruleId, index) => {
+            highlightItem(ruleId, index);
+            revealOutline();
+          }}
+          ruleSet={shownRules ?? ready?.rules}
+          ruler={ruler}
+          describeItem={(item) => describeKeys(typedCompiled, item)}
+          layerNames={typedCompiled.layers.map((l) => l.name)}
+          onClose={() => setDetailsOf(null)}
         />
       )}
 
@@ -2083,9 +2219,10 @@ export function Workbench({
  * The numbers up front, what they are of, the languages the layout is for (a chip puts the page on
  * a language's text, which the line above them names), and how much of the text the layout cannot
  * type: the characters themselves wait in the missing-keys tray under the board. It has no card of
- * its own: the Board card holds it, and a tab with no board puts it in one.
+ * its own: what draws it puts it in one, beside the board at a desk, the board's on a phone.
  */
 function SummaryCard({
+  keyMetrics,
   shown,
   provisional,
   stale,
@@ -2093,13 +2230,18 @@ function SummaryCard({
   params,
   corpusName,
   languages,
+  history,
   historyControls,
   onText,
-  languageGap,
+  gaps,
+  lettersLacked,
   onSelect,
+  details,
   ruler,
   failed,
 }: {
+  /** The button of the selected key's numbers, at the right of the heading, if there is one. */
+  keyMetrics: ReactNode;
   shown: ReportDTO | null;
   provisional: boolean;
   stale: boolean;
@@ -2108,16 +2250,24 @@ function SummaryCard({
   corpusName: string;
   /** What the layout can write of each language it is for, as its list has them. */
   languages: LanguageCoverage[];
+  /** What the last edit did, and Undo and Redo, where they are not beside the board. */
+  history: ReactNode;
   historyControls: ReactNode;
   /** Put the page on this corpus alone. */
   onText: (corpus: string) => void;
-  languageGap: { name: string; missingRequired: string[] } | null;
+  /** The languages it cannot write, told whether or not it is rated. */
+  gaps: readonly LanguageCoverage[];
+  /** The letters of the text the layout cannot type, for which its numbers are not rated. */
+  lettersLacked: readonly string[];
   onSelect: (id: string) => void;
+  /** The metrics each item opens in a popup, by its id; null where the page lists them all below. */
+  details: ReadonlyMap<string, readonly RuleResult[]> | null;
   /** Where the badges of Effort and SFB lead: the ruler of the rule set the numbers were rated on. */
   ruler: HelpTopic | undefined;
   /** Whether there will be no numbers to wait for: the analysis cannot be made. */
   failed: boolean;
 }) {
+  const others = details?.get(OTHER_DETAILS);
   return (
     <section className="lb-edit-summary min-w-0" aria-label="Summary">
       <Collapsible
@@ -2126,8 +2276,21 @@ function SummaryCard({
         extra={
           <>
             <HelpLink help={HELP.headline} />
-            {provisional && <span className="text-xs opacity-70">estimate after swap</span>}
+            {/* The narrowest phones have no room for all of it beside the key's button, which would go
+                to a row of its own until the numbers land. It is read out whole. */}
+            {provisional && (
+              <span className="text-xs opacity-70">
+                {keyMetrics ? (
+                  <>
+                    estimate<span className="max-[374.98px]:sr-only"> after swap</span>
+                  </>
+                ) : (
+                  'estimate after swap'
+                )}
+              </span>
+            )}
             {stale && !provisional && <span className="text-xs opacity-70">updating…</span>}
+            {keyMetrics}
           </>
         }
       >
@@ -2145,6 +2308,7 @@ function SummaryCard({
             <LanguageChips coverage={languages} text={params} onText={onText} className="flex-1" />
             {historyControls}
           </div>
+          {history}
 
           {stale && progress && progress.total > 0 && (
             <progress
@@ -2157,7 +2321,16 @@ function SummaryCard({
 
           {shown ? (
             <>
-              <SummaryStrip results={shown.results} onSelect={onSelect} ruler={ruler} />
+              {/* Over the numbers, where the ratings are missed. */}
+              <NotRated missing={lettersLacked} />
+              {details && <p className="text-xs opacity-70">Tap a number for its details.</p>}
+              <SummaryStrip
+                results={shown.results}
+                onSelect={onSelect}
+                popup={details !== null}
+                others={others ? { id: OTHER_DETAILS, count: others.length } : null}
+                ruler={ruler}
+              />
               {shown.score.enabled && shown.score.value !== null && (
                 <p className="text-sm">
                   Composite score: <span className="font-mono">{shown.score.value.toFixed(1)}</span>{' '}
@@ -2174,19 +2347,7 @@ function SummaryCard({
             </div>
           )}
 
-          {languageGap && (
-            <div
-              className="alert alert-warning py-2 text-xs"
-              role="note"
-              aria-label="Language coverage"
-            >
-              <span>
-                This layout cannot type {languageGap.missingRequired.length} character
-                {languageGap.missingRequired.length === 1 ? '' : 's'} {languageGap.name} needs:{' '}
-                <span className="font-mono">{languageGap.missingRequired.join(' ')}</span>.
-              </span>
-            </div>
-          )}
+          <LanguageGaps languages={gaps} />
 
           {shown && (
             <div className="space-y-1 text-xs">
@@ -2258,7 +2419,7 @@ const MetricFamilies = memo(function MetricFamilies({
   return (
     <Collapsible id="analyze.numbers" title="Numbers" className="lb-edit-results">
       <div className="space-y-4 min-w-0">
-        <FamilyFilter />
+        <FamilyFilter numbers={report.results} />
         {METRIC_FAMILIES.map(([family, title]) => {
           const results = report.results.filter((r) => r.family === family);
           if (results.length === 0 || !shown(family)) return null;

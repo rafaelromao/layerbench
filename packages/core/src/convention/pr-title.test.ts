@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_TITLE_LENGTH, PULL_SCOPES, PULL_TYPES, pullTitleProblems } from './pr-title.js';
+import {
+  CONVENTION_HINT,
+  MAX_TITLE_LENGTH,
+  PULL_SCOPES,
+  PULL_TYPES,
+  pullTitleFailure,
+  pullTitleProblems,
+} from './pr-title.js';
 
 describe('pullTitleProblems', () => {
   it.each([
@@ -85,5 +92,33 @@ describe('pullTitleProblems', () => {
         'revert',
       ].sort(),
     );
+  });
+});
+
+describe('pullTitleFailure', () => {
+  it('says nothing of a title that follows the convention, nor when there is no title to check', () => {
+    expect(pullTitleFailure('fix(library): change enthium')).toBeNull();
+    expect(pullTitleFailure('chore(main): release 0.3.0')).toBeNull();
+    expect(pullTitleFailure(undefined)).toBeNull();
+  });
+
+  it('names the title, each problem, the rule and where to fix it', () => {
+    expect(pullTitleFailure('Fix stuff')).toBe(
+      [
+        'The pull request\'s title is not a conventional one: "Fix stuff"',
+        '  - the title does not start with `type(scope): `, a type, an optional scope, a colon',
+        CONVENTION_HINT,
+        'Edit the title on GitHub: this check runs again when it changes.',
+      ].join('\n'),
+    );
+  });
+
+  it('lists every problem a title has, an empty one included', () => {
+    const failure = pullTitleFailure('feat(nope):description') ?? '';
+    expect(failure.split('\n').filter((line) => line.startsWith('  - '))).toEqual(
+      pullTitleProblems('feat(nope):description').map((p) => `  - ${p}`),
+    );
+    expect(pullTitleProblems('feat(nope):description').length).toBeGreaterThan(1);
+    expect(pullTitleFailure('')).toContain('not a conventional one: ""');
   });
 });

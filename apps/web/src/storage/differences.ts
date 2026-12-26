@@ -1,15 +1,14 @@
-import { type Layout, safeParseLayout, stableStringify } from '@layerbench/core';
+import { type JsonObject, type Layout, safeParseLayout, stableStringify } from '@layerbench/core';
 import { encodeInline } from '../url/inline.js';
 import { inlineRef } from '../url/params.js';
 import type { Conflict } from './composite.js';
+import { sameStored } from './same-stored.js';
 
 /** How many lines say what differs before the rest are counted. */
 const MAX_LINES = 8;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
-
-const same = (a: unknown, b: unknown) => stableStringify(a) === stableStringify(b);
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -22,7 +21,7 @@ function short(value: unknown): string {
 
 /** How many leaves of two values differ, where one has a leaf the other lacks counting as one. */
 function leafDifferences(a: unknown, b: unknown): number {
-  if (same(a, b)) return 0;
+  if (sameStored(a, b)) return 0;
   if (Array.isArray(a) && Array.isArray(b)) {
     let n = 0;
     for (let i = 0; i < Math.max(a.length, b.length); i++) n += leafDifferences(a[i], b[i]);
@@ -57,9 +56,9 @@ function layerLines(mine: Layer[], theirs: Layer[]): string[] {
     const label = `layer ${a?.name ?? b?.name ?? id}`;
     if (!b) lines.push(`${label}: only in this browser`);
     else if (!a) lines.push(`${label}: only in GitHub`);
-    else if (!same(a, b)) {
+    else if (!sameStored(a, b)) {
       const keys = new Set([...Object.keys(a.bindings ?? {}), ...Object.keys(b.bindings ?? {})]);
-      const changed = [...keys].filter((k) => !same(a.bindings?.[k], b.bindings?.[k])).length;
+      const changed = [...keys].filter((k) => !sameStored(a.bindings?.[k], b.bindings?.[k])).length;
       lines.push(
         changed > 0
           ? `${label}: ${count(changed, 'key')} differ${changed === 1 ? 's' : ''}`
@@ -83,12 +82,19 @@ function listLine(key: string, a: unknown[], b: unknown[]): string {
   return `${key}: ${parts.join(', ') || 'in a different order'}`;
 }
 
+/** A document as a person thinks of it: a variant's is its layout, with the one it is a variant of. */
+function asRead(doc: unknown): unknown {
+  if (!isObject(doc) || !isObject(doc.layout) || doc.base === undefined) return doc;
+  return { ...doc.layout, 'variant of': doc.base };
+}
+
 /**
  * What differs between this browser's version of a document and GitHub's, in a few lines a person
  * can weigh before choosing: a name or a note that changed is shown as it reads in each, a layer or
  * a list as how many of its parts differ.
  */
-export function describeDifferences(mine: unknown, theirs: unknown): string[] {
+export function describeDifferences(mineStored: unknown, theirsStored: unknown): string[] {
+  const [mine, theirs] = [asRead(mineStored), asRead(theirsStored)];
   if (!isObject(mine) || !isObject(theirs)) return ['The two versions differ.'];
   const lines: string[] = [];
   const keys = [...new Set([...Object.keys(mine), ...Object.keys(theirs)])]
@@ -97,7 +103,7 @@ export function describeDifferences(mine: unknown, theirs: unknown): string[] {
   for (const key of keys) {
     const a = mine[key];
     const b = theirs[key];
-    if (same(a, b)) continue;
+    if (sameStored(a, b)) continue;
     if (key === 'layers' && isLayers(a) && isLayers(b)) lines.push(...layerLines(a, b));
     else if (Array.isArray(a) && Array.isArray(b)) lines.push(listLine(key, a, b));
     else if (isObject(a) || isObject(b) || Array.isArray(a) || Array.isArray(b)) {
@@ -112,14 +118,18 @@ export function describeDifferences(mine: unknown, theirs: unknown): string[] {
 }
 
 /**
- * A link that opens the two versions of a layout side by side in Compare, which says which is
- * which by name; null for anything but a layout that reads as one.
+ * A link that opens the two versions of a layout, or of a variant, side by side in Compare, which
+ * says which is which by name; null for anything but one that reads as a layout.
  */
 export async function compareLink(conflict: Conflict): Promise<string | null> {
   // A layout the account deleted has no second version to open.
-  if (conflict.collection !== 'layouts' || conflict.theirs === null) return null;
-  const mine = safeParseLayout(conflict.mine.doc);
-  const theirs = safeParseLayout(conflict.theirs.doc);
+  const { collection } = conflict;
+  if (conflict.theirs === null || !(collection === 'layouts' || collection === 'variants'))
+    return null;
+  const layoutOf = (doc: JsonObject) =>
+    safeParseLayout(collection === 'variants' ? doc.layout : doc);
+  const mine = layoutOf(conflict.mine.doc);
+  const theirs = layoutOf(conflict.theirs.doc);
   if (!mine.ok || !theirs.ok) return null;
   // Each version is a view of the conflict, not the layout: with the layout's id inside, Analyze
   // would open it as the custom layout, and saving it under its new name would move that layout

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IndexedDbAdapter } from '../storage/indexeddb.js';
+import { seedVariant, variantsIn } from '../test/variants.js';
 import {
   followProposal,
   forgetProposal,
@@ -43,6 +44,24 @@ describe('a proposed change, as the browser keeps it', () => {
     );
     expect(pullApi('https://github.com/someone/else/pull/1')).toBeNull();
   });
+
+  it('takes nothing else for the address of one of its pull requests', () => {
+    const pulls = 'https://github.com/rafaelromao/layerbench/pull/';
+    for (const url of [
+      pulls,
+      `${pulls}12/files`,
+      `${pulls}12#discussion`,
+      `${pulls}12\n`,
+      `${pulls}one`,
+      ` ${pulls}12`,
+      'http://github.com/rafaelromao/layerbench/pull/12',
+      'https://githubxcom/rafaelromao/layerbench/pull/12',
+      'https://github.com/rafaelromao/layerbench/issues/12',
+    ]) {
+      expect(pullApi(url), url).toBeNull();
+      expect(readProposal({ ...COLEMAK, url }), url).toBeNull();
+    }
+  });
 });
 
 describe('settling the proposals whose pull requests are done', () => {
@@ -68,6 +87,48 @@ describe('settling the proposals whose pull requests are done', () => {
     expect(outcome).toEqual({ accepted: ['Colemak'], declined: ['Breeze'], landing: [] });
     expect((await storage.list('layouts')).map((e) => e.id)).toEqual(['breeze']);
     expect(await storage.list('proposals')).toEqual([]);
+  });
+
+  it('moves the variants of a merged one’s copy to the layout it was proposed to, before the copy goes', async () => {
+    const storage = await withTwo();
+    await seedVariant(storage, 'v', { base: 'custom:colemak', name: 'Looser' });
+    await seedVariant(storage, 'w', { base: 'custom:breeze', name: 'Tighter' });
+    await seedVariant(storage, 'x', { base: 'custom:other', name: 'Of another' });
+    expect(await settleProposals(storage, async () => 'merged')).toMatchObject({
+      accepted: ['Breeze', 'Colemak'],
+    });
+    expect(await storage.list('layouts')).toEqual([]);
+    expect(await variantsIn(storage)).toEqual([
+      { name: 'Looser', base: 'colemak' },
+      { name: 'Of another', base: 'custom:other' },
+      { name: 'Tighter', base: 'community:breeze' },
+    ]);
+  });
+
+  it('keeps a merged one, copy and all, while a variant of the copy cannot be moved', async () => {
+    const storage = await withTwo();
+    await seedVariant(storage, 'v', { base: 'custom:colemak', name: 'Looser' });
+    const put = vi.spyOn(storage, 'put').mockRejectedValue(new Error('no room'));
+    const merged = async (url: string) => (url.endsWith('/100') ? 'merged' : 'open');
+    expect(await settleProposals(storage, merged)).toEqual({
+      accepted: [],
+      declined: [],
+      landing: ['colemak'],
+    });
+    expect((await storage.list('layouts')).map((e) => e.id).sort()).toEqual(['breeze', 'colemak']);
+    expect(await variantsIn(storage)).toEqual([{ name: 'Looser', base: 'custom:colemak' }]);
+
+    // The next visit moves it, and the copy goes then.
+    put.mockRestore();
+    expect(await settleProposals(storage, merged)).toMatchObject({ accepted: ['Colemak'] });
+    expect(await variantsIn(storage)).toEqual([{ name: 'Looser', base: 'colemak' }]);
+  });
+
+  it('leaves the variants of a declined one’s copy with it', async () => {
+    const storage = await withTwo();
+    await seedVariant(storage, 'v', { base: 'custom:colemak', name: 'Looser' });
+    await settleProposals(storage, async () => 'closed');
+    expect(await variantsIn(storage)).toEqual([{ name: 'Looser', base: 'custom:colemak' }]);
   });
 
   it('asks about each pull request with the kind of layout it changes', async () => {

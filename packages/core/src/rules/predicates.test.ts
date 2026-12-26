@@ -50,6 +50,20 @@ describe('single-key predicates', () => {
     expect(holds({ includes_finger_name: 'pinky' }, a, b)).toBe(false);
   });
 
+  it('match a hand given as a list or `in`, as a finger given so', () => {
+    const r = key('RI');
+    // Every key selected must have one of the hands listed.
+    expect(holds({ hand: ['L'] }, a, b)).toBe(true);
+    expect(holds({ hand: { in: ['L'] } }, a, b)).toBe(true);
+    expect(holds({ hand: ['L', 'R'] }, a, r)).toBe(true);
+    expect(holds({ hand: ['L'] }, a, r)).toBe(false);
+    expect(holds({ hand: { in: ['R'] } }, a, b)).toBe(false);
+    expect(holds({ hand: [] }, a, b)).toBe(false);
+    // As the same sets of fingers do.
+    expect(holds({ finger: ['LM', 'LI'] }, a, b)).toBe(true);
+    expect(holds({ finger: ['LM'] }, a, r)).toBe(false);
+  });
+
   it('never matches a finger name for a key pressed by several fingers', () => {
     const chord = key(null);
     expect(holds({ finger_name: 'index' }, chord)).toBe(false);
@@ -150,6 +164,20 @@ describe('pairwise predicates', () => {
     expect(holds({ finger_height_preference: 'violated' }, middleLow, key('LM'))).toBe(false);
     expect(holds({ finger_height_preference: 'violated' }, middleLow, other)).toBe(false);
     expect(holds({ finger_height_preference: 'violated' }, middleLow, key(null))).toBe(false);
+  });
+
+  it('takes a thumb for the finger that prefers being lowest, which no rule has to say', () => {
+    const violated = { finger_height_preference: 'violated' } as const;
+    const written: PredicateContext = {
+      globals: DEFAULT_GLOBALS,
+      params: { finger_height_preference: { middle: 3, ring: 2, pinky: 1, index: 0 } },
+    };
+    const indexLow = key('LI', { y: 3 });
+    const thumbHigh = key('LT', { y: 2 });
+    for (const context of [ctx, written]) {
+      expect(matchPredicate(violated, [indexLow, thumbHigh], context)).toBe(true);
+      expect(matchPredicate(violated, [key('LI', { y: 1 }), thumbHigh], context)).toBe(false);
+    }
   });
 
   it('takes the height preference from the rule when it has one', () => {

@@ -1,4 +1,11 @@
-import { bundledLayout, getPreset, type StorageAdapter, toCanonicalJson } from '@layerbench/core';
+import {
+  bundledLayout,
+  getPreset,
+  type Rule,
+  type RuleSet,
+  type StorageAdapter,
+  toCanonicalJson,
+} from '@layerbench/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
@@ -29,6 +36,35 @@ function holdRuleSets(storage: StorageAdapter): { release: () => void } {
 }
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Storage holding the Layouts Doc set saved as `id`, each of its rules as `change` makes it, and
+ * where in the set its SFB is.
+ */
+async function withChanged(
+  id: string,
+  change: (rule: Rule) => Rule | Rule[],
+): Promise<{ storage: MemoryStorage; sfb: number }> {
+  const preset = getPreset('layouts_doc');
+  const storage = new MemoryStorage();
+  await storage.put('rulesets', id, {
+    ...preset,
+    id,
+    name: id,
+    rules: preset.rules.flatMap(change),
+  });
+  return { storage, sfb: preset.rules.findIndex((r) => r.id === 'sfb') };
+}
+
+/** SFB with bounds that do not ascend, and every other rule as it is. */
+const steepSfb = (r: Rule): Rule =>
+  r.id === 'sfb' ? { ...r, bands: { direction: 'lower_is_better', bounds: [1, 0.5] } } : r;
+
+/** A rule as the Composer once made it on two visits, `custom_1` each time: SFB on one hand. */
+const composedTwice = (r: Rule): Rule[] =>
+  r.id === 'sfb'
+    ? [r, { ...r, id: 'custom_1', label: 'custom_1' }, { ...r, id: 'custom_1', label: 'Mine' }]
+    : [r];
 
 /**
  * The engine, answering until told to `hold`: from then on every analysis waits until the view
@@ -163,6 +199,52 @@ describe('A custom rule set named by a link', () => {
     expect(client.analyses.every((r) => r.settings.rules.name === 'Strict')).toBe(true);
   });
 
+  it('is ranked by in the Library once saved in Rules, and again once saved over', async () => {
+    const user = userEvent.setup();
+    const client = new RecordingClient();
+    const { currentPath, currentSearch } = renderRoute('/library?sample=1000', {
+      client,
+      storage: new MemoryStorage(),
+    });
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    const go = async (view: string) => {
+      await user.click(within(nav).getByRole('link', { name: view }));
+      await waitFor(() => expect(currentPath()).toBe(`/${view.toLowerCase()}`));
+    };
+    /** Untick a rule and save the set, then have the Library score by it. */
+    const saveWithout = async (rule: string) => {
+      await user.click(await screen.findByLabelText(`Enable ${rule}`));
+      const name = screen.getByLabelText('Rule set name');
+      await user.clear(name);
+      await user.type(name, 'Mine');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(screen.queryByText('unsaved changes')).toBeNull());
+      await waitFor(() => expect(currentSearch()).toContain('rules=custom%3Amine'));
+      client.analyses.length = 0;
+      await go('Library');
+      expect(currentSearch()).toContain('rules=custom%3Amine');
+      await waitFor(() => expect(client.analyses.length).toBeGreaterThan(0), { timeout: 10_000 });
+      return client.analyses.map((r) => r.settings.rules);
+    };
+    /** The rules of a set that are off, by the names Rules gives them. */
+    const off = (rules: RuleSet) =>
+      rules.rules.filter((r) => r.enabled === false).map((r) => r.label);
+
+    await go('Rules');
+    for (const rules of await saveWithout('Same finger bigrams')) {
+      expect(rules.name).toBe('Mine');
+      expect(off(rules)).toContain('Same finger bigrams');
+      expect(off(rules)).not.toContain('SFB distance');
+    }
+
+    // Rules opens on the set in force, and the same set saved with other contents is scored again.
+    await go('Rules');
+    expect(await screen.findByLabelText('Rule set')).toHaveValue('custom:mine');
+    for (const rules of await saveWithout('SFB distance')) {
+      expect(off(rules)).toEqual(expect.arrayContaining(['Same finger bigrams', 'SFB distance']));
+    }
+  }, 60_000);
+
   it('that is not saved here is said so in Analyze, and nothing is analyzed', async () => {
     const client = new RecordingClient();
     renderRoute('/analyze?layout=qwerty&rules=custom:gone', {
@@ -176,6 +258,49 @@ describe('A custom rule set named by a link', () => {
     expect(client.analyses).toHaveLength(0);
     const picker = within(await openSettings()).getByRole('combobox', { name: 'Rule set' });
     expect(picker).toHaveDisplayValue('gone (not saved here)');
+  });
+
+  it('that needs fixing is said so in Analyze, with what to fix, and nothing is analyzed', async () => {
+    const { storage, sfb } = await withChanged('steep', steepSfb);
+    const client = new RecordingClient();
+    renderRoute('/analyze?layout=qwerty&rules=custom:steep', { client, storage });
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Could not analyze: rule set steep needs fixing in Rules before it is used:',
+    );
+    expect(alert).toHaveTextContent(`0.5 is not above 1 → at rules[${sfb}].bands.bounds[1]`);
+    await pause(300);
+    expect(client.analyses).toHaveLength(0);
+  });
+
+  it('is analyzed when two of its composed rules were numbered alike', async () => {
+    const { storage } = await withChanged('twice', composedTwice);
+    const client = new RecordingClient();
+    renderRoute('/analyze?layout=qwerty&rules=custom:twice', { client, storage });
+    await waitFor(() => expect(client.analyses).toHaveLength(1));
+    const ids = client.analyses[0].settings.rules.rules.map((r) => r.id);
+    expect(ids.filter((id) => id.startsWith('custom_'))).toEqual(['custom_1', 'custom_2']);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('that needs fixing is said so in Compare and the Library, and nothing is analyzed', async () => {
+    const { storage } = await withChanged('steep', steepSfb);
+    const compareClient = new RecordingClient();
+    const compare = renderRoute('/compare?layout=qwerty&b=colemak&rules=custom:steep', {
+      client: compareClient,
+      storage,
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'rule set steep needs fixing in Rules before it is used',
+    );
+    expect(compareClient.analyses).toHaveLength(0);
+    compare.unmount();
+
+    const libraryClient = new RecordingClient();
+    renderRoute('/library?sample=1000&rules=custom:steep', { client: libraryClient, storage });
+    await rankingSays(/Could not score the layouts: rule set steep needs fixing in Rules/);
+    expect(libraryClient.analyses).toHaveLength(0);
   });
 
   it('that is not saved here is said so in Compare and the Library', async () => {
@@ -275,6 +400,199 @@ describe('The Rules page', () => {
     expect(screen.getByLabelText('Enable Same finger bigrams')).not.toBeChecked();
     expect(screen.getByLabelText('Enable SFB distance')).not.toBeChecked();
     expect(screen.getByText('unsaved changes')).toBeInTheDocument();
+  });
+
+  it('opens a custom set that needs fixing, names each problem, and saves it only once fixed', async () => {
+    const user = userEvent.setup();
+    const { storage } = await withChanged('steep', steepSfb);
+    const saved = await storage.get('rulesets', 'steep');
+    renderRoute('/rules?rules=custom:steep', { storage });
+    await screen.findByText('Same finger bigrams');
+
+    // Each problem is named, with the rule and the field it is in, at the top and on its rule.
+    const problems = screen.getByRole('alert', { name: 'Problems to fix' });
+    expect(problems).toHaveTextContent('This rule set has a problem to fix before it can be saved');
+    expect(within(problems).getByRole('listitem')).toHaveTextContent(
+      'Same finger bigrams, bands.bounds[1]: bounds go up, each above the one before: 0.5 is not above 1',
+    );
+    const row = screen.getByLabelText('Enable Same finger bigrams').closest('tr') as HTMLElement;
+    expect(within(row).getByText(/0\.5 is not above 1/)).toBeInTheDocument();
+    // Opened as it was saved, and not saved over.
+    expect(screen.getByLabelText('Band bounds for Same finger bigrams')).toHaveValue('1, 0.5');
+    expect(screen.queryByText('unsaved changes')).not.toBeInTheDocument();
+    expect(await storage.get('rulesets', 'steep')).toEqual(saved);
+
+    // Saved as it is, it would not open again: it is not saved.
+    const name = screen.getByLabelText('Rule set name');
+    await user.clear(name);
+    await user.type(name, 'steep');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await toastShown(/^Not saved: the set has a problem to fix, listed at the top of the page$/);
+    expect(await storage.get('rulesets', 'steep')).toEqual(saved);
+
+    const bounds = screen.getByLabelText('Band bounds for Same finger bigrams');
+    await user.clear(bounds);
+    await user.type(bounds, '0.5, 1');
+    await user.tab();
+    expect(screen.queryByRole('alert', { name: 'Problems to fix' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await toastShown(/^Saved rule set steep$/);
+    const fixed = await storage.get('rulesets', 'steep');
+    const rules = fixed?.doc.rules as Rule[];
+    expect(rules.find((r) => r.id === 'sfb')?.bands?.bounds).toEqual([0.5, 1]);
+  });
+
+  it('opens a set whose composed rules were numbered alike, and says which id each has now', async () => {
+    const user = userEvent.setup();
+    const { storage } = await withChanged('twice', composedTwice);
+    const saved = await storage.get('rulesets', 'twice');
+    renderRoute('/rules?rules=custom:twice', { storage });
+    await screen.findByText('Mine');
+
+    // Nothing to fix, nothing edited, and nothing written: only told.
+    expect(screen.queryByRole('alert', { name: 'Problems to fix' })).not.toBeInTheDocument();
+    expect(screen.queryByText('unsaved changes')).not.toBeInTheDocument();
+    const note = screen.getByRole('note', { name: 'Rules given a new id' });
+    expect(
+      within(note)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['Mine: custom_1 is now custom_2']);
+    expect(await storage.get('rulesets', 'twice')).toEqual(saved);
+
+    const name = screen.getByLabelText('Rule set name');
+    await user.clear(name);
+    await user.type(name, 'twice');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await toastShown(/^Saved rule set twice$/);
+    expect(screen.queryByRole('note', { name: 'Rules given a new id' })).not.toBeInTheDocument();
+    const rules = (await storage.get('rulesets', 'twice'))?.doc.rules as Rule[];
+    expect(rules.filter((r) => r.id.startsWith('custom_')).map((r) => [r.id, r.label])).toEqual([
+      ['custom_1', 'custom_1'],
+      ['custom_2', 'Mine'],
+    ]);
+  });
+
+  it('says so no more once storage has the set saved with the new ids', async () => {
+    const { storage } = await withChanged('twice', composedTwice);
+    // The copy signed in to, saved from another browser: the same rules, each with its own id.
+    const { storage: account } = await withChanged('twice', (r) =>
+      composedTwice(r).map((c) => (c.label === 'Mine' ? { ...c, id: 'custom_2' } : c)),
+    );
+    const { swapStorage } = renderRoute('/rules?rules=custom:twice', { storage });
+    await screen.findByRole('note', { name: 'Rules given a new id' });
+    swapStorage(account);
+    await screen.findByText('Mine');
+    await waitFor(() =>
+      expect(screen.queryByRole('note', { name: 'Rules given a new id' })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText('Mine')).toBeInTheDocument();
+  });
+
+  it('says so of a set that has something else to fix too', async () => {
+    const { storage } = await withChanged('both', (r) => composedTwice(steepSfb(r)));
+    renderRoute('/rules?rules=custom:both', { storage });
+    await screen.findByText('Mine');
+    expect(screen.getByRole('note', { name: 'Rules given a new id' })).toHaveTextContent(
+      'Mine: custom_1 is now custom_2',
+    );
+    const problems = screen.getByRole('alert', { name: 'Problems to fix' });
+    expect(problems).toHaveTextContent('0.5 is not above 1');
+    expect(problems).not.toHaveTextContent('already');
+  });
+
+  it('opens a set with two rules of one id, either of which is changed or removed alone', async () => {
+    const user = userEvent.setup();
+    const { storage } = await withChanged('twice', (r) =>
+      r.id === 'sfb' ? [r, { ...r, label: 'SFB again' }] : r,
+    );
+    renderRoute('/rules?rules=custom:twice', { storage });
+    await screen.findByText('SFB again');
+
+    const problems = screen.getByRole('alert', { name: 'Problems to fix' });
+    expect(within(problems).getByRole('listitem')).toHaveTextContent(
+      /^SFB again, id: "sfb" is the id of rules\[\d+\] already: give each rule an id of its own$/,
+    );
+    await user.click(screen.getByLabelText('Enable Same finger bigrams'));
+    expect(screen.getByLabelText('Enable Same finger bigrams')).not.toBeChecked();
+    expect(screen.getByLabelText('Enable SFB again')).toBeChecked();
+
+    await user.click(screen.getByLabelText('Remove SFB again'));
+    await waitFor(() => expect(screen.queryByText('SFB again')).not.toBeInTheDocument());
+    expect(screen.getByLabelText('Enable Same finger bigrams')).not.toBeChecked();
+    expect(screen.queryByRole('alert', { name: 'Problems to fix' })).not.toBeInTheDocument();
+  });
+
+  it('shows each of two rules of one id with its own bounds once the other is removed', async () => {
+    const user = userEvent.setup();
+    const { storage } = await withChanged('twice', (r) =>
+      r.id === 'sfb'
+        ? [
+            { ...r, score: { weight: 2 } },
+            {
+              ...r,
+              label: 'SFB again',
+              bands: { ...r.bands, bounds: [0.6, 1.2] },
+              score: { weight: 5 },
+            },
+          ]
+        : r,
+    );
+    renderRoute('/rules?rules=custom:twice', { storage });
+    await screen.findByText('SFB again');
+    expect(screen.getByLabelText('Band bounds for SFB again')).toHaveValue('0.6, 1.2');
+    expect(screen.getByLabelText('Score weight for SFB again')).toHaveValue(5);
+
+    await user.click(screen.getByLabelText('Remove Same finger bigrams'));
+    await waitFor(() => expect(screen.queryByText('Same finger bigrams')).not.toBeInTheDocument());
+    // Its row takes the place of the one removed, and still shows its own bounds and weight.
+    expect(screen.getByLabelText('Band bounds for SFB again')).toHaveValue('0.6, 1.2');
+    expect(screen.getByLabelText('Score weight for SFB again')).toHaveValue(5);
+  });
+
+  it('opens a set saved with a rule the engine could not analyze, which is fixed by turning it off', async () => {
+    const user = userEvent.setup();
+    const { storage } = await withChanged('skips', (r) =>
+      r.id === 'sfs' ? { ...r, ngram: { n: 2, skip: 4 } } : r,
+    );
+    renderRoute('/rules?rules=custom:skips', { storage });
+    await screen.findByText('Same finger skipgrams');
+
+    expect(screen.getByRole('alert', { name: 'Problems to fix' })).toHaveTextContent(
+      'Same finger skipgrams, ngram.skip: a skipgram skips 1, 2 or 3 keys, not 4',
+    );
+    await user.click(screen.getByLabelText('Enable Same finger skipgrams'));
+    expect(screen.queryByRole('alert', { name: 'Problems to fix' })).not.toBeInTheDocument();
+    const name = screen.getByLabelText('Rule set name');
+    await user.clear(name);
+    await user.type(name, 'skips');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await toastShown(/^Saved rule set skips$/);
+    const rules = (await storage.get('rulesets', 'skips'))?.doc.rules as Rule[];
+    expect(rules.find((r) => r.id === 'sfs')?.enabled).toBe(false);
+  });
+
+  it('does not save a rule ticked on that the engine could not analyze', async () => {
+    const user = userEvent.setup();
+    const { storage } = await withChanged('skips', (r) =>
+      r.id === 'sfs' ? { ...r, enabled: false, ngram: { n: 2, skip: 4 } } : r,
+    );
+    const saved = await storage.get('rulesets', 'skips');
+    renderRoute('/rules?rules=custom:skips', { storage });
+    await screen.findByText('Same finger skipgrams');
+    // Off, it is not counted, and the set opens with nothing to fix.
+    expect(screen.queryByRole('alert', { name: 'Problems to fix' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByLabelText('Enable Same finger skipgrams'));
+    expect(screen.getByRole('alert', { name: 'Problems to fix' })).toHaveTextContent(
+      'Same finger skipgrams, ngram.skip: a skipgram skips 1, 2 or 3 keys, not 4',
+    );
+    const name = screen.getByLabelText('Rule set name');
+    await user.clear(name);
+    await user.type(name, 'skips');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await toastShown(/^Not saved: the set has a problem to fix, listed at the top of the page$/);
+    expect(await storage.get('rulesets', 'skips')).toEqual(saved);
   });
 
   it('opens a custom set as it was last saved, after another set was looked at', async () => {

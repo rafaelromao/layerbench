@@ -7,6 +7,7 @@ import {
 } from '@layerbench/core';
 import { openDB } from 'idb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { seedVariant } from '../test/variants.js';
 import { IndexedDbAdapter } from './indexeddb.js';
 
 /** A fresh database per test, so one test's documents never leak into another. */
@@ -33,6 +34,27 @@ describe('a browser whose database has no store for proposals', () => {
     expect((await upgraded.get('layouts', 'mine'))?.doc).toEqual({ name: 'Mine' });
     await upgraded.put('proposals', 'mine', { name: 'Mine' });
     expect((await upgraded.list('proposals')).map((e) => e.id)).toEqual(['mine']);
+  });
+});
+
+describe('a browser whose database has no store for variants', () => {
+  it('keeps what it had, and gains a place for them, listed by their names with their bases', async () => {
+    const name = `layerbench-old-${++counter}`;
+    const old = await openDB(name, 2, {
+      upgrade(db) {
+        for (const c of ['layouts', 'rulesets', 'corpora', 'proposals'])
+          db.createObjectStore(c, { keyPath: 'id' });
+        db.createObjectStore('indexes');
+      },
+    });
+    await old.put('layouts', { id: 'mine', json: '{"name":"Mine"}', sha: 'x', updatedAt: '' });
+    old.close();
+    const upgraded = new IndexedDbAdapter(name);
+    expect((await upgraded.get('layouts', 'mine'))?.doc).toEqual({ name: 'Mine' });
+    await seedVariant(upgraded, 'v1', { base: 'custom:mine', name: 'Mine, looser' });
+    expect(await upgraded.list('variants')).toMatchObject([
+      { id: 'v1', name: 'Mine, looser', base: 'custom:mine', geometry: '3x5+2', layers: 1 },
+    ]);
   });
 });
 

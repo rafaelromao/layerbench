@@ -63,6 +63,13 @@ interface SessionState {
    */
   hiddenLanguages: string[];
   showLanguages: (languages: readonly string[], shown: boolean) => void;
+  /**
+   * The variants the Library ranks in place of the layouts they are of, by id, the latest chosen
+   * last. Kept by the variant, not by its layout, so a choice stays when that is renamed.
+   */
+  rankedVariants: string[];
+  /** Rank `variant`, one of `siblings`, the variants of one layout, or, for null, the layout itself. */
+  rankVariant: (siblings: readonly string[], variant: string | null) => void;
   /** Whether the Library's boards are coloured by heat. */
   libraryHeat: boolean;
   setLibraryHeat: (on: boolean) => void;
@@ -119,6 +126,11 @@ export const useSession = create<SessionState>()(
         const rest = get().hiddenLanguages.filter((l) => !languages.includes(l));
         set({ hiddenLanguages: shown ? rest : [...rest, ...languages] });
       },
+      rankedVariants: [],
+      rankVariant: (siblings, variant) => {
+        const rest = get().rankedVariants.filter((v) => !siblings.includes(v));
+        set({ rankedVariants: variant === null ? rest : [...rest, variant] });
+      },
       libraryHeat: false,
       setLibraryHeat: (libraryHeat) => set({ libraryHeat }),
       libraryHeatMode: 'usage',
@@ -147,6 +159,7 @@ export const useSession = create<SessionState>()(
         hideCommunity: s.hideCommunity,
         hiddenCategories: s.hiddenCategories,
         hiddenLanguages: s.hiddenLanguages,
+        rankedVariants: s.rankedVariants,
         libraryHeat: s.libraryHeat,
         libraryHeatMode: s.libraryHeatMode,
         collapsedGroups: s.collapsedGroups,

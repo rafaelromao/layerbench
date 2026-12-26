@@ -1,7 +1,7 @@
 import { GOLDEN_LAYOUTS } from '../../golden/set.js';
-import { compileLayout } from '../../layout/compile.js';
+import { compileLayout, messageOf } from '../../layout/compile.js';
 import { isDocumentId } from '../../storage/ids.js';
-import { documentLayout } from '../documents.js';
+import { documentLayout } from '../document-layouts.js';
 import { pruneUnused, removeDef } from './code.js';
 import {
   keptInLibrary,
@@ -51,7 +51,7 @@ function checkedLayout(request: LibraryRequest, action: LibraryAction) {
     compileLayout(layout);
     return layout;
   } catch (e) {
-    throw new LibraryRequestRefused(e instanceof Error ? e.message : String(e));
+    throw new LibraryRequestRefused(messageOf(e));
   }
 }
 

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { PRIVACY_URL } from '../contract/deployment.js';
 import {
   analyticsConfigured,
   analyticsPreference,
@@ -42,7 +43,7 @@ export function AnalyticsPreference() {
         Your layouts, corpora, rules and GitHub account data are never included in analytics. The
         landing page has its own preference.
       </p>
-      <a className="link text-xs" href="https://rafaelromao.github.io/layerbench/#privacy">
+      <a className="link text-xs" href={PRIVACY_URL}>
         Analytics privacy policy
       </a>
     </fieldset>

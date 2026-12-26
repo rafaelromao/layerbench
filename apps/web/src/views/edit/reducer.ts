@@ -127,10 +127,10 @@ export type EditAction =
   | { type: 'setPanel'; panel: Panel }
   | { type: 'saved'; layout: Layout }
   /**
-   * Give the layout back its saved state: the one step Undo takes back. Nothing to give back when
-   * the layout was never opened or saved here, its edits unsaved from the start.
+   * Give the layout back its saved state: the one step Undo takes back. `to` is that state for edits
+   * unsaved from the start, which come with none; without it there is nothing to give back then.
    */
-  | { type: 'discard' }
+  | { type: 'discard'; to?: Layout }
   /**
    * `layout` is `from` under the name its copy was saved as: the editor takes that name, now that
    * the save has gone through, and the copy is what is saved.
@@ -496,7 +496,7 @@ function reduce(state: EditState, action: EditAction): EditState {
     // The layout as it was opened or last saved, as one step: Undo brings the changes back, and is
     // as unsaved as they were.
     case 'discard': {
-      const { saved } = state;
+      const saved = action.to ?? state.saved;
       if (saved === null || saved === state.layout) return state;
       let compiled: CompiledLayout;
       try {
@@ -508,6 +508,7 @@ function reduce(state: EditState, action: EditAction): EditState {
       const keys = selectionOf(state).filter((k) => compiled.keyIndex.has(k));
       return {
         ...state,
+        saved,
         layout: saved,
         compiled,
         layer: Math.min(state.layer, compiled.layers.length - 1),

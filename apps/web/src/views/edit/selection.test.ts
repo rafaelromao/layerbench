@@ -83,7 +83,8 @@ describe('several keys selected', () => {
     const undone = reducer(sent, { type: 'undo' });
     expect(at(undone, 0, 'LHM')).toEqual(at(before, 0, 'LHM'));
     expect(at(undone, NAV, 'LHI')).toBeUndefined();
-    expect(selectionOf(undone)).toEqual(['LHM', 'LHI']);
+    // The move put them away, and taking it back does not pick them again.
+    expect(selectionOf(undone)).toEqual([]);
   });
 
   it('copies them, keeping them where they were', () => {
@@ -223,10 +224,10 @@ describe('where the board goes after an edit', () => {
       edit: { kind: 'swap', from: 'LHM', to: 'LHI' },
       say: 'LHM swapped with LHI',
     });
-    // One Undo takes the swap back, and the key armed is selected again.
+    // One Undo takes the swap back, and opens no editor.
     const undone = reducer(swapped, { type: 'undo' });
     expect(undone.layout).toBe(armed.layout);
-    expect(selectionOf(undone)).toEqual(['LHM']);
+    expect(selectionOf(undone)).toEqual([]);
   });
 
   it('leaves the key selected, and asks for no focus, when a swap is called off', () => {
@@ -274,7 +275,7 @@ describe('a key armed, and its partner on another layer', () => {
     const undone = reducer(copied, { type: 'undo' });
     expect(undone.layout).toBe(turned.layout);
     expect(undone.swapFrom).toBeNull();
-    expect(undone.selected).toBe('LHM');
+    expect(undone.selected).toBeNull();
   });
 
   it('swaps with the key tapped there, each taking the other one’s layer', () => {
@@ -333,10 +334,13 @@ describe('the combo open in the combo editor', () => {
   it('opens a combo just added, in place of the key that was open', () => {
     const added = reducer(pick(withNav(), 'LHI'), addCombo);
     expect(added.combo).toBe((added.layout.combos?.length ?? 0) - 1);
-    expect(selectionOf(added)).toEqual([]); // Undone past its adding, it is gone and so is its editor; redone, it opens again.
+    expect(selectionOf(added)).toEqual([]);
+    // Undone past its adding, it is gone and so is its editor; redone, it is back, its editor closed.
     const undone = reducer(added, { type: 'undo' });
     expect(undone.combo).toBeNull();
-    expect(reducer(undone, { type: 'redo' }).combo).toBe(added.combo);
+    const redone = reducer(undone, { type: 'redo' });
+    expect(redone.layout).toBe(added.layout);
+    expect(redone.combo).toBeNull();
   });
 
   it('closes when a key is dropped on another, as any move puts everything away', () => {
@@ -353,8 +357,10 @@ describe('the combo open in the combo editor', () => {
     expect(first.combo).toBe(open - 1);
     const itself = reducer(first, { type: 'edit', edit: { kind: 'removeCombo', combo: open - 1 } });
     expect(itself.combo).toBeNull();
-    // Back with Undo, and open again.
-    expect(reducer(itself, { type: 'undo' }).combo).toBe(open - 1);
+    // Back with Undo, its editor closed.
+    const undone = reducer(itself, { type: 'undo' });
+    expect(undone.layout).toBe(first.layout);
+    expect(undone.combo).toBeNull();
   });
 
   it('closes when the whole layout is replaced', () => {

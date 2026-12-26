@@ -3,6 +3,7 @@ import {
   compileLayout,
   type FeatureKind,
   type Layout,
+  messageOf,
   typedLayout,
 } from '@layerbench/core';
 import { useEffect, useMemo, useState } from 'react';
@@ -12,9 +13,9 @@ import { useStorage } from '../storage/use-storage.js';
 export interface LayoutState {
   layout: Layout | null;
   compiled: CompiledLayout | null;
-  /** The custom layout it is, if any (`openLayout`). */
+  /** What it is stored as, if anything: a custom layout's id, or a variant's (`openLayout`). */
   storedId: string | null;
-  /** It is that custom layout with changes not saved there, so it is not the one saved. */
+  /** It is that layout with changes not saved there, so it is not the one saved. */
   unsaved: boolean;
   error: string | null;
   /**
@@ -65,7 +66,7 @@ export function useLayout(ref: string): LayoutState {
         compiled: null,
         storedId,
         unsaved,
-        error: e instanceof Error ? e.message : String(e),
+        error: messageOf(e),
         ref: of,
       };
     }

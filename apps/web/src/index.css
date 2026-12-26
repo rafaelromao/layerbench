@@ -13,7 +13,8 @@
  * and accent, which only ever draw outline badges and slide bands, read at text contrast (about
  * 4.7:1), and info, success and warning at 3.1 to 3.4:1. Primary and error read at 2.4:1 and 2.7:1:
  * primary's edges and rings take a lighter shade of it (`--lb-ring`), and mid-tone text such as
- * `text-error` falls short of 4.5:1.
+ * `text-error` falls short of 4.5:1. What a layout cannot type is said in `.lb-warn`, over 4.5:1 on
+ * both themes, or in the page's own ink with the colour around it (`--lb-warn-edge`, `--lb-missing`).
  */
 @plugin "daisyui/theme" {
   name: "dark";
@@ -218,12 +219,52 @@
    * under them and from the layer colours, light on a dark key and deep on a light one.
    */
   --lb-arc: oklch(0.8 0.18 145);
+  /* What a layout cannot type: words, edges of notes, and the chips of the missing-keys tray. */
+  --lb-warn-ink: oklch(0.78 0.14 70);
+  --lb-warn-edge: oklch(0.68 0.16 62);
+  --lb-missing: oklch(0.7 0.17 17.6);
+  /*
+   * The ratings' colours, blue for good, grey for the middle and red for poor, which stay apart for
+   * a reader who does not tell red from green. A word on its pill reads at 6:1 or more; the three
+   * plain ones (`-high`, `-mid`, `-low`) are for bars, edges and dots, over 3:1 on the page.
+   */
+  --lb-rate-high: oklch(0.8 0.11 235);
+  --lb-rate-mid: oklch(0.75 0.01 253);
+  --lb-rate-low: oklch(0.74 0.15 25);
+  --lb-rate-off: color-mix(in oklab, var(--color-base-content) 18%, var(--color-base-100));
+  --lb-great: oklch(0.8 0.11 235);
+  --lb-great-ink: oklch(0.22 0.03 240);
+  --lb-good: oklch(0.43 0.075 240);
+  --lb-good-ink: oklch(0.93 0.04 235);
+  --lb-fair: oklch(0.44 0.012 253);
+  --lb-fair-ink: oklch(0.95 0.01 253);
+  --lb-weak: oklch(0.43 0.085 35);
+  --lb-weak-ink: oklch(0.93 0.04 35);
+  --lb-poor: oklch(0.74 0.15 25);
+  --lb-poor-ink: oklch(0.22 0.05 20);
 }
 [data-theme="light"] {
   --lb-key-bg: color-mix(in oklab, var(--color-base-200) 70%, var(--color-base-100));
   --lb-layer-ink: var(--color-base-100);
   --lb-ring: var(--color-primary);
   --lb-arc: oklch(0.52 0.15 145);
+  --lb-warn-ink: oklch(0.5 0.12 58);
+  --lb-warn-edge: oklch(0.62 0.16 58);
+  --lb-missing: oklch(0.58 0.24 17.6);
+  --lb-rate-high: oklch(0.46 0.12 245);
+  --lb-rate-mid: oklch(0.55 0.01 286);
+  --lb-rate-low: oklch(0.5 0.19 20);
+  --lb-rate-off: color-mix(in oklab, var(--color-base-content) 14%, var(--color-base-100));
+  --lb-great: oklch(0.46 0.12 245);
+  --lb-great-ink: oklch(0.99 0.01 245);
+  --lb-good: oklch(0.9 0.055 235);
+  --lb-good-ink: oklch(0.35 0.09 245);
+  --lb-fair: oklch(0.91 0.004 286);
+  --lb-fair-ink: oklch(0.3 0.006 286);
+  --lb-weak: oklch(0.905 0.055 35);
+  --lb-weak-ink: oklch(0.41 0.13 30);
+  --lb-poor: oklch(0.5 0.19 20);
+  --lb-poor-ink: oklch(0.99 0.01 20);
   --lb-legend-layer: oklch(0.45 0.03 264);
   --lb-legend-mod: var(--color-accent);
   --lb-legend-adaptive: oklch(0.5 0.17 47);
@@ -630,6 +671,29 @@ button.lb-combo-apart:focus-visible {
   border-color: var(--color-info);
 }
 
+/* What a layout cannot type: the words in an ink of the warning's hue that reads, and a note or a chip
+   in the page's own, the colour in its edge (3:1 at least) and a tint of it behind. */
+.lb-warn {
+  color: var(--lb-warn-ink);
+}
+.lb-warn-note {
+  border: 1px solid var(--lb-warn-edge);
+  border-radius: var(--radius-box);
+  padding: 0.375rem 0.625rem;
+  background: color-mix(in oklab, var(--lb-warn-edge) 12%, var(--color-base-100));
+  overflow-wrap: anywhere;
+}
+.lb-chip-missing,
+.lb-chip-warn {
+  --lb-chip: var(--lb-missing);
+  --btn-color: color-mix(in oklab, var(--lb-chip) 12%, var(--color-base-100));
+  --btn-fg: var(--color-base-content);
+  --btn-border: var(--lb-chip);
+}
+.lb-chip-warn {
+  --lb-chip: var(--lb-warn-edge);
+}
+
 /* A chip of the missing-keys tray is dragged straight away, by a finger too: the tray is small
    enough that the page is scrolled from anywhere else. */
 .lb-tray-chip {
@@ -638,11 +702,13 @@ button.lb-combo-apart:focus-visible {
 }
 
 /*
- * Analyze, where the layout is edited: under the tabs, whose Board tab holds how a key is picked
- * (the Key hint) and the typed word, the Board card, which holds the board, the legend, the
- * selected key's numbers and the summary, and the inspector for the selected key. On a narrow
- * screen the inspector stacks under the Board card; from 1024px the Board card takes one column
- * and the inspector the other, and the numbers run under both.
+ * Analyze, where the layout is edited. From 1024px it is two columns: the Board card, which holds the
+ * board, the legend and the selected key's numbers, over the typed word; and the side, which holds
+ * Undo and Redo with what the last edit did, the editor, its tabs over the inspector for the selected
+ * key, and the summary. The numbers run under both. On a narrower screen it is one: the tabs, whose
+ * Board tab holds how a key is picked (the Key hint) and the typed word, then the Board card, with the
+ * inspector between the board and the summary. The key's numbers, and every number, are in popups
+ * there (`SIDE_BY_SIDE` in `use-media-query.ts` is the same width).
  */
 .lb-edit-grid {
   display: flex;
@@ -656,14 +722,19 @@ button.lb-combo-apart:focus-visible {
 .lb-edit-board {
   order: 1;
 }
+.lb-edit-word {
+  order: 2;
+}
 /* The board itself, apart from the legend and the summary in the same card: what a control that
    waits for a tap on the board brings into view. The page's header sticks to the top, 57px tall on
    a phone: a board scrolled into view stops under it, as the guide's sections do. */
 .lb-board-area {
   scroll-margin-top: 4rem;
 }
+/* On a phone the page is brought down to the editor of a key just selected, which is often taller than
+   the screen: its top, which names the key and closes it, stops under the header too. */
 .lb-edit-inspector {
-  order: 2;
+  scroll-margin-top: 4rem;
 }
 .lb-edit-panels {
   order: 7;
@@ -686,7 +757,7 @@ button.lb-combo-apart:focus-visible {
 @media (min-width: 1024px) {
   .lb-edit-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: stretch;
   }
   .lb-edit-main,
@@ -698,6 +769,11 @@ button.lb-combo-apart:focus-visible {
   }
   .lb-edit-side {
     align-self: start;
+  }
+  /* Beside the board the summary's boxes are as narrow as a phone's, so more of them fit a row and
+     the whole of it is in sight with the board. */
+  .lb-edit-side .lb-stats {
+    grid-template-columns: repeat(auto-fill, minmax(6.75rem, 1fr));
   }
   .lb-edit-results {
     grid-column: 1 / -1;
@@ -806,8 +882,9 @@ button.lb-combo-apart:focus-visible {
 }
 
 /*
- * A selected key's numbers, in their section above the summary: one small box per number, two to a
- * row on a phone; a box whose n-grams are open takes the whole row for them.
+ * A selected key's numbers, in their section above the summary or in their popup: one small box per
+ * number, two to a row where there is room; a box whose n-grams are open takes the whole row for
+ * them.
  */
 .lb-key-parts {
   display: grid;
@@ -824,6 +901,7 @@ button.lb-combo-apart:focus-visible {
   padding: 0.15rem 0.4rem;
   font-size: 0.75rem;
   border-radius: 0.25rem;
+  border-color: var(--lb-rate-line, var(--color-base-300));
   background: color-mix(in oklab, var(--color-base-200) 60%, transparent);
 }
 .lb-key-part-label {
@@ -902,6 +980,18 @@ button.lb-combo-apart:focus-visible {
   .lb-inspector .menu {
     max-height: 9rem;
   }
+}
+
+/*
+ * Compare's cards on a phone, where a finger swiped sideways swaps the two. Chrome takes a swipe to
+ * the right for Back too, unless the page says it is its own. A board cannot say it for itself: one
+ * with nothing to pan stops the page from being asked, and Chrome goes back.
+ */
+:root:has(.lb-swipe-swaps) {
+  overscroll-behavior-x: contain;
+}
+.lb-swipe-swaps .lb-board-scroll {
+  overscroll-behavior-x: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1648,6 +1738,13 @@ button.lb-combo-apart:focus-visible {
     grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
   }
 }
+/* What the last edit did, its parts apart and each kept whole where the line wraps. */
+.lb-last-change {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.75rem;
+  min-width: 0;
+}
 .lb-stats > li {
   display: flex;
   min-width: 0;
@@ -1684,15 +1781,70 @@ button.lb-combo-apart:focus-visible {
     font-size: 1rem;
   }
 }
-/* A band's name can run to two words ("very high", or more in a custom rule set), more than a box on
-   a phone may hold on one line: the pill grows a line instead of letting the text spill out of its
-   fixed height. */
+/* The five ratings: the pill's two colours, and the one its bars, or an edge, are drawn in. */
+.lb-rate-great {
+  --lb-rate: var(--lb-great);
+  --lb-rate-ink: var(--lb-great-ink);
+  --lb-rate-line: var(--lb-rate-high);
+}
+.lb-rate-good {
+  --lb-rate: var(--lb-good);
+  --lb-rate-ink: var(--lb-good-ink);
+  --lb-rate-line: var(--lb-rate-high);
+}
+.lb-rate-fair {
+  --lb-rate: var(--lb-fair);
+  --lb-rate-ink: var(--lb-fair-ink);
+  --lb-rate-line: var(--lb-rate-mid);
+}
+.lb-rate-weak {
+  --lb-rate: var(--lb-weak);
+  --lb-rate-ink: var(--lb-weak-ink);
+  --lb-rate-line: var(--lb-rate-low);
+}
+.lb-rate-poor {
+  --lb-rate: var(--lb-poor);
+  --lb-rate-ink: var(--lb-poor-ink);
+  --lb-rate-line: var(--lb-rate-low);
+}
 .lb-band {
-  height: auto;
-  min-height: var(--size);
-  padding-block: 0.0625rem;
-  line-height: 1.2;
-  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.1875rem 0.375rem;
+  border-radius: var(--radius-selector);
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  /* 12px, not the font's 11: what is left round 8px capitals is even, so they sit in the middle. An
+     odd line is rounded up, which leaves the word high in its pill. */
+  line-height: 0.75rem;
+  white-space: nowrap;
+  background: var(--lb-rate);
+  color: var(--lb-rate-ink);
+}
+/* The rating again, as bars: one lit for poor, five for great. */
+.lb-rating-bars {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.1875rem;
+  margin-top: 0.25rem;
+}
+.lb-rating-bars > span {
+  height: 0.25rem;
+  border-radius: 1px;
+  background: var(--lb-rate-off);
+}
+.lb-rating-bars > .lb-bar-lit {
+  background: var(--lb-rate-line);
+}
+/* The better and the worse of two numbers compared, in the same two colours. */
+.lb-better {
+  color: var(--lb-rate-high);
+}
+.lb-worse {
+  color: var(--lb-rate-low);
 }
 /* Effort's and SFB's badge leads to the guide's ruler for the rule set: a link, marked as one on
    hover and focus. */
@@ -1822,6 +1974,50 @@ button.lb-language-chip[aria-pressed="true"] {
     width: 2rem;
     height: 2rem;
     font-size: 0.8rem;
+  }
+}
+
+/*
+ * The "?" right after a metric's name, on its last line: the circle of the app's other ones, drawn
+ * smaller. The button is as big a target as they are, but takes neither height nor width from the
+ * line, so that no name wraps for it and a card is as tall with it as without: after a name that
+ * fills its line, the circle is in the gap before the number.
+ */
+.lb-explain {
+  --lb-explain-size: 1.5rem;
+  display: inline-grid;
+  place-items: center;
+  width: var(--lb-explain-size);
+  height: var(--lb-explain-size);
+  margin-block: calc((0.75rem - var(--lb-explain-size)) / 2);
+  /* The circle starts 3px after the name, and the two margins and the width add up to nothing. */
+  margin-inline: calc(0.6875rem - var(--lb-explain-size) / 2)
+    calc(-0.6875rem - var(--lb-explain-size) / 2);
+  vertical-align: middle;
+  cursor: pointer;
+  opacity: 0.7;
+}
+.lb-explain > span {
+  display: grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid color-mix(in oklab, var(--color-base-content) 30%, transparent);
+  border-radius: 999px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1;
+}
+.lb-explain:hover,
+.lb-explain:focus-visible {
+  opacity: 1;
+}
+.lb-explain:is(:hover, :focus-visible) > span {
+  border-color: var(--lb-ring);
+}
+@media (pointer: coarse) {
+  .lb-explain {
+    --lb-explain-size: 2rem;
   }
 }
 

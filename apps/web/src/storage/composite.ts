@@ -5,67 +5,29 @@ import {
   type IndexEntry,
   indexSummary,
   type JsonObject,
+  messageOf,
   NameTakenError,
   nameTaken,
   type PutOptions,
   type StorageAdapter,
   StorageConflictError,
   type StorageMeta,
-  stableStringify,
 } from '@layerbench/core';
-import { type Missing, type Unsynced, unsynced } from './unsynced.js';
+import { customId } from '../custom/ref.js';
+import { withMove } from '../variants/variants.js';
+import { sameStored } from './same-stored.js';
+import {
+  type Audited,
+  type Conflict,
+  type CopiedUp,
+  type Removed,
+  SYNCING,
+  type Syncing,
+  syncOf,
+} from './syncing.js';
+import { type Unsynced, unsynced } from './unsynced.js';
 
-/**
- * A document changed here since the gists last held it, and in the gists since, or deleted from them
- * since: neither version is written over the other, nor this browser's deleted or sent back, until
- * the user says which to keep.
- */
-export interface Conflict {
-  collection: Collection;
-  id: string;
-  /** The document's name as it is saved here, which is the one shown. */
-  name: string;
-  /** This browser's version, and when it was saved. */
-  mine: { doc: JsonObject; updatedAt: string };
-  /**
-   * The gists' version, when it was saved, and its version for writing over it; null where the gists
-   * deleted the document since, as `deleted` says.
-   */
-  theirs: { name: string; doc: JsonObject; updatedAt: string; sha: string } | null;
-  /** Where the gists deleted it: when, as they recorded it. */
-  deleted?: { at: string };
-}
-
-/** A document deleted from this browser because it was deleted from the gists, by another browser. */
-export interface Removed {
-  collection: Collection;
-  id: string;
-  name: string;
-}
-
-/** A document that could not be sent, and why. */
-export interface Failure {
-  collection: Collection;
-  id: string;
-  name: string;
-  error: string;
-}
-
-/**
- * What copying up did: the documents sent to the gists, those that are the same in both, the
- * documents that differ and are not known to be an edit of the version the gists hold, which are
- * left as they are for the user to settle, the layouts left here because the gists have another of
- * the same name, the documents that could not be sent, each with why, and this browser's copies of
- * documents deleted from the gists, which went from here too.
- */
-export interface CopiedUp {
-  copied: number;
-  current: number;
-  conflicts: Conflict[];
-  taken: number;
-  failed: Failure[];
-  removed: Removed[];
-}
+export type { Audited, Conflict, CopiedUp, Failure, Removed } from './syncing.js';
 
 /** Copying up stopped partway; what it did before is in `result`, and what went up is in the gists. */
 export class CopyUpError extends Error {
@@ -73,27 +35,13 @@ export class CopyUpError extends Error {
     readonly result: CopiedUp,
     cause: unknown,
   ) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    super(messageOf(cause), { cause });
     this.name = 'CopyUpError';
   }
 
   get copied(): number {
     return this.result.copied;
   }
-}
-
-/** What looking at every document this browser holds, against the gists', found. */
-export interface Audited {
-  /** The same in both. */
-  equal: number;
-  /** Not edited here, the gists' version having moved on: this browser's copy was brought up to it. */
-  adopted: number;
-  /** Differing, and not known to be an older copy: marked, for sending to weigh. */
-  marked: number;
-  /** In this browser and not in the gists, as `missing` lists them. */
-  lacking: number;
-  /** Those documents, by name. */
-  missing: Missing[];
 }
 
 /** Thrown when a copy up is told to stop. */
@@ -112,11 +60,6 @@ const nothingDone = (): CopiedUp => ({
   failed: [],
   removed: [],
 });
-
-/** Whether two stored documents say the same, whichever order their keys came in. */
-function sameDocument(a: JsonObject, b: JsonObject): boolean {
-  return stableStringify(a) === stableStringify(b);
-}
 
 const SLOW = Symbol('slow');
 
@@ -146,7 +89,13 @@ const READ_PATIENCE_MS = 5_000;
 /** How long a save waits for its turn with the gists before it says it is kept, and carries on in the background. */
 const SEND_PATIENCE_MS = 10_000;
 
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+/**
+ * Whether a save of a document of `collection` says which version it is an edit of, as Analyze's of a
+ * layout or a variant do: one that says none is then of a new document. Of any other it is the
+ * version this browser last read.
+ */
+const saysVersion = (collection: Collection) =>
+  collection === 'layouts' || collection === 'variants';
 
 /** This many documents in a row that cannot be sent end a copy up: the gists are out of reach, not the documents. */
 const FAILURES_IN_A_ROW = 3;
@@ -157,8 +106,13 @@ const FAILURES_IN_A_ROW = 3;
  * meanwhile, and the gists are the shared copy when someone is signed in. What is marked can be
  * sent later (`copyUp`), and until it is, it is what this browser shows, since it is the latest work.
  */
-export class CompositeStorage implements StorageAdapter {
+export class CompositeStorage implements StorageAdapter, Syncing {
   readonly id = 'composite';
+
+  /** This storage syncs: it is its own `Syncing`, the same object each time. */
+  get [SYNCING](): Syncing {
+    return this;
+  }
 
   constructor(
     private readonly local: StorageAdapter,
@@ -243,7 +197,7 @@ export class CompositeStorage implements StorageAdapter {
         }
         if (remote) {
           const mine = await this.local.get(collection, id).catch(() => null);
-          if (mine && !sameDocument(mine.doc, remote.doc)) {
+          if (mine && !sameStored(mine.doc, remote.doc)) {
             // This browser's copy differs, and is not known to be an older one nobody edited: it is an
             // edit whose mark was never written or was lost, as with the first version to keep
             // them. It is the latest work, so it is marked, shown, and weighed when sent.
@@ -287,7 +241,7 @@ export class CompositeStorage implements StorageAdapter {
       if (this.marks.has(collection, id)) return;
       const mine = await this.local.get(collection, id).catch(() => null);
       if (!mine) return;
-      if (!sameDocument(mine.doc, remote.doc)) {
+      if (!sameStored(mine.doc, remote.doc)) {
         const base = this.marks.base(collection, id);
         if (base === null || mine.meta.sha !== base) {
           this.marks.mark(collection, id);
@@ -366,13 +320,14 @@ export class CompositeStorage implements StorageAdapter {
     // Recorded again once read: a delete followed meanwhile, in another tab, forgets what is on record
     // of the document, which this save, not marked yet, is still an edit of.
     if (recorded) this.marks.setBase(collection, id, opts.basedOn as string);
-    // Saved new: no copy here, and no edit of a version read (an edit of a layout says which, with
-    // `basedOn`; one of a rule set or a text is of the version this browser last read). It is a
-    // document of its own until it is sent, so a deletion the gists record of its id is not of it.
+    // Saved new: no copy here, and no edit of a version read (an edit of a layout or a variant says
+    // which, with `basedOn`; one of a rule set or a text is of the version this browser last read).
+    // It is a document of its own until it is sent, so a deletion the gists record of its id is not
+    // of it.
     const madeNew =
       !waiting &&
       before === null &&
-      (collection === 'layouts' ? typeof opts.basedOn !== 'string' : previousBase === null);
+      (saysVersion(collection) ? typeof opts.basedOn !== 'string' : previousBase === null);
     const wasMade = this.marks.made(collection, id);
     if (madeNew) this.marks.setMade(collection, id, true);
     const restoreBase = () => {
@@ -465,7 +420,7 @@ export class CompositeStorage implements StorageAdapter {
   private async sendSave(
     collection: Collection,
     id: string,
-    doc: JsonObject,
+    given: JsonObject,
     opts: PutOptions,
     saved: StorageMeta,
     before: { doc: JsonObject } | null,
@@ -473,6 +428,9 @@ export class CompositeStorage implements StorageAdapter {
     late: { slow: boolean },
   ): Promise<StorageMeta> {
     const remote = this.remote as StorageAdapter;
+    // As the stores keep it: a field left undefined, such as the source of a text with none, is not
+    // there. With it, the document would never read the same as what they hold, compared below.
+    const doc = JSON.parse(JSON.stringify(given)) as JsonObject;
     // What is behind is not known if the gists cannot be read: it stays here, marked, and the
     // sender looks again when they can be.
     let seen: Awaited<ReturnType<StorageAdapter['get']>>;
@@ -493,7 +451,7 @@ export class CompositeStorage implements StorageAdapter {
       this.marks.notify();
       return saved;
     }
-    if (seen && sameDocument(seen.doc, doc)) {
+    if (seen && sameStored(seen.doc, doc)) {
       await this.settled(collection, id, seen.meta.sha, doc);
       return saved;
     }
@@ -585,7 +543,7 @@ export class CompositeStorage implements StorageAdapter {
         const mine = base === null && seen ? await this.local.get(collection, id) : null;
         if (
           seen &&
-          (base === null ? mine && !sameDocument(mine.doc, seen.doc) : seen.meta.sha !== base)
+          (base === null ? mine && !sameStored(mine.doc, seen.doc) : seen.meta.sha !== base)
         ) {
           throw new StorageConflictError();
         }
@@ -713,19 +671,21 @@ export class CompositeStorage implements StorageAdapter {
       ]);
       const theirs = new Set(there.map((e) => e.id));
       /** One the gists lack. A version on record means they held it once: it was deleted from them. */
-      const lack = (id: string, name: string) => {
+      const lack = ({ id, name, base }: IndexEntry) => {
         found.lacking++;
         found.missing.push({
           collection,
           id,
           name,
+          ...(base !== undefined && { base }),
           sent: this.marks.base(collection, id) !== null,
         });
       };
-      for (const { id, name } of here) {
+      for (const entry of here) {
+        const { id } = entry;
         if (this.marks.has(collection, id)) continue;
         if (!theirs.has(id)) {
-          lack(id, name);
+          lack(entry);
           continue;
         }
         await this.exclusive(async () => {
@@ -737,10 +697,10 @@ export class CompositeStorage implements StorageAdapter {
           ]);
           if (!mine) return;
           if (!seen) {
-            lack(id, name);
+            lack(entry);
             return;
           }
-          if (sameDocument(mine.doc, seen.doc)) {
+          if (sameStored(mine.doc, seen.doc)) {
             this.marks.setBase(collection, id, seen.meta.sha);
             found.equal++;
             return;
@@ -860,9 +820,10 @@ export class CompositeStorage implements StorageAdapter {
     removed: Removed[],
   ): Promise<void> {
     const remote = this.remote;
-    // A layout this browser does not hold has nothing to follow: one saved new under its id is sent
-    // all the same, as `put` marks it made here new, which a recorded deletion does not count against.
-    if (!remote?.deleted || (here.length === 0 && collection === 'layouts')) return;
+    // A layout or a variant this browser does not hold has nothing to follow: one saved new under its
+    // id is sent all the same, as `put` marks it made here new, which a recorded deletion does not
+    // count against.
+    if (!remote?.deleted || (here.length === 0 && saysVersion(collection))) return;
     let deletions: Deletion[];
     try {
       deletions = await remote.deleted(collection);
@@ -886,7 +847,7 @@ export class CompositeStorage implements StorageAdapter {
         // This one is looked at again next time; the others are not held up by it.
       }
     }
-    if (collection === 'layouts') return;
+    if (saysVersion(collection)) return;
     // A rule set or a text this browser only read, deleted since: what was recorded of it goes, so
     // one made again under its name is a new one, as where this browser held a copy. Their saves
     // record no version, so nothing an editor recorded is undone by it.
@@ -990,7 +951,7 @@ export class CompositeStorage implements StorageAdapter {
     const remote = this.remote as StorageAdapter;
     const id = listed.id;
     if (!everything && !this.marks.has(collection, id)) return;
-    const stored = await this.local.get(collection, id);
+    let stored = await this.local.get(collection, id);
     // Listed, but with nothing behind it to send.
     if (!stored) {
       this.marks.forget(collection, id);
@@ -1003,7 +964,7 @@ export class CompositeStorage implements StorageAdapter {
     // that lands in between is never written over.
     let seen = await remote.get(collection, id);
     let now = (await remote.list(collection)).find((e) => e.id === id);
-    if (seen && sameDocument(seen.doc, stored.doc)) {
+    if (seen && sameStored(seen.doc, stored.doc)) {
       // The same, but missing from the account's list: an index rewritten from a stale read by
       // another tab dropped its row, which leaves the document unseen by every browser without a
       // copy. Written again, over the version just read, it is listed.
@@ -1048,6 +1009,16 @@ export class CompositeStorage implements StorageAdapter {
       // sent only if the gists hold the version it was an edit of, else asked about.
       this.marks.mark(collection, id);
     }
+    if (seen && collection === 'variants' && !this.ahead(collection, entry, seen.meta.sha)) {
+      // One of the two only moved it to another layout, which is no edit to choose between: this
+      // browser's copy becomes both changes, an edit of the version the gists hold.
+      const both = await withMove(stored.doc, seen.doc, this.marks.base(collection, id) ?? '');
+      if (both) {
+        const opts = { message: `Move ${collection} ${entry.name}`, expectedSha: stored.meta.sha };
+        stored = { doc: both, meta: await this.local.put(collection, id, both, opts) };
+        this.marks.setBase(collection, id, seen.meta.sha);
+      }
+    }
     if (seen && !this.ahead(collection, entry, seen.meta.sha)) {
       this.leave(collection, entry, stored.doc, seen, now, done);
       return;
@@ -1074,7 +1045,7 @@ export class CompositeStorage implements StorageAdapter {
         if (again) return this.sendOne(collection, listed, everything, done, false);
         throw e;
       }
-      if (sameDocument(seen.doc, stored.doc)) {
+      if (sameStored(seen.doc, stored.doc)) {
         await this.settled(collection, id, seen.meta.sha, stored.doc);
         done.current++;
       } else {
@@ -1100,7 +1071,7 @@ export class CompositeStorage implements StorageAdapter {
     // Sent, it is no longer a document of this browser's own, but the account's version of it.
     this.marks.setMade(collection, id, false);
     const now = await this.local.get(collection, id).catch(() => null);
-    if (!now || sameDocument(now.doc, sent)) this.marks.clear(collection, id);
+    if (!now || sameStored(now.doc, sent)) this.marks.clear(collection, id);
   }
 
   /**
@@ -1172,20 +1143,42 @@ export class CompositeStorage implements StorageAdapter {
         return 'kept';
       }
       // What is sent is what the user chose: not an edit made here since they were shown the two.
-      if (!sameDocument(stored.doc, conflict.mine.doc)) return 'edited';
+      if (!sameStored(stored.doc, conflict.mine.doc)) return 'edited';
       if (!this.remote) throw new Error('GitHub is not set up here');
+      const doc = await this.onLiveBase(collection, stored.doc, conflict.theirs?.doc);
       try {
-        const meta = await this.remote.put(collection, id, stored.doc, {
+        const meta = await this.remote.put(collection, id, doc, {
           expectedSha: conflict.theirs?.sha ?? null,
           message: `Keep the browser's ${collection} ${conflict.name}`,
         });
-        await this.settled(collection, id, meta.sha, stored.doc);
+        // Refused, it was saved here again since: it is left marked, and weighed as that edit.
+        if (doc !== stored.doc) {
+          const opts = { expectedSha: stored.meta.sha };
+          await this.local.put(collection, id, doc, opts).catch(() => {});
+        }
+        await this.settled(collection, id, meta.sha, doc);
         return 'kept';
       } catch (e) {
         if (e instanceof StorageConflictError) return 'changed';
         throw e;
       }
     });
+  }
+
+  /**
+   * What keeping one version, `kept`, keeps: itself, but for a variant of a custom layout that is no
+   * more, renamed or deleted since: that is of the layout the version let go (`other`) is of.
+   */
+  private async onLiveBase(
+    collection: Collection,
+    kept: JsonObject,
+    other: JsonObject | undefined,
+  ): Promise<JsonObject> {
+    if (collection !== 'variants' || !other || kept.base === other.base) return kept;
+    const own = customId(String(kept.base));
+    // One saved here and not sent yet is there too, though the gists lack it.
+    if (own === null || this.marks.has('layouts', own)) return kept;
+    return (await this.remote?.get('layouts', own)) ? kept : { ...kept, base: other.base };
   }
 
   /**
@@ -1205,9 +1198,20 @@ export class CompositeStorage implements StorageAdapter {
       if (seen.meta.sha !== conflict.theirs.sha) return 'changed';
       // An edit made here since the user was shown the two is not one they chose to throw away.
       const mine = await this.local.get(collection, id);
-      if (mine && !sameDocument(mine.doc, conflict.mine.doc)) return 'edited';
+      if (mine && !sameStored(mine.doc, conflict.mine.doc)) return 'edited';
+      const doc = await this.onLiveBase(collection, seen.doc, mine?.doc);
+      let sha = seen.meta.sha;
+      if (doc !== seen.doc) {
+        try {
+          const opts = { expectedSha: sha, message: `Move ${collection} ${conflict.name}` };
+          ({ sha } = await this.remote.put(collection, id, doc, opts));
+        } catch (e) {
+          if (e instanceof StorageConflictError) return 'changed';
+          throw e;
+        }
+      }
       try {
-        await this.local.put(collection, id, seen.doc, {
+        await this.local.put(collection, id, doc, {
           message: `Keep GitHub's ${collection} ${conflict.name}`,
           // Only over the copy the user was shown, even if one is saved between the look and the write.
           expectedSha: mine?.meta.sha ?? null,
@@ -1216,7 +1220,7 @@ export class CompositeStorage implements StorageAdapter {
         if (e instanceof StorageConflictError) return 'edited';
         throw e;
       }
-      await this.settled(collection, id, seen.meta.sha, seen.doc);
+      await this.settled(collection, id, sha, doc);
       return 'kept';
     });
   }
@@ -1234,7 +1238,7 @@ export class CompositeStorage implements StorageAdapter {
     const wasMarked = this.marks.has(collection, id);
     const mine = await this.local.get(collection, id);
     if (mine) {
-      if (!sameDocument(mine.doc, conflict.mine.doc)) return 'edited';
+      if (!sameStored(mine.doc, conflict.mine.doc)) return 'edited';
       try {
         // Only the copy the user was shown, even if one is saved between the look and the delete.
         await this.local.delete(collection, id, { expectedSha: mine.meta.sha });
@@ -1249,5 +1253,5 @@ export class CompositeStorage implements StorageAdapter {
 
 /** Configured save destination, not confirmation that remote synchronization completed. */
 export function saveDestination(storage: StorageAdapter): 'github' | 'local' {
-  return storage instanceof CompositeStorage && storage.reachesRemote ? 'github' : 'local';
+  return syncOf(storage)?.reachesRemote ? 'github' : 'local';
 }

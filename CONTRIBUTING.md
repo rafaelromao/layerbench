@@ -50,7 +50,7 @@ below 1.0.0 it bumps the minor version, and from 1.0.0 the major.
 | `sync` | saving layouts to a GitHub account, and the storage behind it |
 | `corpora` | the texts layouts are measured on |
 | `web` | the rest of the app |
-| `worker` | the sign-in server |
+| `worker` | the Workers (`worker/`): sign-in, short links and analytics |
 | `guide` | the user guide |
 | `ci` | the workflows |
 | `deps` | dependencies |
@@ -70,8 +70,9 @@ chore(deps): bump vitest
 If the check fails, edit the title on GitHub. It runs again as soon as the title changes; no push is
 needed, and re-running the failed run would read the title it had then. A pull request into `main`
 does not merge until the check passes: the repository's ruleset for `main` requires
-`pr-title / title` ([Merging](#merging)). GitHub starts no `pull_request` workflow for a pull request
-that has a merge conflict, so one is neither checked nor merged until the conflict is gone.
+`pr-title / title`, beside CI's build and tests ([Merging](#merging)). GitHub starts no
+`pull_request` workflow for a pull request that has a merge conflict, so one is neither checked nor
+merged until the conflict is gone.
 
 ### Pull requests the app opens
 
@@ -90,13 +91,13 @@ changes or takes out is a fix.
 | Delete one | `layerbench-data` | `fix(community): delete <id>` |
 | Submit a layout | `layerbench-data` | `feat(community): add <id>` |
 
-The sign-in server is deployed by hand (README → Worker), so one deployed before this rule goes on
-opening pull requests into `main` with the old titles, as `Library: change enthium`, until it is
-deployed again. The `library-edit` workflow does not wait for that: it titles the pull request as
-the table says, from the request, before it applies it, unless the title it has follows the check
-already, in which case a person's own is kept. The check runs again within a minute or so of the
-pull request being opened, once the workflow has installed what it needs; failing to title never
-stops the request from being applied. The check runs again by itself when the title is
+The sign-in server is deployed by hand (README → Setting up sign-in), so one deployed before this
+rule goes on opening pull requests into `main` with the old titles, as `Library: change enthium`,
+until it is deployed again. The `library-edit` workflow does not wait for that: it titles the pull
+request as the table says, from the request, before it applies it, unless the title it has follows
+the check already, in which case a person's own is kept. The check runs again within a minute or so
+of the pull request being opened, once the workflow has installed what it needs; failing to title
+never stops the request from being applied. The check runs again by itself when the title is
 edited. And CI does not fail a pull request for the request still being on its branch while
 `library-edit` applies it: it waits for that run, which replaces it with the result's own.
 
@@ -119,11 +120,17 @@ Two settings of the repository hold this, each set by an owner:
   REST API). With GitHub's default, a pull request of one commit is squashed under that commit's own
   title.
 - **Settings**, **Rules**, **Rulesets**: the ruleset `main`, made from `.github/rulesets/main.json`.
-  It holds the default branch to pull requests, merged by a squash only, and only once
-  `pr-title / title` has passed: the check run named `title`, the workflow's job, from GitHub
-  Actions. It asks for no approval, as GitHub does not count an author's own, and no one bypasses
-  it. Merge commits and rebase merges stay on for the repository, for the pull requests into
-  `layerbench-data`, which nothing is released from.
+  It holds the default branch to pull requests, merged by a squash only, and only once the title's
+  check and CI's build and tests have passed on the last commit: the check runs named `title`,
+  `build`, `test (@layerbench/core)`, `test (@layerbench/web)` and `test (@layerbench/worker)`, from
+  GitHub Actions. It does not ask for a branch up to date with `main`, nor for an approval, as GitHub
+  does not count an author's own, and no one bypasses it. Merge commits and rebase merges stay on for
+  the repository, for the pull requests into `layerbench-data`, which nothing is released from.
+
+Those checks are the jobs of `pr-title.yml` and `ci.yml` that run on every pull request into `main`,
+and `merge-ruleset.test.ts` fails until the file names them all. A required check that is never
+reported stops the merge, so neither workflow has a path filter. A job with a condition, as `e2e`, is
+not required: where it is skipped, its check would count as passed.
 
 When the file changes, apply it again, with an owner's token (`gh` fills `{owner}` and `{repo}`
 from the clone's remote):
@@ -138,6 +145,11 @@ else
 fi
 ```
 
+Apply a file that only adds a check once that check's job is on `main`. A pull request that renames a
+required job, or takes a package out of the tests, does not report the old name, which `main` still
+asks for: apply its file just before merging it. An open pull request whose checks last ran before a
+name was added does not report that one: push to it, or close it and reopen it.
+
 Release Please also reads a merge commit, by the title in its body, but it does not read a title with
 a `!` there: such a pull request is missed altogether, with no release and no changelog line. And a
 merge commit brings the pull request's commits with it, so a change whose commit has a conventional
@@ -151,7 +163,16 @@ the release tag beside each pin as a comment (`uses: owner/action@<40-character-
 Use an exact release tag, not a moving major tag, and update every use of the same action to the same
 version and SHA. The `actions/*` actions must each have one version throughout the workflows.
 
-To resolve a release tag, inspect both its direct ref and its peeled ref:
+Dependabot looks for those updates every week, as [`.github/dependabot.yml`](.github/dependabot.yml)
+says: one pull request into `main` for each action with a newer release, changing its SHA and its
+version comment in every workflow, those of `data-branch/.github/workflows` included. Its title, for
+instance `chore(deps): bump actions/checkout across 2 directories`, is one `pr-title` accepts. Review
+and merge it like any other pull request, with its SHA checked against the release's tag, as below.
+Dependabot keeps at most five of them open at a time, its default, and opens the next once one is
+merged or closed. The file covers the actions alone, not the npm packages or Wrangler.
+
+To update an action by hand, resolve its release tag, inspecting both its direct ref and its peeled
+ref:
 
 ```sh
 git ls-remote https://github.com/OWNER/REPOSITORY.git \
@@ -165,7 +186,7 @@ the starting tree copied to the `layerbench-data` branch. Keep that workflow's p
 itself so an update runs the community index check. The pin test reads this starting-tree workflow
 directly. Run `pnpm --filter @layerbench/core exec vitest run src/convention/workflow-pins.test.ts`
 to check the main workflow inventory, pin format, version comments and consistent GitHub-owned action
-versions.
+versions, and that Dependabot reads both folders and writes titles `pr-title` accepts.
 
 ## Releases
 
@@ -175,8 +196,8 @@ breaking change or release pull request. It checks the full unreleased history, 
 push, so a later housekeeping push can recover a release run replaced while queued. Release Please
 keeps one pull request open, titled `chore(main): release X.Y.Z`, that sets the version in the
 `package.json` files (the root, and
-`packages/core`, `packages/corpora` and `apps/web`, which share it), writes `CHANGELOG.md` from
-GitHub-generated release notes, and updates `.release-please-manifest.json`. GitHub groups notes by
+`packages/core`, `packages/corpora`, `apps/web` and `worker`, which share it), writes
+`CHANGELOG.md` from GitHub-generated release notes, and updates `.release-please-manifest.json`. GitHub groups notes by
 merged pull request, so a squash and its older merge commit appear once. The workflow labels merged
 pull requests from their Conventional Commit title; historical titles that predate the convention
 appear under Other Changes. [`.github/release.yml`](.github/release.yml) keeps the visible Breaking
@@ -184,13 +205,14 @@ Changes, Features, Bug Fixes, Performance Improvements, Reverts and Other Change
 excludes the types hidden by `changelog-sections`. Release Please runs for a feature, fix, performance gain,
 revert, breaking change, or its own release pull request; non-breaking docs, tests and workflow-only
 changes do not create releases. Merging the release pull request tags `vX.Y.Z` and publishes a
-GitHub release. The release pull request is the one that also runs the end-to-end checks (`e2e`
-in `.github/workflows/ci.yml`, README → Develop), in a real browser, which takes many minutes. A
+GitHub release. The release pull request also runs the end-to-end checks (`e2e` in
+`.github/workflows/ci.yml`, README → Develop), in a real browser, which takes many minutes, as every
+pull request into `develop` does; no other pull request into `main` runs them. On the release's, a
 run checks it merged into `main` as `main` was when Release Please last pushed to it, and a change
 it writes no changelog line for (a refactor, a dependency) pushes nothing to it: before merging the
 release, close the pull request and reopen it to check `main` as it is now (re-running the old run
-checks the old merge). The ruleset does not require the checks, so a red `e2e` is a reason not to
-merge the release yet, not a lock.
+checks the old merge). The ruleset does not require `e2e`: a red `e2e` is a reason not to merge the
+release yet, not a lock.
 Publishing a merged release PR and opening the next release PR are separate action calls: after
 publishing, the workflow refreshes tags and only opens the next PR for release-worthy commits after
 the new tag. This prevents housekeeping commits merged after a release from creating another PR.
@@ -211,4 +233,6 @@ not read it.
   change has been merged after that tag.
 - The release pull request is opened as the GitHub App, so its checks run. If the workflow fails
   to open it, the App's permissions are the first place to look: it needs to write the repository's
-  contents and pull requests.
+  contents and pull requests. The workflow asks for those two alone when it makes the App's token
+  (`permission-contents`, `permission-pull-requests`), and the token step fails if the App's
+  installation lacks one.

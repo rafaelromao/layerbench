@@ -1,17 +1,11 @@
 import type { Layout } from '@layerbench/core';
 import { safeParseLayout, toCanonicalJson } from '@layerbench/core';
+import { base64url } from '../contract/base64url.js';
 
 /**
  * A whole layout carried in a link. The blob is the canonical document, deflate-compressed and
  * base64url-encoded without padding.
  */
-
-function bytesToBase64Url(bytes: Uint8Array): string {
-  const parts: string[] = [];
-  for (let at = 0; at < bytes.length; at += 0x2000)
-    parts.push(String.fromCharCode(...bytes.subarray(at, at + 0x2000)));
-  return btoa(parts.join('')).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
 
 function base64UrlToBytes(blob: string): Uint8Array {
   const padded = blob.replace(/-/g, '+').replace(/_/g, '/');
@@ -84,7 +78,7 @@ export async function encodeInlineSnapshot(
 ): Promise<{ blob: string; tooLarge: boolean }> {
   const bytes = new TextEncoder().encode(JSON.stringify(toCanonicalJson(layout)));
   const deflated = await pipe(bytes, 'deflate');
-  return { blob: bytesToBase64Url(deflated), tooLarge: bytes.length > MAX_INLINE_BYTES };
+  return { blob: base64url(deflated), tooLarge: bytes.length > MAX_INLINE_BYTES };
 }
 
 /** Read a layout back out of an inline blob. */
@@ -95,7 +89,7 @@ export async function decodeInline(
 ): Promise<{ ok: true; layout: Layout } | { ok: false; error: string }> {
   try {
     const bytes = base64UrlToBytes(blob);
-    if (requireCanonical && bytesToBase64Url(bytes) !== blob)
+    if (requireCanonical && base64url(bytes) !== blob)
       return { ok: false, error: 'noncanonical inline layout' };
     const inflated = await pipe(bytes, 'inflate', max);
     const text = new TextDecoder('utf-8', { fatal: requireCanonical }).decode(inflated);

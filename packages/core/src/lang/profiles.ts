@@ -137,6 +137,26 @@ export function languageSoft(tag: string | undefined): string[] {
   return languageKeep(tag);
 }
 
+const BASIC_LETTERS = [...'abcdefghijklmnopqrstuvwxyz'];
+
+/**
+ * The letters of a to z that a text needs and a layout has nowhere. Without one words are left out,
+ * which flatters every number, so they are not rated. Any other character left out is only told: a
+ * mark, a letter past the 26, accented or not, though the language of the text needs it, a capital,
+ * for a layout with no Shift, and a letter typed in some places alone, as `q` in `qu`. `producible`
+ * is what the layout types (`producibleSymbols`), and `untyped` what an analysis of it left out of
+ * the text, without which a text of no known language is not held to need a letter: it may have none.
+ */
+export function lettersMissing(
+  textLanguage: string | undefined,
+  producible: ReadonlySet<string>,
+  untyped: Iterable<string>,
+): string[] {
+  const left = new Set(untyped);
+  const known = languagesToJudge(textLanguage).some((tag) => languageProfile(tag) !== undefined);
+  return BASIC_LETTERS.filter((c) => !producible.has(c) && (known || left.has(c)));
+}
+
 export interface LanguageCoverage {
   tag: string;
   name: string;
@@ -167,5 +187,28 @@ export function coverLanguage(producible: Set<string>, tag: string): LanguageCov
     missingRequired: missing(profile.required),
     missingOptional: missing(profile.optional ?? []),
     missingPunctuation: missing(profile.punctuation ?? []),
+  };
+}
+
+/**
+ * The languages a layout is told it cannot write, of those it is held to (`languagesToJudge`): each
+ * of the text's, whose words with their letters are left out, or, where it writes all of those, the
+ * first that fails of the ones it says it is for.
+ */
+export function languageGaps(
+  producible: Set<string>,
+  textLanguage: string | undefined,
+  layoutLanguages: readonly string[] = [],
+): { fromText: boolean; languages: LanguageCoverage[] } {
+  const unwritten = (tags: readonly string[]) =>
+    tags.flatMap((tag) => {
+      const c = coverLanguage(producible, tag);
+      return c && !languageCovered(c) ? [c] : [];
+    });
+  const ofText = unwritten(languagesToJudge(textLanguage));
+  if (ofText.length > 0) return { fromText: true, languages: ofText };
+  return {
+    fromText: false,
+    languages: unwritten(languagesToJudge(textLanguage, layoutLanguages)).slice(0, 1),
   };
 }

@@ -23,7 +23,7 @@ import { type Sample, SPACE } from './tables.js';
  *   the symbol again counting as three, else whichever of the repeat key and the key itself makes
  *   fewer SFBs with the previous press, then fewer SFSs with the press before that, then costs
  *   less, the repeat key on a full tie; a space ends a double, a skipped character does not;
- * - Effort is the Effort rule's grid (cyanophage's, a thumb at `THUMB_EFFORT`) summed over presses,
+ * - Effort is the cyanophage-like Effort's grid (cyanophage's, a thumb at `THUMB_EFFORT`) summed over presses,
  *   one-shot and repeat taps included, times 577, over characters typed plus spaces; SFB is
  *   same-finger pairs on different keys over characters typed plus words, a word being a run of
  *   typed characters; both add the characters the layout cannot type where the rules count them.
@@ -231,8 +231,9 @@ export function randomDesign(
   return d;
 }
 
-export interface Score {
-  /** Effort, as the Library shows it. */
+/** How a design scores, as the generator counts it: not the rule engine's `Score`. */
+export interface DesignScore {
+  /** Effort, as the Library shows it under the cyanophage-like rules. */
   effort: number;
   /**
    * Same-finger bigrams, percent of characters plus words (plus the untyped characters, where the
@@ -265,7 +266,7 @@ export function lastPos(d: Design, symbol: number): number {
 }
 
 /** Types the sample the way the simulator does and counts what the two rules count. */
-export function scoreExact(sample: Sample, d: Design): Score {
+export function scoreExact(sample: Sample, d: Design): DesignScore {
   const S = sample.symbols.length;
   const finger = d.board.keys.map((k) => k.finger);
   const keyCost = d.board.keys.map((k) => k.cost);
@@ -526,7 +527,8 @@ export class FastScorer {
     return out;
   }
 
-  private partOf(a: number, b: number): { e: number; f: number; t: number } {
+  /** What the symbols `a` and `b` (-1 for none) add to the totals, a pair between them once. */
+  private shareOf(a: number, b: number): { e: number; f: number; t: number } {
     let e = 0;
     let f = 0;
     let t = 0;
@@ -579,7 +581,7 @@ export class FastScorer {
     const d = this.design;
     const a = d.occupant[i];
     const b = d.occupant[j];
-    const before = this.partOf(a, b);
+    const before = this.shareOf(a, b);
     d.occupant[i] = b;
     d.occupant[j] = a;
     if (a >= 0) {
@@ -590,7 +592,7 @@ export class FastScorer {
       d.slotOf[b] = i;
       this.refresh(b);
     }
-    const after = this.partOf(a, b);
+    const after = this.shareOf(a, b);
     const delta = { dE: after.e - before.e, dF: after.f - before.f, dT: after.t - before.t };
     this.effortSum += delta.dE;
     this.sfbPairs += delta.dF;

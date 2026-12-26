@@ -1,22 +1,27 @@
 import {
   DEFAULT_GLOBALS,
   layoutsDoc,
+  messageOf,
+  RULE_FAMILIES,
   type Rule,
   ruleSetFromJson,
+  safeParseRuleSet,
   slug,
-  stableStringify,
 } from '@layerbench/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { track } from '../analytics/client.js';
 import { ErrorAlert } from '../components/ErrorAlert.js';
+import { METRIC_FAMILIES } from '../components/FamilyFilter.js';
 import { HelpLink } from '../components/HelpLink.js';
 import { PresetSources, presetOf, RuleSources } from '../components/RuleSources.js';
 import { customRef } from '../custom/ref.js';
 import { useRuleSet } from '../custom/use-rule-set.js';
 import { HELP } from '../guide/help.js';
-import { useCarried } from '../state/selection.js';
+import { useToAnalyze } from '../state/draft.js';
+import { useRememberRules } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
+import { sameStored } from '../storage/same-stored.js';
 import { useCollection, useStorage } from '../storage/use-storage.js';
 import { parseParams, type RawSearch } from '../url/params.js';
 import { RuleSetSelect } from './AnalysisSelects.js';
@@ -25,24 +30,18 @@ import {
   boundsText,
   COMPOSER_AGGREGATES,
   type ComposerState,
-  FAMILIES,
   FINGER_NAMES,
   KEY_KINDS,
   PREDICATE_TYPES,
   ROWS,
 } from './rules/composer.js';
-import { describeAggregate, describeSource, describeWhere } from './rules/describe.js';
+import {
+  describeAggregate,
+  describeFaults,
+  describeSource,
+  describeWhere,
+} from './rules/describe.js';
 import { initialRulesState, removedBuiltIns, rulesReducer } from './rules/reducer.js';
-
-const FAMILY_TITLES: [string, string][] = [
-  ['bigram', 'Bigrams'],
-  ['skipgram', 'Skipgrams'],
-  ['trigram', 'Trigrams'],
-  ['usage', 'Usage'],
-  ['effort', 'Effort'],
-  ['layer', 'Layers'],
-  ['other', 'Other'],
-];
 
 /** The value widget a predicate row shows, chosen by the predicate's type. */
 function PredicateValue({
@@ -148,17 +147,27 @@ export function RulesView() {
   const search = useSearch({ strict: false }) as RawSearch;
   const navigate = useNavigate();
   // Analyzing with a set keeps the corpus and the rest of the choices in force.
-  const carried = useCarried();
+  const toAnalyze = useToAnalyze();
   const storage = useStorage();
   const customSets = useCollection('rulesets');
   const ref = parseParams(search).preset;
+  useRememberRules(ref);
   const rules = useRuleSet(ref);
+  // The set to edit: one read, or one saved with problems, as it was written, to be fixed here.
+  // Nothing else opens one of those, so nothing analyzes it until it is fixed and saved.
+  const read =
+    rules.status === 'read'
+      ? { ruleSet: rules.ruleSet, renumbered: rules.renumbered }
+      : rules.status === 'failed' && rules.failure.status === 'faulty'
+        ? { ruleSet: rules.failure.written, renumbered: rules.failure.renumbered }
+        : null;
+  const opened = read?.ruleSet ?? null;
+  /** The rules it was given with an id of their own, each saved with that of another. */
+  const renumbered = read?.renumbered ?? [];
 
   // Nothing is edited until a set is read: a custom one opens on itself, never on a stand-in.
   const [state, send] = useReducer(rulesReducer, null, () =>
-    rules.status === 'read'
-      ? initialRulesState(rules.ruleSet, ref)
-      : initialRulesState(layoutsDoc(), null),
+    opened ? initialRulesState(opened, ref, renumbered) : initialRulesState(layoutsDoc(), null),
   );
   const [saveName, setSaveName] = useState('My rules');
 
@@ -169,11 +178,11 @@ export function RulesView() {
   // nothing is unsaved.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a set read for a reference loads
   useEffect(() => {
-    if (rules.status !== 'read') return;
+    if (!opened) return;
     const other = state.sourceRef !== rules.ref;
-    const changed =
-      !other && !state.dirty && stableStringify(rules.ruleSet) !== stableStringify(state.ruleSet);
-    if (other || changed) send({ type: 'load', ruleSet: rules.ruleSet, ref: rules.ref });
+    const same = sameStored(opened, state.ruleSet) && sameStored(renumbered, state.renumbered);
+    const changed = !other && !state.dirty && !same;
+    if (other || changed) send({ type: 'load', ruleSet: opened, ref: rules.ref, renumbered });
   }, [rules]);
   /** The set just saved, which the link names a moment later: it stays shown meanwhile. */
   const justSaved = useRef<string | null>(null);
@@ -184,10 +193,10 @@ export function RulesView() {
    * stays shown while it is read back.
    */
   const shown =
-    (state.sourceRef === ref && rules.status === 'read') ||
+    (state.sourceRef === ref && opened !== null) ||
     (state.sourceRef !== null &&
       state.sourceRef === justSaved.current &&
-      rules.status !== 'failed');
+      (rules.status !== 'failed' || opened !== null));
 
   useEffect(() => {
     if (!state.notice) return;
@@ -197,9 +206,21 @@ export function RulesView() {
 
   const { ruleSet, composer } = state;
   const globals = { ...DEFAULT_GLOBALS, ...ruleSet.globals };
+  /** What the set shown says that the engine could not analyze or would report wrongly. */
+  const problems = useMemo(() => {
+    const checked = safeParseRuleSet(ruleSet);
+    if (checked.ok) return [];
+    return describeFaults(ruleSet, checked.faults ?? [{ path: [], message: checked.error }]);
+  }, [ruleSet]);
+  const problemCount = problems.length === 1 ? 'a problem' : `${problems.length} problems`;
 
   const save = useCallback(async () => {
     const id = slug(saveName);
+    // What the next read would refuse is not saved: the problems are listed for fixing.
+    if (problems.length > 0) {
+      toast.error(`Not saved: the set has ${problemCount} to fix, listed at the top of the page`);
+      return;
+    }
     try {
       await storage.put(
         'rulesets',
@@ -214,14 +235,14 @@ export function RulesView() {
       customSets.refresh();
       navigate({
         to: '/rules',
-        search: { rules: customRef(id) } as never,
+        search: { rules: customRef(id) },
         replace: true,
         resetScroll: false,
       });
     } catch (e) {
-      toast.error(`Save failed: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error(`Save failed: ${messageOf(e)}`);
     }
-  }, [saveName, ruleSet, storage, customSets, navigate]);
+  }, [saveName, ruleSet, storage, customSets, navigate, problems, problemCount]);
 
   const importJson = useCallback(() => {
     const parsed = ruleSetFromJson(state.jsonText);
@@ -234,7 +255,7 @@ export function RulesView() {
   }, [state.jsonText]);
 
   const setComposer = (patch: Partial<ComposerState>) => send({ type: 'composerChange', patch });
-  const removed = removedBuiltIns(ruleSet);
+  const removed = removedBuiltIns(state);
 
   const picker = (
     <div className="lb-wide flex items-end gap-2">
@@ -243,7 +264,7 @@ export function RulesView() {
         <RuleSetSelect
           className="min-w-56"
           value={ref}
-          onChange={(rules) => navigate({ to: '/rules', search: { rules } as never })}
+          onChange={(rules) => navigate({ to: '/rules', search: { rules } })}
         />
       </label>
       <HelpLink help={HELP.rules} className="mb-2" />
@@ -313,12 +334,46 @@ export function RulesView() {
             </form>
 
             <AnalyzeDestination
-              search={carried({ rules: ref })}
+              search={toAnalyze({ rules: ref })}
               className="lb-wide btn btn-sm btn-primary"
             >
               Analyze with this set
             </AnalyzeDestination>
           </div>
+
+          {problems.length > 0 && (
+            <div role="alert" aria-label="Problems to fix" className="alert alert-warning text-sm">
+              <div>
+                <p>This rule set has {problemCount} to fix before it can be saved or analyzed:</p>
+                <ul className="list-disc pl-5">
+                  {problems.map((p, i) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: two problems may read alike
+                    <li key={i}>{p.text}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+
+          {state.renumbered.length > 0 && (
+            <div role="note" aria-label="Rules given a new id" className="alert text-sm">
+              <div>
+                <p>
+                  Each rule needs an id of its own, and this set was saved with some that had the id
+                  of another. They have a new one here; what is saved keeps the old ones until you
+                  save the set over it:
+                </p>
+                <ul className="list-disc pl-5">
+                  {state.renumbered.map(({ from, to, label }) => (
+                    <li key={to}>
+                      {label !== undefined && `${label}: `}
+                      {from} is now {to}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
 
           <div className="lb-toolbar flex flex-wrap items-end gap-3 border-t border-base-300 pt-3">
             <label className="form-control">
@@ -392,8 +447,11 @@ export function RulesView() {
         </div>
       </section>
 
-      {FAMILY_TITLES.map(([family, title]) => {
-        const rules = ruleSet.rules.filter((r) => (r.family ?? 'other') === family);
+      {METRIC_FAMILIES.map(([family, title]) => {
+        // Each rule with its place in the set, which is what an edit names: two may share an id.
+        const rules = ruleSet.rules
+          .map((rule, index) => ({ rule, index }))
+          .filter(({ rule }) => (rule.family ?? 'other') === family);
         if (rules.length === 0) return null;
         // The table is wider than a phone, so the card scrolls; tabIndex lets a keyboard reach it.
         return (
@@ -419,15 +477,18 @@ export function RulesView() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rules.map((rule: Rule) => (
-                    <tr key={rule.id} className={rule.enabled === false ? 'opacity-40' : ''}>
+                  {rules.map(({ rule, index }: { rule: Rule; index: number }) => (
+                    <tr
+                      key={`${rule.id}#${ruleSet.rules.slice(0, index).filter((r) => r.id === rule.id).length}`}
+                      className={rule.enabled === false ? 'opacity-40' : ''}
+                    >
                       <td>
                         <input
                           type="checkbox"
                           className="checkbox checkbox-xs"
                           aria-label={`Enable ${rule.label ?? rule.id}`}
                           checked={rule.enabled !== false}
-                          onChange={() => send({ type: 'toggleRule', id: rule.id })}
+                          onChange={() => send({ type: 'toggleRule', index })}
                         />
                       </td>
                       <td>
@@ -436,6 +497,16 @@ export function RulesView() {
                           <div className="text-[11px] opacity-60 max-w-xs">{rule.description}</div>
                         )}
                         <div className="text-[10px] font-mono opacity-50">{rule.id}</div>
+                        {problems.some((p) => p.rule === index) && (
+                          <ul className="text-[11px] text-error max-w-xs">
+                            {problems
+                              .filter((p) => p.rule === index)
+                              .map((p, i) => (
+                                // biome-ignore lint/suspicious/noArrayIndexKey: two problems may read alike
+                                <li key={i}>{p.text}</li>
+                              ))}
+                          </ul>
+                        )}
                         <div className="max-w-xs mt-1">
                           <RuleSources ruleId={rule.id} ruleSet={ruleSet} rule={rule} />
                         </div>
@@ -451,26 +522,26 @@ export function RulesView() {
                       </td>
                       <td data-label="Bands">
                         <input
+                          // Keyed by what it shows too: a row that takes another's place, the
+                          // other removed, shows its own rule's bounds, not the removed one's.
+                          key={boundsText(rule)}
                           aria-label={`Band bounds for ${rule.label ?? rule.id}`}
                           placeholder="e.g. 0.5, 1, 1.5"
                           className="input input-xs input-bordered w-40 font-mono"
                           defaultValue={boundsText(rule)}
-                          onBlur={(e) =>
-                            send({ type: 'setBounds', id: rule.id, value: e.target.value })
-                          }
+                          onBlur={(e) => send({ type: 'setBounds', index, value: e.target.value })}
                         />
                       </td>
                       <td data-label="Weight">
                         <input
+                          key={rule.score?.weight ?? 0}
                           type="number"
                           step="0.5"
                           min="0"
                           aria-label={`Score weight for ${rule.label ?? rule.id}`}
                           className="input input-xs input-bordered w-20"
                           defaultValue={rule.score?.weight ?? 0}
-                          onBlur={(e) =>
-                            send({ type: 'setWeight', id: rule.id, value: e.target.value })
-                          }
+                          onBlur={(e) => send({ type: 'setWeight', index, value: e.target.value })}
                         />
                       </td>
                       <td>
@@ -478,7 +549,7 @@ export function RulesView() {
                           type="button"
                           className="btn btn-ghost btn-xs"
                           aria-label={`Remove ${rule.label ?? rule.id}`}
-                          onClick={() => send({ type: 'removeRule', id: rule.id })}
+                          onClick={() => send({ type: 'removeRule', index })}
                         >
                           ✕
                         </button>
@@ -559,7 +630,7 @@ export function RulesView() {
                     setComposer({ family: e.target.value as ComposerState['family'] })
                   }
                 >
-                  {FAMILIES.map((f) => (
+                  {RULE_FAMILIES.map((f) => (
                     <option key={f} value={f}>
                       {f}
                     </option>
@@ -697,6 +768,7 @@ export function RulesView() {
                 Add rule to set
               </button>
             </div>
+            {state.composerError && <p className="text-error text-xs">{state.composerError}</p>}
           </form>
         </div>
       </section>

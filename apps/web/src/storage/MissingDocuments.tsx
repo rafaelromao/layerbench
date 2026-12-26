@@ -1,13 +1,17 @@
 import type { Collection } from '@layerbench/core';
+import { messageOf } from '@layerbench/core';
 import { useEffect, useRef, useState } from 'react';
+import { customRef } from '../custom/ref.js';
 import { toast } from '../state/toasts.js';
+import { variantCount } from '../variants/ref.js';
 import { deleteMissing, sendMissing, useSync } from './auto-sync.js';
-import { CompositeStorage } from './composite.js';
+import { syncOf } from './syncing.js';
 import type { Missing } from './unsynced.js';
 import { useRefreshCollections, useStorage } from './use-storage.js';
 
 const NOUN: Record<Collection, string> = {
   layouts: 'layout',
+  variants: 'variant',
   rulesets: 'rule set',
   corpora: 'text',
   proposals: 'proposed change',
@@ -24,11 +28,14 @@ function collectionsOf(keys: readonly string[]): Collection[] {
  */
 function Row({
   document,
+  variants,
   busy,
   onSend,
   onDelete,
 }: {
   document: Missing;
+  /** How many variants of it the account lacks too, which are deleted with it. */
+  variants: number;
   /** Something is being done to a document of the list: nothing else is started meanwhile. */
   busy: boolean;
   onSend: () => Promise<boolean>;
@@ -65,8 +72,11 @@ function Row({
         <fieldset className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <legend className="sr-only">Delete {name}?</legend>
           <p className="min-w-0 flex-1 basis-48 [overflow-wrap:anywhere]">
-            Delete <span className="font-semibold">{name}</span> from this browser? It is not in
-            your GitHub account as last checked, so it will be gone for good.
+            Delete <span className="font-semibold">{name}</span>
+            {variants > 0 && ` and its ${variantCount(variants)} listed here`} from this browser?{' '}
+            {variants > 0
+              ? 'They are not in your GitHub account as last checked, so they will be gone for good.'
+              : 'It is not in your GitHub account as last checked, so it will be gone for good.'}
           </p>
           <div className="flex shrink-0 gap-1">
             <button
@@ -139,6 +149,10 @@ export function MissingDocuments() {
   const [busy, setBusy] = useState(false);
   if (!missing || missing.length === 0) return null;
 
+  /** The variants of a layout listed that are listed themselves: those the account has stay. */
+  const variantsOf = ({ collection, id }: Missing): string[] =>
+    collection === 'layouts' ? missing.flatMap((m) => (m.base === customRef(id) ? m.id : [])) : [];
+
   const focusNear = (at: number) =>
     requestAnimationFrame(() => {
       const rows = list.current?.querySelectorAll<HTMLElement>(':scope > li');
@@ -147,24 +161,28 @@ export function MissingDocuments() {
 
   /** Whether the document was deleted. */
   const remove = async (document: Missing, at: number): Promise<boolean> => {
-    if (!(storage instanceof CompositeStorage)) return false;
+    const sync = syncOf(storage);
+    if (!sync) return false;
     setBusy(true);
     try {
-      const gone = await deleteMissing(storage, document);
+      const gone = await deleteMissing(sync, document, variantsOf(document));
       if (gone === null) {
         toast.info(
           `${document.name} was saved again since you were shown it, so it was not deleted.`,
         );
         return false;
       }
-      toast.info(`Deleted ${document.name} from this browser`);
+      const variantsGone = gone.filter((key) => key.startsWith('variants/')).length;
+      const its =
+        document.collection === 'layouts' && variantsGone > 0
+          ? ` and its ${variantCount(variantsGone)}`
+          : '';
+      toast.info(`Deleted ${document.name}${its} from this browser`);
       refresh(collectionsOf(gone));
       focusNear(at);
       return true;
     } catch (e) {
-      toast.error(
-        `Could not delete ${document.name}: ${e instanceof Error ? e.message : String(e)}`,
-      );
+      toast.error(`Could not delete ${document.name}: ${messageOf(e)}`);
       return false;
     } finally {
       setBusy(false);
@@ -173,10 +191,11 @@ export function MissingDocuments() {
 
   /** Whether the document was sent, and so is off the list. */
   const send = async (document: Missing, at: number): Promise<boolean> => {
-    if (!(storage instanceof CompositeStorage)) return false;
+    const sync = syncOf(storage);
+    if (!sync) return false;
     setBusy(true);
     try {
-      const sent = await sendMissing(storage, document);
+      const sent = await sendMissing(sync, document);
       if (sent) focusNear(at);
       return sent;
     } finally {
@@ -194,6 +213,7 @@ export function MissingDocuments() {
         <Row
           key={`${document.collection}/${document.id}`}
           document={document}
+          variants={variantsOf(document).length}
           busy={busy}
           onSend={() => send(document, at)}
           onDelete={() => remove(document, at)}

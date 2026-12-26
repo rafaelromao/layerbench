@@ -94,10 +94,10 @@ export interface Palette {
   text: string;
   /** The pill that says a version is unsaved, tinted with this and written in the text colour. */
   warning: string;
-  /** The dot beside a band's name, by how the band rates the number. */
-  good: string;
-  ok: string;
-  bad: string;
+  /** The dot beside a rating's word: the good ones, the middle one and the others. */
+  high: string;
+  mid: string;
+  low: string;
   /** The heat scale, from a key with none to the busiest one: the board's own mix at each stop. */
   heat: string[];
 }
@@ -124,9 +124,9 @@ export function readPalette(host: SVGSVGElement): Palette {
     border: probe('var(--color-base-300)'),
     text: probe('var(--color-base-content)'),
     warning: probe('var(--color-warning)'),
-    good: probe('var(--color-success)'),
-    ok: probe('var(--color-warning)'),
-    bad: probe('var(--color-error)'),
+    high: probe('var(--lb-rate-high)'),
+    mid: probe('var(--lb-rate-mid)'),
+    low: probe('var(--lb-rate-low)'),
     heat: HEAT_STOPS.map((pct) =>
       probe(`color-mix(in oklab, var(--lb-key-bg) ${100 - pct}%, var(--lb-heat) ${pct}%)`),
     ),
@@ -157,6 +157,8 @@ export interface CardBoard {
   omitted: number;
   /** The page's Summary for this layout, drawn as a compact table under its boards; empty for none. */
   summary: SummaryCell[];
+  /** The letters the layout lacks for which its numbers are not rated, said over the table. */
+  lacks: readonly string[];
 }
 
 export interface CardSpec {
@@ -304,16 +306,15 @@ const CREDIT = 26;
 const SMALL = 22;
 const FOOT = 24;
 
-/** Seven cells leave room for the full captions, values and band names; more rows as needed. */
+/** Seven cells leave room for the full captions, values and ratings; more rows as needed. */
 const SUMMARY_COLUMNS = 7;
 const SUMMARY_ROW = 88;
 const SUMMARY_PAD = 10;
 
 /**
  * The page's Summary as a compact table in a frame, `SUMMARY_COLUMNS` to a row: each cell its
- * caption, its value in the board's monospace, and its band's name after a dot that says, by colour,
- * how the band rates it. The word says it too, so colour is never the only way to read it. Returns
- * the height it took, from `y`.
+ * caption, its value in the board's monospace, and its rating in a word, after a dot of its colour.
+ * Returns the height it took, from `y`.
  */
 function summaryTable(
   body: SVGGElement,
@@ -350,7 +351,7 @@ function summaryTable(
       }),
     );
   }
-  const dot = { good: p.good, ok: p.ok, bad: p.bad, neutral: p.text } as const;
+  const dot = { great: p.high, good: p.high, fair: p.mid, weak: p.low, poor: p.low } as const;
   cells.forEach((cell, i) => {
     const x = col.x + (i % SUMMARY_COLUMNS) * cellWidth + 16;
     const top = y + SUMMARY_PAD + Math.floor(i / SUMMARY_COLUMNS) * SUMMARY_ROW;
@@ -368,14 +369,13 @@ function summaryTable(
         mono: true,
       }),
     );
-    if (cell.band) {
+    if (cell.rating) {
       body.append(
         node('circle', {
           cx: x + 6,
           cy: top + 72,
           r: 6,
-          fill: dot[cell.quality] ?? p.text,
-          ...(cell.quality === 'neutral' ? { 'fill-opacity': 0.45 } : {}),
+          fill: dot[cell.rating],
         }),
         label(ellipsize(cell.band, room - 20, 20), x + 20, top + 78, {
           size: 20,
@@ -539,10 +539,28 @@ function omittedNote(body: SVGGElement, omitted: number, col: Column, y: number,
   return y + 38;
 }
 
-/** A layout's Summary, under what comes before it. Returns the next y. */
-function summaryBlock(body: SVGGElement, cells: SummaryCell[], col: Column, y: number, p: Palette) {
-  if (cells.length === 0) return y;
-  return y + 6 + summaryTable(body, cells, col, y + 6, p);
+/**
+ * A layout's Summary, under what comes before it, with the page's *Not rated* note over it where a
+ * letter is lacking: numbers that look better than they are do not travel without the reason.
+ * Returns the next y.
+ */
+function summaryBlock(
+  body: SVGGElement,
+  { summary, lacks }: CardBoard,
+  col: Column,
+  y: number,
+  p: Palette,
+) {
+  if (summary.length === 0) return y;
+  if (lacks.length > 0) {
+    const note = `Not rated: this layout cannot type ${lacks.join(' ')}, and words left out make the numbers look better than they are.`;
+    for (const line of wrapLines(note, col.width, SMALL, 3)) {
+      body.append(label(line, col.x, y + 24, { size: SMALL, fill: p.text }));
+      y += 30;
+    }
+    y += 8;
+  }
+  return y + 6 + summaryTable(body, summary, col, y + 6, p);
 }
 
 /**
@@ -595,7 +613,7 @@ export function composeCard({
       );
     }
     y = lowest(boards.map((b, i) => omittedNote(body, b.omitted, column(i), y, p)));
-    y = lowest(boards.map((b, i) => summaryBlock(body, b.summary, column(i), y, p)));
+    y = lowest(boards.map((b, i) => summaryBlock(body, b, column(i), y, p)));
   } else {
     boards.forEach((board, i) => {
       const col = column(i);
@@ -606,7 +624,7 @@ export function composeCard({
         y = boardLayer(body, layer, { index: l, total: board.layers.length, several }, col, y, p);
       }
       y = omittedNote(body, board.omitted, col, y, p);
-      y = summaryBlock(body, board.summary, col, y, p);
+      y = summaryBlock(body, board, col, y, p);
     });
   }
 

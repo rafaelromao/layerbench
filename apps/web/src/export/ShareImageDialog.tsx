@@ -1,4 +1,5 @@
 import type { CompiledLayout, Layout } from '@layerbench/core';
+import { messageOf } from '@layerbench/core';
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { track } from '../analytics/client.js';
 import { useGitHubSession } from '../auth/github-session.js';
@@ -52,6 +53,8 @@ export interface ShareBoard {
   layerTotal: number;
   /** The page's Summary for the layout, drawn under its board as a compact table. */
   summary: SummaryCell[];
+  /** The letters it lacks for which none of them is rated, said over them; empty for a rated one. */
+  lacks: readonly string[];
   /** What is shown has changes that are saved nowhere. */
   unsaved: boolean;
   /** Whether the combos that type are drawn. */
@@ -75,13 +78,17 @@ export interface ShareImage {
   link?: Promise<FrozenLink>;
 }
 
-/** The two numbers a layout is judged by, in words, for the description: `Effort 6.55 good`. */
-function headline(summary: SummaryCell[]): string | null {
+/**
+ * The two numbers a layout is judged by, in words, for the description: `Effort 6.55 Good`, or
+ * `Effort 6.55, SFB 0.84%, not rated for lack of f`.
+ */
+function headline({ summary, lacks }: ShareBoard): string | null {
   const first = summary
     .slice(0, 2)
     .map((c) => plain(`${c.label} ${c.value}${c.band ? ` ${c.band}` : ''}`))
     .join(', ');
-  return first || null;
+  if (!first) return null;
+  return lacks.length > 0 ? `${first}, not rated for lack of ${lacks.join(' ')}` : first;
 }
 
 /** How many of a layout's layers are drawn: the first alone, or all that a card holds. */
@@ -112,7 +119,7 @@ function previewAlt(image: ShareImage, editor: string, all: boolean): string {
       credit.byline,
       credit.edits,
       layersSaid(b, all),
-      headline(b.summary),
+      headline(b),
     ]
       .filter(Boolean)
       .join(', ');
@@ -289,7 +296,7 @@ export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClos
       setPrepared({ palette: readPalette(probe), boards, all: drawAll });
       setFailure(null);
     } catch (e) {
-      setFailure(e instanceof Error ? e.message : String(e));
+      setFailure(messageOf(e));
     }
   }, [image, drawAll]);
 
@@ -313,6 +320,7 @@ export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClos
           // Layers the layout has that a card cannot hold, said after the last one drawn.
           omitted: prepared.all ? b.layerTotal - b.layers.length : 0,
           summary: b.summary,
+          lacks: b.lacks,
         })),
         sideBySide: prepared.all && image.boards.length > 1,
         heat: image.heat,
@@ -323,7 +331,7 @@ export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClos
       });
       return { card: composed, preview: svgDataUrl(composed.svg) };
     } catch (e) {
-      return { error: e instanceof Error ? e.message : String(e) };
+      return { error: messageOf(e) };
     }
   }, [prepared, image, editor, printedLink]);
   const card = made && 'card' in made ? made.card : null;
@@ -350,7 +358,7 @@ export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClos
           if (!cancelled) setRendered({ card, blob });
         })
         .catch((e) => {
-          if (!cancelled) setFailure(e instanceof Error ? e.message : String(e));
+          if (!cancelled) setFailure(messageOf(e));
         });
     }, 250);
     return () => {

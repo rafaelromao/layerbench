@@ -1,6 +1,8 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
 
 const COMPARE = '/compare?layout=qwerty&b=graphite&corpus=en-general&sample=10000&heat=effort';
+/** A layout with one layer against one with several. */
+const LAYERS = '/compare?layout=qwerty&b=magic-romak&corpus=en-general&sample=10000';
 
 /** How far the page is wider than the screen. No width may scroll sideways. */
 function overflow(page: Page): Promise<number> {
@@ -76,4 +78,193 @@ test('heats both boards, and no width draws Settings under the Analyze links', a
       .soft(await settingsTaps(page), `${width}px`)
       .toEqual(['Settings', 'Settings', 'Settings']);
   }
+});
+
+/** By its role: a control that is not drawn is not found, as a screen reader does not meet it. */
+const swapButton = (page: Page) => page.getByRole('button', { name: 'Swap', exact: true });
+
+/** The headings of the two cards, from the top of the page down (or from its left). */
+const cards = (page: Page) => page.getByRole('heading', { name: /^[AB]: / });
+
+/** Where an element is drawn. */
+async function drawn(it: Locator) {
+  const box = await it.boundingBox();
+  if (!box) throw new Error('not drawn');
+  return { ...box, right: box.x + box.width, bottom: box.y + box.height };
+}
+
+/** What a tap at the middle of an element reaches, by its words. */
+function tapped(it: Locator): Promise<string | undefined> {
+  return it.evaluate((el) => {
+    el.scrollIntoView({ block: 'center' });
+    const box = el.getBoundingClientRect();
+    return document
+      .elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+      ?.closest('a, button')
+      ?.textContent?.trim();
+  });
+}
+
+test('has one Swap: under Export on a phone, beside it at a desk', async ({ page, isMobile }) => {
+  await page.goto(COMPARE);
+  await expect(cards(page)).toHaveText(['A: Qwerty', 'B: Graphite']);
+  const swap = swapButton(page);
+  const exportImage = page.getByRole('button', { name: 'Export image' });
+  const heat = page.getByLabel('Heat', { exact: true });
+  const words = page.locator('.lb-heat-legend p');
+
+  // A phone's widths with a mouse too, where Export is smaller than a finger's.
+  const widths = [320, 375, 412, 639, ...(isMobile ? [] : [640, 700, 768, 1024, 1280])];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    const at = `${width}px`;
+    await expect(swap, at).toHaveCount(1);
+    const [button, exported, picker, text, heading] = await Promise.all(
+      [swap, exportImage, heat, words, cards(page).first()].map(drawn),
+    );
+    if (!button || !exported || !picker || !text || !heading) throw new Error('not drawn');
+    if (width < 640) {
+      expect.soft(button.y, at).toBeGreaterThanOrEqual(exported.bottom);
+      expect.soft(Math.abs(button.right - exported.right), at).toBeLessThan(1);
+      expect.soft(button.x, at).toBeGreaterThanOrEqual(text.right);
+      expect.soft(button.y, at).toBeLessThan(text.bottom);
+      expect.soft(button.bottom, at).toBeGreaterThan(text.y);
+      expect.soft(Math.min(button.width, button.height), at).toBeGreaterThanOrEqual(24);
+      if (isMobile) expect.soft(Math.abs(button.height - exported.height), at).toBeLessThan(1);
+    } else {
+      expect.soft(button.right, at).toBeLessThanOrEqual(exported.x);
+      expect.soft(Math.abs(button.y - exported.y), at).toBeLessThan(1);
+      expect.soft(Math.abs(button.height - exported.height), at).toBeLessThan(1);
+      // The row is one line, and Export ends it where it did: over the edge of the last card.
+      expect.soft(button.y, at).toBeLessThan(picker.bottom);
+      const layouts = await drawn(page.locator('section.card').last());
+      expect.soft(Math.abs(exported.right - layouts.right), at).toBeLessThan(1);
+    }
+    expect.soft(await tapped(swap), at).toBe('Swap');
+    expect.soft(await overflow(page), at).toBeLessThanOrEqual(0);
+  }
+});
+
+/** Swipe a real finger over an element, from its middle, as the browser hears a touch screen. */
+async function swipe(page: Page, on: Locator, dx: number): Promise<void> {
+  await on.scrollIntoViewIfNeeded();
+  const box = await drawn(on);
+  const y = box.y + box.height / 2;
+  const from = (page.viewportSize()?.width ?? 0) / 2 - dx / 2;
+  const touch = await page.context().newCDPSession(page);
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number) =>
+    touch.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: x === undefined ? [] : [{ x, y }],
+    });
+  await send('touchStart', from);
+  for (let step = 1; step <= 8; step++) await send('touchMove', from + (dx * step) / 8);
+  await send('touchEnd');
+  await touch.detach();
+}
+
+test('Swap brings the other card first, and leaves the page where it was scrolled', async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto(COMPARE);
+  // Scored, so the page has its height before and after.
+  await expect(page.getByRole('table')).toBeVisible({ timeout: 60_000 });
+  const swap = swapButton(page);
+  // Clear of the site's bar, which stays at the top: a click would scroll the page to reach under it.
+  await swap.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 80));
+  const scrolled = await page.evaluate(() => window.scrollY);
+  expect(scrolled).toBeGreaterThan(0);
+
+  for (const order of [
+    ['B: Graphite', 'A: Qwerty'],
+    ['A: Qwerty', 'B: Graphite'],
+  ]) {
+    await swap.click();
+    await expect(cards(page)).toHaveText(order);
+    await expect(swap).toBeFocused();
+    const [first, second] = await Promise.all([cards(page).first(), cards(page).last()].map(drawn));
+    expect((first?.y ?? 0) + (first?.x ?? 0)).toBeLessThan((second?.y ?? 0) + (second?.x ?? 0));
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  }
+});
+
+test('Swap pressed from the keyboard, out of sight, does not scroll the page after a card', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'a keyboard');
+  test.slow();
+  // One card under the other, with the desk's button.
+  await page.setViewportSize({ width: 700, height: 800 });
+  await page.goto(COMPARE);
+  await expect(page.getByRole('table')).toBeVisible({ timeout: 60_000 });
+  await swapButton(page).focus();
+  await cards(page)
+    .last()
+    .evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 150));
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await page.keyboard.press('Enter');
+  await expect(cards(page)).toHaveText(['B: Graphite', 'A: Qwerty']);
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  // Held for the swap alone: what the page does by itself afterwards is the browser's again.
+  expect(await page.evaluate(() => document.documentElement.style.overflowAnchor)).toBe('');
+});
+
+test('a finger swiped over a card on a phone swaps the two, but on layers turns them', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, 'a finger');
+  test.slow();
+  // Wide enough for both boards: neither pans.
+  await page.setViewportSize({ width: 412, height: 800 });
+  await page.goto(LAYERS);
+  await expect(page.getByRole('table')).toBeVisible({ timeout: 60_000 });
+  const swapped = ['B: Magic Romak', 'A: Qwerty'];
+  const asOpened = ['A: Qwerty', 'B: Magic Romak'];
+  const heading = (side: string) => page.getByRole('heading', { name: new RegExp(`^${side}: `) });
+
+  await swipe(page, cards(page).first(), -200);
+  await expect(cards(page)).toHaveText(swapped);
+  // To the right too, on a heading and on a board, which Chrome would take for Back.
+  await swipe(page, cards(page).last(), 200);
+  await expect(cards(page)).toHaveText(asOpened);
+  await swipe(page, page.locator('#kb-A'), 200);
+  await expect(cards(page)).toHaveText(swapped);
+  // Magic Romak is on top now: its board turns its own layers.
+  const layers = page.getByRole('group', { name: 'Layers of B' });
+  await swipe(page, page.locator('#kb-B'), -200);
+  await expect(layers).toContainText('Alpha 2');
+  await swipe(page, page.locator('#kb-B'), 200);
+  await expect(layers).toContainText('Alpha 1');
+  await expect(cards(page)).toHaveText(swapped);
+  await swipe(page, cards(page).first(), 200);
+  await expect(cards(page)).toHaveText(asOpened);
+
+  // With the first card out of sight and the finger on the second, the browser would keep that card
+  // in view and scroll the page after it: the swap would not be seen.
+  for (const order of [swapped, asOpened]) {
+    await cards(page)
+      .last()
+      .evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top - 150));
+    const scrolled = await page.evaluate(() => window.scrollY);
+    const [was] = await cards(page).last().allTextContents();
+    await swipe(page, cards(page).last(), -200);
+    await expect(cards(page)).toHaveText(order);
+    await page.waitForTimeout(200);
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+    // What was under the finger has gone up, and the other is there.
+    await expect(heading(was?.slice(0, 1) ?? '')).not.toBeInViewport();
+  }
+
+  // A board wider than the screen pans under the finger, and swaps from its edge.
+  await page.setViewportSize({ width: 320, height: 800 });
+  const board = page.locator('.lb-board-scroll', { has: page.locator('#kb-A') });
+  await swipe(page, board, -200);
+  await expect.poll(() => board.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  await expect(cards(page)).toHaveText(asOpened);
+  await swipe(page, board, -200);
+  await expect(cards(page)).toHaveText(swapped);
 });

@@ -29,8 +29,8 @@ const compiled = compileLayout(qwerty);
 
 /** The two numbers a layout is judged by, as the page's Summary starts. */
 const SUMMARY: SummaryCell[] = [
-  { id: 'effort', label: 'Effort', value: '6.55', band: 'good', quality: 'good' },
-  { id: 'sfb', label: 'SFB', value: '0.84%', band: 'very good', quality: 'good' },
+  { id: 'effort', label: 'Effort', value: '6.55', band: 'Good', rating: 'good' },
+  { id: 'sfb', label: 'SFB', value: '0.84%', band: 'Great', rating: 'great' },
 ];
 
 function board(over: Partial<ShareBoard> = {}): ShareBoard {
@@ -42,6 +42,7 @@ function board(over: Partial<ShareBoard> = {}): ShareBoard {
     layers: [{ name: 'Base', heat: { 0: 1, 1: 0.25 }, share: 0.9 }],
     layerTotal: 1,
     summary: SUMMARY,
+    lacks: [],
     unsaved: false,
     combos: true,
     ...over,
@@ -99,10 +100,10 @@ describe('the image to share', () => {
     }
   });
 
-  it('shows the Summary under the board: each number with its value and its band', async () => {
+  it('shows the Summary under the board: each number with its value and its rating', async () => {
     render(<ShareImageDialog image={image()} onClose={() => {}} />);
     const svg = await previewSvg();
-    for (const part of ['Effort', '6.55', 'SFB', '0.84%', 'very good']) expect(svg).toContain(part);
+    for (const part of ['Effort', '6.55', 'SFB', '0.84%', 'Great']) expect(svg).toContain(part);
     // Under the board, after the layer's caption.
     expect(svg.indexOf('6.55')).toBeGreaterThan(svg.indexOf('% of presses'));
   });
@@ -111,7 +112,20 @@ describe('the image to share', () => {
     render(<ShareImageDialog image={image()} onClose={() => {}} />);
     await previewSvg();
     const alt = screen.getByRole('img', { name: /Preview of the image/ }).getAttribute('alt');
-    expect(alt).toContain('Effort 6.55 good, SFB 0.84% very good');
+    expect(alt).toContain('Effort 6.55 Good, SFB 0.84% Great');
+  });
+
+  it('says over the numbers that a layout is not rated, and why', async () => {
+    const unrated = SUMMARY.map((c) => ({ ...c, band: '', rating: null }));
+    const lacks = ['f', 'q'];
+    render(
+      <ShareImageDialog image={image([board({ summary: unrated, lacks })])} onClose={() => {}} />,
+    );
+    const svg = await previewSvg();
+    expect(svg).toContain('Not rated: this layout cannot type f q, and words left out make');
+    expect(svg.indexOf('Not rated')).toBeLessThan(svg.indexOf('6.55'));
+    const alt = screen.getByRole('img', { name: /Preview of the image/ }).getAttribute('alt');
+    expect(alt).toContain('Effort 6.55, SFB 0.84%, not rated for lack of f q');
   });
 
   it('has no Summary to show for a layout with none', async () => {

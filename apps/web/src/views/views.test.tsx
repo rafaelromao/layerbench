@@ -5,9 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { setCommunitySource } from '../community/community.js';
 import { heatMap, heatPeak } from '../engine/heat.js';
 import type { AnalysisClient, AnalyzeRequest, ReportDTO } from '../engine/protocol.js';
+import { CompositeStorage } from '../storage/composite.js';
 import { IndexedDbAdapter } from '../storage/indexeddb.js';
 import { branchWith, communityDoc } from '../test/community.js';
 import { layerCounter, layerNames, openLegend, showLayer, shownLayer } from '../test/layers.js';
+import { memoryMarks } from '../test/memory-marks.js';
+import { MemoryStorage } from '../test/memory-storage.js';
 import { RecordingClient } from '../test/recording-client.js';
 import {
   LIBRARY,
@@ -183,9 +186,8 @@ describe('Compare', () => {
     renderRoute('/compare?layout=qwerty&b=graphite&sample=20000', { storage: freshStorage() });
     const button = await screen.findByRole('button', { name: 'Settings' });
     expect(button.outerHTML).toBe(analyzes);
-    const gear = [...button.querySelectorAll('span')].find((s) => s.textContent === '⚙︎');
-    expect(gear).toHaveClass('sm:hidden');
-    // On a phone it shares a row with the Analyze links, as Analyze's sits beside its Compare.
+    expect(button.querySelector('svg')).toHaveClass('sm:hidden');
+    // On a phone it shares a row with the Analyze links.
     const row = button.closest('.lb-wide') as HTMLElement;
     expect(within(row).getByRole('link', { name: 'Analyze A' })).toBeInTheDocument();
     expect(within(row).getByRole('link', { name: 'Analyze B' })).toBeInTheDocument();
@@ -413,7 +415,7 @@ describe('Compare, heat', () => {
     const legends = document.querySelectorAll('.lb-heat-legend');
     expect(legends).toHaveLength(1);
     expect(legends[0].textContent).toContain(
-      'Effort: its cost times its presses, against the busiest key of all layers of both layouts.',
+      'Effort: the work of pressing it, against the busiest key of all layers of both layouts.',
     );
 
     await screen.findByRole('table', undefined, { timeout: 25_000 });
@@ -670,19 +672,23 @@ describe('Corpus', () => {
     await toastShown(/^Custom corpus needs at least 1,000 characters$/);
   });
 
+  /** Build a text called My notes on the Corpus page, and save it. */
+  async function saveNotes(user: ReturnType<typeof userEvent.setup>, text = FOX) {
+    await screen.findByText('Custom corpus');
+    await user.clear(screen.getByLabelText('Corpus name'));
+    await user.type(screen.getByLabelText('Corpus name'), 'My notes');
+    await user.click(screen.getByLabelText('Corpus text'));
+    await user.paste(text);
+    await user.click(screen.getByRole('button', { name: 'Build corpus' }));
+    await user.click(await screen.findByRole('button', { name: 'Save to library' }));
+    await toastShown(/^Saved corpus my-notes$/);
+  }
+
   it('saves a text, lists it with the custom texts, and opens it again', async () => {
     const user = userEvent.setup();
     const storage = freshStorage();
     const { currentSearch } = renderRoute('/corpus', { storage });
-    await screen.findByText('Custom corpus');
-
-    await user.clear(screen.getByLabelText('Corpus name'));
-    await user.type(screen.getByLabelText('Corpus name'), 'My notes');
-    await user.click(screen.getByLabelText('Corpus text'));
-    await user.paste(FOX);
-    await user.click(screen.getByRole('button', { name: 'Build corpus' }));
-    await user.click(await screen.findByRole('button', { name: 'Save to library' }));
-    await toastShown(/^Saved corpus my-notes$/);
+    await saveNotes(user);
     expect(await storage.get('corpora', 'my-notes')).not.toBeNull();
 
     const heading = await screen.findByRole('heading', { name: 'Custom' });
@@ -701,6 +707,52 @@ describe('Corpus', () => {
       'href',
       expect.stringContaining('corpus=custom%3Amy-notes'),
     );
+  });
+
+  it('opens the text just saved, which the Library then ranks on, and again once saved over', async () => {
+    const user = userEvent.setup();
+    const { currentPath, currentSearch } = renderRoute('/corpus', { storage: freshStorage() });
+    const go = async (view: string) => {
+      const nav = screen.getByRole('navigation', { name: 'Main' });
+      await user.click(within(nav).getByRole('link', { name: view }));
+      await waitFor(() => expect(currentPath()).toBe(`/${view.toLowerCase()}`));
+    };
+    /** The size its card gives the text on show, once it is read. */
+    const size = async () => {
+      const heading = await screen.findByRole('heading', { name: 'My notes' });
+      const card = heading.closest('section') as HTMLElement;
+      return (await within(card).findByText(/words · [\d,]+ symbols/)).textContent;
+    };
+    const qwertyEffort = () =>
+      within(
+        screen.getByRole('heading', { name: 'Qwerty' }).closest('article') as HTMLElement,
+      ).getByText('Effort', { selector: 'dt' }).nextElementSibling?.textContent;
+
+    await saveNotes(user);
+    await waitFor(() => expect(currentSearch()).toContain('id=custom%3Amy-notes'));
+    const first = await size();
+    await go('Library');
+    expect(currentSearch()).toContain('corpus=custom%3Amy-notes');
+    await rankingSays(/symbols of My notes/, 50_000);
+    const before = qwertyEffort();
+
+    // Saved over with another text, the same link shows the new one's figures, and the Library,
+    // which has ranked on it by that name, ranks again.
+    await go('Corpus');
+    await saveNotes(user, 'a zebra puzzles over pizza, quizzes and jazz. '.repeat(60));
+    await waitFor(async () => expect(await size()).not.toBe(first));
+    await go('Library');
+    await waitFor(() => expect(qwertyEffort()).not.toBe(before), { timeout: 50_000 });
+  }, 150_000);
+
+  it('leaves nothing marked as not sent once a text saved signed in is in the account', async () => {
+    const user = userEvent.setup();
+    const account = new MemoryStorage('github');
+    const marks = memoryMarks();
+    renderRoute('/corpus', { storage: new CompositeStorage(freshStorage(), account, marks) });
+    await saveNotes(user);
+    expect((await account.get('corpora', 'my-notes'))?.doc.name).toBe('My notes');
+    expect(marks.marked('corpora')).toEqual([]);
   });
 
   it('says so when a link names a custom text this browser does not have', async () => {

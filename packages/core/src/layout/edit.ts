@@ -1,6 +1,6 @@
 import { enumerateProducers, type Producer } from '../sim/producers.js';
 import { ID_PATTERN, slugWords, unusedId } from '../storage/ids.js';
-import { buildGeometry, type CompiledLayout, compileLayout } from './compile.js';
+import { buildGeometry, type CompiledLayout, compileLayout, messageOf } from './compile.js';
 import { keysInUse } from './geometry-edit.js';
 import { withDerivedKeys } from './keys.js';
 import {
@@ -360,7 +360,7 @@ function parseJson(json: string): { ok: true; value: unknown } | { ok: false; re
   try {
     return { ok: true, value: JSON.parse(json) };
   } catch (e) {
-    return { ok: false, refused: `invalid JSON: ${e instanceof Error ? e.message : e}` };
+    return { ok: false, refused: `invalid JSON: ${messageOf(e)}` };
   }
 }
 
@@ -461,7 +461,7 @@ const handlers: Handlers = {
         buildGeometry({ ...layout, geometry, fingering: undefined }).keys.map((k) => k.id),
       );
     } catch (e) {
-      return { refused: e instanceof Error ? e.message : String(e) };
+      return { refused: messageOf(e) };
     }
     const gone = buildGeometry({ ...layout, fingering: undefined })
       .keys.map((k) => k.id)
@@ -713,7 +713,7 @@ export function applyEdit(layout: Layout, edit: Edit): EditOutcome {
     edited = withDerivedKeys(step.layout);
     compiled = compileLayout(edited);
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = messageOf(e);
     return { edit, before: layout, status: 'refused', message };
   }
   return {

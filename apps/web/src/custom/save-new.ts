@@ -1,6 +1,7 @@
 import {
   freeId,
   freeName,
+  idForName,
   type JsonObject,
   type Layout,
   NameTakenError,
@@ -9,10 +10,45 @@ import {
   sameName,
   toCanonicalJson,
 } from '@layerbench/core';
+import { customId } from './ref.js';
 
 /** How a save goes where another custom layout has the name: `overwrite` is that layout's id. */
 export interface SaveOptions {
   overwrite?: string;
+}
+
+/**
+ * The id a layout called `name` is stored under, among the custom layouts there are: for one not
+ * stored yet (`storedId` null) a free id from its name; for one stored, its own while that still
+ * matches the name, and once renamed a free one from the new name. Where another has the name this
+ * throws `NameTakenError`, naming that one. `overwrite`, the id of the one chosen to store over, is
+ * taken as given, unless the layout there goes by another name by now. `reserved` are ids no layout
+ * has that are not free either (`reservedIds`).
+ */
+export function idToStoreAt(
+  entries: readonly { id: string; name: string }[],
+  name: string,
+  storedId: string | null,
+  overwrite: string | undefined,
+  reserved: readonly string[] = [],
+): string {
+  // One renamed since it was offered to overwrite is not overwritten: the name is asked about anew.
+  const target = entries.find((e) => e.id === overwrite);
+  if (overwrite !== undefined && !(target && !sameName(target.name, name))) return overwrite;
+  const taken = nameTaken(entries, name, storedId);
+  if (taken) throw new NameTakenError(taken);
+  const ids = new Set([...entries.map((e) => e.id), ...reserved]);
+  return storedId === null ? freeId(name, ids) : idForName(name, storedId, ids);
+}
+
+/**
+ * The ids of custom layouts that variants are of, whether those layouts are here still or not: a
+ * layout given the id of one since gone would take up the variants left of it. None where the variants
+ * cannot be listed, which is no reason not to save a layout.
+ */
+export async function reservedIds(storage: StorageAdapter): Promise<string[]> {
+  const variants = await storage.list('variants').catch(() => []);
+  return variants.flatMap((v) => customId(v.base ?? '') ?? []);
 }
 
 /**
@@ -32,15 +68,8 @@ export async function saveNewLayout(
   onAttempt: (id: string, doc: JsonObject) => void = () => {},
   { overwrite }: SaveOptions = {},
 ): Promise<{ id: string; sha: string }> {
-  const entries = await storage.list('layouts');
-  // One renamed since it was offered to overwrite is not overwritten: the name is asked about anew.
-  const target = entries.find((e) => e.id === overwrite);
-  let id = target && !sameName(target.name, layout.name) ? undefined : overwrite;
-  if (id === undefined) {
-    const taken = nameTaken(entries, layout.name, null);
-    if (taken) throw new NameTakenError(taken);
-    id = freeId(layout.name, new Set(entries.map((e) => e.id)));
-  }
+  const [entries, reserved] = await Promise.all([storage.list('layouts'), reservedIds(storage)]);
+  const id = idToStoreAt(entries, layout.name, null, overwrite, reserved);
   const doc = toCanonicalJson({ ...layout, id });
   onAttempt(id, doc);
   const written = await storage.put('layouts', id, doc, {
@@ -60,7 +89,12 @@ function stable(value: unknown): string {
   );
 }
 
-/** Whether two stored documents say the same, whichever order their keys came in. */
+/**
+ * Whether two documents say the same, whichever order their keys came in: how a save tried again
+ * knows the layout it wrote. A field that is `undefined` is one the document does not have, as JSON
+ * has it; the sync's `sameStored` (`storage/same-stored.ts`) takes it for `null`. Where two keys
+ * sort as one in a language, their order counts here, which it does not there.
+ */
 export function sameDocument(a: JsonObject, b: JsonObject): boolean {
   return stable(a) === stable(b);
 }

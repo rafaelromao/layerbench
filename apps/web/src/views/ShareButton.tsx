@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import { track } from '../analytics/client.js';
 import { createdLink } from '../analytics/sharing.js';
+import { BAR_ICON_BUTTON, IconOrWords } from '../components/bar-button.js';
+import { reasonOf } from '../sharing/link-choice.js';
 import { copyLink, ShortLinkControl } from '../sharing/ShortLinkControl.js';
 import { toast } from '../state/toasts.js';
 import type { LongLinkReason } from '../url/share-decision.js';
@@ -11,6 +13,16 @@ const reasonText: Record<LongLinkReason, string> = {
   layer: 'This view shows a layer other than the first, which a public page does not open on.',
   unpublished: 'The public page for this view is not published yet.',
 };
+
+/** The drawing of the joined dots Share shows on a phone. */
+const SHARE = (
+  <>
+    <circle cx="18" cy="5" r="3" />
+    <circle cx="6" cy="12" r="3" />
+    <circle cx="18" cy="19" r="3" />
+    <path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4" />
+  </>
+);
 
 /**
  * The one Share entry point. An unchanged public layout (or two) on its first layer is copied as its
@@ -38,7 +50,7 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
     } catch (e) {
       if (capture === opening.current) {
         track('operation_failed', { operation: 'share', category: 'other' });
-        toast.error(e instanceof Error ? e.message : 'This view cannot be shared.');
+        toast.error(reasonOf(e));
         setSharing(false);
       }
       return;
@@ -77,29 +89,14 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
     <>
       <button
         type="button"
-        className="btn btn-sm btn-outline shrink-0 max-sm:px-1"
+        className={BAR_ICON_BUTTON}
         aria-label={sharing ? 'Preparing share link' : 'Share link'}
         aria-busy={sharing}
         disabled={sharing}
         title="Copy a link to these layouts"
         onClick={() => void open()}
       >
-        <svg
-          aria-hidden="true"
-          className="size-4 sm:hidden"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          <circle cx="18" cy="5" r="3" />
-          <circle cx="6" cy="12" r="3" />
-          <circle cx="18" cy="19" r="3" />
-          <path d="m8.7 10.7 6.6-4.4m-6.6 7 6.6 4.4" />
-        </svg>
-        <span className="hidden sm:inline">{sharing ? 'Copying…' : 'Share link'}</span>
+        <IconOrWords icon={SHARE}>{sharing ? 'Copying…' : 'Share link'}</IconOrWords>
       </button>
       <dialog
         ref={dialog}

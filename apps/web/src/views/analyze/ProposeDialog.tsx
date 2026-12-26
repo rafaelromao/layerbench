@@ -1,23 +1,9 @@
-import { type Layout, sameName } from '@layerbench/core';
+import { type Layout, messageOf, sameName } from '@layerbench/core';
 import { useEffect, useId, useRef, useState } from 'react';
-import { type SubmitOutcome, signIn, useGitHubSession } from '../../auth/github-session.js';
+import { signIn, useGitHubSession } from '../../auth/github-session.js';
 import { NameDialog, type TakenLayout } from '../../components/NameDialog.js';
 import type { LayoutSource } from '../../layout-session/open.js';
-
-/** The name the copy of a proposal goes by, when not the layout's, and the layout it replaces. */
-export interface CopyName {
-  name: string;
-  overwrite?: string;
-}
-
-/**
- * How proposing went: as a submission does; or a custom layout has the copy's name already; or the
- * copy could not be saved, so nothing was.
- */
-export type ProposeOutcome =
-  | SubmitOutcome
-  | { kind: 'name-taken'; taken: TakenLayout }
-  | { kind: 'unsaved'; error: string };
+import type { CopyName, ProposeOutcome } from '../../proposals/propose-layout.js';
 
 type Step = { kind: 'choose' } | { kind: 'sending' } | ProposeOutcome;
 
@@ -70,7 +56,7 @@ export function ProposeDialog({
     try {
       setStep(await propose(copy));
     } catch (e) {
-      setStep({ kind: 'failed', error: e instanceof Error ? e.message : String(e) });
+      setStep({ kind: 'failed', error: messageOf(e) });
     }
   };
   const copy = () => {

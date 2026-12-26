@@ -1,3 +1,4 @@
+import { messageOf } from '@layerbench/core/layout';
 import type { AnalysisCore } from './analysis-core.js';
 import type { Request, Response } from './protocol.js';
 
@@ -72,7 +73,7 @@ export function createRequestHandler(
             post({
               id: req.id,
               ok: false,
-              error: error instanceof Error ? error.message : String(error),
+              error: messageOf(error),
             });
         },
       )

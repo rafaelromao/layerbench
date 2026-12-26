@@ -1,7 +1,14 @@
 import { bundledLayout, type Layout, NameTakenError } from '@layerbench/core';
 import { describe, expect, it, vi } from 'vitest';
 import { MemoryStorage } from '../test/memory-storage.js';
-import { freeCopyName, retryingSaver, sameDocument, saveNewLayout } from './save-new.js';
+import { seedVariant } from '../test/variants.js';
+import {
+  freeCopyName,
+  idToStoreAt,
+  retryingSaver,
+  sameDocument,
+  saveNewLayout,
+} from './save-new.js';
 
 const qwerty = bundledLayout('qwerty') as Layout;
 
@@ -101,6 +108,27 @@ describe('saveNewLayout', () => {
     expect(heard[0][1]).toMatchObject({ id: 'mine-2', name: 'Mine!' });
   });
 
+  it('takes no id a variant is left the variant of, so a new layout has none of another’s', async () => {
+    const storage = new MemoryStorage();
+    await seedVariant(storage, 'v', { base: 'custom:gust', name: 'Left behind' });
+    await seedVariant(storage, 'w', { base: 'breeze', name: 'Of one that comes with the app' });
+    expect((await saveNewLayout(storage, { ...qwerty, name: 'Gust' }, 'Create')).id).toBe('gust-2');
+    // A layout that comes with the app is no custom one: its id is free here.
+    expect((await saveNewLayout(storage, { ...qwerty, name: 'Breeze' }, 'Create')).id).toBe(
+      'breeze',
+    );
+  });
+
+  it('stores the layout all the same where the variants cannot be listed', async () => {
+    const storage = new MemoryStorage();
+    const list = storage.list.bind(storage);
+    vi.spyOn(storage, 'list').mockImplementation(async (collection) => {
+      if (collection === 'variants') throw new Error('unreadable');
+      return list(collection);
+    });
+    expect((await saveNewLayout(storage, { ...qwerty, name: 'Gust' }, 'Create')).id).toBe('gust');
+  });
+
   it('passes the commit message on', async () => {
     const storage = new MemoryStorage();
     const put = storage.put.bind(storage);
@@ -111,6 +139,37 @@ describe('saveNewLayout', () => {
     };
     await saveNewLayout(storage, qwerty, 'Import layout Qwerty');
     expect(messages).toEqual(['Import layout Qwerty']);
+  });
+});
+
+describe('idToStoreAt', () => {
+  const entries = [
+    { id: 'gust', name: 'Gust' },
+    { id: 'mine', name: 'Mine' },
+  ];
+
+  it('is a free id from the name for a layout not stored yet', () => {
+    expect(idToStoreAt(entries, 'Gale', null, undefined)).toBe('gale');
+    expect(idToStoreAt(entries, 'Gust!', null, undefined)).toBe('gust-2');
+  });
+
+  it('is the id a stored layout has while its name still gives it, and a new one once renamed', () => {
+    expect(idToStoreAt(entries, 'Mine', 'mine', undefined)).toBe('mine');
+    expect(idToStoreAt(entries, 'Ours', 'mine', undefined)).toBe('ours');
+    expect(idToStoreAt(entries, 'Gust!', 'mine', undefined)).toBe('gust-2');
+  });
+
+  it('refuses the name of another, new or stored', () => {
+    expect(() => idToStoreAt(entries, ' gust', null, undefined)).toThrow(NameTakenError);
+    expect(() => idToStoreAt(entries, 'Gust', 'mine', undefined)).toThrow(NameTakenError);
+  });
+
+  it('is the id chosen to overwrite, unless that layout has another name by now', () => {
+    expect(idToStoreAt(entries, 'Gust', 'mine', 'gust')).toBe('gust');
+    expect(idToStoreAt(entries, 'Gust', null, 'gust')).toBe('gust');
+    expect(idToStoreAt(entries, 'Gale', 'mine', 'gust')).toBe('gale');
+    // One the list does not have is still where it goes: there is no name to have changed.
+    expect(idToStoreAt(entries, 'Gale', null, 'gone')).toBe('gone');
   });
 });
 

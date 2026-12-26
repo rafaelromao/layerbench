@@ -1,27 +1,33 @@
 # Editing a layout
 
-A layout is edited where it is analyzed, in **Analyze**: the board shows one layer at a time, with
-the layer navigator under it. The tabs above it, **Board**, **Layers**, **Combos**, **Special Behaviors**,
-**Typing paths**, **Configuration** and **Export**, hold everything there is to edit:
-**Board** is the first, and holds **Key**, which says how a key is picked and moved, and **A word,
-typed**, side by side. The board is under the tabs in a card of its own, with the selected key's numbers and the
-**Summary**, and a **Legend** button at the right of its **Board** heading, which opens the list of
-numbered keys in a popup; **Combos** and **Special Behaviors** draw that card too, with the
-**Legend** button and the **Summary**, and the other tabs the **Summary** alone. The numbers sit under all of them. Tap or click a
-key to select it. The editor beside the board (under its card, on a phone) says what the key does
-and lets you change it; what the key adds to the numbers is in the board's card, above the
-**Summary**. Tap or click the
-board between the keys to put the selection away, cancel a swap or a [missing key](#missing-keys)
-tapped, or clear an outline; the end of a drag or a swipe does not, though a key dropped on another
-puts the selection away itself.
+A layout is edited where it is analyzed, in **Analyze**, with the board and the editor side by side.
+The board shows one layer at a time, with the layer navigator under it, and a **Legend** button at the
+right of its **Board** heading opens the list of numbered keys in a popup; **A word, typed** is under
+it. The editor's tabs, **Board**, **Layers**, **Combos**, **Special Behaviors**, **Typing paths**,
+**Configuration** and **Export**, hold everything there is to edit, and the board stays beside them
+all. **Board** is the first, and says how a key is picked and moved until one is selected. The
+**Summary** is under the editor, and the rest of the numbers under both. On a phone, or a tablet held
+upright, there is one column: see [On a phone](#on-a-phone).
+
+Tap or click a key to select it. Its editor, under the tab's own, says what the key does and lets you
+change it; what the key adds to the numbers is under the board, or in a popup on a phone, opened by
+**Key metrics** in the **Summary**'s heading. Tap or
+click the board between the keys to put the selection away, cancel a swap or a
+[missing key](#missing-keys) tapped, or clear an outline; the end of a drag or a swipe does not,
+though a key dropped on another puts the selection away itself.
 
 1. **Select a key** on the board.
 2. **Choose what it does** from the tiles: *Symbol*, *Layer*, *Modifier*, *Tap-hold* and so on.
 3. **Fill in the rest**, such as the symbol it types, the layer it reaches or what a hold does.
 
-Every change is kept as you make it, so there is nothing to apply. **Undo** (↶) and **Redo** (↷),
-to the right of the languages above the metrics in the **Summary**, step back and forth through
-your changes on every tab. **Save**, beside the
+Every change is kept as you make it, so there is nothing to apply. **Undo** (↶) and **Redo** (↷)
+step back and forth through your changes on every tab. They are beside the board, above the editor,
+where they stay whatever is selected; on a phone they are in the **Summary**, to the right of the
+languages above the metrics. With them is
+the **last change**: Effort and SFB before and after the last edit, **Undo** or **Redo**, and the
+characters of the text the layout no longer types, or types now. Read those with the numbers: a
+word with a character the layout cannot type is left out of them, so a letter lost can make both
+numbers lower. **Save**, beside the
 layout's name at the top, keeps it in **Library**, and until then the name is marked *unsaved* and
 **Cancel** beside **Save** gives the layout back as it was opened or last saved, in one step that
 **Undo** takes back. On a
@@ -31,11 +37,14 @@ layout, [proposes your change](saving.md#proposing-a-change) to it; after that, 
 edits to the copy. A layout's link follows its name: rename one already in **Library** and save it,
 and it moves to a link of its new name; a link of the old name opens nothing. **Save as copy**,
 beside **Save**, saves a copy of the layout as it is now under a name you give and opens that copy,
-on any layout, yours or not: see [Saving as a copy](saving.md#saving-as-a-copy).
+on any layout, yours or not: see [Saving as a copy](saving.md#saving-as-a-copy). **New variant**,
+beside the picker under it, keeps it as it is now beside the layout itself, as a variant of it, and
+opens that: **Save** then saves over the variant, and **Promote**, in the place of **Save as copy**,
+makes a custom layout of it: see [Variants](saving.md#variants).
 
 The address follows your edits too: a moment after each one, the link holds the layout as it now
-is. Reload the page, or go back to it, in the same tab, and the edits are still there, still
-unsaved, and saving them saves the layout they are edits of rather than a copy beside it. Opened in
+is. Reload the page, go back to it, or leave for another view and open **Analyze** again from the
+menu, in the same tab, and the edits are still there, still unsaved, and saving them saves the layout they are edits of rather than a copy beside it. Opened in
 another tab or browser where that layout is saved, the same link is that layout with its edits,
 marked *unsaved*, and **Save** saves over it. Once saved, the link still carries the layout whole,
 so it can be sent; opened where that layout is saved and unchanged, it is the custom layout again.
@@ -48,9 +57,10 @@ something unsaved.
 where it comes from (optional; an address starting `http://` or `https://`, which the Library shows
 on its card), the languages it is for, with **Measure languages**, which adds those it performs well
 in ([how](analyzing.md#sorting-and-comparing)), and the choices the numbers are worked out with:
-**Corpus**, **Mix with**, **Rules**, **Counts**, the **Sample**, the feature switches, **Space**
-and **Shift**, the same as in every view that analyzes, and whether the board draws its combos. The line beside it says what is chosen. A feature switched off changes
-the numbers only: the keys are edited as written.
+**Corpus**, **Mix with**, **Rules**, **Counts**, the **Sample**, the feature switches, **Space** and
+**Shift**, the same as in every view that analyzes, and whether the board draws its combos. The line
+beside **New variant** says what is chosen; a phone has no room for it. A feature switched off
+changes the numbers only: the keys are edited as written.
 
 ## Numbers while you edit
 
@@ -61,7 +71,8 @@ again straight away, and the numbers say *updating…* meanwhile. A larger **Sam
 numbers, a smaller one quicker updates.
 
 The selected key's [own numbers](analyzing.md#a-keys-numbers) on the layer shown open in the
-board's card on the **Board** tab, right above the summary.
+board's card on the **Board** tab, right above the summary, or, on a phone, in a popup opened by
+**Key metrics**.
 
 ## Choosing what a key does
 
@@ -140,7 +151,7 @@ with no binding of its own takes along what it does on its layer, its layer's de
 
 Tapping **Swap with…** or **Copy to…** scrolls the page so that the whole board is in view, the keys,
 the layers under them and the note that says what is armed, ready for the tap on the other key. On a
-phone, where the editor opens under the board's card, or at a desk, with the page scrolled down to the
+phone, where the editor opens under the board, or at a desk, with the page scrolled down to the
 numbers, that is a scroll by as little as it takes, and none when the board is already all there;
 a board taller than the screen is shown from its top. Every other button or card that waits for a
 tap on the board does the same: **Pick again on the board**, **New combo**, a missing key tapped, a
@@ -149,11 +160,12 @@ combo or a use picked in the Combos or Special Behaviors strip, and **▶ Play**
 
 Once a move lands, by a drop, by tapping or from the list, nothing is left selected and the board
 has focus again, on the key where the move landed: select the next key from there, and on a phone
-the board comes back into view. One **Undo** takes the move back, and the keys selected before it are
-selected again. **Undo** and **Redo** never scroll the page, though on a phone selecting a key by
-hand does bring its editor into view. A swap or a copy cancelled before you tap the other key, with
-`Escape`, **Cancel** in the note under the board, or by tapping the same key again on its own layer,
-leaves that key selected and the layout as it was. On another layer, the same key is the other key.
+the board comes back into view. One **Undo** takes the move back. **Undo** and **Redo** leave what is
+selected as it is: they open no editor, keep the one open while its key or combo is there, and never
+scroll the page. Only taking back a **Cancel** beside **Save**, or a layout loaded over this one, may
+close a combo's editor. A swap or a copy cancelled before you tap the other key, with `Escape`,
+**Cancel** in the note under the board, or by tapping the same key again on its own layer, leaves
+that key selected and the layout as it was. On another layer, the same key is the other key.
 
 `Delete` on a selected key makes it do nothing (*Nothing* `∅`), on any layer, rather than let the
 layer below show through; **Clear**, at the foot of the editor, does the same for a key with a
@@ -383,7 +395,7 @@ with `ñ` `ç` `ä` `ö` `ü`.
 | Layout | Its author's layers | Reached by | Cannot type |
 |---|---|---|---|
 | Romak | Alpha 2, Ç extension, Numbers, Symbols | the right inner thumb, one-shot; `ç` on Alpha 2; space held, the Alpha 2 thumb held | £ § « » ı ¿ ¡ ß œ æ ñ ä ö ü |
-| Magic Romak | Numbers, Symbols | space held, the Alpha 2 thumb held | £ § « » ı ¿ ¡ ß œ æ |
+| Magic Romak | Alpha 2, Ç extension, Numbers, Symbols | the right inner thumb, one-shot; `ç` on Alpha 2; space held, the Alpha 2 thumb held | £ § « » ı ¿ ¡ ß œ æ |
 | Magic Sturdy | Symbols, Numbers | `t` or `a` held, `n` held | € £ § ª º ° `?` « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 | Enthium | Numbers, Symbols | L1 (Tab in its keymap) held, `r` held | `&` `(` `)` € £ § ª º ° « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 | Hands Down Gold, Promethium, Vibranium | Symbols, Numbers, Numpad | space held; L1 (Backspace in its keymap) or `,` (`f` on Promethium) held; `b` (`k`) held | `\` ª º « » ı ¿ ¡ ß |
@@ -391,7 +403,7 @@ with `ñ` `ç` `ä` `ö` `ü`.
 | T-34 | Swedish, Numbers, Symbols, Specials | `l ( )` toggles it; both inner thumbs, a num word; `t h` or `n a` held; R1, one-shot | € £ § ª º ° « » ı ¿ ¡ ß œ æ |
 | Finch | Symbols and numbers | `e` held | € £ § ª º ° `~` `^` `"` `?` « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 | Cem Aksoylar's Colemak-DH | Symbols | the right inner thumb held | `{` `}` `\|` € £ § ª º ° `~` `"` `<` `>` `:` `?` « » ı ¡ ß œ æ ñ ç ä ö ü |
-| Ben Vallack Piano | Symbols 1 and 2, Numbers, Alpha 2 shifted | middle fingers held, ring fingers held, pinkies held; R0, one-shot | € § ª º ° `_` « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
+| Ben Vallack Piano | Alpha 2, Symbols 1 and 2, Numbers, Alpha 2 shifted | R1, one-shot; middle fingers held, ring fingers held, pinkies held; R0, one-shot | € § ª º ° `_` « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 
 Their authors' combos type more. Magic Sturdy's type `\` and `;`. Hands Down's type the marks with
 no key and the dead keys `´` `` ` `` `^` `¨` `~` on the base layer, each held for a second mark or
@@ -406,12 +418,13 @@ RSTHD's Symbols is the Special layer of its author's ErgoDox keymap: `<` `>` and
 the left hand's top row, `:` `{` `}` on the right's, the marks of the number row on both home rows,
 and `~` `_` `"` `|` and `?` `+` on the bottom row. Its author holds it on the lower key of the
 inner column of each hand's thumb cluster; here it is held on the inner thumb of each hand, e and
-space, each still typing when tapped. Every choice of thumbs ranks the same on Effort; the inner
-ones have the lowest SFB, since the left outer thumb would share a finger with `e`. Its Backspace
-and Enter thumbs are transparent keys. Its number row, its outer columns and its keypad layer are
+space, each still typing when tapped. The inner ones are where the thumbs rest, and have the lowest
+SFB, since the left outer thumb would share a finger with `e`. Its Backspace and Enter thumbs are
+transparent keys. Its number row, its outer columns and its keypad layer are
 past the 34 keys.
 
-The other layouts are their letters and marks alone, as their sources have them on 34 keys. Their
+The other layouts are their letters and marks alone, as their sources have them, each on the board
+LayerBench has it on. Their
 sources define only their letters, but for Hands Down Neu, whose author's firmware carries the
 Hands Down layers for a later Neu with other letters and thumbs, and Nordrassil, whose author
 publishes the rest of the keymap only outside its repository; Uno's keymap has its digits on a
@@ -463,7 +476,7 @@ keeps the page where it is, at either end too:
 
 - **Combos** are keys pressed together. The top of the tab is a strip of small boards, one for each
   combo, with its keys marked and what it types on a key under them. A combo picked as a box on
-  the board below, even the one already open, scrolls into view in the strip and takes focus there.
+  the board, even the one already open, scrolls into view in the strip and takes focus there.
   A combo picked in the strip turns the board to the first layer the combo works on, with its keys
   and its box outlined there.
   The last card is **New combo**: tap it, tap the keys on the board, then **Add combo on** the layer
@@ -554,11 +567,18 @@ keeps the page where it is, at either end too:
 
 ## On a phone
 
-Everything works by tapping. Selecting a key opens the editor under the board's card, past its
-key numbers and **Summary**, and the page scrolls down to it; fold the **Summary** to
-bring it closer. The board scrolls away with the page as you work through the editor, leaving it the
-screen; scroll back up for the next key. A move brings the board back by itself, with nothing left selected. Tiles
-and chips are sized for a finger.
+Everything works by tapping. The page is one column: the tabs, with **Key** and **A word, typed** side
+by side on **Board**, then the board and the **Summary**, in one card. **Combos** and **Special
+Behaviors** draw the board too, and the other tabs the **Summary** alone. Tap a number of the
+**Summary** for [its details](analyzing.md#every-other-number), in a popup.
+
+Selecting a key opens its editor right under the board, above the **Summary**, and the page scrolls
+down to it. **Key metrics**, at the right of the **Summary**
+heading, opens [the key's numbers](analyzing.md#a-keys-numbers) in a popup; a pair or trigram tapped
+there closes it and is outlined on the board. A tablet held upright has the same page. The board
+scrolls away with the page as you work through the editor, leaving it the screen; scroll back up for
+the next key. A move brings the board back by itself, with nothing left selected. Tiles and chips are
+sized for a finger.
 
 To drag a key, rest your finger on it for a moment first. A [missing key](#missing-keys) is
 dragged straight away, or tapped and then the key tapped.
@@ -569,12 +589,14 @@ as **Or type**.
 
 The page opens with the whole board and its layer navigator in sight, on a phone of 360×640 and
 larger, on **Board**, **Combos** and **Special Behaviors** alike. To make room, the bar at the top
-holds the name beside **Save** and **Copy** (**Save as copy**), and marks unsaved edits with a dot
-rather than the word *unsaved*; a custom layout narrower than 384px, or with a change proposed, has
-its buttons on a line of their own under the name. **Key** says in a line how to pick and swap a key,
-and its **?** leads to [Moving keys around](#moving-keys-around); a word typed in **A word, typed**
-takes the whole row. The strips of **Combos** and **Special Behaviors** are short, a combo's card
-leaving its small board to the board below.
+holds the name beside **Save**, **Copy** (**Save as copy**) and the gear (**Settings**), and marks
+unsaved edits with a dot rather than the word *unsaved*; a custom layout and a variant, and any
+layout on a phone narrower than 360px, have those buttons on a line of their own under the name.
+**New variant**, **Compare** and **Share link** are the **＋**, the arrows and the joined dots beside
+the picker. **Key** says in a line how to pick and swap a key, and its **?** leads to [Moving keys
+around](#moving-keys-around); a word typed in **A word, typed** takes the whole row. The strips of
+**Combos** and **Special Behaviors** are short, a combo's card leaving its small board to the board
+below.
 
 A quick swipe up or down scrolls the page, and a quick swipe sideways on the board turns it to the
 next or the previous layer. A board wider than the screen pans under your finger first; swipe from

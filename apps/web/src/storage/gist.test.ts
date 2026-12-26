@@ -5,6 +5,7 @@ import {
   StorageConflictError,
 } from '@layerbench/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { seedVariant } from '../test/variants.js';
 import {
   deletedFile,
   documentFile,
@@ -325,6 +326,21 @@ describe('gists as storage', () => {
     const files = create?.body?.files as Record<string, { content: string }>;
     expect(JSON.parse(files[documentFile('proposals', 'colemak')].content)).toEqual(proposal);
     expect(ids.get('proposals')).toBe('proposed');
+  });
+
+  it('keeps variants in a gist of their own, listed with the layouts they are of', async () => {
+    const ids = memoryIds();
+    responder = (call) =>
+      call.method === 'POST' ? json(201, { id: 'varied', files: {} }) : json(200, []);
+    await seedVariant(new GistAdapter(access, ids), 'v', { base: 'qwerty', name: 'Looser' });
+    const create = calls.find((c) => c.method === 'POST');
+    expect(create?.body?.description).toBe('LayerBench: layout variants');
+    const files = create?.body?.files as Record<string, { content: string }>;
+    expect(JSON.parse(files[indexFile('variants')].content)).toMatchObject([
+      { id: 'v', name: 'Looser', base: 'qwerty' },
+    ]);
+    expect(ids.get('variants')).toBe('varied');
+    expect(ids.get('layouts')).toBeUndefined();
   });
 
   it('writes a document and its index together in one edit', async () => {

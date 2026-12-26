@@ -155,7 +155,8 @@ describe('Edit', () => {
     await waitFor(() => expect(shownLayer()).toBe('Base'));
     expect(await screen.findByRole('button', { name: keyNamed('Key LHM: d') })).toBeInTheDocument();
     expect(key('Key LHI: f')).toBeInTheDocument();
-    expect(screen.getByRole('group', { name: 'Edit 2 keys' })).toBeInTheDocument();
+    // Back where they were, and still put away.
+    expect(screen.queryByRole('group', { name: 'Edit 2 keys' })).toBeNull();
   }, 90_000);
 
   it('adds a key to the ones picked when a finger rests on it, and clears them all at once', async () => {
@@ -291,8 +292,8 @@ describe('Edit', () => {
     );
   }, 90_000);
 
-  it('keeps the board first and places Undo and Redo beside the languages in the Summary', async () => {
-    await openMagicRomak();
+  it('keeps the board first, with Undo and Redo beside it on every tab, or beside the languages in the Summary in one column', async () => {
+    const { unmount } = await openMagicRomak();
     const region = screen.getByRole('region', { name: 'Board' });
     const board = within(region).getByRole('group', { name: 'Keyboard layout' });
     const layers = within(region).getByRole('group', { name: 'Layers' });
@@ -303,7 +304,20 @@ describe('Edit', () => {
     for (const control of [layers, heat]) expect(after(board, control)).toBe(true);
     expect(after(layers, heat)).toBe(true);
     expect(layers.closest('.lb-board-tools')).toBeNull();
-    const summary = within(region).getByRole('region', { name: 'Summary' });
+    const beside = within(screen.getByRole('region', { name: 'Last change' }));
+    expect(beside.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    expect(beside.getByRole('button', { name: 'Redo' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Undo' })).toHaveLength(1);
+    expect(within(region).queryByRole('button', { name: 'Undo' })).toBeNull();
+
+    await userEvent.setup().click(screen.getByRole('tab', { name: 'Layers' }));
+    expect(beside.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+    unmount();
+
+    // In one column, the same controls are in the Summary.
+    setViewportWidth(412);
+    await openMagicRomak();
+    const summary = screen.getByRole('region', { name: 'Summary' });
     const languages = within(summary).getByRole('group', { name: 'Languages it is for' });
     const undo = within(summary).getByRole('button', { name: 'Undo' });
     const redo = within(summary).getByRole('button', { name: 'Redo' });
@@ -315,12 +329,6 @@ describe('Edit', () => {
     const editor = within(screen.getByRole('region', { name: 'Editor' }));
     expect(editor.queryByRole('button', { name: 'Undo' })).toBeNull();
     expect(editor.queryByRole('button', { name: 'Redo' })).toBeNull();
-
-    // Tabs without a board still have a Summary with the same controls.
-    await userEvent.setup().click(screen.getByRole('tab', { name: 'Layers' }));
-    const otherSummary = within(screen.getByRole('region', { name: 'Summary' }));
-    expect(otherSummary.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
-    expect(otherSummary.getByRole('button', { name: 'Redo' })).toBeInTheDocument();
   });
 
   it('lets the next click through when a drop was followed by no click at all', async () => {
@@ -444,10 +452,10 @@ describe('Edit', () => {
     expect(document.activeElement).toBe(svgKey('LHR'));
     expect(toEditor()).toBe(0);
 
-    // One Undo takes the copy back, and the key copied is selected again.
+    // One Undo takes the copy back, and opens no editor.
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByRole('button', { name: keyNamed('Key LHR: s') })).toBeInTheDocument();
-    expect(await inspector('LHI')).toBeInTheDocument();
+    expect(editing()).toBeNull();
   }, 90_000);
 
   /** The page scrolled to, in a run that spies on `scrollIntoView`: how many times each element. */
@@ -587,9 +595,9 @@ describe('Edit', () => {
     expect(scrolled.mock.contexts.at(-1)).toBe(document.querySelector('.lb-board-area'));
   }, 90_000);
 
-  it('leaves the page where it is when Undo or Redo bring a selection back', async () => {
-    // A phone: selecting a key brings its editor, under the board, into view. A tap on Undo or
-    // Redo in the Summary is no wish to be taken down to the editor.
+  it('opens no editor, and leaves the page where it is, on Undo or Redo', async () => {
+    // A phone: the editor is above the Summary, where Undo and Redo are. One opened by them would
+    // push them away from under the finger.
     setPointerKind('touch');
     setViewportWidth(390);
     const user = userEvent.setup();
@@ -601,22 +609,52 @@ describe('Edit', () => {
     const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
     onTestFinished(() => scrolled.mockRestore());
 
-    // Undo takes the swap back and the key swapped is selected again, the page left alone.
+    // Undo takes the swap back, and the key swapped stays put away.
     scrolled.mockClear();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(await inspector('LHM')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: keyNamed('Key LHM: d') })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /^Edit / })).toBeNull();
     expect(scrolled).not.toHaveBeenCalled();
 
-    // Redo puts it forward again: nothing selected, and the page left alone as well.
+    // Redo puts it forward again, the same way.
     await user.click(screen.getByRole('button', { name: 'Redo' }));
     expect(await screen.findByRole('button', { name: keyNamed('Key LHI: d') })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: /^Edit / })).toBeNull();
     expect(scrolled).not.toHaveBeenCalled();
 
-    // A key picked after that is the user's own pick, and its editor is brought into view as ever.
+    // A key picked after that has its editor brought into view as ever, and Undo leaves it open, the
+    // page where it is.
     await user.click(key('Key LHM: f'));
     expect(await inspector('LHM')).toBeInTheDocument();
     expect(scrollsTo(scrolled, '.lb-edit-inspector')).toBeGreaterThan(0);
+    scrolled.mockClear();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByRole('button', { name: keyNamed('Key LHM: d') })).toBeInTheDocument();
+    expect(await inspector('LHM')).toBeInTheDocument();
+    expect(scrolled).not.toHaveBeenCalled();
+  }, 90_000);
+
+  it('leaves the page where it is when Undo takes away the first of the keys selected', async () => {
+    setPointerKind('touch');
+    setViewportWidth(390);
+    const user = userEvent.setup();
+    await openEdit();
+    await user.click(screen.getByRole('tab', { name: 'Configuration' }));
+    await user.selectOptions(screen.getByLabelText('Physical layout preset'), '3x6+3');
+    await user.click(screen.getByRole('tab', { name: 'Board' }));
+    // A key of the wider board alone, and one that both have.
+    await user.click(svgKey('LHO'));
+    await user.keyboard('{Shift>}');
+    await user.click(svgKey('LHM'));
+    await user.keyboard('{/Shift}');
+    expect(await screen.findByRole('group', { name: 'Edit 2 keys' })).toBeInTheDocument();
+    const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView');
+    onTestFinished(() => scrolled.mockRestore());
+
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(svgKey('LHO')).toBeNull());
+    expect(await inspector('LHM')).toBeInTheDocument();
+    expect(scrollsTo(scrolled, '.lb-edit-inspector')).toBe(0);
   }, 90_000);
 
   it('brings the key back into view on a phone once a move lands, though it had focus all along', async () => {

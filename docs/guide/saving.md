@@ -1,6 +1,6 @@
 # Saving and sharing
 
-Everything you save — your custom layouts, rule sets and texts — is kept in this browser. To have it on every
+Everything you save — your custom layouts, the variants of layouts, your rule sets and texts — is kept in this browser. To have it on every
 browser you use, sign in with GitHub, and it is kept in your GitHub account as well, by itself: see
 [Syncing](#syncing).
 
@@ -15,6 +15,8 @@ A layout of your own starts in **Library**, in one of these ways:
 - Press **Save as copy** (**Copy** on a phone), beside **Save** in **Analyze**, on any layout: it
   asks what to call the copy, keeps it among your custom layouts and opens it. See
   [Saving as a copy](#saving-as-a-copy) below.
+- To keep another arrangement beside a layout, rather than as a layout of its own, press **New
+  variant**. See [Variants](#variants) below.
 - **New layout** starts one on the board you choose, empty or from Qwerty to rearrange, and
   **Create and edit** saves it and opens it. **Add the default layers** gives it Numbers, Symbols,
   Accents and, where the board needs it, Extras, described under [Default layers](editing.md#default-layers).
@@ -25,7 +27,7 @@ A layout of your own starts in **Library**, in one of these ways:
   [Importing and exporting](importing.md).
 
 Saved, it is a custom layout: listed in **Library** among the layouts that come with the app, marked *custom* and
-ranked with them, and **Delete**, on its card, removes it. Edit it in **Analyze**, then press
+ranked with them, and **Delete**, on its card, removes it, with its variants if it has any. Edit it in **Analyze**, then press
 **Save**, beside its name at the top, to keep the edits. Until you do, the name is marked
 *unsaved* (a dot, on a phone), and your edits normally live in the page's link and in this tab. Opened in another tab or
 browser where the layout is saved, the same link is that layout with your edits, still marked
@@ -33,6 +35,13 @@ browser where the layout is saved, the same link is that layout with your edits,
 own, and saving it makes a copy. If the layout turns up first, as when signing in brings your
 account's layouts to a page that opened before it, it is that layout after all, and **Save** saves
 over it.
+
+You can leave **Analyze** for another view with edits unsaved: it does not ask, and nothing is lost.
+**Analyze** in the menu, marked with a dot until you are back, opens the layout as you left it, still
+*unsaved*, on the text and rules chosen since, and so do **Analyze with this set** in **Rules** and
+**Analyze with this corpus** in **Corpus**. It is the last layout you edited in this tab: edits to
+another take its place, and saving the layout, cancelling its edits or picking another over it in
+**Layout** ends it. A layout opened from **Library** meanwhile leaves it as it is.
 
 An edit is first kept in this tab's memory while its link is prepared. When it is too large for a
 link, it stays there instead. A local-draft address is not a share link: moving within this tab can
@@ -44,9 +53,10 @@ belong to another history entry stay in memory until the tab closes.
 
 While edits are unsaved, **Cancel** sits beside the *unsaved* mark: it gives the layout back as it
 was opened or last saved, all the edits at once. It does not ask, because **Undo** brings them back,
-unsaved as they were. A layout opened from a link whose edits were unsaved from the start has no
-**Cancel**: the editor did not open it as saved. To go back to what is saved, pick the layout in
-**Layout**; to leave it, pick another.
+unsaved as they were. It is there too when the edits were unsaved from the start, as after a reload
+or on coming back from another view: it then gives the layout back as it is saved now, or as it came
+with the app, from the community or by its link. Where that can no longer be read, as when the saved
+layout has been deleted since, it says so and leaves the edits as they are.
 
 ### Saving a layout that is not yours
 
@@ -79,13 +89,70 @@ waits while a save is under way.
 The copy is the layout as the editor shows it now, so edits you have not saved go into it, and the
 dialog says so when there are some. The layout it was made from is left as it was last saved: a
 layout of yours opened again is without those edits. Once saved, the copy is one of your custom
-layouts, and **Analyze** opens it on its first layer, with nothing marked *unsaved*.
+layouts, and **Analyze** opens it on its first layer, with nothing marked *unsaved*. What you change
+before the copy opens goes with it too, still *unsaved*.
 
 Save as copy never overwrites. A name another custom layout has is refused in the dialog, capitals
 and spacing not making two names, and **Save copy** stays unavailable until you type another. If the
 name is taken while the dialog is open, in another tab say, the dialog asks again. If the copy
 cannot be saved, a message says so and the layout stays open; the next **Save as copy** offers the
 name you gave.
+
+### Variants
+
+A variant is a whole layout you keep beside another one, its base: another arrangement of a thumb
+cluster, say, or the one you are trying this week. It is yours alone: it is not one of your custom
+layouts, **Library** lists it on its base's card and nowhere else, and nothing you share, export,
+submit or propose of the base says it has any. Any layout can have variants: one that comes with the
+app, a community layout or one of yours.
+
+**New variant**, beside the picker in **Analyze** (a **＋** on a phone), asks what to call it,
+offering the layout's name with *variant* after it, numbered if that is taken, and keeps the layout
+as the editor shows it, unsaved edits included. The variant opens, and the layout you were on is
+left as it was last saved, without those edits. What you change before the variant opens goes with it
+too, still *unsaved*. On a variant, **New variant** makes another of the same base. A layout a link
+brought here has to be saved before it can have variants.
+
+**Layout**, in **Analyze**, and both of **Compare**'s pickers list the variants of each layout after
+it, as *Looser (of Qwerty)*. A variant is edited like any layout, with **Undo**, **Cancel** and
+*unsaved*, and **Save** saves over it, whatever its base is, asking nothing. While one is open:
+
+- **Compare** opens it, as the editor shows it, beside its base, as that was last saved. Any other
+  layout opens beside Qwerty, and so does a variant whose base is gone.
+- **Promote**, in the place of **Save as copy**, makes a custom layout of it, as the editor shows it,
+  under a name you give, and opens that. Two custom layouts never share a name, so one another has is
+  refused. Choose whether to keep the variant, as it was last saved, or to remove it: it is removed
+  only once the custom layout is stored, in your account too when you are signed in, and not if
+  another tab or browser saved it since you opened it; a message says so when it stays. The custom layout keeps no tie to the variant or its base.
+- **Delete variant** (**Delete** on a phone) asks first, and then opens the base, or **Library** where
+  the base is gone. One saved since you opened it, in another tab or another browser, is not deleted:
+  a message says so. A variant that will not open can be deleted too, from the page that says so.
+
+A variant cannot be submitted or proposed: promote it first.
+
+In **Library**, the card of a layout with variants says how many it has, with a choice of which is
+ranked, the layout itself or one of them. The card is then of the one you choose: its name beside
+the base's, its board, numbers, languages and category, and **Analyze** opens it. It is still one
+card, in one place in the ranking, and only the one chosen is scored. The choice is kept in this
+browser, not in the Library's link nor in your account, and goes back to the base if that variant is
+deleted. **Delete**, on the card, is the base's, whichever is ranked.
+
+A variant is shared as a custom layout is, by **Share link** or **Export** while it is open. Whoever
+opens the link gets a layout of their own, with nothing that says what it was a variant of.
+
+What happens to its base leaves a variant as you made it:
+
+- Edited, or changed in the Library, the base does not change its variants.
+- A custom layout you rename takes its variants along.
+- **Save as copy** and **Save a copy** make a copy with no variants: they stay with the layout copied.
+- A custom layout you delete takes its variants with it. The question says how many there are; promote
+  one first to keep it. While your account cannot say which variants it has, or where one was saved
+  since the page listed it, as in another browser, nothing is deleted.
+- When a [change you proposed](#proposing-a-change) is merged and your copy goes, the copy's variants
+  become the variants of the layout you proposed it to.
+- A community layout that joins the ones that come with the app keeps its variants.
+- A bundled or community layout taken out of the Library leaves its variants to you: the pickers list
+  them under **Variants of layouts not listed**, where you can still open, promote and delete them.
 
 ### Proposing a change
 
@@ -141,7 +208,7 @@ LayerBench keeps in it, the sign-in and any work saved only in this browser. In 
 work in GitHub.
 
 **Storage** says where your work is going: secret gists in your account, one for layouts, one for
-rule sets, one for corpora and one for the changes you proposed. Secret gists are unlisted, not
+their variants, one for rule sets, one for corpora and one for the changes you proposed. Secret gists are unlisted, not
 private: anyone with a gist's address can read it.
 
 ## Syncing
@@ -216,7 +283,8 @@ account held it before (a recorded version is what tells it; on a browser that h
 more than one account it may have been another). Each row has **Send**, which sends that one and no
 other (one your account records as deleted is asked about instead, and neither sent nor deleted until
 you choose, as below), and **Delete**, which asks first, in the row, and then deletes it from this browser alone:
-nothing is asked of your account, and one it holds under the same id stays there. A document saved
+nothing is asked of your account, and one it holds under the same id stays there. A layout's goes with
+those of its variants that are listed too, and says how many. A document saved
 again since, or deleted elsewhere in the app, comes off the list. **Send them** sends all of them, in
 the same way.
 **Storage** does not show a ✓ until the list is empty. If the comparison cannot finish, it says so,
@@ -273,6 +341,10 @@ A layout with the same name as another one in your account, under a different id
 it but another layout: it stays in this browser, and the status says so. Rename it, or open it and
 save to overwrite the other one.
 
+A variant is weighed as a layout is, against the version **Analyze** opened. That its base was renamed,
+or that it was moved to another, is no edit of it: where one browser did that and another edited the
+variant, both are kept and nothing is asked.
+
 **Deleting** a document while signed in is checked against your account first: if another browser saved
 it since this one last held it, nothing is deleted, and with no record of which version this one held, a copy that differs
 from your account's is not deleted either; open it first. If your account cannot be reached, nothing is
@@ -285,7 +357,7 @@ not, your version is sent again.
 ### Deleted on another browser
 
 A document deleted while signed in, from **Library**'s **Delete** or by renaming a layout (which
-saves it under its new name and deletes the old one), is deleted from your account, and your account
+saves it under its new name and deletes the old one), or a variant deleted, is deleted from your account, and your account
 records which document it was, and its version. Each of your other browsers follows that record the
 next time it syncs: when the page is opened or reloaded, when you come back to its tab, and when it
 comes back online, whether or not anything waits to be sent, and before each attempt to send; not
@@ -388,6 +460,9 @@ from there. One tab sends at a time.
 - Which account this browser belongs to is only asked about for documents with unsent edits. With none,
   an account that signs in becomes the browser's at once, and the comparison can then mark documents
   whose ids collide with that account's.
+- A variant made or edited on one browser, and not sent yet when its base is renamed or deleted on
+  another, may be left with the base's old name. It is kept, under **Variants of layouts not listed**
+  in the pickers.
 - A rename done while signed out is a new document and a deletion that is not sent, so the old name
   stays in your account. Signed in, a rename whose new copy could not be sent yet, or is asked about,
   leaves the old copy where it is, here and in your account, and says so.
@@ -411,7 +486,7 @@ here until you sign in again. What you save while signed out is sent when you si
 ## Sharing a link
 
 **Share link** in **Analyze** or **Compare** shares layouts, and nothing else: the layout (or the
-two, in the order you see them in **Compare**), its contents if it is custom or edited, and the
+two of **Compare**, A then B, swapped or not), its contents if it is custom or edited, and the
 layer each is showing. It never carries the text, the rule set, the sample size, the case, the
 space, the heat or any switch. Whoever opens the link looks at your layouts on their own settings,
 or on the defaults if they have none, and may see different numbers than you do; send them the
@@ -455,14 +530,29 @@ exactly as you shared them: their contents, their order and the layer each shows
 **Share link** and **Export** make a short link the same way, and share what they make. A short
 link made in one is the link the other shows for the same view, with no second link made and none
 more counted against your ten a day (UTC), for as long as the page stays open. A change to a layout's
-contents, the order of the two in **Compare** or a layer is another view and needs a link of its
+contents, which of the two is A in **Compare** or a layer is another view and needs a link of its
 own; the settings you are looking at, and how an image looks, are not part of a view and never make a
 new one. If the answer to a request is lost, the button says **Retry** and sends the same request
 again, so one press can never make two links, even after you reload the page; **Abandon previous
 retry** gives it up. A retry belongs to the account that made it, is kept for 47 hours at most, and
-is never sent again unless you press the button. Inactive short links are removed in a monthly sweep
+is never sent again unless you press the button. The service makes at most 100 short links a day
+for all accounts together: once it has, it says so and makes no more until the next day (UTC),
+while every short link already made keeps opening. Inactive short links are removed in a monthly sweep
 after a year; the regular link remains available if the service is unavailable or the layouts are
 too large for a short link.
+
+Besides its layouts, a short link is stored with the number GitHub gives your account, which
+identifies it; a code the page made for the request, holding the time it was made, to the thousandth
+of a second, and a random part (the one **Retry** sends again, which the service keeps after the
+page has given it up); and the days the link was made and last opened. Your account's number and the
+day the link was made count your ten links a day; the number and the code let **Retry** get back the
+link already made instead of making a second one; and the number lets whoever runs the service count
+a day's links by account, to look into a burst of them. Whoever opens the link gets its layouts and
+nothing else, never the number. All of it is kept for as long as the link keeps being opened, by
+anyone: the first monthly sweep after the link has gone more than a year without being opened (or,
+if it never was, more than a year since it was made) clears it from the service's database, layouts
+and number together. No sweep runs while the service that keeps short links is switched off, and
+backups of the database expire on their provider's schedule.
 
 JavaScript opens a short link's shared view. Its social preview is the generic LayerBench card, not
 a layout-specific card, and the homepage does not send a server redirect to the shared view.
@@ -529,11 +619,13 @@ picture about as high as one layout's. It also holds:
   edit of yours, and is credited to its author alone.
 - **Summary.** Under each layout's board, the numbers of the **Summary** the page shows there
   (**Effort** and **SFB** first), in a compact table: each with its value as the page writes it, and
-  its band's name after a dot coloured by how the band rates it, so colour is never the only way to
-  read it. A metric the rule set does not have is left out, as on the page; in **Compare** each
-  layout has its own table.
-- **What the numbers were made on.** The text, the rule set and the switches, as the line beside
-  **Settings** says them, so a picture of one text is not read as a picture of another.
+  its rating in the word of its [badge](analyzing.md#what-the-badges-mean), after a dot of the
+  badge's colour. A metric the rule set does not have is left out, as on the page; in **Compare**
+  each layout has its own table. Over the table of a layout [that is not
+  rated](analyzing.md#when-a-layout-is-not-rated) is the page's note, **Not rated**, with the letters
+  it lacks.
+- **What the numbers were made on.** The text, the rule set and the switches, as the line in the bar
+  at the top says them, so a picture of one text is not read as a picture of another.
 - **A link, if you choose one.** The footer names LayerBench and, when you tick **Print the link to
   this view**, the address of the view the image was made from, in the preview and in every
   downloaded or copied picture. It is one of the links **Share link** gives for that view

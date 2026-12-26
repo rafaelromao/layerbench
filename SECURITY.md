@@ -6,11 +6,17 @@ This policy covers the code in this repository:
 
 - **The app** (`apps/web`, `packages/core`, `packages/corpora`), served at
   [layerbench.github.io](https://layerbench.github.io).
-- **The sign-in server** (`worker/`, the Cloudflare Worker, and
-  `apps/web/src/server/github-auth.ts`), which swaps GitHub's sign-in code for tokens and opens
+- **The sign-in server** (`worker/`, the Cloudflare Worker, and its handlers in
+  `worker/server/github-auth.ts`), which swaps GitHub's sign-in code for tokens and opens
   pull requests as the GitHub App.
 - **The workflows** (`.github/workflows`), which build, test and deploy the app and the landing
   page, and open pull requests as the GitHub App.
+
+The app and the landing page may also load one script that is not in this repository: Cloudflare's
+Web Analytics beacon, when Web Analytics is configured for them. It runs in the origin of the page
+that loads it; the operator accepted that on 2026-12-16, as the
+[decision record](docs/analytics/decision.md#web-analytics-on-both-sites-2026-12-16) and the
+[analytics privacy contract](docs/analytics/privacy.md#data-contract) record.
 
 A vulnerability in a dependency belongs to that project: report it there, in private, as its own
 security policy says. One that is already public may be in GitHub's Advisory Database and does not

@@ -1,6 +1,6 @@
 import { createdLink } from '../analytics/sharing.js';
 import { sharingSession } from '../auth/github-session.js';
-import { MAX_STORED_TARGET_CHARS, parseShareTarget } from '../url/share-contract.js';
+import { MAX_STORED_TARGET_CHARS, parseShareTarget } from '../contract/share-contract.js';
 import { verifyShareTarget } from '../url/share-link.js';
 import { type PublishOutcome, publishSnapshot } from '../url/snapshot-api.js';
 
@@ -33,6 +33,8 @@ export type PublishFailure =
 export const MESSAGES: Record<Exclude<PublishOutcome['kind'], 'created'>, string> = {
   'sign-in': 'Sign in again to create a short link.',
   'account-quota': 'You have created ten links today. Try again tomorrow (UTC).',
+  'daily-limit':
+    'The service has reached today’s limit of new short links. Try again tomorrow (UTC).',
   'rate-limited': 'Too many requests. Try again shortly.',
   blocked: 'Sharing is paused because the service reached its capacity.',
   rejected: 'The sharing service rejected this request. Create a new link later.',
@@ -202,8 +204,8 @@ export function createSharePublication(overrides: Partial<PublicationDeps> = {})
       return failure('unavailable', MESSAGES.unavailable);
     }
     if (outcome.kind !== 'created') {
-      // The Worker looks a key up before it counts the quota: over it, this key made nothing.
-      if (outcome.kind === 'account-quota') end(attempt.key);
+      // The Worker looks a key up before it counts either quota: over one, this key made nothing.
+      if (outcome.kind === 'account-quota' || outcome.kind === 'daily-limit') end(attempt.key);
       return failure(outcome.kind, MESSAGES[outcome.kind]);
     }
     const url = deps.linkOf(outcome.id);

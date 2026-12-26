@@ -65,12 +65,14 @@ jobs:
           ref: layerbench-data
           path: data
           persist-credentials: false
+      # The site is public: it is read with the job token and kept with no credential, as the other
+      # checkouts are, for the steps below install and run code. Only the push is given the key.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: layerbench/layerbench.github.io
           ref: main
-          ssh-key: ${{ secrets.APP_DEPLOY_KEY }}
           path: site
+          persist-credentials: false
       - id: revisions
         run: |
           echo "app=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -129,7 +131,8 @@ jobs:
           VITE_BUILD_COMMIT: ${{ steps.revisions.outputs.app }}
       # The complete site, in a directory of its own: the app, the catalog, the manifest. It fails,
       # and nothing is published, when a community document cannot be read, the catalog is over its
-      # budget (README → Social previews), or a page or image is not served as it should be.
+      # budget (README → Social previews and public pages), or a page or image is not served as it
+      # should be.
       - if: steps.fresh.outputs.publish == 'true'
         run: pnpm --filter @layerbench/web run catalog
         env:
@@ -150,23 +153,37 @@ jobs:
       # keep a page for ten minutes, and a page asks for the bundles it was built with.
       - if: steps.fresh.outputs.publish == 'true'
         run: node apps/web/scripts/publish-assets.mjs "$RUNNER_TEMP/site-build" site
+      # The deploy key is given here alone, the last step, after every step that runs code. Git runs
+      # with hooks off: the install, the build and the catalog ran beside this checkout.
       - if: steps.fresh.outputs.publish == 'true'
         env:
           APP: ${{ steps.revisions.outputs.app }}
           DATA: ${{ steps.revisions.outputs.data }}
+          DEPLOY_KEY: ${{ secrets.APP_DEPLOY_KEY }}
         run: |
           cd site
-          git add -A
-          if git diff --cached --quiet; then
+          git -c core.hooksPath=/dev/null add -A
+          if git -c core.hooksPath=/dev/null diff --cached --quiet; then
             echo "The site already has this build."
             exit 0
           fi
-          git -c user.name='github-actions[bot]' \
+          git -c core.hooksPath=/dev/null \
+            -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -q -m "Deploy rafaelromao/layerbench@${APP} with community data ${DATA}"
+          # The key as the checkout action writes one (trimmed, one final newline, for this user
+          # alone) and GitHub's Ed25519 host key as GitHub publishes it, in a directory of this
+          # step's own that goes when the step ends.
+          ssh_dir=$(mktemp -d "${RUNNER_TEMP}/deploy.XXXXXX")
+          trap 'rm -rf "$ssh_dir"' EXIT
+          key=${DEPLOY_KEY#"${DEPLOY_KEY%%[![:space:]]*}"}
+          key=${key%"${key##*[![:space:]]}"}
+          (umask 077 && printf '%s\n' "$key" > "$ssh_dir/key")
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$ssh_dir/known_hosts"
           # A push refused because the site moved is a failed run: the site stays as it is, and the
           # next run, which starts from the site as it is, publishes.
-          git push origin HEAD:main
+          GIT_SSH_COMMAND="ssh -i '$ssh_dir/key' -o StrictHostKeyChecking=yes -o CheckHostIP=no -o UserKnownHostsFile='$ssh_dir/known_hosts'" \
+            git -c core.hooksPath=/dev/null push git@github.com:layerbench/layerbench.github.io.git HEAD:main
 
   # A community layout that is bundled leaves the community: once a publication that has it is out,
   # its file goes from the layerbench-data branch, so the Library lists it once. It follows the
@@ -180,11 +197,13 @@ jobs:
     if: needs.publish.result == 'success'
     runs-on: ubuntu-latest
     steps:
+      # The App's token is asked for the push alone.
       - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
         id: app
         with:
           app-id: ${{ vars.LAYERBENCH_APP_ID }}
           private-key: ${{ secrets.LAYERBENCH_APP_PRIVATE_KEY }}
+          permission-contents: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.publish.outputs.app }}
@@ -203,16 +222,19 @@ jobs:
       - run: pnpm community-cleanup
         env:
           COMMUNITY_CLEANUP: ${{ github.workspace }}/data
+      # Git runs with hooks off where it holds the token: the install and the cleanup ran beside
+      # these checkouts.
       - env:
           TOKEN: ${{ steps.app.outputs.token }}
         run: |
           cd data
-          git add -A community
-          if git diff --cached --quiet; then
+          git -c core.hooksPath=/dev/null add -A community
+          if git -c core.hooksPath=/dev/null diff --cached --quiet; then
             echo "No community layout was moved into the Library."
             exit 0
           fi
-          git -c user.name='github-actions[bot]' \
+          git -c core.hooksPath=/dev/null \
+            -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-            commit -q -m "Community: the layouts rafaelromao/layerbench@$(git -C .. rev-parse HEAD) bundles leave"
-          git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:layerbench-data
+            commit -q -m "Community: the layouts rafaelromao/layerbench@$(git -c core.hooksPath=/dev/null -C .. rev-parse HEAD) bundles leave"
+          git -c core.hooksPath=/dev/null push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:layerbench-data

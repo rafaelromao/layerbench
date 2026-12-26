@@ -1,3 +1,4 @@
+import { messageOf } from '@layerbench/core';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { SubmitOutcome } from '../../auth/github-session.js';
 
@@ -43,7 +44,7 @@ export function ChangeDialog({
     try {
       outcome = await run();
     } catch (e) {
-      outcome = { kind: 'failed', error: e instanceof Error ? e.message : String(e) };
+      outcome = { kind: 'failed', error: messageOf(e) };
     }
     setStep(outcome);
     if (outcome.kind === 'sent') onDone?.();

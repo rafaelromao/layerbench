@@ -30,7 +30,7 @@ import { branchWith, communityDoc } from '../test/community.js';
 import { keyNamed } from '../test/keys.js';
 import { layerShareIn, showLayer } from '../test/layers.js';
 import { MemoryStorage } from '../test/memory-storage.js';
-import { qwertyAsWritten } from '../test/qwerty.js';
+import { qwertyAsWritten, withoutLetter } from '../test/qwerty.js';
 import {
   customInLink,
   LIBRARY,
@@ -61,7 +61,7 @@ async function savePlain(
   extra: Partial<Layout> = {},
 ): Promise<void> {
   const plain = qwertyAsWritten();
-  await storage.put('layouts', id, toCanonicalJson({ ...plain, id, name: 'Plain', ...extra }));
+  await storage.put('layouts', id, toCanonicalJson({ ...plain, name: 'Plain', ...extra, id }));
 }
 
 /** The boards the bundled layouts are on. */
@@ -454,28 +454,27 @@ describe('Ranking layouts', () => {
     expect(cards()).toHaveLength(2);
   }, 90_000);
 
-  it('badges Effort and SFB on a card by their bands, as Analyze does', async () => {
-    const { client } = scoringOnly([1000, 400]);
+  it('rates Effort and SFB on a card, as Analyze does', async () => {
+    const { client } = scoringOnly([1000, 71]);
     // A sample of its own, so no score is known already.
     renderRoute('/library?sample=10002', { client, storage: freshStorage() });
 
     await rankingSays(/^Scoring layouts on a sample of [\d,]+ symbols… 2 of/, 60_000);
-    /** A metric's box on a card: its number, its band's badge, and its colour on the border. */
+    /** A metric's box on a card: its number and its badge. */
     const box = (card: HTMLElement, metric: 'Effort' | 'SFB') =>
       within(card).getByText(metric, { selector: 'dt' }).parentElement as HTMLElement;
     const badge = (card: HTMLElement, metric: 'Effort' | 'SFB') =>
       box(card, metric).querySelector('.lb-band');
 
     const [best, worst] = cards();
-    // An Effort of 400 is the first step's last number, min up to 400, green; 1000 is past 900, max.
-    expect(badge(best, 'Effort')?.textContent).toBe('min');
-    expect(badge(best, 'Effort')).toHaveClass('badge-success');
-    expect(box(best, 'Effort')).toHaveClass('border-success/60');
-    // An SFB of 4% is past the ruler's last bound, 3.425.
-    expect(badge(best, 'SFB')?.textContent).toBe('max');
-    expect(box(best, 'SFB')).toHaveClass('border-error/60');
-    expect(badge(worst, 'Effort')?.textContent).toBe('max');
-    expect(box(worst, 'Effort')).toHaveClass('border-error/60');
+    // An Effort of 71 is the first step's last number, min up to 71; 1000 is past 106, max.
+    expect(badge(best, 'Effort')).toHaveTextContent('Great');
+    expect(badge(best, 'Effort')).toHaveClass('lb-rate-great');
+    // An SFB of 0.71% is the third step, low; 10% is past the ruler's last bound, 3.425.
+    expect(badge(best, 'SFB')).toHaveTextContent('Good');
+    expect(badge(worst, 'SFB')).toHaveTextContent('Poor');
+    expect(badge(worst, 'SFB')).toHaveClass('lb-rate-poor');
+    expect(badge(worst, 'Effort')).toHaveTextContent('Poor');
     // Both badges lead to the guide's ruler for the rule set ranked on, the Layouts Doc's by default.
     for (const metric of ['Effort', 'SFB'] as const) {
       expect(badge(best, metric), metric).toHaveAttribute(
@@ -487,8 +486,8 @@ describe('Ranking layouts', () => {
   }, 90_000);
 
   it('rates a card on the ruler of the rules in the link, and leads its badges to it', async () => {
-    // An Effort of 200 reports an SFB of 2.0, which the two rulers name differently: high on the
-    // Layouts Doc's, max on cyanophage-like's.
+    // An Effort of 200 reports an SFB of 2.0, which the two rulers rate differently: weak on the
+    // Layouts Doc's, poor on cyanophage-like's.
     const { client } = scoringOnly([1000, 200]);
     renderRoute('/library?sample=10005&rules=cyanophage', { client, storage: freshStorage() });
 
@@ -506,11 +505,11 @@ describe('Ranking layouts', () => {
     // An SFB of 2.0 is past his ramp's last step, 1.881; an Effort of 200 is below the first, 400.
     const box = (metric: 'Effort' | 'SFB') =>
       within(best).getByText(metric, { selector: 'dt' }).parentElement;
-    expect(box('SFB')?.querySelector('.lb-band')?.textContent).toBe('max');
-    expect(box('Effort')?.querySelector('.lb-band')?.textContent).toBe('min');
+    expect(box('SFB')?.querySelector('.lb-band')).toHaveTextContent('Poor');
+    expect(box('Effort')?.querySelector('.lb-band')).toHaveTextContent('Great');
   }, 90_000);
 
-  it('badges a card by the rule set ranked on; a metric without bands is plain', async () => {
+  it('rates a card by the rule set ranked on; a metric without bands is plain', async () => {
     const { client } = scoringOnly([1000]);
     const storage = freshStorage();
     // Effort split once, at 2000, and SFB with no bands at all.
@@ -531,8 +530,8 @@ describe('Ranking layouts', () => {
     const [card] = cards();
     const box = (metric: 'Effort' | 'SFB') =>
       within(card).getByText(metric, { selector: 'dt' }).parentElement as HTMLElement;
-    // On the catalog's bands an Effort of 1000 would be max.
-    expect(box('Effort').querySelector('.lb-band')?.textContent).toBe('min');
+    // On the catalog's bands an Effort of 1000 would be poor.
+    expect(box('Effort').querySelector('.lb-band')).toHaveTextContent('Great');
     // A custom rule set carries its own rulers: the badge leads to the guide on rulers in general.
     expect(box('Effort').querySelector('.lb-band')).toHaveAttribute(
       'href',
@@ -861,17 +860,34 @@ describe('Ranking layouts', () => {
       () => {
         const card = cards().find((c) => c.querySelector('h3')?.textContent === 'Plain');
         expect(card?.querySelector('.lb-skips')?.textContent).toMatch(
-          /skips \d+\.\d\d% of the text/,
+          /^Cannot type .*ç.*: skips \d+\.\d\d% of the text\.$/,
         );
         return card as HTMLElement;
       },
       { timeout: 30_000 },
     );
-    // Its place is its numbers': nothing holds it back, whatever it skips.
-    expect(plain.querySelector('.lb-skips')?.textContent).toMatch(/of the text\.$/);
+    // Its numbers are rated all the same: an accented letter is told, and costs no rating.
+    expect(plain.querySelectorAll('.lb-band')).toHaveLength(2);
     // Qwerty as its author has it types no `ã` or `ç` either, and says so.
     const qwerty = cards().find((c) => c.querySelector('h3')?.textContent === 'Qwerty');
     expect(qwerty?.textContent).toMatch(/Cannot type/);
+  }, 90_000);
+  it('does not rate a layout with no key for a letter of a to z, and says so', async () => {
+    const storage = freshStorage();
+    await savePlain(storage, 'plain', withoutLetter({ ...qwertyAsWritten(), name: 'Plain' }, 'f'));
+    renderRoute('/library?corpus=en-general&sample=10000', { storage });
+    await rankingSays(/^Lower is better for both/, 60_000);
+    const card = (name: string) =>
+      cards().find((c) => c.querySelector('h3')?.textContent === name) as HTMLElement;
+    await waitFor(
+      () =>
+        expect(card('Plain').querySelector('.lb-skips')).toHaveTextContent(
+          /^Cannot type f: not rated, and skips \d+\.\d\d% of the text\.$/,
+        ),
+      { timeout: 30_000 },
+    );
+    expect(card('Plain').querySelectorAll('.lb-band')).toHaveLength(0);
+    expect(card('Qwerty').querySelectorAll('.lb-band')).toHaveLength(2);
   }, 90_000);
   it('shows on a bundled card the languages its author states, English when it states none', async () => {
     renderRoute(LIBRARY, { storage: freshStorage() });
@@ -913,6 +929,8 @@ describe('Ranking layouts', () => {
       return card as HTMLElement;
     });
     expect(valueOn(mine, 'Effort')).toBe(valueOn(plain, 'Effort'));
+    // And rated: the text has every letter it needs.
+    expect(mine.querySelectorAll('.lb-band')).toHaveLength(2);
   }, 90_000);
 
   it('does not set apart a layout flagged for a language it is for but cannot type', async () => {
@@ -932,6 +950,38 @@ describe('Ranking layouts', () => {
 });
 
 describe('Rank and filter', () => {
+  const cardNames = () =>
+    screen
+      .queryAllByRole('article')
+      .map((card) => within(card).getByRole('heading', { level: 3 }).textContent ?? '');
+
+  it('lists the layouts with a part of a name, for the visit alone', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderRoute(LIBRARY, { storage: freshStorage() });
+    await waitFor(() => expect(cardNames().length).toBeGreaterThan(10), { timeout: 30_000 });
+    const all = cardNames().length;
+    await openRanking();
+    const name = screen.getByRole('searchbox', { name: 'Name' });
+    await user.type(name, 'romak');
+    expect(cardNames().sort()).toEqual(['Magic Romak', 'Romak']);
+    expect(screen.getByText(`2 of ${all} layouts, named “romak”.`)).toBeInTheDocument();
+
+    await user.type(name, 'x');
+    expect(cardNames()).toHaveLength(0);
+    expect(
+      screen.getByText('No layout is left by the choices in Rank and filter.'),
+    ).toBeInTheDocument();
+    await user.clear(name);
+    expect(cardNames()).toHaveLength(all);
+
+    // Kept through other views and back, and not in this browser's storage.
+    await user.type(name, 'romak');
+    expect(localStorage.getItem('layerbench:session') ?? '').not.toContain('romak');
+    unmount();
+    renderRoute(LIBRARY, { storage: freshStorage() });
+    await waitFor(() => expect(cardNames().sort()).toEqual(['Magic Romak', 'Romak']));
+  }, 90_000);
+
   it('is a gear that keeps its name, and opens a dialog of that name', async () => {
     const user = userEvent.setup();
     renderRoute(LIBRARY, { storage: freshStorage() });
@@ -1338,9 +1388,9 @@ describe('A saved layout that cannot be read', () => {
     expect(page.currentSearch()).toContain('sample=1000');
   });
 
-  it('opens one saved with imported keys, as Magic Breeze was, without them', async () => {
+  it('opens one saved with `raw` keys, as Magic Breeze was, without them', async () => {
     const storage = freshStorage();
-    // A FUN hold and an Escape on Numbers, kept as imported keys.
+    // A FUN hold and an Escape on Numbers, kept as `raw` keys.
     await saveAs(storage, 'breeze', 'Old Breeze', (doc) => {
       const funHeld = {
         kind: 'hold_tap',
@@ -2277,9 +2327,7 @@ describe('Heatmaps on the cards', () => {
 
   /** Qwerty analyzed as the Library scores it, which is what Analyze would show for it. */
   async function qwertyReport(client: AnalysisClient): Promise<ReportDTO> {
-    const link = forRanking(
-      settingsOf(parseParams({ corpus: ENGLISH_CORPUS, sample: '1000' }, ENGLISH_CORPUS)),
-    );
+    const link = forRanking(settingsOf(parseParams({ corpus: ENGLISH_CORPUS, sample: '1000' })));
     return client.analyze({
       layout: toCanonicalJson(bundledLayout('qwerty') as Layout),
       settings: { ...link, rules: getPreset(link.rules) },

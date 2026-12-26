@@ -1,7 +1,7 @@
 import type { DistanceModel } from '../geometry/distance.js';
 import type { Finger, GeometryKey, Hand } from '../geometry/types.js';
 import { adjacentFingers, FINGER_RANK, samePhysicalKey } from '../geometry/types.js';
-import type { CompiledLayout } from '../layout/compile.js';
+import type { CompiledLayout, PositionInfo } from '../layout/compile.js';
 import type { Press } from '../presses/press-log.js';
 import type { KeyKind } from '../sim/machine.js';
 
@@ -37,34 +37,35 @@ function worstRank(fingers: Finger[]): number {
   return Math.max(...fingers.map((f) => FINGER_RANK[f]));
 }
 
+/** Where a press is and which fingers make it, of the attributes. */
+function placeOf(at: number, pos: PositionInfo) {
+  const { hand, fingers, x, y, row, col, thumb, home, inner, members } = pos;
+  const finger = fingers.length === 1 ? fingers[0] : null;
+  const rank = finger ? FINGER_RANK[finger] : worstRank(fingers);
+  return { pos: at, hand, fingers, finger, rank, x, y, row, col, thumb, home, inner, members };
+}
+
 /** Attributes indexed by press id. */
 export function buildAttrs(compiled: CompiledLayout, presses: readonly Press[]): Attrs[] {
   const out: Attrs[] = [];
   for (const lk of presses) {
-    const pos = compiled.positions[lk.pos];
-    const finger = pos.fingers.length === 1 ? pos.fingers[0] : null;
     out[lk.id] = {
       id: lk.id,
-      pos: lk.pos,
       layer: lk.layer,
       key_kind: lk.kind,
       label: lk.label,
       reaches: lk.reaches,
-      hand: pos.hand,
-      fingers: pos.fingers,
-      finger,
-      rank: finger ? FINGER_RANK[finger] : worstRank(pos.fingers),
-      x: pos.x,
-      y: pos.y,
-      row: pos.row,
-      col: pos.col,
-      thumb: pos.thumb,
-      home: pos.home,
-      inner: pos.inner,
-      members: pos.members,
+      ...placeOf(lk.pos, compiled.positions[lk.pos]),
     };
   }
   return out;
+}
+
+/** The keys of a press, each as a press of its own by its finger: itself, or a chord's one by one. */
+export function keyPresses(compiled: CompiledLayout, press: Attrs): Attrs[] {
+  if (press.members.length === 1) return [press];
+  // A key has the same place among the positions as among the keys.
+  return press.members.map((key) => ({ ...press, ...placeOf(key, compiled.positions[key]) }));
 }
 
 /** Same finger: any shared finger, so a chord counts as the worst case. */

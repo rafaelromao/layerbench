@@ -44,6 +44,7 @@ function shared(over: Partial<SharedLayout> = {}): SharedLayout {
     compiled,
     typed: compiled,
     report: report(),
+    lacks: [],
     unsaved: false,
     combos: true,
     ...over,

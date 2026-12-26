@@ -9,7 +9,11 @@ import {
 } from '@layerbench/core';
 import { PRESET_IDS } from '@layerbench/core/rules';
 import { communityId } from '../community/ref.js';
+import { inlineBlob } from '../contract/share-contract.js';
 import { customId } from '../custom/ref.js';
+import { variantId } from '../variants/ref.js';
+
+export { inlineRef } from '../contract/share-contract.js';
 
 /**
  * The analysis parameters carried in the query string. This is a contract, not an implementation
@@ -24,7 +28,7 @@ export type HeatMode = 'usage' | 'sfb' | 'effort' | 'travel' | 'layer_taps';
 export const HEAT_MODES: readonly HeatMode[] = ['usage', 'sfb', 'effort', 'travel', 'layer_taps'];
 
 export interface Params {
-  /** Bundled id, `custom:<id>`, `community:<id>` or `inline:<blob>`. */
+  /** Bundled id, `custom:<id>`, `variant:<id>`, `community:<id>` or `inline:<blob>`. */
   layoutRef: string;
   corpus: string;
   corpus2: string | null;
@@ -42,9 +46,12 @@ export interface Params {
   without: FeatureKind[];
 }
 
+/** English news: the text every view opens on when its link names none. */
+export const ENGLISH_CORPUS = 'en-general';
+
 export const DEFAULT_PARAMS: Params = {
   layoutRef: DEFAULT_LAYOUT_ID,
-  corpus: 'pt-br-general',
+  corpus: ENGLISH_CORPUS,
   corpus2: DEFAULT_SETTINGS.corpus2,
   mix: DEFAULT_SETTINGS.share,
   preset: 'layouts_doc',
@@ -56,13 +63,6 @@ export const DEFAULT_PARAMS: Params = {
   sample: DEFAULT_SETTINGS.sample,
   without: [...DEFAULT_SETTINGS.without],
 };
-
-/**
- * The Library ranks on English news unless the link says otherwise. Analyze and Compare keep
- * `DEFAULT_PARAMS.corpus`: that one is part of the link contract, this one only decides what a bare
- * visit to the Library shows.
- */
-export const ENGLISH_CORPUS = 'en-general';
 
 /** Sample sizes offered in the toolbar. */
 export const SAMPLE_SIZES = [100_000, 300_000, 1_000_000] as const;
@@ -106,16 +106,13 @@ function validPreset(v: string | undefined): string {
   return (PRESET_IDS as readonly string[]).includes(v) ? v : DEFAULT_PARAMS.preset;
 }
 
-/**
- * Read parameters from a query string, falling back to defaults for anything missing or invalid. A
- * view with a default corpus of its own passes it as `corpus`.
- */
-export function parseParams(raw: RawSearch, corpus: string = DEFAULT_PARAMS.corpus): Params {
+/** Read parameters from a query string, falling back to defaults for anything missing or invalid. */
+export function parseParams(raw: RawSearch): Params {
   const heat = raw.heat as HeatMode | undefined;
   const corpus2 = blankToNull(raw.corpus2);
   return {
     layoutRef: raw.layout ?? raw.l ?? DEFAULT_PARAMS.layoutRef,
-    corpus: raw.corpus ?? corpus,
+    corpus: raw.corpus ?? DEFAULT_PARAMS.corpus,
     corpus2,
     mix: int(raw.mix, DEFAULT_PARAMS.mix, 0, 100),
     preset: validPreset(raw.rules),
@@ -168,12 +165,30 @@ const SELECTION_KEYS = [
   'off',
 ];
 
-/** Those choices alone, as `toSearch` writes them, for a link into another view. */
-export function selectionSearch(p: Params): RawSearch {
-  const all = toSearch(p);
+function selectionOf(all: RawSearch): RawSearch {
   const out: RawSearch = {};
   for (const key of SELECTION_KEYS) if (all[key] !== undefined) out[key] = all[key];
   return out;
+}
+
+/** Those choices alone, as `toSearch` writes them, for a link into another view. */
+export function selectionSearch(p: Params): RawSearch {
+  return selectionOf(toSearch(p));
+}
+
+/** The same choices under another rule set, which a link names unless it is the default. */
+export function withRules(selection: RawSearch, preset: string): RawSearch {
+  const rules = preset === DEFAULT_PARAMS.preset ? undefined : preset;
+  return selectionOf({ ...selection, rules });
+}
+
+/**
+ * The same choices on another text, alone: one mixed into the text before is left out. The text they
+ * are on already changes nothing.
+ */
+export function withCorpus(selection: RawSearch, corpus: string): RawSearch {
+  if (selection.corpus === corpus) return selection;
+  return selectionOf({ ...selection, corpus, corpus2: undefined, mix: undefined });
 }
 
 /**
@@ -205,24 +220,28 @@ export function toQueryString(p: Params, overrides: Partial<Params> = {}): strin
   return sp.toString();
 }
 
-export type LayoutRefKind = 'bundled' | 'custom' | 'community' | 'inline';
+export type LayoutRefKind = 'bundled' | 'custom' | 'variant' | 'community' | 'inline';
 
 export interface LayoutRef {
   kind: LayoutRefKind;
-  /** Bundled, custom or community id; for an inline layout, the compressed blob. */
+  /** Bundled, custom, variant or community id; for an inline layout, the compressed blob. */
   value: string;
 }
 
+/**
+ * What a reference names, of the kinds a link can carry. A draft only this tab has
+ * (`layout-session/local-draft.ts`) is not one of them: `openLayout` takes it before it asks, and
+ * here it reads as a bundled id no layout has.
+ */
 export function parseLayoutRef(ref: string): LayoutRef {
-  if (ref.startsWith('inline:')) return { kind: 'inline', value: ref.slice('inline:'.length) };
+  const blob = inlineBlob(ref);
+  if (blob !== null) return { kind: 'inline', value: blob };
   // A custom id is a word; anything else in a link is left to be "not found".
   const id = customId(ref);
   if (id !== null) return { kind: 'custom', value: id };
+  const variant = variantId(ref);
+  if (variant !== null) return { kind: 'variant', value: variant };
   const community = communityId(ref);
   if (community !== null) return { kind: 'community', value: community };
   return { kind: 'bundled', value: ref };
-}
-
-export function inlineRef(blob: string): string {
-  return `inline:${blob}`;
 }

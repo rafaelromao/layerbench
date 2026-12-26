@@ -1,14 +1,16 @@
 import type { Collection } from '@layerbench/core';
+import { messageOf } from '@layerbench/core';
 import { useEffect, useRef, useState } from 'react';
 import { documentsChanged } from '../state/documents-changed.js';
 import { toast } from '../state/toasts.js';
 import { review, settledConflict, syncNow, useSync } from './auto-sync.js';
-import { CompositeStorage, type Conflict } from './composite.js';
 import { compareLink, describeDifferences } from './differences.js';
+import { type Conflict, syncOf } from './syncing.js';
 import { useRefreshCollections, useStorage } from './use-storage.js';
 
 const NOUN: Record<Collection, string> = {
   layouts: 'layout',
+  variants: 'variant',
   rulesets: 'rule set',
   corpora: 'text',
   proposals: 'proposed change',
@@ -142,13 +144,14 @@ export function ConflictDialog() {
   }, [current]);
 
   const settle = async (choice: 'mine' | 'theirs') => {
-    if (!current || !(storage instanceof CompositeStorage)) return;
+    const sync = syncOf(storage);
+    if (!current || !sync) return;
     setBusy(true);
     const kept = choice === 'mine' ? "this browser's" : "GitHub's";
     const deletedThere = current.theirs === null;
     try {
       const result =
-        choice === 'mine' ? await storage.keepMine(current) : await storage.keepTheirs(current);
+        choice === 'mine' ? await sync.keepMine(current) : await sync.keepTheirs(current);
       if (result === 'kept' && deletedThere && choice === 'theirs') {
         // Deleted here too, as it was from the account: it goes from the lists.
         settledConflict(current);
@@ -184,7 +187,7 @@ export function ConflictDialog() {
       }
     } catch (e) {
       toast.error(
-        `${deletedThere && choice === 'theirs' ? `Could not delete ${current.name} from this browser` : `Could not keep ${kept} version of ${current.name}`}: ${e instanceof Error ? e.message : String(e)}`,
+        `${deletedThere && choice === 'theirs' ? `Could not delete ${current.name} from this browser` : `Could not keep ${kept} version of ${current.name}`}: ${messageOf(e)}`,
       );
     } finally {
       setBusy(false);

@@ -1,4 +1,5 @@
-import { EVENT_TIERS, THROTTLE_MARKER } from '../../apps/web/src/analytics/events.js';
+import { base64url } from '../../apps/web/src/contract/base64url.js';
+import { EVENT_TIERS, THROTTLE_MARKER } from '../../apps/web/src/contract/events.js';
 import { renderDashboardPage } from './dashboard-page.js';
 
 const DAY_MS = 86_400_000;
@@ -594,10 +595,7 @@ export function exportWeb(data: DashboardData, format: 'csv' | 'json'): string {
 function nonce(): string {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
-  return btoa(String.fromCharCode(...bytes))
-    .replaceAll('+', '-')
-    .replaceAll('/', '_')
-    .replaceAll('=', '');
+  return base64url(bytes);
 }
 
 export async function handleDashboard(

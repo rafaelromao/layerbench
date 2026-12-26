@@ -15,9 +15,10 @@ metrics (SFB, SFS, scissors, LSB, alternation, rolls, redirects, usage, effort) 
 **physical key stream**. Every rule is data: toggle it, re-parameterize it, remove it, or compose a
 new one.
 
-Every layout is shown and ranked by two numbers: **Effort**, a heuristic of how hard the keys are to
-reach, on cyanophage's cost for each key position with thumb presses charged too, and **SFB**, how
-often one finger presses two keys in a row. Where the definitions and costs come from is under
+Every layout is shown and ranked by two numbers: **Effort**, how far the fingers move to type the
+text, thumbs, layer keys, combos, scissors and stretches included, and **SFB**, how often one finger
+presses two keys in a row. Both are rules of the rule set in force: under the *cyanophage-like*
+rules, Effort is cyanophage's cost for each key. Where the definitions and costs come from is under
 [Implementation and attribution](#implementation-and-attribution).
 
 Everything runs in the browser, and no account is needed. None of your work leaves the page unless
@@ -37,9 +38,19 @@ Global Privacy Control keeps them off.
 - `packages/corpora`: builds the corpus samples the app serves.
 - `apps/web`: the single-page app. The engine runs in a Web Worker, so a million-symbol analysis
   never blocks the interface.
-- `worker/`: the Cloudflare Worker for signing in with GitHub, a thin wrapper around
-  `apps/web/src/server/github-auth.ts`.
+- `worker/` (`@layerbench/worker`): the Cloudflare Workers. `auth.ts` signs in with GitHub (its
+  handlers are in `worker/server/`, which the dev server runs too) and serves short links;
+  `analytics/` collects, aggregates and shows the analytics. Its Vitest tests are in
+  `worker/server/`; the `.mjs` scripts' tests (`*.test.mjs`, run by `node --test`) sit beside them.
+- `apps/web/src/contract/`: what the page and the Workers send each other (the share target, the
+  analytics events, the sign-in server's answers) and what both must have alike (where LayerBench is
+  published, `deployment.ts`, and base64url), imported by both and importing nothing.
 - `docs/guide`: the user guide, shown in the app under **Guide**. `docs/site`: the landing page.
+
+`apps/web/src/build/boundaries.test.ts` holds these parts to their places, from the imports: core
+imports nothing outside itself and loads no cycle, no module of core the page or a Worker loads
+imports Node, the page and the Workers meet only in the contract, and a path into core's folder
+from outside it is one the test lists.
 
 ## Routes
 
@@ -54,7 +65,7 @@ Global Privacy Control keeps them off.
 
 `/` opens the Library. The address of Analyze and Compare keeps the whole view, so a reload or Back
 returns to it; **Share link** shares the layouts alone, by the contract in
-`apps/web/src/url/share-contract.ts` that the Worker checks too. Ordinarily the layout travels in the address as
+`apps/web/src/contract/share-contract.ts` that the Worker checks too. Ordinarily the layout travels in the address as
 `#layout=inline:…`: after the `#`, which the browser keeps to itself, so a long one cannot make the
 request too long for GitHub Pages to answer (`apps/web/src/url/fragment.ts`). Analyze writes every
 layout it has open into its link that way, a custom one too, with its id inside, so the link can be
@@ -79,7 +90,7 @@ the layout fits its limits.
 
 The sign-in state, the trip to GitHub, the in-memory access token and the sealed session the page
 keeps are in `apps/web/src/auth/github-session.ts`. The server half is
-`apps/web/src/server/github-auth.ts`.
+`worker/server/github-auth.ts`.
 
 ## Bundled layouts
 
@@ -150,7 +161,7 @@ live on the `layerbench-data` branch, kept apart from main:
 
 - `community/<id>.json`: one layout, exactly as LayerBench saves it, named by its id, with an author
   and, optionally, a `link` to where it comes from: what `documentLayout` in
-  `packages/core/src/layouts/documents.ts` checks a bundled document for.
+  `packages/core/src/layouts/document-layouts.ts` checks a bundled document for.
 - `community/index.json`: `{ "layouts": [<id>, …] }`, which
   `.github/workflows/community-index.yml` on that branch writes on every push that changes
   `community/`. It reads only the
@@ -158,14 +169,14 @@ live on the `layerbench-data` branch, kept apart from main:
 
 A pull request into `layerbench-data` that adds one file proposes a layout; merging it is the
 maintainer's acceptance. **Submit**, beside Save in Analyze, opens one for a signed-in user's custom
-layout (`apps/web/src/server/submit.ts`, through the sign-in Worker): the page checks the layout as
+layout (`worker/server/submit.ts`, through the sign-in Worker): the page checks the layout as
 the Library would, has an id no bundled or community layout has, and is saved; the Worker checks it
 again, and, as the GitHub App, creates the branch `submit/<login>/<id>` from `layerbench-data`,
 commits `community/<id>.json` to it and opens the pull request, naming the submitter. While that
 pull request is open, submitting the layout again commits the new version to it. A layout is at
 most 64 KB, and an id the branch already holds is refused. **Propose change**, which Save offers
 on a community layout, opens a pull request into the branch from `data/<login>/change/<id>` that
-replaces its file (`apps/web/src/server/library.ts`).
+replaces its file (`worker/server/library.ts`).
 
 The app (`apps/web/src/community/community.ts`) reads the index and each
 file from `raw.githubusercontent.com` each time the Library opens, with no sign-in: plain files, as
@@ -231,25 +242,30 @@ pnpm dev          # http://localhost:4011
 ### Checks
 
 CI runs `pnpm check`, `pnpm typecheck` and `pnpm build` in one job, and each package's tests in a
-job of its own beside it: the tests on a pull request, `test:coverage` on a push to main. The
-release pull request alone also runs the end-to-end checks, `e2e` (see below).
-Locally, `pnpm test` runs the workspace test scripts in parallel: the core engine and web app suites
-run side by side (the corpora package has no tests). Each Vitest pool is capped at three workers, so
-the full command uses up to six test workers and leaves headroom on an 8-core laptop. Three full runs
+job of its own beside it: the tests on a pull request, `test:coverage` on a push to main. A pull
+request into `develop`, and the release pull request, also run the end-to-end checks, `e2e` (see
+below).
+Locally, `pnpm test` runs the workspace test scripts in parallel: the core engine, web app and Worker
+suites run side by side (the corpora package has no tests). Each Vitest pool is capped at three
+workers; the Worker's suite takes seconds, so for most of the run the command uses six test workers
+and leaves headroom on an 8-core laptop. Three full runs
 here took 7m32s–8m59s; expect about 8–9 minutes, depending on hardware and background load. This is
 the regular suite, not `pnpm test:coverage`.
 `test:coverage` runs them under Vitest's v8 coverage, about three times slower, and fails when a
 package covers less than 80% of its lines, statements, functions or branches: run it before opening
 a pull request that adds code, as the pull request's own checks do not. The gate is per package
-(`packages/core` and `apps/web`), set in each `vitest.config.ts`, and the thresholds are not lowered
-to make a change pass: add tests instead. `src/main.tsx`, the analysis worker's entry, `src/test`,
-`e2e`, `shots`, type declarations, test files and config files do not count. The table of each
-file's coverage is printed by `pnpm --filter @layerbench/core test:coverage` (or `@layerbench/web`),
+(`packages/core`, `apps/web` and `worker`), set in each `vitest.config.ts`, and the thresholds are
+not lowered to make a change pass: add tests instead. `src/main.tsx`, the analysis worker's entry,
+`src/test`, `e2e`, `shots`, type declarations, test files and config files do not count; in `worker`,
+the `.mjs` scripts (tested by `node --test`) do not either, and what runs only inside Cloudflare's
+local runtime (miniflare) is counted as not covered, since V8 does not see it. The table of each
+file's coverage is printed by `pnpm --filter @layerbench/core test:coverage` (or `@layerbench/web`,
+`@layerbench/worker`),
 and `coverage/` is git ignored.
 
 A pull request's title is checked too, by the `pr-title` workflow: a Conventional Commits header
 with a type and a scope from the lists in [CONTRIBUTING.md](CONTRIBUTING.md#pull-request-titles),
-and a pull request into `main` merges only once it passes, by a squash
+and a pull request into `main` merges only once it and CI's build and tests have passed, by a squash
 ([CONTRIBUTING.md](CONTRIBUTING.md#merging)).
 `PR_TITLE='fix(library): change enthium' pnpm pr-title` runs the same check on a title here, and fails without one.
 
@@ -267,9 +283,10 @@ other groups of languages against them (`docs/research/code-corpora.md`).
 
 `apps/web/e2e` checks, in a real browser at two phone sizes and a desktop one, the layout of
 Analyze, where layouts are edited (nothing wider than the screen, targets a finger can hit, the
-board in sight while a key is edited), the Library and the storage dialog on a phone, and that a
-link to an unsaved layout opens from after the `#`. CI runs it, with `e2e:chunks` below, on the
-release pull request alone (CONTRIBUTING.md → Releases); run it yourself on a change it checks.
+board in sight while a key is edited), Compare with its **Swap** and the swipe that does the same, the
+Library and the storage dialog on a phone, and that a link to an unsaved layout opens from after the
+`#`. CI runs it, with `e2e:chunks` below, on a pull request into `develop` and on the release pull
+request (CONTRIBUTING.md → Releases); run it yourself on a change it checks that goes elsewhere.
 Playwright's Chromium is downloaded once:
 
 ```bash
@@ -374,8 +391,9 @@ and then checks the live site and Worker (`worker/staging-smoke.mjs`). A revisio
 branch or a tag of this repository: a fork's is refused until it is pushed here. Its build holds no
 secret, and neither reads nor writes the Actions cache (`cache-mode: none`), which production's build
 uses. Wrangler and everything it installs come from the lockfile in `worker/wrangler`. To update it,
-change the version in the `package.json` there and run
-`pnpm install --dir worker/wrangler --lockfile-only`.
+change the version in the `package.json` there, run
+`pnpm install --dir worker/wrangler --lockfile-only`, and write the new version in the documents'
+`pnpm dlx` commands, which name the same one: `staging-workflow.test.ts` lists those left behind.
 
 | Part | On staging |
 |---|---|
@@ -420,9 +438,9 @@ same ones production reads: use a test account.
 and deploy again. **To remove staging**, delete the two Workers as well, then the token:
 
 ```bash
-pnpm dlx wrangler@4 d1 delete layerbench-staging-shares
-pnpm dlx wrangler@4 delete --name layerbench-staging
-pnpm dlx wrangler@4 delete --name layerbench-staging-auth
+pnpm dlx wrangler@4.173.1 d1 delete layerbench-staging-shares
+pnpm dlx wrangler@4.173.1 delete --name layerbench-staging
+pnpm dlx wrangler@4.173.1 delete --name layerbench-staging-auth
 ```
 
 ### Repository settings
@@ -460,7 +478,7 @@ its checks run; the App needs to write the repository's contents and pull reques
 ### Setting up sign-in
 
 Sign-in needs a GitHub App of your own and the Worker in `worker/`, whose logic is
-`apps/web/src/server/github-auth.ts`. It swaps GitHub's sign-in code for tokens, which needs the
+`worker/server/github-auth.ts`. It swaps GitHub's sign-in code for tokens, which needs the
 app's client secret, and renews them. It also opens Submit's pull requests, as the GitHub App. It
 stores nothing: the page keeps the session, sealed with a key only the Worker has, and a submission
 goes straight to GitHub. Without the Worker the app still works, saving in the browser only, and
@@ -505,12 +523,12 @@ openssl rand -base64 32
 Check that `ALLOWED_ORIGINS` there names the app's address. Then, with a Cloudflare account:
 
 ```bash
-pnpm dlx wrangler@4 login
-pnpm dlx wrangler@4 deploy -c worker/wrangler.jsonc
-pnpm dlx wrangler@4 secret put GITHUB_CLIENT_SECRET -c worker/wrangler.jsonc
-pnpm dlx wrangler@4 secret put SESSION_SECRET -c worker/wrangler.jsonc
-pnpm dlx wrangler@4 secret put LAYERBENCH_APP_ID -c worker/wrangler.jsonc
-pnpm dlx wrangler@4 secret put LAYERBENCH_APP_PRIVATE_KEY -c worker/wrangler.jsonc < path/to/the-app.private-key.pem
+pnpm dlx wrangler@4.173.1 login
+pnpm dlx wrangler@4.173.1 deploy -c worker/wrangler.jsonc
+pnpm dlx wrangler@4.173.1 secret put GITHUB_CLIENT_SECRET -c worker/wrangler.jsonc
+pnpm dlx wrangler@4.173.1 secret put SESSION_SECRET -c worker/wrangler.jsonc
+pnpm dlx wrangler@4.173.1 secret put LAYERBENCH_APP_ID -c worker/wrangler.jsonc
+pnpm dlx wrangler@4.173.1 secret put LAYERBENCH_APP_PRIVATE_KEY -c worker/wrangler.jsonc < path/to/the-app.private-key.pem
 ```
 
 `LAYERBENCH_APP_ID` is the App ID, and `LAYERBENCH_APP_PRIVATE_KEY` the private key file, as
@@ -586,13 +604,20 @@ authors and the base layer, no metrics, and no individual link. The homepage, in
   skipping a build older than what the site has (`app` in the manifest) and one it already has. The
   catalog is written, checked against its budget and served as Pages serves it (`verifyServed`)
   before anything is pushed; a failed run leaves the site as it was, and the next one starts from it.
-  The `app` environment must allow `main`, which is the ref both triggers run on.
+  The `app` environment must allow `main`, which is the ref both triggers run on. The site's
+  repository is read with the job token and keeps no credential (`persist-credentials: false`), and
+  the deploy key (`APP_DEPLOY_KEY`) is given to the last step alone, the push, after every step that
+  runs code. A step that pushes with a key or a
+  token after its job installed dependencies (the site's push, `community-cleanup`'s, and
+  `library-edit.yml`'s) runs git with hooks off (`git -c core.hooksPath=/dev/null`). Each GitHub App
+  token a workflow makes states the permissions its job needs. `workflow-secrets.test.ts`
+  (`packages/core/src/convention`) pins all three rules.
 - **Reuse.** An image is drawn again only when its fingerprint changes: the layout's content, the
   template (`TEMPLATE_VERSION`), the renderer (`RENDERER_VERSION`) and the DejaVu Sans file. Pages are
   always rewritten. Unchanged images are byte-identical, so Git stores them once.
 - **Measured** (35 layouts, no community layout, `pnpm catalog`, one developer machine): 666 PNGs
   (665 drawn, plus the generic card) and 1,260 pages, 31.0 MB for the catalog (about 47 KB an image),
-  42.3 MB for the whole site, 80 s to draw everything and 0.2 s to build it again unchanged. Budgets, in `BUDGET` and `write.test.ts`: 300 MB and 20,000 files and 30 minutes for
+  42.3 MB for the whole site, 80 s to draw everything and 0.2 s to build it again unchanged. Budgets, in `BUDGET` and `apps/web/scripts/catalog.ts`: 300 MB and 20,000 files and 30 minutes for
   the catalog, 700 MB for the site, against Pages' 1 GB. Pairs grow with the square of the layouts, and
   pages with it: at 150 layouts the catalog is about 570 MB, so past about 100 layouts the catalog
   must go lazy (cards for the pairs asked for, from a list in the manifest) or compare cards must
@@ -612,8 +637,10 @@ LayerBench independently implements keyboard-layout analysis methods described i
 and used by cyanophage's [Keyboard Layout Playground](https://cyanophage.github.io/playground.html).
 
 The *cyanophage-like* rule set reproduces selected conventions of the playground so that the two
-give comparable numbers. Both rule sets use the playground's published per-key Effort weights and
-its scale, with LayerBench's own changes for layers and thumb presses.
+give comparable numbers. Its Effort is the playground's published per-key weights and scale, with
+LayerBench's own changes for layers and thumb presses. The *Layouts Doc* rule set's Effort is the
+distance the fingers move, read from the Doc and weighed by Genkey's finger speeds
+([its sources and checks](docs/research/finger-work.md)).
 
 LayerBench has its own analysis engine and does not bundle the playground's code or its word lists:
 of the playground, it has only the numbers and the layout strings the glossary names, and its
@@ -621,9 +648,10 @@ import reads layouts written in the playground's string format. Its Library bund
 own layout, Sunlight, credited to cyanophage as each bundled layout is to its author.
 
 LayerBench's own additions and changes include typing on layers, with one-shots, combos, macros,
-adaptive and repeat keys, and the rules that measure them; how thumbs count, in Effort and in the
-trigram rules; the scissor weights; and the bands for Effort, LSB and layer taps, SFB's past the
-Doc's table, and those drawn from the Doc's for full and half scissors and one-hand rolls.
+adaptive and repeat keys, and the rules that measure them; the Layouts Doc rule set's Effort, made
+of the Doc's distances, scissors and stretches; how combos count in Effort, and thumbs, there and in
+the trigram rules; the scissor weights; and the bands for Effort, LSB and layer taps, SFB's past the Doc's
+table, and those drawn from the Doc's for full and half scissors and one-hand rolls.
 
 LayerBench is an independent project, and is not affiliated with or endorsed by cyanophage.
 

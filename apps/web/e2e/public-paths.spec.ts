@@ -110,7 +110,7 @@ test('Back and Forward restore a renamed compact local layout', async ({ page })
   const publicAddress = page.url();
   expect(new URL(page.url()).pathname).toBe('/analyze');
   expect(new URL(page.url()).searchParams.get('layout')).toBe('magic-romak');
-  expect(new URL(page.url()).searchParams.get('corpus')).toBe('pt-br-general');
+  expect(new URL(page.url()).searchParams.get('corpus')).toBe('en-general');
 
   await page.goBack();
   await expect(page.getByRole('heading', { name: /Library/ })).toBeVisible();
@@ -131,7 +131,7 @@ test('Back and Forward restore a renamed compact local layout', async ({ page })
   await expect(page).toHaveURL(publicAddress);
   expect(new URL(page.url()).pathname).toBe('/analyze');
   expect(new URL(page.url()).searchParams.get('layout')).toBe('magic-romak');
-  expect(new URL(page.url()).searchParams.get('corpus')).toBe('pt-br-general');
+  expect(new URL(page.url()).searchParams.get('corpus')).toBe('en-general');
 });
 
 test('Back and Forward restore a pending edit and layer just like a fresh open', async ({
@@ -144,6 +144,8 @@ test('Back and Forward restore a pending edit and layer just like a fresh open',
   await expect(page.getByTitle('Unsaved changes', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Next layer' }).click();
   await expect(page.getByRole('group', { name: 'Layers' })).toContainText('Alpha 2');
+  // An edit names its local draft in the address at once, and its inline link 400 ms later.
+  await expect(page).toHaveURL(/#layout=inline%3A/);
 
   const pendingAddress = page.url();
   expect(new URL(pendingAddress).searchParams.get('layer')).toBe('1');
@@ -185,8 +187,9 @@ test('Undo survives changing layers on the same layout reference', async ({ page
     .click();
   await page.getByRole('button', { name: /^Key LHM:/ }).click();
   await expect(page.getByTitle('Unsaved changes', { exact: true })).toBeVisible();
-  const undo = page.getByRole('region', { name: 'Summary' }).getByRole('button', { name: 'Undo' });
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
   await expect(undo).toBeEnabled();
+  await expect(page).toHaveURL(/#layout=inline%3A/);
   const layoutReference = new URL(page.url()).hash;
   expect(layoutReference).toMatch(/^#layout=inline%3A/);
 

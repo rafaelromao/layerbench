@@ -51,13 +51,16 @@ jobs:
           else
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
-      # The App writes the result to the branch, and the pull request's title. A token lasts an hour.
+      # The App writes the result to the branch, and the pull request's title: its token is asked for
+      # those two and no more. A token lasts an hour.
       - if: steps.request.outputs.found == 'true'
         uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
         id: app
         with:
           app-id: ${{ vars.LAYERBENCH_APP_ID }}
           private-key: ${{ secrets.LAYERBENCH_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       # No version here: the action reads `packageManager` from package.json.
       - if: steps.request.outputs.found == 'true'
         uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
@@ -116,13 +119,16 @@ jobs:
         run: pnpm check:fix
       - if: steps.request.outputs.found == 'true'
         run: pnpm typecheck && pnpm check
+      # Git runs with hooks off where it holds the token: the install and the repository's scripts
+      # ran in this checkout.
       - if: steps.request.outputs.found == 'true'
         env:
           TOKEN: ${{ steps.app.outputs.token }}
           WHAT: ${{ steps.request.outputs.what }}
         run: |
-          git add -A
-          git -c user.name='github-actions[bot]' \
+          git -c core.hooksPath=/dev/null add -A
+          git -c core.hooksPath=/dev/null \
+            -c user.name='github-actions[bot]' \
             -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -q -m "chore(library): ${WHAT}, applied"
-          git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${GITHUB_REF_NAME}"
+          git -c core.hooksPath=/dev/null push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:${GITHUB_REF_NAME}"

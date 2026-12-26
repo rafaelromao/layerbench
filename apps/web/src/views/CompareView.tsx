@@ -1,12 +1,17 @@
 import {
   BUNDLED_IDS,
+  type CompiledLayout,
   type CorpusManifest,
+  languageGaps,
   layoutLanguages,
+  producibleSymbols,
   toCanonicalJson,
 } from '@layerbench/core';
 import { useNavigate, useRouter, useSearch } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { track } from '../analytics/client.js';
+import { isCommunityRef } from '../community/ref.js';
+import { BAR_SETTINGS } from '../components/bar-button.js';
 import { Collapsible } from '../components/Collapsible.js';
 import { ErrorAlert } from '../components/ErrorAlert.js';
 import { FamilyFilter, useFamilyShown } from '../components/FamilyFilter.js';
@@ -18,9 +23,13 @@ import { HeatSelect } from '../components/HeatSelect.js';
 import { HelpLink } from '../components/HelpLink.js';
 import { LanguageChips } from '../components/LanguageChips.js';
 import { LegendButton, type LegendEntry } from '../components/LegendDialog.js';
-import { BandBadge, isHeadline, SummaryStrip } from '../components/Metrics.js';
+import { BandBadge, isHeadline } from '../components/Metrics.js';
+import { LanguageGaps, NotRated } from '../components/NotRated.js';
 import { PreviewBoard } from '../components/PreviewBoard.js';
-import { customRef } from '../custom/ref.js';
+import { SummaryStrip } from '../components/SummaryStrip.js';
+import { useMediaQuery, WIDE } from '../components/use-media-query.js';
+import { useSwipe } from '../components/use-swipe.js';
+import { isInlineRef } from '../contract/share-contract.js';
 import { useAnalysisClient } from '../engine/client-context.js';
 import {
   effectiveHeat,
@@ -37,21 +46,25 @@ import { type ShareImage, ShareImageDialog } from '../export/ShareImageDialog.js
 import { compareImage, unsavedVersion } from '../export/share-image.js';
 import { HELP, rulerShown } from '../guide/help.js';
 import { tabDrafts } from '../layout-session/drafts.js';
+import { isLocalDraft } from '../layout-session/local-draft.js';
 import { layoutSnapshot, snapshotRef } from '../layout-session/open.js';
 import { freezeLink } from '../sharing/link-choice.js';
 import { useRememberSelection } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
 import { useCollection, useStorage } from '../storage/use-storage.js';
-import { addressTooLong } from '../url/address-budget.js';
+import { writeSearch } from '../url/navigate.js';
 import { type Params, parseParams, type RawSearch, settingsOf, toSearch } from '../url/params.js';
 import { publishedCatalog } from '../url/published-catalog.js';
 import { captureShareOffer, type ShareOffer } from '../url/share-offer.js';
+import { storedRef } from '../variants/ref.js';
 import { SampleSelect, SettingsFields } from './AnalysisSelects.js';
 import { AnalyzeDestination } from './AnalyzeDestination.js';
 import { compareRows } from './compare-rows.js';
 import { LayoutOptions } from './LayoutOptions.js';
+import { useRated } from './rated.js';
 import { SettingsDialog, settingsSummary } from './SettingsDialog.js';
 import { ShareButton } from './ShareButton.js';
+import { textLanguage } from './text-of.js';
 import { useAnalysisSettings } from './useAnalysisSettings.js';
 import { type LayoutState, useLayout, useTypedLayout } from './useLayout.js';
 
@@ -60,14 +73,21 @@ const DEFAULT_B = 'qwerty';
 /** Capture a side only when it belongs to the reference currently selected. */
 async function capturedLayoutRef(ref: string, loaded: LayoutState): Promise<string | null> {
   if (!loaded.layout || !loaded.compiled || loaded.ref !== ref) return null;
-  if (ref.startsWith('local-draft:')) {
+  if (isLocalDraft(ref)) {
     const { id: _own, ...rest } = loaded.layout;
     return (
       await layoutSnapshot(loaded.storedId === null ? rest : { ...rest, id: loaded.storedId })
     ).ref;
   }
-  if (loaded.storedId === null || ref.startsWith('inline:')) return ref;
+  if (loaded.storedId === null || isInlineRef(ref)) return ref;
   return snapshotRef(loaded.layout, loaded.storedId);
+}
+
+/** The languages a side cannot write, as Analyze tells them. */
+function gapsOf(typed: CompiledLayout | null, textLanguage: string | undefined) {
+  return typed
+    ? languageGaps(producibleSymbols(typed), textLanguage, typed.layout.languages).languages
+    : [];
 }
 
 function parsedLayer(value: string | undefined): number {
@@ -89,6 +109,48 @@ function heatSource(
 ): ReportDTO | null | undefined {
   if (settingsFailed || loaded.error || analysis.error !== null) return null;
   return analysis.report && analysis.answered === request ? analysis.report : undefined;
+}
+
+/** Whether a finger there turns the layers, is in a popup over the page, or pans a page zoomed in. */
+const notForSwap = (at: Element) =>
+  at.closest('[data-turns-layers], dialog') !== null || (window.visualViewport?.scale ?? 1) > 1.01;
+
+/**
+ * Keep the page where it is scrolled while the cards trade places. A browser keeps what is in view in
+ * place when the page changes above it, and would scroll after the card to its new one.
+ */
+function stayScrolled() {
+  const { style } = document.documentElement;
+  style.overflowAnchor = 'none';
+  // Until the frame after the one that draws the change.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      style.overflowAnchor = '';
+    }),
+  );
+}
+
+/** Changes which of the two cards is first, and says which way they are. */
+function SwapButton({
+  swapped,
+  onClick,
+  className,
+}: {
+  swapped: boolean;
+  onClick: () => void;
+  className: string;
+}) {
+  return (
+    <button
+      type="button"
+      className={`btn btn-xs btn-outline shrink-0 ${className}`}
+      aria-pressed={swapped}
+      title={`Show Layout ${swapped ? 'A' : 'B'} first`}
+      onClick={onClick}
+    >
+      Swap
+    </button>
+  );
 }
 
 export function CompareView() {
@@ -133,6 +195,7 @@ function ComparePage({ search }: { search: RawSearch }) {
   }, [client]);
 
   const custom = useCollection('layouts');
+  const variants = useCollection('variants');
   const storage = useStorage();
   const a = useLayout(params.layoutRef);
   const b = useLayout(refB);
@@ -144,7 +207,7 @@ function ComparePage({ search }: { search: RawSearch }) {
     const kind = (ref: string) =>
       BUNDLED_IDS.some((id) => id === ref)
         ? 'bundled'
-        : ref.startsWith('community:')
+        : isCommunityRef(ref)
           ? 'community'
           : 'custom';
     const aType = kind(a.ref),
@@ -181,6 +244,13 @@ function ComparePage({ search }: { search: RawSearch }) {
   const analysisA = useAnalysis(requestA);
   const analysisB = useAnalysis(requestB);
   const error = a.error ?? b.error ?? settings.error ?? analysisA.error ?? analysisB.error;
+
+  // Each on its own letters: a side that lacks one is not rated, and the other is.
+  const corpusLanguage = textLanguage(settings.linked, corpora);
+  const ratedA = useRated(analysisA.report, typedA, corpusLanguage);
+  const ratedB = useRated(analysisB.report, typedB, corpusLanguage);
+  const gapsA = useMemo(() => gapsOf(typedA, corpusLanguage), [typedA, corpusLanguage]);
+  const gapsB = useMemo(() => gapsOf(typedB, corpusLanguage), [typedB, corpusLanguage]);
 
   // Both boards are coloured on one scale, the busiest key of either layout on any layer, so the
   // same colour is the same amount on both. The scale is of the two, so neither is coloured until
@@ -223,18 +293,14 @@ function ComparePage({ search }: { search: RawSearch }) {
       const selectedB = nextLayerB ?? parsedLayer(currentSearch.layerB);
       if (selectedA > 0) next.layerA = String(selectedA);
       if (selectedB > 0) next.layerB = String(selectedB);
-      if (addressTooLong('compare', next, window.location.origin)) {
-        toast.error(
-          'This change would make the shared comparison URL too long. Shorten the layout description; the current comparison is unchanged.',
-        );
-        return;
-      }
-      navigate({
-        to: '/compare',
-        search: next as never,
+      writeSearch(navigate, 'compare', next, {
         replace: true,
         // The same view, written again: the page stays where it was scrolled to.
         resetScroll: false,
+        refused: () =>
+          toast.error(
+            'This change would make the shared comparison URL too long. Shorten the layout description; the current comparison is unchanged.',
+          ),
       });
     },
     [navigate, router],
@@ -249,10 +315,14 @@ function ComparePage({ search }: { search: RawSearch }) {
 
   const rows = useMemo(
     () =>
-      analysisA.report && analysisB.report
-        ? compareRows(analysisA.report.results, analysisB.report.results)
+      ratedA.report && ratedB.report
+        ? compareRows(
+            ratedA.report.results,
+            ratedB.report.results,
+            ratedA.missing.length === 0 && ratedB.missing.length === 0,
+          )
         : [],
-    [analysisA.report, analysisB.report],
+    [ratedA, ratedB],
   );
 
   /** Hovering a row shows where that metric lands on both boards. */
@@ -263,15 +333,28 @@ function ComparePage({ search }: { search: RawSearch }) {
     return expandPositions(report, keys);
   };
 
+  /**
+   * Whether Layout B is drawn before Layout A. It is the order of the two cards and nothing more: A
+   * and B stay with their layouts, so the address, Share and Export are the same either way.
+   */
+  const [swapped, setSwapped] = useState(false);
+  const swap = () => {
+    stayScrolled();
+    setSwapped((was) => !was);
+  };
+  const wide = useMediaQuery(WIDE);
+  /** On a phone a finger swaps them too, either way, as there are only two. */
+  const swipe = useSwipe(swap, { ignores: notForSwap });
+
   const nameA = a.layout?.name ?? params.layoutRef;
   const nameB = b.layout?.name ?? refB;
-  // A layout carried whole that is a custom one here, as saved, is picked as that custom layout;
+  // A layout carried whole that is a custom one or a variant here, as saved, is picked as that one;
   // with changes not saved there, it is its own entry, so the saved one can be picked against it.
   const pickedA =
     a.ref === params.layoutRef && a.storedId && !a.unsaved
-      ? customRef(a.storedId)
+      ? storedRef(a.storedId)
       : params.layoutRef;
-  const pickedB = b.ref === refB && b.storedId && !b.unsaved ? customRef(b.storedId) : refB;
+  const pickedB = b.ref === refB && b.storedId && !b.unsaved ? storedRef(b.storedId) : refB;
 
   /**
    * The image of both layouts, while its dialog is open, made of what is on show when it is asked
@@ -279,8 +362,8 @@ function ComparePage({ search }: { search: RawSearch }) {
    * the two, and an image with one side plain would be read as that layout having no heat.
    */
   const [sharing, setSharing] = useState<ShareImage | null>(null);
-  const scoredA = heatSettled ? heatA : null;
-  const scoredB = heatSettled ? heatB : null;
+  const scoredA = heatSettled && heatA ? ratedA.report : null;
+  const scoredB = heatSettled && heatB ? ratedB.report : null;
   const exportBlocked =
     a.compiled && b.compiled && scoredA && scoredB && a.layout && b.layout
       ? null
@@ -298,6 +381,7 @@ function ComparePage({ search }: { search: RawSearch }) {
           compiled: a.compiled,
           typed: typedA ?? a.compiled,
           report: scoredA,
+          lacks: ratedA.missing,
           unsaved: unsavedVersion(a, madeHere),
           combos: true,
         },
@@ -306,6 +390,7 @@ function ComparePage({ search }: { search: RawSearch }) {
           compiled: b.compiled,
           typed: typedB ?? b.compiled,
           report: scoredB,
+          lacks: ratedB.missing,
           unsaved: unsavedVersion(b, madeHere),
           combos: true,
         },
@@ -380,6 +465,11 @@ function ComparePage({ search }: { search: RawSearch }) {
       : [],
   );
 
+  const sides = [
+    ['A', nameA, a.compiled, typedA, ratedA, heatA, heatB, layerA, setLayerA],
+    ['B', nameB, b.compiled, typedB, ratedB, heatB, heatA, layerB, setLayerB],
+  ] as const;
+
   return (
     <div className="space-y-4">
       <h1 className="sr-only">Compare</h1>
@@ -396,7 +486,12 @@ function ComparePage({ search }: { search: RawSearch }) {
             value={pickedA}
             onChange={(e) => chooseLayout('layout', e.target.value)}
           >
-            <LayoutOptions custom={custom.entries} current={pickedA} currentName={nameA} />
+            <LayoutOptions
+              custom={custom.entries}
+              variants={variants.entries}
+              current={pickedA}
+              currentName={nameA}
+            />
           </select>
         </label>
 
@@ -408,19 +503,24 @@ function ComparePage({ search }: { search: RawSearch }) {
             value={pickedB}
             onChange={(e) => chooseLayout('b', e.target.value)}
           >
-            <LayoutOptions custom={custom.entries} current={pickedB} currentName={nameB} />
+            <LayoutOptions
+              custom={custom.entries}
+              variants={variants.entries}
+              current={pickedB}
+              currentName={nameB}
+            />
           </select>
         </label>
 
-        {/* On a phone Settings and the two Analyze links share a row, so the gear sits beside them,
-            as Analyze's sits beside its Compare. Wider, the row is no box of its own: Settings and
-            the links are items of the bar, each wrapping onto a line of its own when the bar is
-            too narrow for them, so neither is drawn over the other. */}
+        {/* On a phone Settings and the two Analyze links share a row, so the gear sits beside them.
+            Wider, the row is no box of its own: Settings and the links are items of the bar, each
+            wrapping onto a line of its own when the bar is too narrow for them, so neither is drawn
+            over the other. */}
         <div className="lb-wide flex min-w-0 items-center gap-1 sm:contents">
           {/* Never narrower than the button and a word of the summary: it wraps, not overflows. */}
           <div className="min-w-0 sm:min-w-min sm:flex-1">
             {/* As Analyze's: the gear on a phone, as the Library's, and its name wider. */}
-            <SettingsDialog summary={settingsSummary(settings, corpora)} compact>
+            <SettingsDialog summary={settingsSummary(settings, corpora)} bar={BAR_SETTINGS}>
               <div className="lb-toolbar flex flex-row flex-wrap items-end gap-3">
                 <SettingsFields
                   params={params}
@@ -490,99 +590,108 @@ function ComparePage({ search }: { search: RawSearch }) {
               onChange={(heat) => setParams({ heat })}
             />
             <HelpLink help={HELP.heat} />
+            {wide && <SwapButton className="ml-auto" swapped={swapped} onClick={swap} />}
             <ExportImageButton
-              className="ml-auto"
+              className={wide ? '' : 'ml-auto'}
               blocked={exportBlocked}
               onClick={exportImage}
               what="both layouts’ boards"
             />
           </div>
-          {/* The scale is of both only while neither side has failed. */}
-          <HeatLegend
-            mode={params.heat}
-            fallback={heatFallback}
-            both={heatA !== null && heatB !== null}
-          />
+          <div className="flex items-center gap-2">
+            {/* The scale is of both only while neither side has failed. */}
+            <HeatLegend
+              mode={params.heat}
+              fallback={heatFallback}
+              both={heatA !== null && heatB !== null}
+            />
+            {/* Under Export on a phone, and at least 24px high, which Export is not with a mouse. */}
+            {!wide && <SwapButton className="ml-auto min-h-6" swapped={swapped} onClick={swap} />}
+          </div>
         </div>
-        <div className="grid gap-4 md:grid-cols-2">
-          {(
-            [
-              ['A', nameA, a.compiled, typedA, analysisA.report, heatA, heatB, layerA, setLayerA],
-              ['B', nameB, b.compiled, typedB, analysisB.report, heatB, heatA, layerB, setLayerB],
-            ] as const
-          ).map(([side, name, compiled, typed, report, heat, other, chosen, setLayer]) => {
-            // A layer past the end, for a moment after the layout changes, is its base.
-            const layer = compiled && chosen < compiled.layers.length ? chosen : 0;
-            const scored = heatSettled && heat ? heat : null;
-            const colours = scored ? heatMap(scored, params.heat, layer, heatTop) : undefined;
-            // What is really drawn: a rule set without the rule the mode asks for draws usage.
-            const drawn = heat ? HEAT_LABELS[effectiveHeat(heat, params.heat)] : undefined;
-            return (
-              <section key={side} className="card bg-base-100 border border-base-300 min-w-0">
-                <div className="card-body gap-3 p-4">
-                  <h2 className="font-semibold text-sm">
-                    {side}: {name}
-                  </h2>
-                  {compiled && (
-                    <div className="min-w-0">
-                      <PreviewBoard
-                        id={`kb-${side}`}
-                        // The list of numbered keys is the Legend, a popup over the page.
-                        legend={false}
-                        // The keys as written and the combos as typed, as Analyze draws them.
-                        compiled={compiled}
-                        typed={typed}
-                        layer={layer}
-                        onLayer={setLayer}
-                        highlight={highlightFor(report)}
-                        label={`Layers of ${side}`}
-                        heat={colours}
-                        heatName={colours ? drawn : undefined}
-                        // Room for it from the start: the arrows stay put when the score comes in.
-                        layerShare={scored ? layerShare(scored, layer) : null}
-                        // Why the board is plain, right under it.
-                        note={
-                          <HeatNote
-                            pending={!heatSettled && heat !== null}
-                            failed={heat === null}
-                            bare={colours !== undefined && Object.keys(colours).length === 0}
-                            drawn={drawn}
-                            // A scale of its own where the other side failed.
-                            both={other !== null}
-                          />
-                        }
-                      />
-                    </div>
-                  )}
-                  <Collapsible id="compare.summary" title="Summary">
-                    <div className="flex flex-col gap-3">
-                      {/* A chip puts both sides on its language's text: they are compared on one. */}
-                      <LanguageChips
-                        coverage={side === 'A' ? languagesA : languagesB}
-                        text={params}
-                        onText={(corpus) => setParams({ corpus, corpus2: null })}
-                      />
-                      {report ? (
-                        <SummaryStrip results={report.results} ruler={ruler} />
-                      ) : settings.status === 'failed' ? null : (
-                        <div className="flex items-center gap-2 py-4">
-                          <span className="loading loading-dots loading-xs" />
-                          <span className="text-sm opacity-70">analyzing…</span>
-                        </div>
-                      )}
-                    </div>
-                  </Collapsible>
-                </div>
-              </section>
-            );
-          })}
+        <div
+          className={`grid gap-4 md:grid-cols-2 ${wide ? '' : 'lb-swipe-swaps'}`}
+          {...(wide ? {} : swipe)}
+        >
+          {(swapped ? [...sides].reverse() : sides).map(
+            ([side, name, compiled, typed, { report, missing }, heat, other, chosen, setLayer]) => {
+              // A layer past the end, for a moment after the layout changes, is its base.
+              const layer = compiled && chosen < compiled.layers.length ? chosen : 0;
+              const scored = heatSettled && heat ? heat : null;
+              const colours = scored ? heatMap(scored, params.heat, layer, heatTop) : undefined;
+              // What is really drawn: a rule set without the rule the mode asks for draws usage.
+              const drawn = heat ? HEAT_LABELS[effectiveHeat(heat, params.heat)] : undefined;
+              return (
+                <section key={side} className="card bg-base-100 border border-base-300 min-w-0">
+                  <div className="card-body gap-3 p-4">
+                    <h2 className="font-semibold text-sm">
+                      {side}: {name}
+                    </h2>
+                    {compiled && (
+                      <div className="min-w-0">
+                        <PreviewBoard
+                          id={`kb-${side}`}
+                          // The list of numbered keys is the Legend, a popup over the page.
+                          legend={false}
+                          // The keys as written and the combos as typed, as Analyze draws them.
+                          compiled={compiled}
+                          typed={typed}
+                          layer={layer}
+                          onLayer={setLayer}
+                          highlight={highlightFor(report)}
+                          label={`Layers of ${side}`}
+                          heat={colours}
+                          heatName={colours ? drawn : undefined}
+                          // Room for it from the start: the arrows stay put when the score comes in.
+                          layerShare={scored ? layerShare(scored, layer) : null}
+                          // Why the board is plain, right under it.
+                          note={
+                            <HeatNote
+                              pending={!heatSettled && heat !== null}
+                              failed={heat === null}
+                              bare={colours !== undefined && Object.keys(colours).length === 0}
+                              drawn={drawn}
+                              // A scale of its own where the other side failed.
+                              both={other !== null}
+                            />
+                          }
+                        />
+                      </div>
+                    )}
+                    <Collapsible id="compare.summary" title="Summary">
+                      <div className="flex flex-col gap-3">
+                        {/* A chip puts both sides on its language's text: they are compared on one. */}
+                        <LanguageChips
+                          coverage={side === 'A' ? languagesA : languagesB}
+                          text={params}
+                          onText={(corpus) => setParams({ corpus, corpus2: null })}
+                        />
+                        {report ? (
+                          <>
+                            <NotRated missing={missing} />
+                            <SummaryStrip results={report.results} ruler={ruler} />
+                            <LanguageGaps languages={side === 'A' ? gapsA : gapsB} />
+                          </>
+                        ) : settings.status === 'failed' ? null : (
+                          <div className="flex items-center gap-2 py-4">
+                            <span className="loading loading-dots loading-xs" />
+                            <span className="text-sm opacity-70">analyzing…</span>
+                          </div>
+                        )}
+                      </div>
+                    </Collapsible>
+                  </div>
+                </section>
+              );
+            },
+          )}
         </div>
       </Collapsible>
 
       {rows.length > 0 && (
         <Collapsible id="compare.metrics" title="Metric comparison">
           <div className="space-y-2">
-            <FamilyFilter />
+            <FamilyFilter numbers={rows} />
             <section
               className="card bg-base-100 border border-base-300 overflow-x-auto"
               // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard.
@@ -634,11 +743,7 @@ function ComparePage({ search }: { search: RawSearch }) {
                         </td>
                         <td
                           className={`text-right font-mono tabular-nums ${
-                            row.winner === 'b'
-                              ? 'text-success'
-                              : row.winner === 'a'
-                                ? 'text-error'
-                                : ''
+                            row.winner === 'b' ? 'lb-better' : row.winner === 'a' ? 'lb-worse' : ''
                           }`}
                         >
                           {row.delta === null

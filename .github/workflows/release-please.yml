@@ -37,11 +37,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # Release Please writes the release branch, its tag and release, and the release pull request
+      # with its label and comment: the App's token is asked for contents and pull requests alone.
       - uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
         id: app
         with:
           app-id: ${{ vars.LAYERBENCH_APP_ID }}
           private-key: ${{ secrets.LAYERBENCH_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - name: Check whether unreleased history can release
         id: gate
         if: ${{ github.event_name == 'push' }}

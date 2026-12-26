@@ -4,26 +4,18 @@ import {
   CATEGORY_NAMES,
   type CompiledLayout,
   classifyBand,
-  compileLayout,
   declaredLanguages,
   forRanking,
   freeName,
   GEOMETRY_PRESET_IDS,
   getGeometryPreset,
-  homeRowLetters,
   keptInLibrary,
-  LANGUAGE_PROFILES,
-  LAYOUT_CATEGORIES,
   type Layout,
-  type LayoutCategory,
-  languageCovered,
-  languageProfile,
-  languagesToJudge,
-  layoutCategory,
-  layoutLanguageCoverage,
   layoutLanguages,
+  messageOf,
   NameTakenError,
   nameTaken,
+  producibleSymbols,
   type RuleSet,
   toCanonicalJson,
   typedLayout,
@@ -38,38 +30,31 @@ import {
   useGitHubSession,
 } from '../auth/github-session.js';
 import { refreshCommunity, useCommunity } from '../community/community.js';
-import { communityRef } from '../community/ref.js';
 import { featureList } from '../components/FeatureSwitches.js';
-import { formatValue, qualityBorder } from '../components/format.js';
+import { formatValue } from '../components/format.js';
 import { HeatLegend } from '../components/HeatLegend.js';
 import { HelpLink, HelpWord } from '../components/HelpLink.js';
 import { LanguageChips, type PageText } from '../components/LanguageChips.js';
 import { BandBadge } from '../components/Metrics.js';
 import { NameDialog, type TakenLayout } from '../components/NameDialog.js';
-import { readCustom } from '../custom/read.js';
 import { customRef } from '../custom/ref.js';
 import { retryingSaver, type SaveOptions } from '../custom/save-new.js';
 import { effectiveHeat, type HeatSource } from '../engine/heat.js';
 import { rankingKey } from '../engine/ranking-memory.js';
-import {
-  compareBy,
-  type LayoutSummary,
-  type SummaryEntry,
-  useSummaries,
-} from '../engine/use-summaries.js';
+import { compareBy, type LayoutSummary, useSummaries } from '../engine/use-summaries.js';
 import { HELP, type HelpTopic, rulerHelp } from '../guide/help.js';
 import { ProposedBadge } from '../proposals/ProposedBadge.js';
 import { forgetProposal, proposalOf } from '../proposals/proposals.js';
 import { useSettleProposals } from '../proposals/use-settle.js';
+import { useLibraryName } from '../state/library-name.js';
 import { useRememberSelection } from '../state/selection.js';
 import { useSession } from '../state/session.js';
 import { toast } from '../state/toasts.js';
 import { saveDestination } from '../storage/composite.js';
 import { useCollection, useSettled, useStorage } from '../storage/use-storage.js';
-import { addressTooLong } from '../url/address-budget.js';
 import { encodeInline } from '../url/inline.js';
+import { writeSearch } from '../url/navigate.js';
 import {
-  ENGLISH_CORPUS,
   HEAT_MODES,
   type HeatMode,
   inlineRef,
@@ -79,6 +64,9 @@ import {
   settingsOf,
   toSearch,
 } from '../url/params.js';
+import { useGroupedVariants, variantName } from '../variants/base.js';
+import { variantCount, variantId } from '../variants/ref.js';
+import { deleteVariants, listVariantsOf, savedSince } from '../variants/variants.js';
 import { AnalyzeDestination } from './AnalyzeDestination.js';
 import { ChangeDialog } from './library/ChangeDialog.js';
 import { HeatControls } from './library/HeatControls.js';
@@ -86,46 +74,35 @@ import { useHoldPlace } from './library/hold-place.js';
 import { ImportDialog } from './library/ImportDialog.js';
 import { LayerPreview } from './library/LayerPreview.js';
 import {
-  type BoardChoice,
-  type CategoryChoice,
-  type LanguageChoice,
-  RankFilters,
-  SORTS,
-} from './library/RankFilters.js';
+  boardChoices,
+  bundledSources,
+  categoryChoices,
+  communitySources,
+  compileCustom,
+  type Lacking,
+  type Listed,
+  lackingOf,
+  languageChoices,
+  leftOutOf,
+  listLayouts,
+  noLanguageTicked,
+  poolOf,
+  rankedLayouts,
+  rankedOf,
+  shownOf,
+  summaryEntriesOf,
+  withVariants,
+} from './library/listing.js';
+import { RankFilters, SORTS } from './library/RankFilters.js';
+import { useLayoutDocs } from './library/use-layout-docs.js';
 import { type NewLayoutSpec, newLayout } from './new-layout.js';
 import { SettingsDialog } from './SettingsDialog.js';
 import { textLanguage, textName } from './text-of.js';
 import { useAnalysisSettings } from './useAnalysisSettings.js';
 import { useCorpora } from './useCorpora.js';
 
-/** Where a layout on a board of its own is filed among the boards. */
-const CUSTOM_BOARD = 'custom';
-
-function boardOf(layout: Layout | undefined, preset?: string): string {
-  const id = preset ?? (layout && 'preset' in layout.geometry ? layout.geometry.preset : undefined);
-  return id && GEOMETRY_PRESET_IDS.includes(id) ? id : CUSTOM_BOARD;
-}
-
-function boardLabel(id: string): string {
-  if (id === CUSTOM_BOARD) return 'Other boards';
-  // Every columnar board is split; the prefix only lengthens a list of them.
-  return getGeometryPreset(id).name.replace(/^Split columnar /, '');
-}
-
 /** Characters named on a card before the list is cut short. */
 const MISSING_SHOWN = 5;
-
-/**
- * A language the layout cannot write: the text's, whose letters it skips, or one it says it is for,
- * which is only flagged because on this text it skipped nothing for it. Neither changes its place in
- * the list: that is the sort's alone.
- */
-interface Lacking {
-  language: string;
-  letters: string[];
-  /** Whether the language is the text's, so that the layout skips letters of it. */
-  fromText: boolean;
-}
 
 /**
  * The bands of the two numbers a card shows, as the rule set ranked on gives them, and the part of
@@ -143,8 +120,7 @@ function headlineBands(ruleSet: RuleSet | undefined, rulesRef: string): Headline
 }
 
 /**
- * One of a card's two numbers, with its band's badge and colour on its border, as Analyze's summary
- * shows it. A rule set that gives the metric no bands leaves it plain.
+ * One of a card's two numbers, with its rating, as Analyze's summary shows it. A rule set that gives the metric no bands leaves it plain.
  */
 function HeadlineStat({
   name,
@@ -161,9 +137,7 @@ function HeadlineStat({
 }) {
   const band = classifyBand(value, bands);
   return (
-    <div
-      className={`flex items-center gap-1 rounded-box border px-1.5 py-0.5 ${qualityBorder(band)}`}
-    >
+    <div className="flex items-center gap-1 rounded-box border border-base-300 px-1.5 py-0.5">
       <dt className="opacity-60">{name}</dt>
       {/* The band is part of the value, so it is read with it. */}
       <dd className="m-0 flex items-center gap-1">
@@ -185,12 +159,14 @@ function Ranking({
 }: {
   summary: LayoutSummary | undefined;
   bands: HeadlineBands;
-  /** Letters a language the layout is held to needs that it cannot type. */
+  /** Letters it cannot type, of the text or of a language it says it is for. */
   lacking?: Lacking;
 }) {
   if (!summary) {
     return <p className="text-xs opacity-50">scoring…</p>;
   }
+  // Without a letter of a to z the words left out flatter both numbers: shown, and not rated.
+  const rated = lacking?.rated !== false;
   const missing =
     summary.missing.slice(0, MISSING_SHOWN).join(' ') +
     (summary.missing.length > MISSING_SHOWN ? ' …' : '');
@@ -201,26 +177,35 @@ function Ranking({
           name="Effort"
           value={summary.effort}
           unit="effort"
-          bands={bands.effort}
+          bands={rated ? bands.effort : null}
           ruler={bands.ruler}
         />
         <HeadlineStat
           name="SFB"
           value={summary.sfb}
           unit="percent"
-          bands={bands.sfb}
+          bands={rated ? bands.sfb : null}
           ruler={bands.ruler}
         />
       </dl>
       {lacking?.fromText ? (
-        <p className="lb-skips text-xs text-warning" title={`Letters ${lacking.language} needs`}>
-          Cannot type {lacking.letters.join(' ')}: skips {summary.skipped.toFixed(2)}% of the text.
+        <p
+          className="lb-skips text-xs lb-warn"
+          title={
+            lacking.languages.length > 0
+              ? `Letters of ${lacking.languages.join(' and ')}`
+              : undefined
+          }
+        >
+          Cannot type {lacking.letters.join(' ')}: {rated ? '' : 'not rated, and '}skips{' '}
+          {summary.skipped.toFixed(2)}% of the text.
         </p>
       ) : (
         <>
           {lacking && (
-            <p className="lb-lacks text-xs text-warning">
-              Cannot type {lacking.letters.join(' ')}, which {lacking.language} needs.
+            <p className="lb-lacks text-xs lb-warn">
+              Cannot type {lacking.letters.join(' ')}, which {lacking.languages.join(' and ')}{' '}
+              needs.
             </p>
           )}
           {summary.skipped > 0 && (
@@ -234,68 +219,41 @@ function Ranking({
   );
 }
 
-/** A layout as the list shows it, whether it came with the app, from the community, or is custom. */
-interface Listed {
-  /**
-   * What its score is kept under: `b:<id>` for a bundled layout, `m:<id>` for a community one,
-   * `c:<id>` for a custom one.
-   */
-  key: string;
-  name: string;
-  custom: boolean;
-  /** Accepted into the Library from someone else, read from the `layerbench-data` branch. */
-  community: boolean;
-  /** The bundled or community id, or the id it is kept under. */
-  id: string;
-  /** How a link names it: the bundled id, `community:<id>` or `custom:<id>`. */
-  ref: string;
-  /** Missing while a custom document is still being read, or if it will not parse. */
-  layout: Layout | undefined;
-  /** Why a custom document will not open or compile, once it has been read and would not. */
-  unreadable?: string;
-  /** Missing as `layout` is, or if it will not compile. */
-  compiled: CompiledLayout | undefined;
-  /** Author, board and layers, and when a custom one last changed. */
-  meta: string;
-  /** The board's preset id, or `custom`: what the board filter goes by. */
-  board: string;
-  /** Worked out from its keys; missing while a custom document is still being read. */
-  category: LayoutCategory | undefined;
-  /**
-   * The languages it declares, by their profiles' tags, English when it declares none: what the
-   * language filter goes by. Missing while a custom document is still being read.
-   */
-  languages: string[] | undefined;
-  /** The letters on its base layer's home row, what Home row sorts by; missing as `compiled` is. */
-  homeRow: string | undefined;
-}
-
-/** A bundled layout is one that came with the app: neither the user's own nor a community one. */
-const isBundled = (item: Listed) => !item.custom && !item.community;
-
-/** The languages the filter has a box for, in the order of their profiles. */
-const LANGUAGE_TAGS = Object.keys(LANGUAGE_PROFILES);
-
-/**
- * The languages a layout declares that the filter has a box for, by their profiles' tags (`pt-BR` is
- * `pt`), English when it declares none of them: a layout for a language the app has no profile for
- * is counted and filtered as one for English, rather than listed whatever is ticked.
- */
-function filterLanguages(layout: Layout | undefined): string[] | undefined {
-  if (!layout) return undefined;
-  const known = declaredLanguages(layout.languages)
-    .map((tag) => languageProfile(tag)?.tag)
-    .filter((tag): tag is string => tag !== undefined);
-  return declaredLanguages([...new Set(known)]);
-}
-
-function layerCount(n: number): string {
-  return `${n} layer${n === 1 ? '' : 's'}`;
+/** How many variants a layout has, and which of them, or the layout itself, its card and its place are of. */
+function RankedChoice({
+  item,
+  variants,
+  onRank,
+}: {
+  item: Listed;
+  variants: NonNullable<Listed['variants']>;
+  onRank: (variant: string | null) => void;
+}) {
+  const base = item.base ?? item;
+  return (
+    <label className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+      <span className="opacity-70">{variantCount(variants.length)}, ranking</span>
+      <select
+        aria-label={`Ranked for ${base.name}`}
+        className="select select-xs select-bordered w-auto max-w-full"
+        value={item.base ? (variantId(item.ref) ?? '') : ''}
+        onChange={(e) => onRank(e.target.value || null)}
+      >
+        <option value="">{base.name}</option>
+        {variants.map((v) => (
+          <option key={v.id} value={v.id}>
+            {variantName(v, variants)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 }
 
 /** One card, the same for every layout; a custom or community one says so. */
 function LayoutCard({
   item,
+  onRank,
   typed,
   summary,
   bands,
@@ -310,6 +268,8 @@ function LayoutCard({
   hold,
 }: {
   item: Listed;
+  /** Rank one of its variants, by id, or, for null, the layout itself. */
+  onRank: (variant: string | null) => void;
   /** The layout as it is ranked, features left out, whose combos the board draws. */
   typed: CompiledLayout | undefined;
   summary: LayoutSummary | undefined;
@@ -354,7 +314,19 @@ function LayoutCard({
                 />
               )}
             </div>
+            {item.base && <p className="text-xs opacity-70">variant of {item.base.name}</p>}
             {item.meta && <p className="text-xs opacity-60">{item.meta}</p>}
+            {item.variants && (
+              <RankedChoice
+                item={item}
+                variants={item.variants}
+                // Held as a language chip holds it: the list is ranked again around the card.
+                onRank={(variant) => {
+                  hold(card.current);
+                  onRank(variant);
+                }}
+              />
+            )}
             {/* What the layout can write: a language it is for but cannot fully type is marked,
                 the difference between "supports Spanish" and "supports Spanish except ñ". */}
             {item.compiled && (
@@ -384,6 +356,8 @@ function LayoutCard({
         )}
         {item.compiled && (
           <LayerPreview
+            // Another layout in the card is looked at from its first layer.
+            key={item.key}
             id={
               item.custom
                 ? `kb-custom-${item.id}`
@@ -520,15 +494,7 @@ export function LibraryView() {
   const navigate = useNavigate();
   const custom = useCollection('layouts');
 
-  const bundled = useMemo(
-    () =>
-      BUNDLED_LAYOUTS.map((layout) => ({
-        id: layout.id ?? layout.name,
-        layout,
-        compiled: compileLayout(layout),
-      })),
-    [],
-  );
+  const bundled = useMemo(() => bundledSources(BUNDLED_LAYOUTS), []);
 
   // Community layouts: those kept in this browser at once, then read afresh each time the Library
   // opens, so one accepted since appears without a deploy.
@@ -538,24 +504,13 @@ export function LibraryView() {
   useEffect(() => {
     refreshCommunity();
   }, []);
-  const community = useMemo(
-    () =>
-      communityLayouts.flatMap((layout) => {
-        try {
-          return [{ id: layout.id as string, layout, compiled: compileLayout(layout) }];
-        } catch {
-          // Each was compiled once when it was read; this only keeps the list safe if one is not.
-          return [];
-        }
-      }),
-    [communityLayouts],
-  );
+  const community = useMemo(() => communitySources(communityLayouts), [communityLayouts]);
 
   // Ranking is on the analysis settings in the link, so it agrees with what Analyze would show; the
   // sample is capped, as twenty-odd layouts are typed one after another, and the status line names
   // it, so nobody takes it for Analyze's.
   const search = useSearch({ strict: false }) as RawSearch;
-  const params = useMemo(() => parseParams(search, ENGLISH_CORPUS), [search]);
+  const params = useMemo(() => parseParams(search), [search]);
   const ranking = useMemo(() => forRanking(settingsOf(params)), [params]);
   useRememberSelection(params);
   const settings = useAnalysisSettings(ranking);
@@ -569,12 +524,12 @@ export function LibraryView() {
       // No layout is being looked at here; the one `toSearch` always writes would only be noise.
       const next = toSearch(params, overrides);
       const { layout: _layout, ...rest } = next;
-      if (addressTooLong('library', rest, window.location.origin)) {
-        reportLongAddress();
-        return;
-      }
       // The same view, written again: the page stays where it was scrolled to.
-      navigate({ to: '/library', search: rest as never, replace: true, resetScroll: false });
+      writeSearch(navigate, 'library', rest, {
+        replace: true,
+        resetScroll: false,
+        refused: reportLongAddress,
+      });
     },
     [navigate, params],
   );
@@ -595,12 +550,7 @@ export function LibraryView() {
   );
   const openInAnalyze = useCallback(
     (ref: string) => {
-      const destination = analyzeSearch(ref);
-      if (addressTooLong('analyze', destination, window.location.origin)) {
-        reportLongAddress();
-        return;
-      }
-      navigate({ to: '/analyze', search: destination as never });
+      writeSearch(navigate, 'analyze', analyzeSearch(ref), { refused: reportLongAddress });
     },
     [analyzeSearch, navigate],
   );
@@ -616,53 +566,43 @@ export function LibraryView() {
   const sortBy = useSession((s) => s.librarySort);
   const setSortBy = useSession((s) => s.setLibrarySort);
 
-  // Custom layouts are listed from their index; ranking needs the documents themselves.
-  const [customLayouts, setCustomLayouts] = useState<Map<string, Layout>>(() => new Map());
-  // Why each that would not open did not: its card says so, and every other layout is listed.
-  const [customUnreadable, setCustomUnreadable] = useState<Map<string, string>>(() => new Map());
+  // Custom layouts are listed from their index; ranking needs the documents themselves. Of the
+  // variants only those ranked in their layouts' place are read, as only they are scored.
+  const { layouts: customLayouts, unreadable: customUnreadable } = useLayoutDocs(
+    'layouts',
+    custom.entries,
+  );
+  const variants = useCollection('variants');
+  const variantsOf = useGroupedVariants(variants.entries, custom.entries).of;
+  const rankedVariants = useSession((s) => s.rankedVariants);
+  const rankVariant = useSession((s) => s.rankVariant);
+  const rankedEntries = useMemo(
+    () => [...variantsOf.values()].flatMap((list) => rankedOf(list, rankedVariants) ?? []),
+    [variantsOf, rankedVariants],
+  );
+  // One is ranked for each layout. One that gained the variants of another, as when the copy of a
+  // change proposed to it goes, may have two chosen: the latest stands and the other is dropped, so
+  // that with the latest gone the card goes back to the layout.
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      // All at once: from GitHub, each is a round trip of its own.
-      const read = await Promise.all(
-        custom.entries.map(
-          async (entry) => [entry.id, await readCustom(storage, 'layouts', entry.id)] as const,
-        ),
-      );
-      if (cancelled) return;
-      const layouts = new Map<string, Layout>();
-      const unreadable = new Map<string, string>();
-      for (const [id, got] of read) {
-        if (got.status === 'read') layouts.set(id, got.doc);
-        else if (got.status === 'unreadable')
-          unreadable.set(
-            id,
-            got.unreachable
-              ? `It could not be loaded: ${got.why}`
-              : `It cannot be read: ${got.why}`,
-          );
-      }
-      setCustomLayouts(layouts);
-      setCustomUnreadable(unreadable);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [custom.entries, storage]);
-
-  const [customCompiled, customUncompiled] = useMemo(() => {
-    const out = new Map<string, CompiledLayout>();
-    const failed = new Map<string, string>();
-    for (const [id, layout] of customLayouts) {
-      try {
-        out.set(id, compileLayout(layout));
-      } catch (e) {
-        // A document that parses but will not compile is listed without its board, saying why.
-        failed.set(id, `It cannot be read: ${e instanceof Error ? e.message : String(e)}`);
-      }
+    for (const list of variantsOf.values()) {
+      const ids = list.map((v) => v.id);
+      const chosen = rankedVariants.filter((id) => ids.includes(id));
+      if (chosen.length > 1) rankVariant(ids, rankedOf(list, rankedVariants)?.id ?? null);
     }
-    return [out, failed] as const;
-  }, [customLayouts]);
+  }, [variantsOf, rankedVariants, rankVariant]);
+  const { layouts: variantLayouts, unreadable: variantUnreadable } = useLayoutDocs(
+    'variants',
+    rankedEntries,
+  );
+  const { compiled: variantCompiled, failed: variantUncompiled } = useMemo(
+    () => compileCustom(variantLayouts),
+    [variantLayouts],
+  );
+
+  const { compiled: customCompiled, failed: customUncompiled } = useMemo(
+    () => compileCustom(customLayouts),
+    [customLayouts],
+  );
 
   // Each layout as it is ranked: typed without the features left out, as the engine types it. The
   // cards draw the layout's keys as written and its combos as typed, as Analyze does.
@@ -680,81 +620,19 @@ export function LibraryView() {
       typedOnce.current.set(compiled, { off, typed: fresh });
       return fresh;
     };
-    const out = new Map<string, CompiledLayout>();
-    for (const { id, compiled } of bundled) out.set(`b:${id}`, typed(compiled));
-    for (const { id, compiled } of community) out.set(`m:${id}`, typed(compiled));
-    for (const [id, compiled] of customCompiled) out.set(`c:${id}`, typed(compiled));
-    return out;
-  }, [bundled, community, customCompiled, without]);
+    return rankedLayouts(bundled, community, customCompiled, typed, variantCompiled);
+  }, [bundled, community, customCompiled, variantCompiled, without]);
 
-  // Bundled, community and custom layouts are one list, ranked together: a layout of one's own means
-  // something next to the ones it would replace. A community layout is in the category its keys
-  // give it, as one submitted is never standardized.
-  const listed: Listed[] = useMemo(
-    () => [
-      ...bundled.map(({ id, layout, compiled }) => ({
-        key: `b:${id}`,
-        name: layout.name,
-        custom: false,
-        community: false,
-        id,
-        ref: id,
-        layout,
-        compiled,
-        meta: [layout.author, compiled.geometry.id, layerCount(compiled.layers.length)]
-          .filter(Boolean)
-          .join(' · '),
-        board: boardOf(layout),
-        category: layoutCategory(layout),
-        languages: filterLanguages(layout),
-        homeRow: homeRowLetters(compiled),
-      })),
-      ...community.map(({ id, layout, compiled }) => ({
-        key: `m:${id}`,
-        name: layout.name,
-        custom: false,
-        community: true,
-        id,
-        ref: communityRef(id),
-        layout,
-        compiled,
-        meta: [layout.author, compiled.geometry.id, layerCount(compiled.layers.length)]
-          .filter(Boolean)
-          .join(' · '),
-        board: boardOf(layout),
-        category: layoutCategory(layout),
-        languages: filterLanguages(layout),
-        homeRow: homeRowLetters(compiled),
-      })),
-      ...custom.entries.map((entry) => ({
-        key: `c:${entry.id}`,
-        name: entry.name,
-        custom: true,
-        community: false,
-        id: entry.id,
-        ref: customRef(entry.id),
-        layout: customLayouts.get(entry.id),
-        unreadable: customUnreadable.get(entry.id) ?? customUncompiled.get(entry.id),
-        compiled: customCompiled.get(entry.id),
-        meta: [
-          entry.author,
-          entry.geometry,
-          entry.layers ? layerCount(entry.layers) : null,
-          entry.updatedAt ? `updated ${entry.updatedAt.slice(0, 10)}` : null,
-        ]
-          .filter(Boolean)
-          .join(' · '),
-        board: boardOf(customLayouts.get(entry.id), entry.geometry),
-        // One not read yet, or that will not compile, is in no category.
-        category: customCompiled.has(entry.id)
-          ? layoutCategory(customLayouts.get(entry.id) as Layout)
-          : undefined,
-        languages: filterLanguages(customLayouts.get(entry.id)),
-        homeRow: customCompiled.has(entry.id)
-          ? homeRowLetters(customCompiled.get(entry.id) as CompiledLayout)
-          : undefined,
-      })),
-    ],
+  // Bundled, community and custom layouts are one list, ranked together.
+  const layoutsListed = useMemo(
+    () =>
+      listLayouts(bundled, community, {
+        entries: custom.entries,
+        layouts: customLayouts,
+        unreadable: customUnreadable,
+        compiled: customCompiled,
+        uncompiled: customUncompiled,
+      }),
     [
       bundled,
       community,
@@ -765,6 +643,27 @@ export function LibraryView() {
       customUncompiled,
     ],
   );
+  // Each once, whatever variants it has: one of them ranked is shown in its layout's place.
+  const listed = useMemo(
+    () =>
+      withVariants(layoutsListed, {
+        of: variantsOf,
+        ranked: rankedVariants,
+        layouts: variantLayouts,
+        unreadable: variantUnreadable,
+        compiled: variantCompiled,
+        uncompiled: variantUncompiled,
+      }),
+    [
+      layoutsListed,
+      variantsOf,
+      rankedVariants,
+      variantLayouts,
+      variantUnreadable,
+      variantCompiled,
+      variantUncompiled,
+    ],
+  );
 
   // Bundled, custom and community layouts can each be left out of the list, and then they count on
   // no board either.
@@ -772,91 +671,40 @@ export function LibraryView() {
   const hideCustom = useSession((s) => s.hideCustom);
   const hideCommunity = useSession((s) => s.hideCommunity);
   const pool = useMemo(
-    () =>
-      listed.filter(
-        (item) =>
-          !(hideBundled && isBundled(item)) &&
-          !(hideCustom && item.custom) &&
-          !(hideCommunity && item.community),
-      ),
+    () => poolOf(listed, { bundled: hideBundled, custom: hideCustom, community: hideCommunity }),
     [listed, hideBundled, hideCustom, hideCommunity],
   );
 
   // Keep the full board list selectable even when the chosen sources have no matching layouts.
   const hiddenBoards = useSession((s) => s.hiddenBoards);
-  const boards: BoardChoice[] = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const item of pool) counts.set(item.board, (counts.get(item.board) ?? 0) + 1);
-    return [...GEOMETRY_PRESET_IDS, CUSTOM_BOARD].map((id) => ({
-      id,
-      label: boardLabel(id),
-      count: counts.get(id) ?? 0,
-    }));
-  }, [pool]);
+  const boards = useMemo(() => boardChoices(pool), [pool]);
   // The categories, each with how many layouts it has, the same way.
   const hiddenCategories = useSession((s) => s.hiddenCategories);
-  const categories: CategoryChoice[] = useMemo(
-    () =>
-      LAYOUT_CATEGORIES.map((id) => ({
-        id,
-        count: pool.filter((item) => item.category === id).length,
-      })),
-    [pool],
-  );
-  const categoryShown = useCallback(
-    (item: Listed) => item.category === undefined || !hiddenCategories.includes(item.category),
-    [hiddenCategories],
-  );
+  const categories = useMemo(() => categoryChoices(pool), [pool]);
   // The languages, each with how many layouts declare it; a layout for two counts in both.
   const hiddenLanguages = useSession((s) => s.hiddenLanguages);
-  const languages: LanguageChoice[] = useMemo(
-    () =>
-      LANGUAGE_TAGS.map((tag) => ({
-        tag,
-        count: pool.filter((item) => item.languages?.includes(tag)).length,
-      })),
-    [pool],
-  );
-  const noLanguage = LANGUAGE_TAGS.every((tag) => hiddenLanguages.includes(tag));
-  // With no language ticked nothing is listed, not even a layout for a language without a box.
-  const languageShown = useCallback(
-    (item: Listed) =>
-      !noLanguage &&
-      (item.languages === undefined ||
-        item.languages.some((tag) => !hiddenLanguages.includes(tag))),
-    [hiddenLanguages, noLanguage],
-  );
+  const languages = useMemo(() => languageChoices(pool), [pool]);
+  const noLanguage = noLanguageTicked(hiddenLanguages);
+  const name = useLibraryName((s) => s.name);
   const shownListed = useMemo(
     () =>
-      pool.filter(
-        (item) => !hiddenBoards.includes(item.board) && categoryShown(item) && languageShown(item),
-      ),
-    [pool, hiddenBoards, categoryShown, languageShown],
+      shownOf(pool, {
+        boards: hiddenBoards,
+        categories: hiddenCategories,
+        languages: hiddenLanguages,
+        name,
+      }),
+    [pool, hiddenBoards, hiddenCategories, hiddenLanguages, name],
   );
   /** Why fewer layouts are listed than there are, for the line under the sort. */
-  const leftOut = [
-    hideBundled && listed.some(isBundled) ? 'without the bundled ones' : '',
-    hideCustom && listed.some((item) => item.custom) ? 'without the custom ones' : '',
-    hideCommunity && listed.some((item) => item.community) ? 'without the community ones' : '',
-    pool.some((item) => !categoryShown(item)) ? 'in the categories chosen' : '',
-    pool.some((item) => !languageShown(item)) ? 'in the languages chosen' : '',
-    pool.some((item) => hiddenBoards.includes(item.board)) ? 'on the boards chosen' : '',
-  ].filter(Boolean);
-  const shownKeys = useMemo(() => new Set(shownListed.map((item) => item.key)), [shownListed]);
-
-  const summaryEntries: SummaryEntry[] = useMemo(
-    () =>
-      [
-        ...bundled.map(({ id, layout }) => ({ key: `b:${id}`, layout })),
-        ...community.map(({ id, layout }) => ({ key: `m:${id}`, layout })),
-        // One that will not compile is still sent, so it fails and shows as unscored.
-        ...custom.entries.map((e) => ({
-          key: `c:${e.id}`,
-          layout: customLayouts.get(e.id) ?? null,
-        })),
-      ].filter((entry) => shownKeys.has(entry.key)),
-    [bundled, community, custom.entries, customLayouts, shownKeys],
+  const leftOut = leftOutOf(
+    listed,
+    pool,
+    { bundled: hideBundled, custom: hideCustom, community: hideCommunity },
+    { boards: hiddenBoards, categories: hiddenCategories, languages: hiddenLanguages, name },
   );
+
+  const summaryEntries = useMemo(() => summaryEntriesOf(shownListed), [shownListed]);
   // The last ranking on the same settings is what the list opens with.
   const rankingContext = rankingKey(ranking);
   // Nothing is scored until the rule set is read, and a rule set that will not open scores nothing.
@@ -883,29 +731,15 @@ export function LibraryView() {
     [settings.settings, settings.linked.rules],
   );
 
-  // A layout that cannot type letters the corpus's language needs skips them, and says so on its card;
-  // it is not held back for it, the list being in the order of the sort alone. A layout is held to
-  // the languages it says it is for as well, but only flagged for those: one for Spanish without an
-  // ñ is not what it claims, yet on this text it skipped nothing for it.
-  const lacking = useMemo(() => {
-    const out = new Map<string, Lacking>();
-    const fromText = new Set(languagesToJudge(corpusLanguage));
-    const check = (key: string, compiled: CompiledLayout) => {
-      for (const tag of languagesToJudge(corpusLanguage, compiled.layout.languages)) {
-        const coverage = layoutLanguageCoverage(compiled, tag);
-        if (coverage && !languageCovered(coverage)) {
-          out.set(key, {
-            language: coverage.name,
-            letters: coverage.missingRequired,
-            fromText: fromText.has(tag),
-          });
-          return;
-        }
-      }
-    };
-    for (const [key, compiled] of ranked) check(key, compiled);
-    return out;
-  }, [corpusLanguage, ranked]);
+  // What each layout cannot write of the text's language, or of one it says it is for.
+  const typable = useMemo(
+    () => new Map([...ranked].map(([key, compiled]) => [key, producibleSymbols(compiled)])),
+    [ranked],
+  );
+  const lacking = useMemo(
+    () => lackingOf(ranked, typable, corpusLanguage, (key) => summaries.get(key)?.missing ?? []),
+    [corpusLanguage, ranked, typable, summaries],
+  );
   // Every layout failing at once means the corpus or rule set is at fault, not the layouts.
   const unscored =
     summaries.size > 0 && [...summaries.values()].every((s) => s.effort === null && s.sfb === null);
@@ -969,7 +803,7 @@ export function LibraryView() {
           );
         }
         track('operation_failed', { operation: 'save', category: 'other' });
-        toast.error(`Save failed: ${e instanceof Error ? e.message : String(e)}`);
+        toast.error(`Save failed: ${messageOf(e)}`);
         return null;
       }
     },
@@ -1029,6 +863,7 @@ export function LibraryView() {
   // the deploy that follows the merge: until then the copy stays, and is told as merged.
   const landing = useSettleProposals(storage, useSettled(), () => {
     custom.refresh();
+    variants.refresh();
     proposals.refresh();
   });
 
@@ -1078,20 +913,52 @@ export function LibraryView() {
           : { kind: 'failed', error: 'the layout could not be read' },
     });
 
+  /**
+   * Delete a custom layout, and its variants with it: the layout first, so none goes without it, and
+   * then those that are of it still. They are read when it is asked for, as this page may have listed
+   * them before another tab renamed it, and nothing is deleted while they are not known to be all, or
+   * while one was saved, in another browser say, since this page listed it.
+   */
   const remove = useCallback(
-    async (id: string, name: string) => {
-      if (!window.confirm(`Delete ${name}?`)) return;
+    async ({ id, name }: Listed) => {
+      const ref = customRef(id);
       try {
+        const its = await listVariantsOf(storage, ref);
+        if (!its.whole) {
+          toast.error(
+            `${name} was not deleted: your GitHub account did not say which variants it has. Try again.`,
+          );
+          return;
+        }
+        if (savedSince(variants.entries, its.variants)) {
+          variants.refresh();
+          toast.error(
+            `${name} was not deleted: a variant of it was saved since this page listed them. Look at them and try again.`,
+          );
+          return;
+        }
+        const n = its.variants.length;
+        const what = n === 0 ? name : `${name} and its ${variantCount(n)}`;
+        if (!window.confirm(`Delete ${what}?`)) return;
         await storage.delete('layouts', id);
-        toast.info(`Deleted ${name}`);
+        const left = await deleteVariants(storage, its.variants, ref);
+        if (left.length === 0) toast.info(`Deleted ${what}`);
+        else {
+          const names = left.map((v) => v.name);
+          const [noun, are] = left.length === 1 ? ['variant', 'is'] : ['variants', 'are'];
+          toast.error(
+            `Deleted ${name}, but not its ${noun} ${names.join(', ')}, which ${are} still in the layout lists`,
+          );
+        }
         custom.refresh();
+        variants.refresh();
         // A change proposed from it goes with it: no layout saved there later inherits it.
         if (await forgetProposal(storage, id).catch(() => false)) proposals.refresh();
       } catch (e) {
-        toast.error(`Delete failed: ${e instanceof Error ? e.message : String(e)}`);
+        toast.error(`Delete failed: ${messageOf(e)}`);
       }
     },
-    [storage, custom, proposals],
+    [storage, custom, variants, proposals],
   );
 
   return (
@@ -1236,59 +1103,70 @@ export function LibraryView() {
           </p>
         )}
         <div className="-mx-2 sm:mx-0 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {sorted.map((item) => (
-            <LayoutCard
-              key={item.key}
-              item={item}
-              typed={ranked.get(item.key)}
-              summary={summaries.get(item.key)}
-              bands={bands}
-              lacking={lacking.get(item.key)}
-              // A rule set that will not open scores nothing, and so has no heat to wait for.
-              heat={settings.status === 'failed' ? null : heats.get(item.key)}
-              heatMode={heatOn ? heatMode : null}
-              proposal={item.custom ? proposalUrls.get(item.id) : undefined}
-              merged={item.custom && landing.has(item.id)}
-              text={params}
-              onText={rankOn}
-              hold={hold}
-              actions={
-                <>
-                  {maintainer && (item.custom || item.community) && (
-                    <button
-                      type="button"
-                      aria-label={`Bundle ${item.name}`}
-                      className="btn btn-xs"
-                      onClick={() => bundle(item)}
-                    >
-                      Bundle
-                    </button>
-                  )}
-                  {maintainer && !item.custom && (
-                    <button
-                      type="button"
-                      aria-label={`Delete ${item.name} from the Library`}
-                      className="btn btn-xs"
-                      onClick={() => deleteFromLibrary(item)}
-                    >
-                      Delete
-                    </button>
-                  )}
-                  {item.custom && (
-                    <button
-                      type="button"
-                      aria-label={`Delete ${item.name}`}
-                      className="btn btn-xs"
-                      onClick={() => remove(item.id, item.name)}
-                    >
-                      Delete
-                    </button>
-                  )}
-                  {analyzeCard(item.ref, item.name)}
-                </>
-              }
-            />
-          ))}
+          {sorted.map((item) => {
+            // What the card's actions but Analyze act on, whichever of its variants is ranked.
+            const own = item.base ?? item;
+            return (
+              <LayoutCard
+                // The card stays the layout's own whichever of its variants is ranked in its place.
+                key={own.key}
+                item={item}
+                onRank={(variant) =>
+                  rankVariant(
+                    (item.variants ?? []).map((v) => v.id),
+                    variant,
+                  )
+                }
+                typed={ranked.get(item.key)}
+                summary={summaries.get(item.key)}
+                bands={bands}
+                lacking={lacking.get(item.key)}
+                // A rule set that will not open scores nothing, and so has no heat to wait for.
+                heat={settings.status === 'failed' ? null : heats.get(item.key)}
+                heatMode={heatOn ? heatMode : null}
+                proposal={item.custom ? proposalUrls.get(item.id) : undefined}
+                merged={item.custom && landing.has(item.id)}
+                text={params}
+                onText={rankOn}
+                hold={hold}
+                actions={
+                  <>
+                    {maintainer && (item.custom || item.community) && (
+                      <button
+                        type="button"
+                        aria-label={`Bundle ${own.name}`}
+                        className="btn btn-xs"
+                        onClick={() => bundle(own)}
+                      >
+                        Bundle
+                      </button>
+                    )}
+                    {maintainer && !item.custom && (
+                      <button
+                        type="button"
+                        aria-label={`Delete ${own.name} from the Library`}
+                        className="btn btn-xs"
+                        onClick={() => deleteFromLibrary(own)}
+                      >
+                        Delete
+                      </button>
+                    )}
+                    {item.custom && (
+                      <button
+                        type="button"
+                        aria-label={`Delete ${own.name}`}
+                        className="btn btn-xs"
+                        onClick={() => remove(own)}
+                      >
+                        Delete
+                      </button>
+                    )}
+                    {analyzeCard(item.ref, item.name)}
+                  </>
+                }
+              />
+            );
+          })}
         </div>
       </section>
       {change && (

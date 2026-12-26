@@ -1,8 +1,8 @@
 import type { Collection } from '@layerbench/core';
 import { create } from 'zustand';
 import { track } from '../analytics/client.js';
-import type { SessionAnswer } from '../server/github-auth.js';
-import type { SubmitAnswer } from '../server/submit.js';
+import { base64url } from '../contract/base64url.js';
+import type { SessionAnswer, SubmitAnswer } from '../contract/sign-in.js';
 import { toast } from '../state/toasts.js';
 import type { GistIds } from '../storage/gist.js';
 import { type GitHubAccess, timeoutSignal } from '../storage/github-api.js';
@@ -415,12 +415,6 @@ export interface SignInReturn {
 
 /** What GitHub adds to the address on the way back, whether signing in worked or not. */
 const FROM_GITHUB = ['code', 'state', 'error', 'error_description', 'error_uri'];
-
-function base64url(bytes: Uint8Array): string {
-  let binary = '';
-  for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
 
 function randomToken(): string {
   return base64url(crypto.getRandomValues(new Uint8Array(32)));

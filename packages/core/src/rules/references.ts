@@ -13,6 +13,7 @@
  * preset adopts it. How LayerBench uses each source is in the glossary's "Implementation and
  * attribution".
  */
+import { hasFingerWork } from './finger-work.js';
 import { getPreset, PRESET_IDS, type PresetId } from './presets.js';
 import { DEFAULT_GLOBALS, type Globals, type Rule, type RuleSet } from './types.js';
 
@@ -67,6 +68,20 @@ const THRESHOLDS = kld('§13.4 Stats thresholds — bands');
 const SCISSOR_PRIORITY = kld('§6.5 Adjacent vs non adjacent scissors — adjacent fingers first');
 const LSB_DEFINITION = kld('§7.2 Lateral stretch bigrams (LSBs) — definition');
 const FSB_DEFINITION = kld('§6.2 Full scissors bigrams (FSBs) — definition');
+const HSB_DEFINITION = kld('§6.7 Half scissors bigrams (HSBs) — definition');
+const REST = kld('§1.2 The home row — where each finger rests');
+const DISTANCE = kld('§4.2 Calculating the distance between two keys');
+const FROM_LAST_KEY = kld(
+  '§4.6 Distance on a layout — from the finger’s last key, not the home row; weights 1, 0.5, 0.25, 0.125',
+);
+const FINGER_SPEEDS: RuleReference = {
+  title: 'Genkey source, semilin/genkey',
+  url: 'https://github.com/semilin/genkey/blob/main/config.toml',
+  locator: 'Weights.Fspeed.KPS — how fast each finger is, no thumb',
+};
+const STRONG_THUMB = kld(
+  '§12.3 Which should be the thumb letter? — a strong finger, with no figure',
+);
 const LSB_STAGGER = kld('§7.4 Row stagger vs matrix LSBs');
 const WEAK_REDIRECTS = kld('§8.9 “Weak” redirects');
 const TRIGRAMS = kld('§8.1 Alts, rolls, 3rolls & redir — definition');
@@ -91,6 +106,9 @@ const FINGER_KEYS = glossary(
   'Thumbs — read on the finger keys’ presses, no thumb or space, a LayerBench departure',
 );
 
+const HARD_WORDS = glossary('effort', 'Hard words — each word’s Effort, typed from rest');
+const CYANOPHAGE_GRID = cyanophage('Effort — per-key grid and its scale of 577');
+
 /** The catalog definitions. */
 export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>> = {
   sfb: [kld('§4.1 Same finger bigrams (SFBs) — definition'), THRESHOLDS],
@@ -103,7 +121,7 @@ export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>>
   lsb: [LSB_DEFINITION, LSB_STAGGER],
   fsb: [FSB_DEFINITION, SCISSOR_PRIORITY, SCISSOR_WEIGHTS, FSB_RULER],
   hsb: [
-    kld('§6.7 Half scissors bigrams (HSBs) — definition'),
+    HSB_DEFINITION,
     SCISSOR_WEIGHTS,
     glossary(
       'bands',
@@ -210,14 +228,29 @@ export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>>
   finger_travel: [kld('§4.6 Distance on a layout')],
 
   effort: [
-    cyanophage('Effort — per-key grid and its scale of 577'),
-    glossary('effort', 'Effort — a thumb press costs 1, a LayerBench departure'),
+    REST,
+    DISTANCE,
+    kld(
+      '§4.5 Same finger Skipgrams (SFSs) — with more keys between, a finger is nearer home again',
+    ),
+    FROM_LAST_KEY,
+    kld('§4.1 Same finger bigrams (SFBs) — index and middle fingers preferred, with no figure'),
+    FINGER_SPEEDS,
+    STRONG_THUMB,
+    FSB_DEFINITION,
+    HSB_DEFINITION,
+    SCISSOR_WEIGHTS,
+    LSB_DEFINITION,
+    glossary(
+      'effort',
+      `Effort — the parts put together, a key’s depth, the thumb’s speed and the ruler: ${ADDITION}`,
+    ),
   ],
   hard_words: [
     cyanophage(
       '"Hard Words" — the name only: the playground ranks words by pairwise costs (bigram_effort.json) LayerBench does not have',
     ),
-    glossary('effort', 'Hard words — per-key effort plus the extra presses a word needs'),
+    HARD_WORDS,
   ],
 
   layer_taps_per_100: [
@@ -365,6 +398,9 @@ export const PRESET_REFERENCES: Readonly<Record<string, PresetReferences>> = {
       lss: [KEYSTROKES],
       fss: [KEYSTROKES],
       hss: [KEYSTROKES],
+      hard_words: [
+        glossary('effort', 'Hard words — per-key effort plus the extra presses a word needs'),
+      ],
       redirect: [
         cyanophage(
           '"redirect" and "weak redirect" trigram categories — the cyanophage-like definition: three different fingers',
@@ -379,6 +415,8 @@ export const PRESET_REFERENCES: Readonly<Record<string, PresetReferences>> = {
         shared('§8.9 “Weak” redirects'),
       ],
       effort: [
+        CYANOPHAGE_GRID,
+        glossary('effort', 'Effort — a thumb press costs 1, a LayerBench departure'),
         playground(
           'cyanophage-like divisor: the characters the layout cannot type count among the keystrokes, as in the playground’s input length',
         ),
@@ -394,6 +432,9 @@ export const PRESET_REFERENCES: Readonly<Record<string, PresetReferences>> = {
       fsb: [FSB_DEFINITION, SCISSOR_PRIORITY, SCISSOR_WEIGHTS, FSB_RULER],
       redirect: [TRIGRAMS, ROLLS_AND_REDIRECTS],
       weak_redirect: [WEAK_REDIRECTS],
+      // His key costs, not the finger work the Doc's distances make.
+      effort: [...RULE_REFERENCES.effort],
+      hard_words: [HARD_WORDS],
     },
   },
 };
@@ -422,6 +463,10 @@ export type CountingGlobal = Exclude<keyof Globals, 'universe' | 'top_items'>;
 const names = (rule: Rule, name: string): boolean =>
   JSON.stringify(rule).includes(`"$global.${name}"`);
 
+/** Whether a rule reads how far fingers move: the Layouts Doc set's Effort and Hard words. */
+const readsFingerWork = (r: Rule): boolean =>
+  r.travel_mode === 'returning' || hasFingerWork(r.params);
+
 /**
  * The rules each global changes the count of. A ratio counts what the rules it divides count, and
  * is followed through them (`citeRule`). A test flips each global on each preset and runs the
@@ -431,16 +476,19 @@ export const GLOBAL_READS: Readonly<Record<CountingGlobal, (rule: Rule) => boole
   // Pairs, skipgrams, trigrams and runs restart at a word's end, or carry on over it.
   cross_word: (r) =>
     r.source === 'run' || ((r.source ?? 'ngram') === 'ngram' && (r.ngram?.n ?? 2) >= 2),
-  skip_weights: (r) => Array.isArray(r.ngram?.skip),
+  skip_weights: (r) => Array.isArray(r.ngram?.skip) || readsFingerWork(r),
   distance_model: (r) =>
     r.aggregate === 'sum_distance' ||
     r.aggregate === 'mean_distance' ||
+    readsFingerWork(r) ||
     /"distance":/.test(JSON.stringify([r.where ?? null, r.aggregate_opts?.of ?? null])),
   lsb_adjacent_u: (r) => names(r, 'lsb_adjacent_u'),
   lsb_semi_adjacent_u: (r) => names(r, 'lsb_semi_adjacent_u'),
   space_per_word_in_keystrokes: (r) => r.aggregate === 'percent_of_keystrokes',
   untyped_in_keystrokes: (r) =>
-    r.aggregate === 'percent_of_keystrokes' || r.aggregate === 'weighted_sum',
+    r.aggregate === 'percent_of_keystrokes' ||
+    r.aggregate === 'weighted_sum' ||
+    r.travel_mode === 'returning',
 };
 
 const COUNTING_GLOBALS = Object.keys(GLOBAL_READS) as CountingGlobal[];
@@ -516,17 +564,48 @@ function ratioPart(set: RuleSet, id: string | undefined): Rule | undefined {
 /**
  * Whether a rule of a set counts what a preset's rule of that id counts: the same definition,
  * under the same values of the globals it reads, and, for a ratio, rules it divides that count
- * as the preset's do.
+ * as the preset's do. `globals` are the ones that have to agree, where it reads them.
  */
-function countsAs(rule: Rule, set: RuleSet, preset: PresetRules): boolean {
+function countsAs(
+  rule: Rule,
+  set: RuleSet,
+  preset: PresetRules,
+  globals: readonly CountingGlobal[] = COUNTING_GLOBALS,
+): boolean {
   if (preset.rules.get(rule.id)?.counts !== counting(rule)) return false;
-  const reads = COUNTING_GLOBALS.filter((name) => GLOBAL_READS[name](rule));
+  const reads = globals.filter((name) => GLOBAL_READS[name](rule));
   if (!reads.every((name) => sameGlobal(set.globals, preset.globals, name))) return false;
   if (rule.aggregate !== 'ratio') return true;
   return [rule.aggregate_opts?.numerator, rule.aggregate_opts?.denominator].every((id) => {
     const part = ratioPart(set, id);
-    return part !== undefined && countsAs(part, set, preset);
+    return part !== undefined && countsAs(part, set, preset, globals);
   });
+}
+
+/** The globals whose values the words on a preset's rule quote: the others leave them true. */
+const QUOTED_GLOBALS: readonly CountingGlobal[] = [
+  'skip_weights',
+  'distance_model',
+  'lsb_adjacent_u',
+  'lsb_semi_adjacent_u',
+];
+
+/**
+ * The preset's rule whose words are true of a set's rule: one of its definition, under the same
+ * values of what those words quote. None for a rule changed into no preset's, or composed.
+ */
+export function wordedAs(rule: Rule, set: RuleSet): Rule | undefined {
+  for (const preset of presetsByRule().values()) {
+    if (countsAs(rule, set, preset, QUOTED_GLOBALS)) return preset.rules.get(rule.id)?.rule;
+  }
+  return undefined;
+}
+
+/** Whether a rule's description is one a preset gives a rule of its id, which a change leaves in it. */
+export function hasPresetDescription(rule: Rule): boolean {
+  return [...presetsByRule().values()].some(
+    (preset) => preset.rules.get(rule.id)?.rule.description === rule.description,
+  );
 }
 
 /** The sources of a rule as a rule set has it. */
@@ -539,7 +618,7 @@ export interface RuleCitation {
   follows?: PresetId;
   /**
    * Changed in the set from the rule whose sources these are: from the preset's in its bands, or,
-   * when it counts as no preset's, from the catalog's.
+   * when it counts as no preset's, from the one whose sources it shows.
    */
   edited: boolean;
 }
@@ -550,7 +629,8 @@ export interface RuleCitation {
  * cyanophage-like set shows its sources, and a rule of a preset edited into another preset's shows
  * the other's. Where both presets count a rule alike, the one whose counting globals the set
  * shares most is named. A built-in rule that counts as no preset's, by its definition or by a global it
- * reads, shows the catalog's, marked as edited; a rule composed in the Rules view has none.
+ * reads, shows the catalog's, marked as edited, or a preset's where only that preset measures the
+ * same thing; a rule composed in the Rules view has none.
  */
 export function citeRule(rule: Rule, ruleSet: RuleSet): RuleCitation {
   if (!RULE_REFERENCES[rule.id]) return { refs: [], edited: false };
@@ -567,6 +647,16 @@ export function citeRule(rule: Rule, ruleSet: RuleSet): RuleCitation {
       follows: id,
       edited: canonical(rule.bands ?? null) !== canonical(own?.bands ?? null),
     };
+  }
+  // The catalog's sources are of what it measures, the work of the fingers for an Effort: one still a
+  // cost for each key, whatever the costs, has those of the preset that measures it so.
+  const catalog = presetsByRule().get('layouts_doc')?.rules.get(rule.id)?.rule;
+  if (catalog && readsFingerWork(catalog) && !readsFingerWork(rule)) {
+    const keyCosts = presets.find(([, { rules }]) => {
+      const own = rules.get(rule.id)?.rule;
+      return own !== undefined && !readsFingerWork(own) && own.source === rule.source;
+    });
+    return { refs: ruleReferences(rule.id, keyCosts?.[0]), edited: true };
   }
   return { refs: ruleReferences(rule.id), edited: true };
 }

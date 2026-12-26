@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { PRIVACY_URL } from '../contract/deployment.js';
 import {
   analyticsConfigured,
   analyticsPreference,
@@ -54,7 +55,7 @@ export function AnalyticsConsentBar() {
           Optional analytics help us see how features are used. They’re off unless you allow them.
           Basic usage and page-view counts run separately. No layouts, corpora, rules or GitHub
           account data are included in analytics.{' '}
-          <a className="underline" href="https://rafaelromao.github.io/layerbench/#privacy">
+          <a className="underline" href={PRIVACY_URL}>
             Privacy details
           </a>
         </p>

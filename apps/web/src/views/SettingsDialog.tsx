@@ -29,9 +29,9 @@ export function settingsSummary(
 }
 
 /** The gear a settings button shows in place of its words. */
-function Gear({ className = '' }: { className?: string }) {
+function Gear() {
   return (
-    <span className={`text-xl leading-none ${className}`} aria-hidden="true">
+    <span className="text-xl leading-none" aria-hidden="true">
       {/* Text presentation, so no phone draws it as a coloured emoji. */}
       {'\u2699\uFE0E'}
     </span>
@@ -40,16 +40,16 @@ function Gear({ className = '' }: { className?: string }) {
 
 /**
  * The choices behind a view's numbers, in a dialog of their own so the bar keeps to the layouts:
- * a button, and beside it a line that says what is chosen, so nothing is hidden by being tucked
- * away. Analyze and Compare call it Settings, a gear on a phone; the Library, which filters with it
- * too, Rank and filter, shows it as a gear at every width, and says what is left out on a line of
- * its own.
+ * a button, and a line that says what is chosen, so nothing is hidden by being tucked away: beside
+ * the button, given as `summary`, or in another row of the bar, as in Analyze. Analyze and Compare
+ * call it Settings, a gear on a phone; the Library, which filters with it too, Rank and filter,
+ * shows it as a gear at every width, and says what is left out on a line of its own.
  */
 export function SettingsDialog({
   title = 'Settings',
   buttonLabel = title,
   summary,
-  compact = false,
+  bar,
   icon = false,
   children,
 }: {
@@ -58,38 +58,35 @@ export function SettingsDialog({
   /** What the button that opens it says; the title when absent. */
   buttonLabel?: string;
   summary?: string;
-  /** On a phone, a gear and no summary, for a bar that must keep to one line there. */
-  compact?: boolean;
+  /**
+   * How the button looks in the bar over a view, as the others there do, with no summary on a phone,
+   * where the bar must keep to one line. Given by the views that have a bar (`BAR_SETTINGS`), so the
+   * Library, which loads as the app opens, does not load what draws it.
+   */
+  bar?: { className: string; face: ReactNode };
   /** A gear at every width, its words left to its name and tooltip. */
   icon?: boolean;
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useId();
-  const square = icon ? 'btn-square' : compact ? 'max-sm:btn-square' : '';
+  const square = icon ? 'btn-square' : '';
   return (
     <div className="flex min-w-0 items-center gap-2">
       <button
         type="button"
         aria-label={buttonLabel}
         title={buttonLabel}
-        className={`btn btn-sm shrink-0 ${square}`}
+        className={bar?.className ?? `btn btn-sm shrink-0 ${square}`}
         onClick={() => dialog.current?.showModal()}
       >
-        {icon ? (
-          <Gear />
-        ) : compact ? (
-          <>
-            <Gear className="sm:hidden" />
-            <span className="max-sm:hidden">{buttonLabel}</span>
-          </>
-        ) : (
-          buttonLabel
-        )}
+        {bar?.face ?? (icon ? <Gear /> : buttonLabel)}
       </button>
       {summary !== undefined && (
+        // A text's name is the user's own, and may be one long word: it breaks rather than take the
+        // room of what is beside it.
         <span
-          className={`text-xs opacity-70 min-w-0 line-clamp-2 ${compact ? 'max-sm:hidden' : ''}`}
+          className={`text-xs opacity-70 min-w-16 wrap-anywhere line-clamp-2 ${bar ? 'max-sm:hidden' : ''}`}
         >
           {summary}
         </span>

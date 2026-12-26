@@ -1,6 +1,7 @@
 import {
   bundledLayout,
   type Layout,
+  type StorageAdapter,
   StorageConflictError,
   toCanonicalJson,
 } from '@layerbench/core';
@@ -9,84 +10,28 @@ import * as analytics from '../analytics/client.js';
 import { setCommunitySource } from '../community/community.js';
 import { proposalOf, recordProposal } from '../proposals/proposals.js';
 import { CompositeStorage } from '../storage/composite.js';
+import type { Syncing } from '../storage/syncing.js';
 import { branchWith, communityDoc } from '../test/community.js';
+import { fakeSync, syncingStorage } from '../test/fake-sync.js';
+import {
+  carried,
+  mapStore,
+  opened,
+  seed,
+  session,
+  settled,
+  withCedilla,
+} from '../test/layout-session.js';
 import { MemoryLink } from '../test/memory-link.js';
 import { memoryMarks } from '../test/memory-marks.js';
 import { MemoryStorage } from '../test/memory-storage.js';
-import { decodeInline, encodeInline } from '../url/inline.js';
+import { encodeInline } from '../url/inline.js';
 import { inlineRef } from '../url/params.js';
 import { type Drafts, webDrafts } from './drafts.js';
 import { keepLocalDraft } from './local-draft.js';
 import { openLayout } from './open.js';
 import { RouterLink } from './router-link.js';
-import { createLayoutSession, type LayoutSession, type SessionState } from './session.js';
-
-function mapStore() {
-  const items = new Map<string, string>();
-  return {
-    getItem: (key: string) => items.get(key) ?? null,
-    setItem: (key: string, value: string) => void items.set(key, value),
-  };
-}
-
-/** A custom copy of a bundled layout, under its own id and name. */
-async function seed(storage: MemoryStorage, from: string, id: string, extra: Partial<Layout> = {}) {
-  const layout = bundledLayout(from) as Layout;
-  await storage.put('layouts', id, toCanonicalJson({ ...layout, id, ...extra }));
-}
-
-/** A session on the link `ref`, in a tab with `drafts`, on `storage`. */
-function session(
-  ref: string,
-  {
-    storage = new MemoryStorage(),
-    drafts = webDrafts(mapStore()),
-  }: {
-    storage?: MemoryStorage;
-    drafts?: Drafts;
-  } = {},
-) {
-  const link = new MemoryLink(ref);
-  const s = createLayoutSession({ storage: () => storage, drafts, link }, { linkDelayMs: 5 });
-  return { s, link, storage, drafts };
-}
-
-/** The state once the layout asked for has opened, or failed to. */
-function settled(s: LayoutSession): Promise<SessionState> {
-  return new Promise((resolve) => {
-    const check = () => {
-      const state = s.getState();
-      if (state.status === 'opening') return;
-      unsubscribe();
-      resolve(state);
-    };
-    const unsubscribe = s.subscribe(check);
-    check();
-  });
-}
-
-async function opened(s: LayoutSession) {
-  const state = await settled(s);
-  if (state.status !== 'open') throw new Error(state.status === 'failed' ? state.error : 'opening');
-  return state;
-}
-
-/** The layout a link carries whole, read back. */
-async function carried(ref: string): Promise<Layout | null> {
-  if (!ref.startsWith('inline:')) return null;
-  const decoded = await decodeInline(ref.slice('inline:'.length));
-  return decoded.ok ? decoded.layout : null;
-}
-
-/** The layout with `ç` on its left home-row middle finger. */
-function withCedilla(layout: Layout): Layout {
-  return {
-    ...layout,
-    layers: layout.layers.map((l, i) =>
-      i === 0 ? { ...l, bindings: { ...l.bindings, LHM: { kind: 'kp', symbol: 'ç' } } } : l,
-    ),
-  };
-}
+import { createLayoutSession } from './session.js';
 
 const ids = async (storage: MemoryStorage) =>
   (await storage.list('layouts')).map((e) => e.id).sort();
@@ -381,6 +326,101 @@ describe('Drafts', () => {
     expect(await other.s.save(elsewhere.layout)).toMatchObject({ ok: true, id: 'qwerty-copy' });
     expect(await ids(storage)).toEqual(['qwerty-copy']);
     expect(JSON.stringify((await storage.get('layouts', 'qwerty-copy'))?.doc)).toContain('ç');
+  });
+});
+
+describe('What a draft opened again is an edit of', () => {
+  /** An edit of the layout `ref` opens, opened again from its link in the same tab. */
+  async function reopened(ref: string, storage: StorageAdapter = new MemoryStorage()) {
+    const drafts = webDrafts(mapStore());
+    const first = session(ref, { storage, drafts });
+    const state = await opened(first.s);
+    first.s.edited(withCedilla(state.layout), true);
+    const draft = (await first.s.link())!;
+    first.s.dispose();
+    const again = session(draft, { storage, drafts });
+    const now = await opened(again.s);
+    again.s.edited(now.layout, true);
+    return { ...again, draft, before: state.layout, now };
+  }
+
+  it('is given back as it is stored, whose link the address then has', async () => {
+    const storage = new MemoryStorage();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    const { s, link, draft, before, now } = await reopened('custom:mine', storage);
+    expect(now).toMatchObject({ startsUnsaved: true, editsOf: 'custom:mine' });
+
+    const original = (await s.original())!;
+    expect(original.layout).toEqual(before);
+    // Only read: the draft is still what is open.
+    expect(link.current()).toBe(draft);
+    expect(s.restoreClean(original.layout, 0, original)).toBe(true);
+    s.edited(original.layout, false);
+    expect(await carried(link.current())).toEqual(before);
+    expect(s.getState()).toMatchObject({ storedId: 'mine', startsUnsaved: false });
+    // The draft brought back by Undo is an edit again, with a link of its own.
+    s.edited(now.layout, true);
+    expect(JSON.stringify(await carried((await s.link())!))).toContain('ç');
+  });
+
+  it('is the bundled layout, or the one a link brought', async () => {
+    const bundled = await reopened('qwerty');
+    expect(bundled.now.editsOf).toBe('qwerty');
+    expect((await bundled.s.original())?.layout).toEqual(bundled.before);
+
+    const theirs = `inline:${await encodeInline({ ...(bundledLayout('qwerty') as Layout), id: 'theirs', name: 'Theirs' })}`;
+    const sent = await reopened(theirs);
+    expect(sent.now).toMatchObject({ storedId: null, source: null, editsOf: theirs });
+    expect((await sent.s.original())?.layout).toEqual(sent.before);
+  });
+
+  it('is nothing once it is stored no more, and the draft stays', async () => {
+    const storage = new MemoryStorage();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    const { s, link, draft } = await reopened('custom:mine', storage);
+    await storage.delete('layouts', 'mine');
+    expect(await s.original()).toBeNull();
+    expect(link.current()).toBe(draft);
+  });
+
+  it('saves over a version stored since only what is an edit of it', async () => {
+    const storage = new MemoryStorage();
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    const { s, now } = await reopened('custom:mine', storage);
+    // Saved from another tab meanwhile.
+    await seed(storage, 'colemak', 'mine', { name: 'Mine' });
+    const original = (await s.original())!;
+    const newer = original.sha;
+    expect(newer).not.toBe(now.version);
+    expect(original.layout).not.toEqual(now.layout);
+    s.restoreClean(original.layout, 0, original);
+    s.edited(original.layout, false);
+    expect(s.getState()).toMatchObject({ version: newer });
+    // Undo brings back edits of the version before, which are weighed against that one.
+    s.edited(now.layout, true);
+    expect(s.getState()).toMatchObject({ version: now.version });
+    // Redo gives the newer back, and another edit of it is one of the newer.
+    s.edited(original.layout, false);
+    s.edited(withCedilla(original.layout), true);
+    expect(s.getState()).toMatchObject({ version: newer });
+  });
+
+  it('notices a version stored since when saving an edit made on what Undo brought back', async () => {
+    // Both kept in this browser: the version read is what a save over another's is refused by.
+    const storage = new CompositeStorage(new MemoryStorage(), null);
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    const { s, now } = await reopened('custom:mine', storage);
+    await seed(storage, 'colemak', 'mine', { name: 'Mine' });
+    const theirs = JSON.stringify((await storage.get('layouts', 'mine'))?.doc);
+    const original = (await s.original())!;
+    s.restoreClean(original.layout, 0, original);
+    s.edited(original.layout, false);
+    s.edited(now.layout, true);
+    const more = { ...now.layout, description: 'One more edit' };
+    s.edited(more, true);
+    expect(s.getState()).toMatchObject({ version: now.version });
+    expect(await s.save(more)).toMatchObject({ ok: false });
+    expect(JSON.stringify((await storage.get('layouts', 'mine'))?.doc)).toBe(theirs);
   });
 });
 
@@ -1664,6 +1704,47 @@ describe('Renaming a saved layout, signed in', () => {
       leftBehind: false,
     });
     expect(await local.get('layouts', 'mine')).toBeNull();
+  });
+});
+
+describe("Renaming a saved layout, as the storage's sync says", () => {
+  /**
+   * A layout saved in a store that works, whose sync says the renamed copy is not in the account
+   * yet (`unsent`) or that it is: its answer about the new id alone decides what happens to the old
+   * copy.
+   */
+  async function renaming(unsent: boolean) {
+    const unsentToAccount = vi.fn<Syncing['unsentToAccount']>(
+      (collection, id) => unsent && collection === 'layouts' && id === 'mine-renamed',
+    );
+    const storage = syncingStorage(fakeSync({ unsentToAccount }));
+    await seed(storage, 'qwerty', 'mine', { name: 'Mine' });
+    const deleted = vi.spyOn(storage, 'delete');
+    const { s } = session('custom:mine', { storage });
+    return { s, storage, unsentToAccount, deleted, state: await opened(s) };
+  }
+
+  it('keeps the old copy while the sync says the new one is not in the account', async () => {
+    const { s, state, storage, unsentToAccount, deleted } = await renaming(true);
+    expect(await s.save({ ...state.layout, name: 'Mine renamed' })).toMatchObject({
+      ok: true,
+      id: 'mine-renamed',
+      leftBehind: true,
+    });
+    expect(unsentToAccount).toHaveBeenCalledWith('layouts', 'mine-renamed');
+    expect(deleted).not.toHaveBeenCalled();
+    expect(await storage.get('layouts', 'mine')).not.toBeNull();
+  });
+
+  it('deletes the old copy once the sync says the new one is in the account', async () => {
+    const { s, state, storage, unsentToAccount } = await renaming(false);
+    expect(await s.save({ ...state.layout, name: 'Mine renamed' })).toMatchObject({
+      ok: true,
+      id: 'mine-renamed',
+      leftBehind: false,
+    });
+    expect(unsentToAccount).toHaveBeenCalledWith('layouts', 'mine-renamed');
+    expect(await storage.get('layouts', 'mine')).toBeNull();
   });
 });
 
