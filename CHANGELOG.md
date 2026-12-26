@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.6.0 (2026-12-26)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### Features
+* feat(layouts): support the Sofle 4x6+5 format by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/383
+### Bug Fixes
+* fix(web): show all board presets in Library filters by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/344
+* fix(web): recover layouts from legacy share addresses by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/381
+* fix(web): defer keymap import and check the production bundle in CI by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/384
+* fix(web): keep the light theme white in a browser that darkens sites by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/455
+* fix(analysis): leave a layer a toggle left on for a character it hides by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/462
+* fix(analysis): let no key that is held down stand in for a one-shot tap by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/465
+* fix(analysis): press a key only within reach of the layer keys held by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/469
+
+
+**Full Changelog**: https://github.com/rafaelromao/layerbench/compare/v0.5.0...v0.6.0
+
 ## 0.5.0 (2026-12-20)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
