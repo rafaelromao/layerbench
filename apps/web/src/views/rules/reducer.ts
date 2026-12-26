@@ -114,8 +114,8 @@ export function rulesReducer(state: RulesState, action: RulesAction): RulesState
     }
 
     case 'restoreRule': {
-      const rule = state.removed.get(action.id) ?? catalogRule(action.id);
-      if (!rule || state.ruleSet.rules.some((r) => r.id === action.id)) return state;
+      const rule = removedBuiltIns(state).find((r) => r.id === action.id);
+      if (!rule) return state;
       const removed = new Map(state.removed);
       removed.delete(action.id);
       return {
@@ -253,8 +253,10 @@ export function rulesReducer(state: RulesState, action: RulesAction): RulesState
   }
 }
 
-/** Built-in rules the current set no longer contains, so they can be put back. */
-export function removedBuiltIns(ruleSet: RuleSet): Rule[] {
+/** Offer a rule as it was removed. A set opened without it can still add the catalog version. */
+export function removedBuiltIns({ ruleSet, removed }: RulesState): Rule[] {
   const present = new Set(ruleSet.rules.map((r) => r.id));
-  return catalogRules().filter((r) => !present.has(r.id));
+  return catalogRules()
+    .filter((r) => !present.has(r.id))
+    .map((r) => removed.get(r.id) ?? r);
 }

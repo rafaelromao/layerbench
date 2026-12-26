@@ -160,11 +160,11 @@ describe('rule set editing', () => {
   it('removes a rule and offers it back', () => {
     const state = rulesReducer(start(), { type: 'removeRule', index: at('sfb') });
     expect(state.ruleSet.rules.some((r) => r.id === 'sfb')).toBe(false);
-    expect(removedBuiltIns(state.ruleSet).map((r) => r.id)).toEqual(['sfb']);
+    expect(removedBuiltIns(state).map((r) => r.id)).toEqual(['sfb']);
 
     const restored = rulesReducer(state, { type: 'restoreRule', id: 'sfb' });
     expect(restored.ruleSet.rules.some((r) => r.id === 'sfb')).toBe(true);
-    expect(removedBuiltIns(restored.ruleSet)).toEqual([]);
+    expect(removedBuiltIns(restored)).toEqual([]);
   });
 
   describe.each(['cyanophage', 'layouts_doc'])('restoring a rule from %s', (ref) => {
@@ -190,6 +190,24 @@ describe('rule set editing', () => {
       expect(original).toBeGreaterThan(0);
       expect(score(saved.ruleSet)).toBe(original);
     });
+  });
+
+  it('puts edited built-ins back independently and only once', () => {
+    const preset = getPreset('cyanophage');
+    let state = initialRulesState({ ...preset, id: 'mine' }, 'custom:mine');
+    const index = (id: string) => state.ruleSet.rules.findIndex((r) => r.id === id);
+    state = rulesReducer(state, { type: 'setBounds', index: index('effort'), value: '300, 500' });
+    state = rulesReducer(state, { type: 'toggleRule', index: index('sfb') });
+    const edited = state.ruleSet.rules;
+    for (const id of ['effort', 'sfb']) {
+      state = rulesReducer(state, { type: 'removeRule', index: index(id) });
+    }
+    for (const id of ['effort', 'sfb', 'effort']) {
+      state = rulesReducer(state, { type: 'restoreRule', id });
+      expect(state.ruleSet.rules.filter((r) => r.id === id)).toEqual([
+        edited.find((r) => r.id === id),
+      ]);
+    }
   });
 
   it('edits bands, and an empty list drops them entirely', () => {

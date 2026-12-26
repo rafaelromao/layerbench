@@ -255,7 +255,7 @@ export function RulesView() {
   }, [state.jsonText]);
 
   const setComposer = (patch: Partial<ComposerState>) => send({ type: 'composerChange', patch });
-  const removed = removedBuiltIns(ruleSet);
+  const removed = removedBuiltIns(state);
 
   const picker = (
     <div className="lb-wide flex items-end gap-2">
