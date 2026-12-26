@@ -1,6 +1,6 @@
 {
   "name": "@layerbench/corpora",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Builds the shipped corpus samples and manifests served by the web app",
   "license": "MIT",
   "type": "module",
