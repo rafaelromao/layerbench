@@ -268,6 +268,8 @@ export class Simulator {
   private reachOnly = false;
   /** Whether the way being tried pressed a key out of reach of a layer key held (`inReach`). */
   private reachedTooFar = false;
+  /** Whether the way tried last let go of a layer key that was held, for a key out of its reach. */
+  private gaveWay = false;
   /** How many routes to a layer that try passes over, those before it having failed. */
   private routesToSkip = 0;
   private readonly repeatPolicy: 'repeat_key' | 'tap_twice';
@@ -1028,6 +1030,7 @@ export class Simulator {
    */
   private inReach(way: () => KeyEvent[] | null): KeyEvent[] | null {
     this.reachedTooFar = false;
+    this.gaveWay = false;
     const events = way();
     if (events || !this.reachedTooFar) return events;
     const start = this.machine.state.snapshot();
@@ -1043,8 +1046,10 @@ export class Simulator {
         };
       this.putBack(start, holds);
     }
-    if (best) this.putBack(best.state, best.holds);
-    return best?.events ?? null;
+    if (!best) return null;
+    this.putBack(best.state, best.holds);
+    this.gaveWay = best.events.some((e) => e.kind === 'hold_release' && holds.includes(e.pos));
+    return best.events;
   }
 
   /**
@@ -1741,8 +1746,8 @@ export class Simulator {
    * the default effort grid, not the rule set's — so what is typed never depends on the rules it
    * is scored by. A way that asks for Shift, where more than one key gives it, is a way for each of
    * them, in `holdMod`'s order: Shift is part of the word, held or one-shot. Of two ways of as many
-   * presses, one that lets go of the layer keys first, a key of its own being out of their reach,
-   * comes after one that need not (`inReach`).
+   * presses, one that lets go of a layer key, a key of its own being out of its reach, comes after
+   * one that need not (`inReach`).
    *
    * Where a chord is among the ways, each key of it is a press, so a key of its own beats a combo
    * that is redundant. Such a way takes the place of what a chord would have typed only if it leaves
@@ -1786,7 +1791,7 @@ export class Simulator {
       chord: boolean;
       /** A typing combo types it whole: the way it came first before the keys counted. */
       viaCombo: boolean;
-      /** Whether it lets go of the layer keys first, one of its keys being out of their reach. */
+      /** Whether it lets go of a layer key that was held, one of its own being out of its reach. */
       far: boolean;
       /** The layer keys it leaves held. */
       held: number;
@@ -1828,7 +1833,7 @@ export class Simulator {
             eventPresses,
             chord: events.some((e) => e.kind === 'chord'),
             viaCombo: pressesCombo(p),
-            far: holds.length > 0 && events[0]?.kind === 'hold_release',
+            far: this.gaveWay,
             held: this.plannerHolds.size,
             cost: null,
             state: m.state.snapshot(),

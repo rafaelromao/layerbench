@@ -137,6 +137,25 @@ describe('a key held for a layer', () => {
     expect(press(layout, '1e1')).toEqual(typed('1e1', 'R1↓ LHM LBP LHM R1↑'));
   });
 
+  describe('stays held over a way that lets go of it on the way', () => {
+    // RHI on `nav`, which LHI holds, taps `sym`, and `(` is on LHI there.
+    const layers = (sym: Record<string, Binding>) => ({
+      nav: { RHM: kp('1'), RHI: sl('sym') },
+      sym: { LHI: kp('('), ...sym },
+    });
+
+    it('for a key within reach', () => {
+      const layout = board({ LHI: mo('nav') }, layers({ LBM: kp('(') }));
+      expect(press(layout, '1(1')).toEqual(typed('1(1', 'LHI↓ RHM RHI LBM RHM LHI↑'));
+    });
+
+    it('for a combo of as many keys', () => {
+      const layout = board({ LHI: mo('nav') }, layers({}));
+      layout.combos = [{ id: 'c', keys: ['LBM', 'LBR'], binding: kp('(') }];
+      expect(press(layout, '1(1')).toEqual(typed('1(1', 'LHI↓ RHM combo:c RHM LHI↑'));
+    });
+  });
+
   it('stays held where another key makes the tap it would make', () => {
     const nav = { RHM: kp('1'), LHI: sl('sym'), RHI: sl('sym') };
     const layout = board({ LHI: mo('nav') }, { nav, sym: { RTI: kp('(') } });
