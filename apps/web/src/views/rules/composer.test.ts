@@ -1,13 +1,20 @@
 import {
+  analysisRun,
+  analyze,
   bundledLayout,
   catalogRules,
   compileLayout,
+  customCorpus,
+  DEFAULT_SETTINGS,
   evaluate,
   getPreset,
   normalizeText,
+  type RuleSet,
+  readSavedRuleSet,
   simulate,
 } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
+import { qwertyAsWritten } from '../../test/qwerty.js';
 import {
   buildRule,
   COMPOSER_AGGREGATES,
@@ -158,6 +165,31 @@ describe('rule set editing', () => {
     const restored = rulesReducer(state, { type: 'restoreRule', id: 'sfb' });
     expect(restored.ruleSet.rules.some((r) => r.id === 'sfb')).toBe(true);
     expect(removedBuiltIns(restored.ruleSet)).toEqual([]);
+  });
+
+  describe.each(['cyanophage', 'layouts_doc'])('restoring a rule from %s', (ref) => {
+    it.each(['effort', 'hard_words'])('keeps the definition and result of %s', (id) => {
+      const preset = getPreset(ref);
+      const index = preset.rules.findIndex((rule) => rule.id === id);
+      const state = initialRulesState(preset, ref);
+      const removed = rulesReducer(state, { type: 'removeRule', index });
+      const restored = rulesReducer(removed, { type: 'restoreRule', id });
+      expect(restored.ruleSet.rules.find((rule) => rule.id === id)).toEqual(preset.rules[index]);
+
+      const text = customCorpus('quick brown fingers type words '.repeat(4));
+      function score(rules: RuleSet) {
+        const { stream, options } = analysisRun(
+          { ...DEFAULT_SETTINGS, corpus: text.id, rules },
+          text,
+        );
+        return analyze(qwertyAsWritten(), stream, options).results.find((r) => r.id === id)?.value;
+      }
+      const saved = readSavedRuleSet({ ...restored.ruleSet, id: 'mine', name: 'Mine' });
+      if (!saved.ok) throw new Error(saved.error);
+      const original = score(preset);
+      expect(original).toBeGreaterThan(0);
+      expect(score(saved.ruleSet)).toBe(original);
+    });
   });
 
   it('edits bands, and an empty list drops them entirely', () => {
