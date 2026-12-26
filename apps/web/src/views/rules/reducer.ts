@@ -237,7 +237,14 @@ export function rulesReducer(state: RulesState, action: RulesAction): RulesState
       return { ...state, jsonText: action.text };
 
     case 'importJson':
-      return { ...state, dirty: true, ruleSet: action.ruleSet, renumbered: [], jsonError: null };
+      return {
+        ...state,
+        dirty: true,
+        ruleSet: action.ruleSet,
+        removed: new Map(),
+        renumbered: [],
+        jsonError: null,
+      };
 
     case 'jsonError':
       return { ...state, jsonError: action.error };

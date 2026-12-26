@@ -210,6 +210,22 @@ describe('rule set editing', () => {
     }
   });
 
+  it.each(['load', 'importJson'] as const)(
+    'offers the catalog when a different set lacks a rule (%s)',
+    (type) => {
+      const preset = getPreset('cyanophage');
+      const index = preset.rules.findIndex((r) => r.id === 'effort');
+      const removed = rulesReducer(initialRulesState(preset, 'cyanophage'), {
+        type: 'removeRule',
+        index,
+      });
+      const ruleSet = { ...getPreset('layouts_doc'), id: 'other', rules: [] };
+      const other = rulesReducer(removed, { type, ruleSet, ref: 'custom:other' });
+      const restored = rulesReducer(other, { type: 'restoreRule', id: 'effort' });
+      expect(restored.ruleSet.rules).toEqual([catalogRules().find((r) => r.id === 'effort')]);
+    },
+  );
+
   it('edits bands, and an empty list drops them entirely', () => {
     let state = rulesReducer(start(), { type: 'setBounds', index: at('sfb'), value: '1, 2, 3' });
     expect(state.ruleSet.rules.find((r) => r.id === 'sfb')?.bands?.bounds).toEqual([1, 2, 3]);
