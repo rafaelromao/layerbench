@@ -247,11 +247,21 @@ describe('Rules', () => {
     expect(await screen.findByText('Scissors (adjacent columns, 2 rows)')).toBeInTheDocument();
   });
 
-  it('saves the set and offers it in the picker', async () => {
+  it('saves the set with the custom name and edits of a restored built-in', async () => {
     const user = userEvent.setup();
     const storage = freshStorage();
-    renderRoute('/rules', { storage });
-    await screen.findByText('Same finger bigrams');
+    const preset = getPreset('cyanophage');
+    await storage.put('rulesets', 'strict', {
+      ...preset,
+      id: 'strict',
+      name: 'Strict',
+      rules: preset.rules.map((r) => (r.id === 'effort' ? { ...r, label: 'Key costs' } : r)),
+    });
+    renderRoute('/rules?rules=custom:strict', { storage });
+    await user.click(await screen.findByLabelText('Enable Key costs'));
+    await user.click(screen.getByLabelText('Remove Key costs'));
+    await user.click(screen.getByRole('button', { name: '+ Key costs' }));
+    expect(screen.getByLabelText('Enable Key costs')).not.toBeChecked();
 
     const name = screen.getByLabelText('Rule set name');
     await user.clear(name);
@@ -259,9 +269,12 @@ describe('Rules', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
 
     await toastShown(/^Saved rule set mine$/);
+    await waitFor(() => expect(screen.getByLabelText('Rule set')).toHaveValue('custom:mine'));
     const stored = await storage.get('rulesets', 'mine');
     expect(stored?.doc.name).toBe('Mine');
-    expect(Array.isArray(stored?.doc.rules)).toBe(true);
+    expect(stored?.doc.rules).toContainEqual(
+      expect.objectContaining({ id: 'effort', label: 'Key costs', enabled: false, scale: 577 }),
+    );
   });
 
   it('reports a rule set that cannot be read', async () => {

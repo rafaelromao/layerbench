@@ -16,6 +16,8 @@ import {
 
 export interface RulesState {
   ruleSet: RuleSet;
+  /** The definitions removed from this set, including any edits and preset-specific scoring. */
+  removed: ReadonlyMap<string, Rule>;
   /** Where the current set came from: a preset id, or `custom:<id>`; null until one is loaded. */
   sourceRef: string | null;
   dirty: boolean;
@@ -63,6 +65,7 @@ export function initialRulesState(
 ): RulesState {
   return {
     ruleSet,
+    removed: new Map(),
     sourceRef: ref,
     dirty: false,
     renumbered,
@@ -94,11 +97,15 @@ export function rulesReducer(state: RulesState, action: RulesAction): RulesState
       return mapRule(state, action.index, (r) => ({ ...r, enabled: r.enabled === false }));
 
     case 'removeRule': {
-      const id = state.ruleSet.rules[action.index]?.id;
+      const rule = state.ruleSet.rules[action.index];
+      if (!rule) return state;
+      const removed = new Map(state.removed);
+      if (catalogRule(rule.id)) removed.set(rule.id, rule);
       return {
         ...state,
+        removed,
         dirty: true,
-        renumbered: state.renumbered.filter((r) => r.to !== id),
+        renumbered: state.renumbered.filter((r) => r.to !== rule.id),
         ruleSet: {
           ...state.ruleSet,
           rules: state.ruleSet.rules.filter((_, i) => i !== action.index),
@@ -107,10 +114,13 @@ export function rulesReducer(state: RulesState, action: RulesAction): RulesState
     }
 
     case 'restoreRule': {
-      const rule = catalogRule(action.id);
-      if (!rule || state.ruleSet.rules.some((r) => r.id === action.id)) return state;
+      const rule = removedBuiltIns(state).find((r) => r.id === action.id);
+      if (!rule) return state;
+      const removed = new Map(state.removed);
+      removed.delete(action.id);
       return {
         ...state,
+        removed,
         dirty: true,
         ruleSet: { ...state.ruleSet, rules: [...state.ruleSet.rules, rule] },
       };
@@ -227,7 +237,14 @@ export function rulesReducer(state: RulesState, action: RulesAction): RulesState
       return { ...state, jsonText: action.text };
 
     case 'importJson':
-      return { ...state, dirty: true, ruleSet: action.ruleSet, renumbered: [], jsonError: null };
+      return {
+        ...state,
+        dirty: true,
+        ruleSet: action.ruleSet,
+        removed: new Map(),
+        renumbered: [],
+        jsonError: null,
+      };
 
     case 'jsonError':
       return { ...state, jsonError: action.error };
@@ -243,8 +260,10 @@ export function rulesReducer(state: RulesState, action: RulesAction): RulesState
   }
 }
 
-/** Built-in rules the current set no longer contains, so they can be put back. */
-export function removedBuiltIns(ruleSet: RuleSet): Rule[] {
+/** Offer a rule as it was removed. A set opened without it can still add the catalog version. */
+export function removedBuiltIns({ ruleSet, removed }: RulesState): Rule[] {
   const present = new Set(ruleSet.rules.map((r) => r.id));
-  return catalogRules().filter((r) => !present.has(r.id));
+  return catalogRules()
+    .filter((r) => !present.has(r.id))
+    .map((r) => removed.get(r.id) ?? r);
 }

@@ -1,13 +1,20 @@
 import {
+  analysisRun,
+  analyze,
   bundledLayout,
   catalogRules,
   compileLayout,
+  customCorpus,
+  DEFAULT_SETTINGS,
   evaluate,
   getPreset,
   normalizeText,
+  type RuleSet,
+  readSavedRuleSet,
   simulate,
 } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
+import { qwertyAsWritten } from '../../test/qwerty.js';
 import {
   buildRule,
   COMPOSER_AGGREGATES,
@@ -153,12 +160,71 @@ describe('rule set editing', () => {
   it('removes a rule and offers it back', () => {
     const state = rulesReducer(start(), { type: 'removeRule', index: at('sfb') });
     expect(state.ruleSet.rules.some((r) => r.id === 'sfb')).toBe(false);
-    expect(removedBuiltIns(state.ruleSet).map((r) => r.id)).toEqual(['sfb']);
+    expect(removedBuiltIns(state).map((r) => r.id)).toEqual(['sfb']);
 
     const restored = rulesReducer(state, { type: 'restoreRule', id: 'sfb' });
     expect(restored.ruleSet.rules.some((r) => r.id === 'sfb')).toBe(true);
-    expect(removedBuiltIns(restored.ruleSet)).toEqual([]);
+    expect(removedBuiltIns(restored)).toEqual([]);
   });
+
+  describe.each(['cyanophage', 'layouts_doc'])('restoring a rule from %s', (ref) => {
+    it.each(['effort', 'hard_words'])('keeps the definition and result of %s', (id) => {
+      const preset = getPreset(ref);
+      const index = preset.rules.findIndex((rule) => rule.id === id);
+      const state = initialRulesState(preset, ref);
+      const removed = rulesReducer(state, { type: 'removeRule', index });
+      const restored = rulesReducer(removed, { type: 'restoreRule', id });
+      expect(restored.ruleSet.rules.find((rule) => rule.id === id)).toEqual(preset.rules[index]);
+
+      const text = customCorpus('quick brown fingers type words '.repeat(4));
+      function score(rules: RuleSet) {
+        const { stream, options } = analysisRun(
+          { ...DEFAULT_SETTINGS, corpus: text.id, rules },
+          text,
+        );
+        return analyze(qwertyAsWritten(), stream, options).results.find((r) => r.id === id)?.value;
+      }
+      const saved = readSavedRuleSet({ ...restored.ruleSet, id: 'mine', name: 'Mine' });
+      if (!saved.ok) throw new Error(saved.error);
+      const original = score(preset);
+      expect(original).toBeGreaterThan(0);
+      expect(score(saved.ruleSet)).toBe(original);
+    });
+  });
+
+  it('puts edited built-ins back independently and only once', () => {
+    const preset = getPreset('cyanophage');
+    let state = initialRulesState({ ...preset, id: 'mine' }, 'custom:mine');
+    const index = (id: string) => state.ruleSet.rules.findIndex((r) => r.id === id);
+    state = rulesReducer(state, { type: 'setBounds', index: index('effort'), value: '300, 500' });
+    state = rulesReducer(state, { type: 'toggleRule', index: index('sfb') });
+    const edited = state.ruleSet.rules;
+    for (const id of ['effort', 'sfb']) {
+      state = rulesReducer(state, { type: 'removeRule', index: index(id) });
+    }
+    for (const id of ['effort', 'sfb', 'effort']) {
+      state = rulesReducer(state, { type: 'restoreRule', id });
+      expect(state.ruleSet.rules.filter((r) => r.id === id)).toEqual([
+        edited.find((r) => r.id === id),
+      ]);
+    }
+  });
+
+  it.each(['load', 'importJson'] as const)(
+    'offers the catalog when a different set lacks a rule (%s)',
+    (type) => {
+      const preset = getPreset('cyanophage');
+      const index = preset.rules.findIndex((r) => r.id === 'effort');
+      const removed = rulesReducer(initialRulesState(preset, 'cyanophage'), {
+        type: 'removeRule',
+        index,
+      });
+      const ruleSet = { ...getPreset('layouts_doc'), id: 'other', rules: [] };
+      const other = rulesReducer(removed, { type, ruleSet, ref: 'custom:other' });
+      const restored = rulesReducer(other, { type: 'restoreRule', id: 'effort' });
+      expect(restored.ruleSet.rules).toEqual([catalogRules().find((r) => r.id === 'effort')]);
+    },
+  );
 
   it('edits bands, and an empty list drops them entirely', () => {
     let state = rulesReducer(start(), { type: 'setBounds', index: at('sfb'), value: '1, 2, 3' });
