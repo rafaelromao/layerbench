@@ -129,7 +129,7 @@ interface Leaving {
   events: KeyEvent[];
   /** Physical keys pressed, each key of a chord counted. */
   presses: number;
-  /** Whether a press of it could not be made as it came (`inReach`). */
+  /** Whether a press of it could not be made as it came (`withinReach`). */
   rerouted: boolean;
   cost: PressCost;
   state: Snapshot;
@@ -266,7 +266,7 @@ export class Simulator {
    * comes up as soon as it is in the way of the next press.
    */
   private reachOnly = false;
-  /** The key the way being tried pressed out of reach of a layer key held, if any (`inReach`). */
+  /** The key the way being tried pressed out of reach of a layer key held, if any (`withinReach`). */
   private tooFar: number | null = null;
   /** Whether the way taken last could not be pressed as it came, and was found another route. */
   private rerouted = false;
@@ -765,7 +765,11 @@ export class Simulator {
    */
   private tapWithinReach(tapped: KeyEvent, events: KeyEvent[]): void {
     const [other, ...rest] = this.standIns.get(tapped) ?? [];
-    if (!other || !this.outOfReach(tapped.pos, this.plannerHolds)) return;
+    if (!other) return;
+    // One held for a modifier is chosen anew instead (`modAvoid`).
+    const { held } = this.machine.state;
+    const forLayers = [...this.plannerHolds].filter((key) => !held.get(key)?.mod);
+    if (!this.outOfReach(tapped.pos, new Set(forLayers))) return;
     events[events.lastIndexOf(tapped)] = other;
     this.standIns.delete(tapped);
     if (rest.length > 0) this.standIns.set(other, rest);
@@ -1036,44 +1040,90 @@ export class Simulator {
    * is reached directly (`directOnly`); a Repeat behind a third layer is no way to type.
    */
   private tryProducer(p: Producer, token: string): KeyEvent[] | null {
-    const wasDirect = this.directOnly;
-    this.directOnly = this.repeatSet.has(p);
-    try {
-      return this.inReach(() => this.withMods(() => this.tryProducerOnce(p, token)));
-    } finally {
-      this.directOnly = wasDirect;
-    }
+    return this.inReach(this.wayOf(p, token));
+  }
+
+  /** How a producer types the token from where the board is. */
+  private wayOf(p: Producer, token: string): () => KeyEvent[] | null {
+    return () => {
+      const wasDirect = this.directOnly;
+      this.directOnly = this.repeatSet.has(p);
+      try {
+        return this.withMods(() => this.tryProducerOnce(p, token));
+      } finally {
+        this.directOnly = wasDirect;
+      }
+    };
   }
 
   /**
-   * Try a way as it comes, and where it presses a key out of reach of a layer key that is held, by
-   * the keys within reach: a thumb that holds a layer presses nothing else. It is tried with what is
-   * held left down, and with what is in that key's way let go first, which is no press, and the fewer
-   * presses win. Null when neither types it: it counts as one nobody can press.
+   * Try a way from where the board is with each key that may give a Shift it asks for, where `shifts`
+   * says that is a choice, handing `found` each that works while the board is as it leaves it. The
+   * ways are pressed as they come; only where none works so, and one pressed a key out of reach of a
+   * layer key held, by the keys within reach (`withinReach`).
    */
+  private eachWay(
+    way: () => KeyEvent[] | null,
+    shifts: boolean,
+    found: (events: KeyEvent[]) => void,
+  ): void {
+    const start = this.machine.state.snapshot();
+    const holds = [...this.plannerHolds];
+    const each = (press: () => KeyEvent[] | null): boolean => {
+      let any = false;
+      this.shiftPicks.length = 0;
+      this.shiftsFound.length = 0;
+      for (let tries = 1; ; tries++) {
+        const events = press();
+        if (events) {
+          any = true;
+          found(events);
+        }
+        this.putBack(start, holds);
+        if (!shifts || tries === SHIFT_TRIES || !this.nextShiftPicks()) break;
+      }
+      this.shiftPicks.length = 0;
+      return any;
+    };
+    this.tooFar = null;
+    this.rerouted = false;
+    if (!each(way) && this.tooFar !== null) each(() => this.inReach(way));
+  }
+
+  /** Try a way as it comes, and where it presses a key out of reach, by the keys within it. */
   private inReach(way: () => KeyEvent[] | null): KeyEvent[] | null {
     this.tooFar = null;
     this.rerouted = false;
     const events = way();
     if (events || this.tooFar === null) return events;
+    const other = this.withinReach(way, this.tooFar);
+    this.rerouted = other !== null;
+    return other;
+  }
+
+  /**
+   * Try a way by the keys within reach of the layer keys held, one of its own, `tooFar`, being out of
+   * it: a thumb that holds a layer presses nothing else. It is tried with what is held left down, and
+   * with what is in that key's way let go first, which is no press, and the fewer presses win. Null,
+   * with the board as it was, when neither types it: it counts as one nobody can press.
+   */
+  private withinReach(way: () => KeyEvent[] | null, tooFar: number): KeyEvent[] | null {
     const start = this.machine.state.snapshot();
     const holds = [...this.plannerHolds];
-    const inTheWay = this.inTheWayOf(this.tooFar);
+    const inTheWay = this.inTheWayOf(tooFar);
     let best: { events: KeyEvent[]; state: Snapshot; holds: number[] } | null = null;
     for (const letGo of inTheWay.length > 0 ? [[], inTheWay] : [[]]) {
-      const found = this.byRoutes(way, letGo);
-      if (found && (!best || this.keysPressed(found) < this.keysPressed(best.events)))
+      const events = this.byRoutes(way, letGo);
+      if (events && (!best || this.keysPressed(events) < this.keysPressed(best.events)))
         best = {
-          events: found,
+          events,
           state: this.machine.state.snapshot(),
           holds: [...this.plannerHolds],
         };
       this.putBack(start, holds);
     }
-    if (!best) return null;
-    this.putBack(best.state, best.holds);
-    this.rerouted = true;
-    return best.events;
+    if (best) this.putBack(best.state, best.holds);
+    return best?.events ?? null;
   }
 
   /**
@@ -1599,13 +1649,20 @@ export class Simulator {
     const seen = new Set([on]);
     let boards = [start];
     for (let left = 0; left < LEAVE_DEPTH && boards.length > 0; left++) {
-      let best: Leaving | null = null;
+      // The best that can be pressed as it comes, and the best that cannot: one weighed against the
+      // other only once each is known, as `cheapest` does.
+      let asItComes: Leaving | null = null;
+      let rerouted: Leaving | null = null;
       const next = new Map<number, Leaving>();
       for (const from of boards) {
         for (const board of this.waysOut.flatMap((key) => this.leaveBy(key, from))) {
           const typed = this.typedAfter(token, board);
+          if (typed?.rerouted) {
+            if (!rerouted || this.leavesBetter(typed, rerouted, on)) rerouted = typed;
+            continue;
+          }
           if (typed) {
-            if (!best || this.leavesBetter(typed, best, on)) best = typed;
+            if (!asItComes || this.leavesBetter(typed, asItComes, on)) asItComes = typed;
             continue;
           }
           const mask = board.state.persistentMask;
@@ -1614,7 +1671,8 @@ export class Simulator {
             next.set(mask, board);
         }
       }
-      if (best) return best;
+      if (rerouted && (!asItComes || this.leavesBetter(rerouted, asItComes, on))) return rerouted;
+      if (asItComes) return asItComes;
       for (const mask of next.keys()) seen.add(mask);
       boards = [...next.values()];
     }
@@ -1633,19 +1691,15 @@ export class Simulator {
         (this.fold && this.shiftActivation && key.viaLayer !== 0));
     const boards: Leaving[] = [];
     for (const letGo of from.holds.length > 0 ? [false, true] : [false]) {
-      this.shiftPicks.length = 0;
-      this.shiftsFound.length = 0;
-      for (let tries = 1; ; tries++) {
-        this.putBack(from.state, from.holds);
-        const before = letGo ? [...from.events, ...this.releaseHolds()] : from.events;
-        const pressed = this.inReach(() => this.withMods(() => this.turnOff(key)));
-        if (pressed)
-          boards.push(this.leavingBy([...before, ...pressed], from.rerouted || this.rerouted));
-        if (!shifts || tries === SHIFT_TRIES || !this.nextShiftPicks()) break;
-      }
+      this.putBack(from.state, from.holds);
+      const before = letGo ? [...from.events, ...this.releaseHolds()] : from.events;
+      const way = () => this.withMods(() => this.turnOff(key));
+      this.eachWay(way, shifts, (pressed) => {
+        const events = [...before, ...pressed];
+        boards.push(this.leavingBy(events, from.rerouted || this.rerouted));
+      });
       if (boards.length > 0) break;
     }
-    this.shiftPicks.length = 0;
     return boards;
   }
 
@@ -1791,8 +1845,8 @@ export class Simulator {
    * the default effort grid, not the rule set's — so what is typed never depends on the rules it
    * is scored by. A way that asks for Shift, where more than one key gives it, is a way for each of
    * them, in `holdMod`'s order: Shift is part of the word, held or one-shot. One that cannot be
-   * pressed as it comes, a key of it being out of reach (`inReach`), takes the place only of a way of
-   * single keys, and only by fewer presses.
+   * pressed as it comes, a key of it being out of reach (`withinReach`), takes the place only of a
+   * way of single keys, and only by fewer presses.
    *
    * Where a chord is among the ways, each key of it is a press, so a key of its own beats a combo
    * that is redundant. Such a way takes the place of what a chord would have typed only if it leaves
@@ -1855,40 +1909,31 @@ export class Simulator {
     };
     const ways: Way[] = [];
     for (const p of cands) {
-      const shifts = this.asksShift(p);
-      this.shiftPicks.length = 0;
-      this.shiftsFound.length = 0;
-      for (let tries = 1; ; tries++) {
-        const events = this.tryProducer(p, token);
-        if (events) {
-          let presses = 0;
-          let eventPresses = 0;
-          let before = this.wordKeys.length > 0 ? this.wordKeys[this.wordKeys.length - 1] : -1;
-          for (const e of events) {
-            if (e.kind === 'hold_release') continue;
-            const again = weigh && e.pos === before ? REPEATED_TAP_EXTRA : 0;
-            presses += this.compiled.positions[e.pos].members.length + again;
-            eventPresses += 1 + again;
-            before = e.pos;
-          }
-          ways.push({
-            events,
-            presses,
-            eventPresses,
-            chord: events.some((e) => e.kind === 'chord'),
-            viaCombo: pressesCombo(p),
-            rerouted: this.rerouted,
-            held: this.plannerHolds.size,
-            cost: null,
-            state: m.state.snapshot(),
-            holds: [...this.plannerHolds],
-          });
+      this.eachWay(this.wayOf(p, token), this.asksShift(p), (events) => {
+        let presses = 0;
+        let eventPresses = 0;
+        let before = this.wordKeys.length > 0 ? this.wordKeys[this.wordKeys.length - 1] : -1;
+        for (const e of events) {
+          if (e.kind === 'hold_release') continue;
+          const again = weigh && e.pos === before ? REPEATED_TAP_EXTRA : 0;
+          presses += this.compiled.positions[e.pos].members.length + again;
+          eventPresses += 1 + again;
+          before = e.pos;
         }
-        restore(start, holds);
-        if (!shifts || tries === SHIFT_TRIES || !this.nextShiftPicks()) break;
-      }
+        ways.push({
+          events,
+          presses,
+          eventPresses,
+          chord: events.some((e) => e.kind === 'chord'),
+          viaCombo: pressesCombo(p),
+          rerouted: this.rerouted,
+          held: this.plannerHolds.size,
+          cost: null,
+          state: m.state.snapshot(),
+          holds: [...this.plannerHolds],
+        });
+      });
     }
-    this.shiftPicks.length = 0;
     if (ways.length === 0) return null;
     const choose = (from: Way[]): Way => {
       // The way before the keys of a chord counted: a typing combo first, else the fewest presses.
