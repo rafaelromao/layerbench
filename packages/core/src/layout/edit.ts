@@ -2,14 +2,18 @@ import { enumerateProducers, type Producer } from '../sim/producers.js';
 import { ID_PATTERN, slugWords, unusedId } from '../storage/ids.js';
 import { buildGeometry, type CompiledLayout, compileLayout, messageOf } from './compile.js';
 import { keysInUse } from './geometry-edit.js';
+import { importLayers } from './import-layers.js';
 import { withDerivedKeys } from './keys.js';
 import {
   changeLayerId,
+  comboId,
   copyKey,
   duplicateLayer,
+  freeComboId,
   layerReachedFrom,
   moveLayer,
   removeLayer,
+  sameKeySet,
   sendKeyToLayer,
   setKeyBinding,
   swapKeys,
@@ -30,6 +34,8 @@ import {
   type TypingPathEntry,
 } from './types.js';
 
+export { comboId, freeComboId } from './ops.js';
+
 /**
  * One change an author makes to a layout, taken whole. Layers are named by id and keys by key id,
  * so an edit says on its own what it changes; combos by their place in the list, since a saved
@@ -42,6 +48,7 @@ export type Edit =
   | { kind: 'swap' | 'copy'; layer: string; from: string; to: string; toLayer?: string }
   /** Keys on `layer` to the same places on `toLayer`, moved or copied. */
   | { kind: 'send'; layer: string; toLayer: string; keys: string[]; mode: 'move' | 'copy' }
+  | { kind: 'importLayers'; source: Layout; layers: string[] }
   | { kind: 'addLayer'; name: string }
   | { kind: 'removeLayer' | 'duplicateLayer'; layer: string }
   | { kind: 'renameLayer'; layer: string; name: string }
@@ -117,6 +124,7 @@ export type Edit =
  * absent field means the edit is not about that, so whoever shows the layout keeps what it had.
  */
 export interface Landing {
+  imported?: { losses: string[]; unreachable: string[] };
   layer?: string;
   keys?: string[];
 }
@@ -212,9 +220,6 @@ export function freeCondition(layout: Layout): ConditionalLayerDef | null {
 
 type ComboOf = NonNullable<Layout['combos']>[number];
 
-/** The id the compiler knows a combo by: the one it has, or `combo` and its place. */
-export const comboId = (c: ComboOf, place: number) => c.id ?? `combo${place}`;
-
 /**
  * The typing paths of `after`, which is `before` with the combo at `place` changed: what its paths
  * say about the combo follows it. Producer ids are not taken apart as text, since ids may hold the
@@ -291,17 +296,6 @@ function followCombo(before: Layout, after: Layout, place: number): Layout['typi
 }
 
 /**
- * A free id for a combo on `keys`, named after them. A combo's producers are its id and its id
- * with a `#…` suffix (`#hold`, `#shifted`, …), so an id is taken when another combo has it, or has
- * it with a `#` after: that one's producer would share an id with one of this combo's.
- */
-export function freeComboId(keys: string[], others: string[]): string {
-  return unusedId(slugWords(keys.join('-')) || 'combo', {
-    has: (id) => others.some((o) => o === id || o.startsWith(`${id}#`)),
-  });
-}
-
-/**
  * The producer ids that the combo at `place` takes part in and that another producer has too: its
  * own (`combo:<id>…`) and the dead-key ones it is the accent or the letter of. A typing path naming
  * one of them would name both. None when the layout does not compile, which the edit then refuses
@@ -325,10 +319,6 @@ function sharedProducerIds(layout: Layout, place: number): string[] {
 
 /** A combo has no layer below it to show through, so Transparent is no binding for one. */
 const NOT_TRANSPARENT = 'a combo cannot be Transparent: it has no layer below it to show through';
-
-/** Whether two lists of keys name the same keys, in any order. */
-const sameKeySet = (a: string[], b: string[]) =>
-  a.length === b.length && a.every((k) => b.includes(k));
 
 /** Whether two combos can fire on the same layer; one with no layers fires on all of them. */
 const sharesLayer = (a: ComboOf, b: ComboOf) =>
@@ -396,6 +386,10 @@ const handlers: Handlers = {
     let next = layout;
     for (const key of keys) next = sendKeyToLayer(next, source, target, key, mode);
     return { layout: next, at: { layer: toLayer, keys } };
+  },
+
+  importLayers(layout, { source, layers }) {
+    return importLayers(layout, source, layers);
   },
 
   addLayer(layout, edit) {
@@ -710,7 +704,7 @@ export function applyEdit(layout: Layout, edit: Edit): EditOutcome {
   try {
     // The space and shift keys follow the keys, whatever the edit did to them. A layout whose board
     // cannot be built is refused here with the rest, as it is when it is compiled.
-    edited = withDerivedKeys(step.layout);
+    edited = edit.kind === 'importLayers' ? step.layout : withDerivedKeys(step.layout);
     compiled = compileLayout(edited);
   } catch (e) {
     const message = messageOf(e);

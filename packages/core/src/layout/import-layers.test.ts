@@ -1,0 +1,246 @@
+import { describe, expect, it } from 'vitest';
+import { bundledLayout } from '../layouts/index.js';
+import { applyEdit } from './edit.js';
+import { toCanonicalJson } from './json.js';
+import { safeParseLayout } from './schema.js';
+import type { Binding, Layout } from './types.js';
+
+const kp = (symbol: string): Binding => ({ kind: 'kp', symbol });
+const magic = bundledLayout('magic-romak') as Layout;
+const draft: Layout = {
+  format: 'layerbench/layout@1',
+  name: 'My draft',
+  author: 'Me',
+  geometry: { preset: '3x5+3' },
+  keys: { space: 'L0' },
+  layers: [
+    { id: 'base', name: 'Base', bindings: { L0: kp(' '), R0: { kind: 'mo', layer: 'sym' } } },
+    { id: 'sym', name: 'Symbols', bindings: { LHI: kp('!') } },
+  ],
+};
+
+function copy(source: Layout, layers: string[], before = draft) {
+  const out = applyEdit(before, { kind: 'importLayers', source, layers });
+  if (out.status !== 'landed') throw Error(out.status === 'refused' ? out.message : out.status);
+  return out;
+}
+
+describe('copying layers from another layout', () => {
+  it('appends a base twice with Duplicate’s empty keys, preserving both originals', () => {
+    const source: Layout = {
+      ...draft,
+      name: 'Another',
+      layers: [{ id: 'base', name: 'Base', color: 'lime', bindings: { LHM: kp('x') } }],
+    };
+    const originals = structuredClone([draft, source]);
+    const first = copy(source, ['base']);
+    const second = copy(source, ['base'], first.layout);
+    const [, , a, b] = second.layout.layers;
+    expect(a).toMatchObject({
+      name: 'Base 2',
+      color: 'lime',
+      bindings: { '*': { kind: 'none' }, LHM: kp('x') },
+    });
+    expect(b.name).toBe('Base 3');
+    expect(new Set(second.layout.layers.map((l) => l.id)).size).toBe(4);
+    expect(second.at.layer).toBe(b.id);
+    expect(second.layout).toEqual({ ...draft, layers: [...draft.layers, a, b] });
+    expect([draft, source]).toEqual(originals);
+  });
+
+  it('refuses unknown selections and dangling targets even in a combo or default, and stops at 32 layers', () => {
+    const full = {
+      ...draft,
+      layers: Array.from({ length: 30 }, (_, i) => ({ id: `a${i}`, bindings: {} })),
+    };
+    const atLimit = copy(draft, ['base', 'sym'], full).layout;
+    expect(atLimit.layers).toHaveLength(32);
+    const attempt = (source: Layout, layers = ['base'], before = draft) =>
+      applyEdit(before, { kind: 'importLayers', source, layers });
+    expect(attempt(draft, ['base'], atLimit)).toMatchObject({
+      status: 'refused',
+      message: expect.stringContaining('32'),
+    });
+    for (const layers of [[], ['base', 'absent'], ['base', 'base']])
+      expect(attempt(draft, layers).status).toBe('refused');
+    const binding: Binding = { kind: 'sl', layer: 'missing' };
+    expect(attempt({ ...draft, combos: [{ keys: ['L0', 'R0'], binding }] }).status).toBe('refused');
+    expect(attempt({ ...draft, layers: [{ id: 'base', bindings: { '*': binding } }] }).status).toBe(
+      'refused',
+    );
+  });
+
+  it('keeps Magic Romak’s cycle between the copies and the euro chord on Symbols 2', () => {
+    const { layout, at } = copy(magic, ['sym', 'num']);
+    const [, , num, sym] = layout.layers;
+    expect(layout.layers.map((l) => l.name)).toEqual(['Base', 'Symbols', 'Numbers', 'Symbols 2']);
+    expect(at.layer).toBe(num.id);
+    expect(layout.layers[0].bindings.R0).toEqual({ kind: 'mo', layer: 'sym' });
+    expect(num.bindings.R0).toMatchObject({ kind: 'lt', layer: sym.id });
+    expect(sym.bindings.L0).toMatchObject({ kind: 'lt', layer: num.id });
+    expect(
+      layout.combos?.find((c) => c.binding.kind === 'kp' && c.binding.symbol === '€'),
+    ).toMatchObject({ layers: [sym.id], timeoutMs: 30 });
+    expect(at.imported).toEqual({ losses: [], unreachable: ['Numbers', 'Symbols 2'] });
+  });
+
+  it('drops only the missing hold or macro action, even when a matching id already exists', () => {
+    const numbers = copy(magic, ['num']);
+    expect(numbers.layout.layers[2].bindings.R0).toEqual(kp(' '));
+    expect(numbers.at.imported?.losses).toEqual([
+      expect.stringMatching(/Numbers.*R0.*hold.*Symbols.*not selected/i),
+    ]);
+    const alpha = copy(magic, ['alpha2']);
+    expect(alpha.layout.layers[2].bindings.LBM).toEqual({ kind: 'macro', symbols: 'ç' });
+    expect(alpha.at.imported?.losses).toContainEqual(
+      expect.stringMatching(/Alpha 2.*LBM.*Ç extension.*not selected/i),
+    );
+  });
+
+  it('shows what remains of nested actions even when a new id matches another old id', () => {
+    const action: Binding = {
+      kind: 'macro',
+      steps: [kp('x'), { kind: 'sl', layer: 'out' }],
+      then: [{ kind: 'tog', layer: 'two' }],
+    };
+    const source: Layout = {
+      ...draft,
+      layers: [
+        {
+          id: 'one',
+          name: 'Two',
+          bindings: {
+            L0: { kind: 'layer_morph', layers: ['two', 'out'], active: action, inactive: kp('y') },
+          },
+        },
+        { id: 'two', name: 'One', bindings: {} },
+        { id: 'out', name: 'Third', bindings: {} },
+      ],
+      combos: [
+        {
+          keys: ['L0', 'R0'],
+          binding: { kind: 'hold_tap', tap: kp('m'), hold: { kind: 'mo', layer: 'one' } },
+        },
+        { keys: ['LHI', 'LHM'], binding: { kind: 'mo', layer: 'out' } },
+      ],
+    };
+    const { layout, at } = copy(source, ['one', 'two']);
+    expect(layout.layers[2].bindings.L0).toEqual({
+      kind: 'layer_morph',
+      layers: ['one'],
+      active: { kind: 'macro', steps: [kp('x')], then: [{ kind: 'tog', layer: 'one' }] },
+      inactive: kp('y'),
+    });
+    expect(layout.combos).toHaveLength(1);
+    expect(layout.combos?.[0].binding).toMatchObject({ hold: { layer: 'two' } });
+    expect(at.imported?.losses).toContainEqual(
+      expect.stringMatching(/Two L0.*Third.*now.*types x/i),
+    );
+    expect(at.imported?.losses).toContainEqual(
+      expect.stringMatching(/Combo LHI\+LHM.*Two, One.*dropped.*Third/),
+    );
+  });
+
+  it('matches keys by id, reports outer outputs including defaults, and drops an incomplete chord', () => {
+    const wide: Layout = {
+      ...draft,
+      geometry: { preset: '3x6+3' },
+      layers: [
+        draft.layers[0],
+        {
+          id: 'sym',
+          name: 'Symbols',
+          bindings: { '*': kp('@'), LTO: kp('!'), RHO: { kind: 'trans' }, RHM: kp('7') },
+        },
+      ],
+      combos: [{ keys: ['LTO', 'RHM'], binding: kp('~') }],
+    };
+    const { layout, at } = copy(wide, ['sym']);
+    expect(layout.layers[2].bindings).toEqual({ '*': kp('@'), RHM: kp('7') });
+    expect(layout.combos ?? []).toHaveLength(0);
+    const losses = at.imported?.losses;
+    expect(losses).toHaveLength(6);
+    expect(losses).toContainEqual(expect.stringMatching(/Symbols 2.*LTO.*!.*missing/i));
+    expect(losses).toContainEqual(expect.stringMatching(/Symbols 2.*LHO.*@.*missing/i));
+    expect(losses).toContainEqual(expect.stringMatching(/LTO\+RHM.*Symbols 2.*~.*missing.*LTO/i));
+    const back = copy(layout, [layout.layers[2].id], wide);
+    expect(back.layout.layers[2].bindings.LTO).toEqual({ kind: 'trans' });
+    expect(back.layout.layers[2].bindings.RHM).toEqual(kp('7'));
+    expect(back.at.imported?.losses).toEqual([]);
+  });
+
+  it('restricts shared and global combos once, retaining incumbent chords where they conflict', () => {
+    const conflict = { keys: ['LHI', 'LHM'], binding: kp('!') };
+    const shared = {
+      keys: ['RHI', 'RHM'],
+      binding: kp('€'),
+      role: 'command' as const,
+      slowRelease: true,
+      timeoutMs: 48,
+    };
+    const source = {
+      ...draft,
+      combos: [
+        { ...conflict, keys: ['LHM', 'LHI'], binding: kp('1') },
+        shared,
+        { ...shared, binding: kp('2'), layers: ['sym'] },
+        { ...conflict, keys: ['L0', 'R0'], layers: ['base', 'sym'] },
+      ],
+    };
+    const before = { ...draft, combos: [conflict, { ...shared, id: 'rhi-rhm', layers: ['sym'] }] };
+    const { layout, at } = copy(source, ['sym', 'base'], before);
+    const scope = layout.layers.slice(2).map((l) => l.id);
+    expect(layout.combos).toEqual([
+      ...before.combos,
+      expect.objectContaining({ ...shared, id: 'rhi-rhm-2', layers: scope }),
+      expect.objectContaining({ keys: ['L0', 'R0'], layers: scope }),
+    ]);
+    expect(at.imported?.losses).toEqual([
+      expect.stringMatching(/LHM\+LHI.*Base 2, Symbols 2.*already/),
+      expect.stringMatching(/RHI\+RHM.*Symbols 2.*already/),
+    ]);
+  });
+
+  it('copies a condition only with its target and every prerequisite', () => {
+    const source: Layout = {
+      ...draft,
+      layers: [
+        ...draft.layers,
+        { id: 'num', name: 'Numbers', bindings: {} },
+        { id: 'ext', name: 'Extras', bindings: {} },
+      ],
+      conditionalLayers: [{ if: ['num', 'sym'], then: 'ext' }],
+    };
+    const all = copy(source, ['num', 'sym', 'ext']);
+    const [, , sym, num, ext] = all.layout.layers;
+    expect(all.layout.conditionalLayers).toEqual([{ if: [num.id, sym.id], then: ext.id }]);
+    expect(all.at.imported?.unreachable).toEqual(['Symbols 2', 'Numbers', 'Extras']);
+    const some = copy(source, ['num', 'ext']);
+    expect(some.layout.conditionalLayers).toBeUndefined();
+    expect(some.at.imported?.losses).toEqual([
+      expect.stringMatching(/Extras.*Numbers.*Symbols.*not selected.*Symbols/),
+    ]);
+    expect(copy(source, ['num', 'sym']).at.imported?.losses).toEqual([]);
+  });
+
+  it('takes a snapshot of source keys and chords', () => {
+    const source: Layout = structuredClone({
+      ...draft,
+      combos: [{ keys: ['L0', 'R0'], binding: kp('x') }],
+    });
+    const { layout } = copy(source, ['sym']);
+    Object.assign(source.layers[1].bindings.LHI, kp('y'));
+    source.combos?.[0].keys.pop();
+    expect(layout.layers[2].bindings.LHI).toEqual(kp('!'));
+    expect(layout.combos?.[0].keys).toEqual(['L0', 'R0']);
+  });
+
+  it('can save and reopen a layer when every explicit key is missing on the new board', () => {
+    const source: Layout = {
+      ...draft,
+      geometry: { preset: '3x6+3' },
+      layers: [draft.layers[0], { id: 'sym', bindings: { LTO: kp('x') } }],
+    };
+    expect(safeParseLayout(toCanonicalJson(copy(source, ['sym']).layout)).ok).toBe(true);
+  });
+});

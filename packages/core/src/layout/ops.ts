@@ -1,6 +1,6 @@
 import { slugWords, unusedId } from '../storage/ids.js';
 import { referencedLayers } from './compile.js';
-import type { Binding, Layout } from './types.js';
+import type { Binding, ComboDef, Layout } from './types.js';
 
 /**
  * The binding a key carries on one layer *as authored*. A key with no entry of its own returns
@@ -225,35 +225,50 @@ export function removeLayer(layout: Layout, layerId: string): Layout {
   return next;
 }
 
-/** A binding with every layer it names `from` naming `to` instead, through all of its parts. */
-export function relayered(b: Binding, from: string, to: string): Binding {
-  const layer = (id: string) => (id === from ? to : id);
-  const r = (x: Binding) => relayered(x, from, to);
+/** Map all targets simultaneously. An omitted action leaves its slot empty, so later taps keep their counts. */
+export function mapLayerTargets(
+  b: Binding,
+  layer: (id: string) => string | undefined,
+): Binding | null {
+  const map = (part: Binding) => mapLayerTargets(part, layer);
+  const r = (part: Binding): Binding => map(part) ?? { kind: 'none' };
+  const steps = (list: Binding[]) => list.flatMap((part) => map(part) ?? []);
   switch (b.kind) {
     case 'mo':
     case 'sl':
     case 'tog':
     case 'to':
-    case 'auto_layer':
-      return b.layer === from ? { ...b, layer: to } : b;
-    case 'lt':
-      return { ...b, layer: layer(b.layer), tap: r(b.tap) };
+    case 'auto_layer': {
+      const target = layer(b.layer);
+      return target === undefined ? null : { ...b, layer: target };
+    }
+    case 'lt': {
+      const target = layer(b.layer);
+      return target === undefined ? map(b.tap) : { ...b, layer: target, tap: r(b.tap) };
+    }
     case 'hold_tap':
       return { ...b, tap: r(b.tap), hold: r(b.hold) };
     case 'mod_morph':
       return { ...b, default: r(b.default), morphed: r(b.morphed) };
-    case 'layer_morph':
-      return { ...b, layers: b.layers.map(layer), active: r(b.active), inactive: r(b.inactive) };
+    case 'layer_morph': {
+      const layers = b.layers.map(layer).filter((id) => id !== undefined);
+      return layers.length || !b.layers.length
+        ? { ...b, layers, active: r(b.active), inactive: r(b.inactive) }
+        : map(b.inactive);
+    }
     case 'sentence_morph':
       return { ...b, default: r(b.default), pending: r(b.pending) };
     case 'tap_dance':
       return { ...b, bindings: b.bindings.map(r) };
-    case 'macro':
+    case 'macro': {
+      const { then, ...macro } = b;
+      const after = then && steps(then);
       return {
-        ...b,
-        ...(b.steps && { steps: b.steps.map(r) }),
-        ...(b.then && { then: b.then.map(r) }),
+        ...macro,
+        ...(b.steps && { steps: steps(b.steps) }),
+        ...(after && (after.length || !then?.length) && { then: after }),
       };
+    }
     case 'adaptive':
       return {
         ...b,
@@ -272,7 +287,7 @@ export function relayered(b: Binding, from: string, to: string): Binding {
  */
 export function changeLayerId(layout: Layout, from: string, to: string): Layout {
   const layer = (id: string) => (id === from ? to : id);
-  const r = (b: Binding) => relayered(b, from, to);
+  const r = (b: Binding) => mapLayerTargets(b, layer) ?? b;
   const mapValues = <T, U>(o: Record<string, T>, f: (v: T) => U): Record<string, U> =>
     Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)]));
   const next: Layout = {
@@ -317,3 +332,21 @@ export function changeLayerId(layout: Layout, from: string, to: string): Layout 
   }
   return next;
 }
+
+/** The id the compiler knows a combo by: the one it has, or `combo` and its place. */
+export const comboId = (c: ComboDef, place: number) => c.id ?? `combo${place}`;
+
+/**
+ * A free id for a combo on `keys`, named after them. A combo's producers are its id and its id
+ * with a `#…` suffix (`#hold`, `#shifted`, …), so an id is taken when another combo has it, or has
+ * it with a `#` after: that one's producer would share an id with one of this combo's.
+ */
+export function freeComboId(keys: string[], others: string[]): string {
+  return unusedId(slugWords(keys.join('-')) || 'combo', {
+    has: (id) => others.some((o) => o === id || o.startsWith(`${id}#`)),
+  });
+}
+
+/** Whether two lists of keys name the same keys, in any order. */
+export const sameKeySet = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((k) => b.includes(k));
