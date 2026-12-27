@@ -705,7 +705,9 @@ button.lb-combo-apart:focus-visible {
  * Analyze, where the layout is edited. From 1024px it is two columns: the Board card, which holds the
  * board, the legend and the selected key's numbers, over the typed word; and the side, which holds
  * Undo and Redo with what the last edit did, the editor, its tabs over the inspector for the selected
- * key, and the summary. The numbers run under both. On a narrower screen it is one: the tabs, whose
+ * key, and the summary. With a key selected, the word sits below the editor, level with the bottom
+ * of the Board card, and the summary spans both columns. The numbers run under both. On a narrower
+ * screen it is one: the tabs, whose
  * Board tab holds how a key is picked (the Key hint) and the typed word, then the Board card, with the
  * inspector between the board and the summary. The key's numbers, and every number, are in popups
  * there (`SIDE_BY_SIDE` in `use-media-query.ts` is the same width).
@@ -769,6 +771,37 @@ button.lb-combo-apart:focus-visible {
   }
   .lb-edit-side {
     align-self: start;
+  }
+  /* Keep the panels mounted when a key is selected. The middle row absorbs any extra height on
+     the left; if the editor and word are taller, the Board card stretches to meet them. */
+  .lb-edit-grid.lb-editing {
+    grid-template-areas:
+      "board change"
+      "board editor"
+      "board word"
+      "summary summary";
+    grid-template-rows: auto 1fr auto auto;
+  }
+  .lb-editing .lb-edit-main,
+  .lb-editing .lb-edit-side {
+    display: contents;
+  }
+  .lb-editing .lb-edit-board {
+    grid-area: board;
+  }
+  .lb-editing .lb-edit-change-card {
+    grid-area: change;
+  }
+  .lb-editing .lb-edit-editor-card {
+    grid-area: editor;
+    align-self: start;
+  }
+  .lb-editing .lb-edit-word {
+    grid-area: word;
+    align-self: end;
+  }
+  .lb-editing .lb-edit-summary-card {
+    grid-area: summary;
   }
   /* Beside the board the summary's boxes are as narrow as a phone's, so more of them fit a row and
      the whole of it is in sight with the board. */

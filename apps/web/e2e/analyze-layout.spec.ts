@@ -1092,6 +1092,20 @@ test.describe('on a phone', () => {
     await expect(word.getByRole('list', { name: 'Presses' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Key', exact: true })).toBeHidden();
     expect(await word.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    await page.getByRole('button', { name: /^Key LHI:/ }).click();
+    await expect(page.getByRole('group', { name: 'Edit LHI' })).toBeVisible();
+    const board = page.getByRole('region', { name: 'Board', exact: true });
+    // Selecting a key scrolls to the inspector on phones. Compare both viewport-relative edges
+    // in a single browser evaluation so a scroll frame cannot land between the two measurements.
+    await expect(board).toBeVisible();
+    expect(
+      await word.evaluate(
+        (w, b) => w.getBoundingClientRect().bottom - b.getBoundingClientRect().top,
+        await board.elementHandle(),
+      ),
+    ).toBeLessThanOrEqual(0);
+    await expect(board.getByRole('region', { name: 'Summary' })).toBeVisible();
+    await expect(word.getByRole('textbox')).toHaveValue('ação');
     expect(await overflow(page)).toBeLessThanOrEqual(0);
   });
 
@@ -1138,6 +1152,80 @@ test.describe('on a phone', () => {
 
 test.describe('at a desk', () => {
   test.skip(({ isMobile }) => isMobile, 'desktop layout only');
+
+  test('selecting a key aligns the word with the board and gives Summary the full width', async ({
+    page,
+  }) => {
+    await openEdit(page);
+    const board = page.getByRole('region', { name: 'Board', exact: true });
+    const word = page.getByRole('region', { name: 'A word, typed', exact: true });
+    const editor = page.getByRole('region', { name: 'Editor', exact: true });
+    const summary = page.getByRole('region', { name: 'Summary', exact: true }).locator('../..');
+    const box = async (region: Locator) => {
+      const bounds = await region.boundingBox();
+      if (!bounds) throw new Error('panel is not drawn');
+      return bounds;
+    };
+    const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
+
+    for (const width of [1280, 1024]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.getByRole('button', { name: /^Key LHI:/ }).click();
+      await expect(page.getByRole('group', { name: 'Edit LHI' })).toBeVisible();
+      const [b, w, e, s] = await Promise.all([board, word, editor, summary].map(box));
+      near(w.x, e.x);
+      near(w.width, e.width);
+      expect(w.y).toBeGreaterThanOrEqual(e.y + e.height);
+      near(w.y + w.height, b.y + b.height);
+      near(s.x, b.x);
+      near(s.x + s.width, w.x + w.width);
+      expect(s.y).toBeGreaterThan(b.y + b.height);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      await page.getByRole('button', { name: 'Close the key editor' }).click();
+      const [restoredBoard, restoredWord, restoredSummary] = await Promise.all(
+        [board, word, summary].map(box),
+      );
+      near(restoredWord.x, restoredBoard.x);
+      expect(restoredWord.y).toBeGreaterThan(restoredBoard.y + restoredBoard.height);
+      near(restoredSummary.x, e.x);
+      near(restoredSummary.width, e.width);
+    }
+  });
+
+  test('the selected layout stays aligned as the typed word grows or folds away', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openEdit(page);
+    const board = page.getByRole('region', { name: 'Board', exact: true });
+    const word = page.getByRole('region', { name: 'A word, typed', exact: true });
+    const field = word.getByRole('textbox');
+    const toggle = word.getByRole('button', { name: 'A word, typed', exact: true });
+    const bottom = async (region: Locator) => {
+      const bounds = await region.boundingBox();
+      if (!bounds) throw new Error('panel is not drawn');
+      return bounds.y + bounds.height;
+    };
+    const aligned = async () => {
+      expect(Math.abs((await bottom(board)) - (await bottom(word)))).toBeLessThanOrEqual(1);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+    };
+    await page.getByRole('button', { name: /^Key LHI:/ }).click();
+    const text = 'hello world '.repeat(12).trim();
+    await field.fill(text);
+    await expect(word.getByRole('list', { name: 'Presses' })).toBeVisible();
+    await aligned();
+    await toggle.click();
+    await expect(field).toBeHidden();
+    await aligned();
+    await page.getByRole('button', { name: 'Close the key editor' }).click();
+    await expect(field).toBeHidden();
+    await toggle.click();
+    await expect(field).toHaveValue(text);
+    await page.getByRole('button', { name: /^Key LHI:/ }).click();
+    await expect(field).toHaveValue(text);
+    await aligned();
+  });
 
   test('the inspector docks beside the board', async ({ page }) => {
     await openEdit(page);
