@@ -229,11 +229,14 @@ export function removeLayer(layout: Layout, layerId: string): Layout {
 export function mapLayerTargets(
   b: Binding,
   layer: (id: string) => string | undefined,
+  keypress?: (key: Extract<Binding, { kind: 'kp' }>) => Binding,
 ): Binding | null {
-  const map = (part: Binding) => mapLayerTargets(part, layer);
+  const map = (part: Binding) => mapLayerTargets(part, layer, keypress);
   const r = (part: Binding): Binding => map(part) ?? { kind: 'none' };
   const steps = (list: Binding[]) => list.flatMap((part) => map(part) ?? []);
   switch (b.kind) {
+    case 'kp':
+      return keypress ? keypress(b) : b;
     case 'mo':
     case 'sl':
     case 'tog':

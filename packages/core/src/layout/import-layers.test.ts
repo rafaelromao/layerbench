@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bundledLayout } from '../layouts/index.js';
+import { Machine } from '../sim/machine.js';
 import { macroSteps } from '../sim/producers.js';
 import { compileLayout } from './compile.js';
 import { applyEdit } from './edit.js';
@@ -92,6 +93,122 @@ describe('copying layers from another layout', () => {
       message: expect.stringContaining('50,000'),
     });
     expect(big.layers).toHaveLength(12);
+  });
+
+  it('reserves room for the id added by Save at the exact document limit', () => {
+    const list = ['a'];
+    const source: Layout = {
+      ...draft,
+      layers: [{ id: 'base', bindings: { L0: { kind: 'caps_word', continueList: list } } }],
+    };
+    const initial = copy(source, ['base']).layout;
+    let count = 0;
+    JSON.stringify(toCanonicalJson({ ...initial, id: 'saved' }), (_, value) => {
+      if (value !== undefined) count++;
+      return value;
+    });
+    list.push(...Array(50_000 - count).fill('a'));
+    const atLimit = copy(source, ['base']).layout;
+    expect(atLimit.id).toBeUndefined();
+    expect(safeParseLayout(toCanonicalJson({ ...atLimit, id: 'saved' })).ok).toBe(true);
+    list.push('a');
+    expect(safeParseLayout(toCanonicalJson(source)).ok).toBe(true);
+    const result = applyEdit(draft, { kind: 'importLayers', source, layers: ['base'] });
+    expect(result.status === 'refused' && result.message).toContain('50,000');
+  });
+
+  it('preserves plain and shifted host keycodes on nested keys, defaults and combos after saving', () => {
+    const one: Binding = { kind: 'kp', keycode: 'N1', tag: 'num' };
+    const source: Layout = {
+      ...draft,
+      hostLocale: 'us',
+      layers: [
+        {
+          id: 'base',
+          bindings: {
+            '*': one,
+            R0: { kind: 'hold_tap', tap: one, hold: { kind: 'mod', mod: 'LCTRL' } },
+            LHI: { kind: 'mod', mod: 'LSHIFT' },
+          },
+        },
+      ],
+      combos: [{ keys: ['L0', 'R0'], binding: one }],
+    };
+    const { layout, at } = copy(source, ['base']);
+    expect(layout.hostLocale).toBeUndefined();
+    expect(at.imported?.losses).toEqual([]);
+    const saved = safeParseLayout(toCanonicalJson(layout));
+    if (!saved.ok) throw Error(saved.error);
+    for (const result of [layout, saved.layout]) {
+      const compiled = compileLayout(result);
+      const machine = new Machine(compiled);
+      machine.state.persistentMask |= 1 << 2;
+      machine.recomputeMask();
+      const tap = (id: string) =>
+        machine.perform({ type: 'tap', pos: compiled.keyIndex.get(id)! })[0].symbols;
+      const chord = () => machine.perform({ type: 'chord', combo: 0 })[0].symbols;
+      expect([tap('R0'), tap('L0'), chord()]).toEqual(['1', '1', '1']);
+      machine.perform({ type: 'hold_press', pos: compiled.keyIndex.get('LHI')! });
+      expect([tap('R0'), tap('L0'), chord()]).toEqual(['!', '!', '!']);
+      expect(result.layers[2].bindings['*']).toMatchObject({ tag: 'num' });
+    }
+  });
+
+  it('keeps AltGr outputs and ignores inactive keycodes on a symbols host', () => {
+    const source: Layout = {
+      ...draft,
+      hostLocale: 'abnt2',
+      layers: [{ id: 'base', bindings: { L0: { kind: 'kp', keycode: 'Q' } } }],
+    };
+    const { layout } = copy(source, ['base']);
+    expect(layout.layers[2].bindings.L0).toMatchObject({
+      kind: 'mod_morph',
+      mods: ['RALT'],
+      default: { ...kp('q'), shifted: 'Q' },
+      morphed: { ...kp('/'), shifted: '?' },
+    });
+    const direct: Layout = {
+      ...draft,
+      layers: [
+        { id: 'base', bindings: { L0: { kind: 'kp', keycode: 'N1', symbol: 'z', shifted: 'Z' } } },
+      ],
+    };
+    expect(copy(direct, ['base'], source).layout.layers[1].bindings.L0).toEqual({
+      ...kp('z'),
+      shifted: 'Z',
+    });
+  });
+
+  it('copies dead keys and reports untranslatable keycodes when the host changes', () => {
+    const source: Layout = {
+      ...draft,
+      hostLocale: 'us-intl',
+      layers: [
+        {
+          id: 'alpha',
+          name: 'Letters',
+          bindings: {
+            R0: { kind: 'kp', keycode: 'SQT' },
+            L0: { kind: 'kp', keycode: 'N6' },
+            LHI: { kind: 'kp', keycode: 'UNSUPPORTED' },
+          },
+        },
+      ],
+    };
+    const { layout, at } = copy(source, ['alpha'], { ...draft, hostLocale: 'abnt2' });
+    const keys = layout.layers[2].bindings;
+    expect(keys.R0).toMatchObject({ kind: 'dead_key', diacritic: '´', shifted: '¨' });
+    expect(keys.L0).toMatchObject({
+      kind: 'mod_morph',
+      default: kp('6'),
+      morphed: { kind: 'dead_key', diacritic: '^' },
+    });
+    expect(at.imported?.losses).toEqual([
+      expect.stringMatching(/Letters LHI.*UNSUPPORTED.*us-intl.*abnt2/),
+    ]);
+    expect(copy(source, ['alpha'], source).layout.layers[1].bindings).toMatchObject(
+      source.layers[0].bindings,
+    );
   });
 
   it('keeps an existing empty layer readable when the draft is saved', () => {

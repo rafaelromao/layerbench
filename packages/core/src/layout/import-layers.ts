@@ -1,3 +1,4 @@
+import { type HostResult, translateKeycode } from '../host/locale.js';
 import { slugWords, unusedId } from '../storage/ids.js';
 import {
   bindingParts,
@@ -10,7 +11,7 @@ import { toCanonicalJson } from './json.js';
 import { describe } from './labels.js';
 import { comboId, freeComboId, layerDefault, mapLayerTargets, sameKeySet } from './ops.js';
 import { safeParseLayout } from './schema.js';
-import type { Binding, LayerDef, Layout } from './types.js';
+import type { Binding, LayerDef, Layout, Mod } from './types.js';
 
 // Compilation checks keys in use. Also check a default covered by explicit keys
 // and combo bindings before an omitted layer could hide a dangling reference.
@@ -93,8 +94,57 @@ function preserveDefaults(b: Binding, from: CompiledLayout, to: CompiledLayout) 
   for (const part of bindingParts(b)) preserveDefaults(part, from, to);
 }
 
-function remap({ from, to, targets, losses }: Selection, b: Binding, where: string, combo = false) {
-  const next = mapLayerTargets(b, (id) => targets.get(id));
+/** Express a host keycode's output directly when a different host would reinterpret it. */
+function copyKeypress(
+  key: Extract<Binding, { kind: 'kp' }>,
+  { from, to, losses }: Selection,
+  where: string,
+): Binding {
+  if (from.hostLocale === to.hostLocale || key.keycode === undefined) return key;
+  const { keycode, ...literal } = key;
+  if (from.hostLocale === 'symbols') return literal;
+  const read = (...mods: Mod[]) => translateKeycode(from.hostLocale, keycode, mods);
+  const plain = read();
+  const shifted = read('LSHIFT');
+  const context = `${where} (${keycode}, ${from.hostLocale} → ${to.hostLocale})`;
+  if (!plain || !shifted) {
+    losses.push(`${context} has no known translation. It will type nothing.`);
+    return { kind: 'none' };
+  }
+  const { tag } = key;
+  if (tag && (plain.deadKey || shifted.deadKey)) {
+    losses.push(
+      `${context} loses the tag “${tag}” on its dead key because dead keys cannot carry tags.`,
+    );
+  }
+  const pair = (base: HostResult, shift: HostResult): Binding => {
+    if (base.deadKey && shift.deadKey)
+      return { kind: 'dead_key', diacritic: base.deadKey, shifted: shift.deadKey };
+    if (shift.deadKey)
+      return {
+        kind: 'mod_morph',
+        mods: ['LSHIFT', 'RSHIFT'],
+        default: { kind: 'kp', symbol: base.symbol, tag },
+        morphed: { kind: 'dead_key', diacritic: shift.deadKey },
+      };
+    return { kind: 'kp', symbol: base.symbol, shifted: shift.symbol, tag };
+  };
+  const normal = pair(plain, shifted);
+  const alt = read('RALT');
+  const altShift = read('RALT', 'LSHIFT');
+  if (alt && altShift && (alt.symbol !== plain.symbol || altShift.symbol !== shifted.symbol)) {
+    return { kind: 'mod_morph', mods: ['RALT'], default: normal, morphed: pair(alt, altShift) };
+  }
+  return normal;
+}
+
+function remap(selection: Selection, b: Binding, where: string, combo = false) {
+  const { from, to, targets, losses } = selection;
+  const next = mapLayerTargets(
+    b,
+    (id) => targets.get(id),
+    (key) => copyKeypress(key, selection, where),
+  );
   if (next) preserveDefaults(next, from, to);
   const missing = [...referencedLayers(b)].filter((id) => !targets.has(id));
   if (missing.length) {
@@ -219,7 +269,8 @@ export function importLayers(layout: Layout, source: Layout, layers: string[]) {
       ...(combos.length && { combos }),
     };
     // Two readable layouts can together exceed the reader's limit after serialization.
-    const saved = safeParseLayout(toCanonicalJson(next));
+    // Save adds an id to a draft that lacks one. Count it without assigning one to the draft.
+    const saved = safeParseLayout(toCanonicalJson({ ...next, id: next.id ?? 'saved' }));
     if (!saved.ok) return { refused: saved.error };
     const reached = reachable(next);
     const unreachable = copies.filter((l) => !reached.has(l.id)).map((l) => l.name);
