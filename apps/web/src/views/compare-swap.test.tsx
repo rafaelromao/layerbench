@@ -140,15 +140,14 @@ describe('Swap, in Compare', () => {
   });
 
   it.each([
-    ['right before Export at a desk', 1280, ['Heat', 'Swap', 'Export', 'words']],
-    ['after what the heat measures on a phone', 412, ['Heat', 'Export', 'words', 'Swap']],
+    ['after Heat at a desk', 1280, ['Heat', 'Swap', 'words']],
+    ['after what the heat measures on a phone', 412, ['Heat', 'words', 'Swap']],
   ])('is %s', async (_where, width, order) => {
     setViewportWidth(width);
     await compare('layout=qwerty&b=graphite');
     const places: Record<string, HTMLElement> = {
       Heat: screen.getByLabelText('Heat'),
       Swap: swapButton(),
-      Export: screen.getByRole('button', { name: 'Export image' }),
       words: screen.getByText(/^Usage: how often the key is pressed/),
     };
     const follows = (x: HTMLElement, y: HTMLElement) =>

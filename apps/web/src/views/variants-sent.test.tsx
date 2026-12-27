@@ -59,7 +59,7 @@ async function analyze(ref: string, storage: MemoryStorage) {
 
 /** The regular link Share offers for the layout open. */
 async function regularLink(user: ReturnType<typeof userEvent.setup>): Promise<URL> {
-  await user.click(screen.getByRole('button', { name: 'Share link' }));
+  await user.click(screen.getByRole('button', { name: 'Share' }));
   const field = await screen.findByLabelText('Regular link');
   const link = new URL((field as HTMLInputElement).value);
   await user.keyboard('{Escape}');

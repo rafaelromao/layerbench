@@ -327,7 +327,7 @@ test("the bar's buttons look alike, none narrower than it is tall", async ({ pag
     all.filter((b) => b.icon).map((b) => b.name);
 
   const own = await check('as it comes', []);
-  expect(icons(own)).toEqual(isMobile ? ['Settings', 'New variant', 'Compare', 'Share link'] : []);
+  expect(icons(own)).toEqual(isMobile ? ['Settings', 'New variant', 'Compare', 'Share'] : []);
   // In the order they are read and tabbed: Settings with the ways to keep the layout, New variant
   // beside the picker, which lists what it makes.
   expect(await orderInBar(bar)).toEqual([
@@ -337,7 +337,7 @@ test("the bar's buttons look alike, none narrower than it is tall", async ({ pag
     'Layout',
     'New variant',
     'Compare',
-    'Share link',
+    'Share',
   ]);
 
   // Save alone stands out, while there is an edit to keep.
@@ -358,7 +358,7 @@ test("the bar's buttons look alike, none narrower than it is tall", async ({ pag
     'Layout',
     'New variant',
     'Compare',
-    'Share link',
+    'Share',
   ]);
 });
 
@@ -1033,7 +1033,7 @@ test.describe('on a phone', () => {
       'Layout',
       'New variant',
       'Compare',
-      'Share link',
+      'Share',
     ]);
     for (const width of TOUCH_WIDTHS) {
       await page.setViewportSize({ width, height: 800 });

@@ -87,7 +87,7 @@ try {
     await expect.poll(names).toEqual(['app_opened', 'feature_opened']);
     calls.length = 0;
     await visit(`${app}/compare/?layout=qwerty&b=romak&private=canary#canary`);
-    await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
     await flush();
     await expect.poll(names).toContain('comparison_opened');
     assert.equal(names().filter((n) => n === 'comparison_opened').length, 1);

@@ -592,7 +592,7 @@ larger, on **Board**, **Combos** and **Special Behaviors** alike. To make room, 
 holds the name beside **Save**, **Copy** (**Save as copy**) and the gear (**Settings**), and marks
 unsaved edits with a dot rather than the word *unsaved*; a custom layout and a variant, and any
 layout on a phone narrower than 360px, have those buttons on a line of their own under the name.
-**New variant**, **Compare** and **Share link** are the **＋**, the arrows and the joined dots beside
+**New variant**, **Compare** and **Share** are the **＋**, the arrows and the joined dots beside
 the picker. **Key** says in a line how to pick and swap a key, and its **?** leads to [Moving keys
 around](#moving-keys-around); a word typed in **A word, typed** takes the whole row. The strips of
 **Combos** and **Special Behaviors** are short, a combo's card leaving its small board to the board

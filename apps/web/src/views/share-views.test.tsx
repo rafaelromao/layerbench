@@ -86,26 +86,10 @@ function holdNextDecompression() {
   return { started, release, finished };
 }
 
-/**
- * Press Share. A view that has no public address opens the dialog, whose regular link is the
- * regular one: copy it, as a person who wants the regular link would.
- */
 async function pressShare(user: ReturnType<typeof userEvent.setup>, held = false) {
-  await user.click(screen.getByRole('button', { name: 'Share link' }));
-  if (held) return;
-  await copyRegular(user);
-}
-
-/** Wait for a pending Share to finish, then copy the dialog's regular link if it opened. */
-async function copyRegular(user: ReturnType<typeof userEvent.setup>) {
-  await waitFor(() =>
-    expect(screen.getByRole('button', { name: /share link/i })).not.toHaveAttribute(
-      'aria-busy',
-      'true',
-    ),
-  );
-  const copy = screen.queryByRole('button', { name: 'Copy regular link' });
-  if (copy) await user.click(copy);
+  await user.click(screen.getByRole('button', { name: 'Share' }));
+  if (!held)
+    await user.click(await screen.findByRole('button', { name: 'Copy link' }, { timeout: 25000 }));
 }
 
 /**
@@ -220,6 +204,7 @@ describe('Analyze and Compare share links', () => {
     expect(new URLSearchParams(shared.hash.slice(1)).get('layout')).toMatch(/^inline:/);
     expect(shared.searchParams.has('layer')).toBe(false);
 
+    await user.click(screen.getByRole('button', { name: 'Close' }));
     source.forward();
     await waitFor(() => expect(shownLayer()).toBe('Alpha 2'));
     await pressShare(user);
@@ -306,9 +291,12 @@ describe('Analyze and Compare share links', () => {
     } finally {
       release();
     }
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
     expect(writeText).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      await screen.findByText(/view changed while the image was prepared/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
   }, 60_000);
 
   it('cancels Share when the editor layer changes during compression', async () => {
@@ -345,9 +333,12 @@ describe('Analyze and Compare share links', () => {
       compression.release();
     }
     await compression.finished;
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
     expect(writeText).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      await screen.findByText(/view changed while the image was prepared/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
   }, 60_000);
 
   it('does not share an old opening after Back during draft compression', async () => {
@@ -378,7 +369,7 @@ describe('Analyze and Compare share links', () => {
       compression.release();
     }
     await compression.finished;
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
 
     expect(source.currentPath()).toBe('/analyze');
     expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe('qwerty');
@@ -485,9 +476,12 @@ describe('Analyze and Compare share links', () => {
       decompression.release();
     }
     await decompression.finished;
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
     expect(writeText).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      await screen.findByText(/view changed while the image was prepared/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
   }, 60_000);
 
   it('does not compare an old opening after Back during draft compression', async () => {
@@ -585,14 +579,14 @@ describe('Analyze and Compare share links', () => {
       compression.release();
     }
     await compression.finished;
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
 
     expect(source.currentPath()).toBe('/analyze');
     expect(new URLSearchParams(source.currentSearch()).get('corpus')).toBe('en-general');
     expect(writeText).not.toHaveBeenCalled();
   }, 60_000);
 
-  it.each(['Share link', 'Compare'])(
+  it.each(['Share', 'Compare'])(
     'cancels %s after analysis settings change',
     async (action) => {
       const user = userEvent.setup();
@@ -619,7 +613,7 @@ describe('Analyze and Compare share links', () => {
         compression.release();
       }
       await compression.finished;
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
       expect(source.currentPath()).toBe('/analyze');
       expect(new URLSearchParams(source.currentSearch()).get('corpus')).toBe('en-general');
       expect(writeText).not.toHaveBeenCalled();
@@ -1501,9 +1495,12 @@ describe('Analyze and Compare share links', () => {
       compression.release();
     }
     await compression.finished;
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
     expect(writeText).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      await screen.findByText(/view changed while the image was prepared/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
   }, 60_000);
 
   it('does not share a Compare layout replaced in storage during encoding', async () => {
@@ -1539,9 +1536,12 @@ describe('Analyze and Compare share links', () => {
       compression.release();
     }
     await compression.finished;
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
     expect(writeText).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      await screen.findByText(/view changed while the image was prepared/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
   }, 60_000);
 
   it('does not let a pending Analyze pick survive Back and Forward before effects run', async () => {
@@ -1717,6 +1717,13 @@ describe('Analyze and Compare share links', () => {
     expect(await screen.findByText('B: Right custom')).toBeInTheDocument();
   }, 60_000);
 
+  async function expectMissingRules(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('tab', { name: 'Image' }));
+    const panel = screen.getByRole('tabpanel', { name: 'Image' });
+    await waitFor(() => expect(panel).toHaveTextContent(/rule set .* is not saved here/i));
+    expect(panel).not.toHaveTextContent(/waiting|both layouts must load/i);
+  }
+
   it('shares a loaded layout while its rule set is missing, and the link holds no setting', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(async (_text: string) => {});
@@ -1735,6 +1742,7 @@ describe('Analyze and Compare share links', () => {
     expect([...shared.searchParams.keys()].sort()).toEqual(['layer', 'layout', 'share']);
     expect(shared.searchParams.get('layout')).toBe('magic-romak');
     expect(shared.searchParams.get('layer')).toBe('1');
+    await expectMissingRules(user);
     expect(shared.hash).toBe('');
   }, 60_000);
 
@@ -1776,6 +1784,7 @@ describe('Analyze and Compare share links', () => {
       );
       expect(shared.searchParams.get('layout')).toBe('magic-romak');
       if (!analyze) expect(shared.searchParams.get('b')).toBe('rsthd');
+      if (settings === 'rules=custom:missing') await expectMissingRules(user);
       expect(shared.hash).toBe('');
     },
     60_000,

@@ -16,7 +16,7 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-const shareButton = () => screen.findByRole('button', { name: 'Share link' }, { timeout: 25_000 });
+const shareButton = () => screen.findByRole('button', { name: 'Share' }, { timeout: 25_000 });
 
 describe('opening a short Share link', () => {
   it.each(['', 'corpus=en-general&'])(

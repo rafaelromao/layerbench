@@ -40,8 +40,6 @@ export interface BoardProps extends Omit<KeyboardProps, 'layer' | 'combos' | 'le
   layerShare?: number | null;
   /** On the left of a row under the navigator. */
   tools?: ReactNode;
-  /** On the right of that row. */
-  toolsEnd?: ReactNode;
 }
 
 /**
@@ -64,7 +62,6 @@ export function Board({
   navLabel,
   onRename,
   tools,
-  toolsEnd,
   layerShare,
   onComboClick,
   draggable = false,
@@ -157,10 +154,9 @@ export function Board({
         </div>
       </div>
 
-      {(tools || toolsEnd) && (
+      {tools && (
         <div className="lb-board-tools flex flex-wrap items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2 min-w-0">{tools}</div>
-          {toolsEnd}
         </div>
       )}
     </div>

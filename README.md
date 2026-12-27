@@ -64,7 +64,7 @@ from outside it is one the test lists.
 | `/guide` | The user guide and the metric glossary, from `docs/` |
 
 `/` opens the Library. The address of Analyze and Compare keeps the whole view, so a reload or Back
-returns to it; **Share link** shares the layouts alone, by the contract in
+returns to it; **Share** → **Link** shares the layouts alone, by the contract in
 `apps/web/src/contract/share-contract.ts` that the Worker checks too. Ordinarily the layout travels in the address as
 `#layout=inline:…`: after the `#`, which the browser keeps to itself, so a long one cannot make the
 request too long for GitHub Pages to answer (`apps/web/src/url/fragment.ts`). Analyze writes every

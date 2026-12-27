@@ -33,14 +33,14 @@ test('a layout path opens Analyze with the link defaults, with or without the sl
 
 test('Back and Forward restore a layout opened from a public address', async ({ page }) => {
   await page.goto('/layout/magic-romak/');
-  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
   await expect(page).toHaveURL(/\/analyze\?layout=magic-romak$/);
   await openLibrary(page);
   await expect(page.getByRole('heading', { name: /Library/ })).toBeVisible();
   await page.getByRole('button', { name: 'New layout' }).click();
   await page.getByLabel('New layout name').fill('History Draft');
   await page.getByRole('button', { name: 'Create and edit' }).click();
-  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => new URL(location.href).hash))
     .toMatch(/^#layout=inline%3A/);
@@ -48,14 +48,14 @@ test('Back and Forward restore a layout opened from a public address', async ({ 
   await page.goBack();
   await expect(page.getByRole('heading', { name: /Library/ })).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
   await expect(page).toHaveURL(/\/analyze\?layout=magic-romak$/);
 
   await page.goForward();
   await expect(page.getByRole('heading', { name: /Library/ })).toBeVisible();
   await expect(page).toHaveURL(/\/library(?:\?.*)?$/);
   await page.goForward();
-  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => new URL(location.href).hash))
     .toMatch(/^#layout=inline%3A/);
@@ -82,7 +82,7 @@ test('Back and Forward restore a renamed compact local layout', async ({ page })
     page.getByRole('alert').filter({ hasText: 'Saved History Compact' }).first(),
   ).toBeVisible();
   await page.goto('/analyze?layout=custom:history-compact');
-  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Name', exact: true }).first()).toHaveValue(
     'History Compact',
   );
@@ -106,7 +106,7 @@ test('Back and Forward restore a renamed compact local layout', async ({ page })
 
   await openLibrary(page);
   await page.getByRole('link', { name: 'Analyze Magic Romak' }).click();
-  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
   const publicAddress = page.url();
   expect(new URL(page.url()).pathname).toBe('/analyze');
   expect(new URL(page.url()).searchParams.get('layout')).toBe('magic-romak');
@@ -115,7 +115,7 @@ test('Back and Forward restore a renamed compact local layout', async ({ page })
   await page.goBack();
   await expect(page.getByRole('heading', { name: /Library/ })).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
   await expect(page).toHaveURL(localAddress);
   await expect(page.getByRole('textbox', { name: 'Name', exact: true }).first()).toHaveValue(
     'History Renamed',
@@ -127,7 +127,7 @@ test('Back and Forward restore a renamed compact local layout', async ({ page })
   await page.goForward();
   await expect(page.getByRole('heading', { name: /Library/ })).toBeVisible();
   await page.goForward();
-  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
   await expect(page).toHaveURL(publicAddress);
   expect(new URL(page.url()).pathname).toBe('/analyze');
   expect(new URL(page.url()).searchParams.get('layout')).toBe('magic-romak');
@@ -153,11 +153,11 @@ test('Back and Forward restore a pending edit and layer just like a fresh open',
 
   await openLibrary(page);
   await page.goto('/layout/graphite/');
-  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('heading', { name: /Library/ })).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
   await expect(page).toHaveURL(pendingAddress);
   await expect(page.getByRole('textbox', { name: 'Name', exact: true }).first()).toHaveValue(
     'History Pending',
@@ -168,7 +168,7 @@ test('Back and Forward restore a pending edit and layer just like a fresh open',
   await page.goForward();
   await expect(page.getByRole('heading', { name: /Library/ })).toBeVisible();
   await page.goForward();
-  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
 
   await page.goto(pendingAddress);
   await expect(page.getByRole('textbox', { name: 'Name', exact: true }).first()).toHaveValue(
@@ -234,10 +234,10 @@ test('ordered public Compare survives reload and keeps its internal query addres
   page,
 }) => {
   await page.goto('/compare/magic-romak/graphite/');
-  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
   await expect(page).toHaveURL(/\/compare\?b=graphite&layout=magic-romak$/);
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
   await expect(page).toHaveURL(/\/compare\?b=graphite&layout=magic-romak$/);
 });
 
@@ -266,8 +266,10 @@ test('explicit Share keeps analysis settings in the interactive address', async 
     }),
   );
   await page.goto('/analyze?layout=magic-romak&corpus=pt-br-general&sample=20000&heat=effort');
-  await page.getByRole('button', { name: 'Share link' }).click();
-  await expect(page.getByText(/Copied the public link/)).toBeVisible();
+  await page.getByRole('button', { name: 'Share' }).click();
+  await expect(page.getByLabel('Public link')).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('copied-share'))).toBeNull();
+  await page.getByRole('button', { name: 'Copy link', exact: true }).click();
 
   expect(new URL(page.url()).pathname).toBe('/analyze');
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual({

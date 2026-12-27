@@ -105,40 +105,36 @@ function tapped(it: Locator): Promise<string | undefined> {
   });
 }
 
-test('has one Swap: under Export on a phone, beside it at a desk', async ({ page, isMobile }) => {
+test('has one Swap: beside the legend on a phone and Heat at a desk', async ({
+  page,
+  isMobile,
+}) => {
   await page.goto(COMPARE);
   await expect(cards(page)).toHaveText(['A: Qwerty', 'B: Graphite']);
   const swap = swapButton(page);
-  const exportImage = page.getByRole('button', { name: 'Export image' });
+  await expect(page.getByRole('button', { name: 'Export image' })).toHaveCount(0);
   const heat = page.getByLabel('Heat', { exact: true });
   const words = page.locator('.lb-heat-legend p');
 
-  // A phone's widths with a mouse too, where Export is smaller than a finger's.
   const widths = [320, 375, 412, 639, ...(isMobile ? [] : [640, 700, 768, 1024, 1280])];
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     const at = `${width}px`;
     await expect(swap, at).toHaveCount(1);
-    const [button, exported, picker, text, heading] = await Promise.all(
-      [swap, exportImage, heat, words, cards(page).first()].map(drawn),
+    const [button, picker, text, heading] = await Promise.all(
+      [swap, heat, words, cards(page).first()].map(drawn),
     );
-    if (!button || !exported || !picker || !text || !heading) throw new Error('not drawn');
+    if (!button || !picker || !text || !heading) throw new Error('not drawn');
     if (width < 640) {
-      expect.soft(button.y, at).toBeGreaterThanOrEqual(exported.bottom);
-      expect.soft(Math.abs(button.right - exported.right), at).toBeLessThan(1);
+      expect.soft(button.y, at).toBeGreaterThanOrEqual(picker.bottom);
       expect.soft(button.x, at).toBeGreaterThanOrEqual(text.right);
       expect.soft(button.y, at).toBeLessThan(text.bottom);
       expect.soft(button.bottom, at).toBeGreaterThan(text.y);
       expect.soft(Math.min(button.width, button.height), at).toBeGreaterThanOrEqual(24);
-      if (isMobile) expect.soft(Math.abs(button.height - exported.height), at).toBeLessThan(1);
     } else {
-      expect.soft(button.right, at).toBeLessThanOrEqual(exported.x);
-      expect.soft(Math.abs(button.y - exported.y), at).toBeLessThan(1);
-      expect.soft(Math.abs(button.height - exported.height), at).toBeLessThan(1);
-      // The row is one line, and Export ends it where it did: over the edge of the last card.
       expect.soft(button.y, at).toBeLessThan(picker.bottom);
       const layouts = await drawn(page.locator('section.card').last());
-      expect.soft(Math.abs(exported.right - layouts.right), at).toBeLessThan(1);
+      expect.soft(Math.abs(button.right - layouts.right), at).toBeLessThan(1);
     }
     expect.soft(await tapped(swap), at).toBe('Swap');
     expect.soft(await overflow(page), at).toBeLessThanOrEqual(0);
