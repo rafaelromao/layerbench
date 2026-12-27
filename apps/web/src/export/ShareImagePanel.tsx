@@ -3,15 +3,12 @@ import { messageOf } from '@layerbench/core';
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { track } from '../analytics/client.js';
 import { useGitHubSession } from '../auth/github-session.js';
-import { HelpLink } from '../components/HelpLink.js';
 import { Keyboard, typingCombos } from '../components/Keyboard.js';
 import { formatShare } from '../engine/heat.js';
-import { HELP } from '../guide/help.js';
 import { chooseLink, type FrozenLink } from '../sharing/link-choice.js';
 import { sharePublication } from '../sharing/publication.js';
-import { ShortLinkControl } from '../sharing/ShortLinkControl.js';
+import { useShortLinksAvailable } from '../sharing/ShortLinkControl.js';
 import { toast } from '../state/toasts.js';
-import type { ShareOffer } from '../url/share-offer.js';
 import { creditOf, EDITOR_MAX, editorName, imageFileName, loginName } from './credits.js';
 import { rememberEditor, rememberedEditor } from './editor-name.js';
 import { plain } from './plain-text.js';
@@ -70,12 +67,6 @@ export interface ShareImage {
   heatNote: string | null;
   /** The text, the rules and the switches the numbers are made on. */
   settings: string;
-  /**
-   * The link the image can carry, asked for when the image was made, with the layouts and layers it
-   * shows (`freezeLink`), and so the one of this image whatever is edited after. Without it the
-   * image carries no link and the dialog offers none.
-   */
-  link?: Promise<FrozenLink>;
 }
 
 /**
@@ -171,51 +162,25 @@ function PreviewPicture({
 }
 
 /**
- * What the All layers option does, as far as a card holds them, said of what the image is now: with
- * the option off it says what is drawn and what ticking it would draw, and with it on, what is drawn.
- */
-function allLayersHint(boards: ShareBoard[], on: boolean): string {
-  const counts = boards.map((b) => `${b.layerTotal} layer${b.layerTotal === 1 ? '' : 's'}`);
-  const cap = boards.find((b) => b.layerTotal > b.layers.length);
-  const several = boards.length > 1;
-  const which = several
-    ? boards.map((b, i) => `${b.tag ?? i + 1} has ${counts[i]}`).join(', ')
-    : counts[0];
-  const note = cap ? ` A card holds the first ${cap.layers.length} of each.` : '';
-  if (on) {
-    return `${several ? 'Each layout’s layers are drawn, side by side' : 'Every layer is drawn, one under another'} (${which}).${note}`;
-  }
-  return `${several ? 'Only the first layer of each layout is drawn' : 'Only the first layer is drawn'}. Tick to draw ${several ? 'each layout’s layers, side by side' : 'every layer, one under another'} (${which}).${note}`;
-}
-
-/** What the dialog knows of the link the image can carry, read once from `ShareImage.link`. */
-type Frozen =
-  | { state: 'pending' }
-  | { state: 'ready'; offer: ShareOffer }
-  | { state: 'none'; reason: string };
-
-/**
  * The boards copied off the stage, by layout and layer, and whether they are every layer: the card
  * is made from this, not from the choice as it stands, so a choice just changed never meets the
  * boards of the one before it.
  */
 type Prepared = { palette: Palette; boards: SVGSVGElement[][]; all: boolean };
 
-/**
- * The image of a layout, or of two compared, to be shared where a link will not do: a post, a chat.
- * It shows the image as it will be saved, and asks one thing, for a version that is not saved: who
- * made the edits, which the image says beside the layout's author, so the author is not taken for
- * having made them. It is a native `<dialog>`, as the other dialogs are, and is mounted while it
- * is open.
- *
- * The boards are drawn here, out of sight, by the same component the page draws them with, then
- * copied into the image (`inlineBoard`), so what is saved is what the page shows.
- */
-export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+// Draw each keyboard off screen and copy its resolved styles into the preview and PNG.
+export function ShareImagePanel({
+  image,
+  link,
+  onClose,
+}: {
+  image: ShareImage;
+  link?: FrozenLink | null;
+  onClose: () => void;
+}) {
   const stage = useRef<HTMLDivElement>(null);
   const probes = useRef<SVGSVGElement>(null);
-  const titleId = useId();
+
   const editorId = useId();
   const editorHint = useId();
   const layersHint = useId();
@@ -226,41 +191,20 @@ export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClos
   const [typed, setTyped] = useState(() => rememberedEditor() ?? loginName(login));
   const editor = editorName(typed);
   const edited = image.boards.some((b) => b.unsaved);
-  // Which of the layouts the hint is about: all, or the one of two that is not saved.
-  const unsavedBoards = image.boards.filter((b) => b.unsaved);
-  const whoseEdits =
-    unsavedBoards.length < image.boards.length
-      ? `Layout ${unsavedBoards.map((b) => b.tag).join(' and ')} has`
-      : image.boards.length > 1
-        ? 'These layouts have'
-        : 'This layout has';
-
-  // The link the image can carry was fixed when the image was made, with its layouts and layers,
-  // and is only read here: opening, previewing, the colours, the credits or the layers chosen here
-  // neither ask for it again nor publish anything.
-  const [frozen, setFrozen] = useState<Frozen>(
-    image.link ? { state: 'pending' } : { state: 'none', reason: '' },
-  );
+  const capped = image.boards.find((b) => b.layerTotal > b.layers.length);
+  const unsavedSide =
+    image.boards.length === 2 && image.boards.filter((b) => b.unsaved).length === 1
+      ? image.boards.find((b) => b.unsaved)?.tag
+      : null;
   const [includeLink, setIncludeLink] = useState(false);
-  useEffect(() => {
-    if (!image.link) return;
-    let cancelled = false;
-    image.link.then((link) => {
-      if (cancelled) return;
-      setFrozen(
-        'offer' in link ? { state: 'ready', offer: link.offer } : { state: 'none', ...link },
-      );
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [image.link]);
-  const target = frozen.state === 'ready' ? frozen.offer.path : null;
-  // The short link made for exactly this view, here or in Share: the service is the one place it is.
+  const offer = link && 'offer' in link ? link.offer : null;
+  const target = offer?.path;
+  const available = useShortLinksAvailable();
+  // A short link belongs to the captured layouts and layers, independent of preview options.
   const short = useSyncExternalStore(sharePublication.subscribe, () =>
     target ? sharePublication.linkFor(target) : null,
   );
-  const choice = frozen.state === 'ready' ? chooseLink(frozen.offer, short) : null;
+  const choice = offer ? chooseLink(offer, short) : null;
   /** The address printed on the image: only one the user chose, and only the one of this view. */
   const printedLink = includeLink && choice?.kind === 'address' ? choice.url : null;
 
@@ -279,7 +223,6 @@ export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClos
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => {
-    if (!dialog.current?.open) dialog.current?.showModal();
     const host = stage.current;
     const probe = probes.current;
     if (!host || !probe) return;
@@ -374,197 +317,142 @@ export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClos
   const preparing = png === null && problem === null;
 
   return (
-    <dialog
-      ref={dialog}
-      className="modal"
-      aria-labelledby={titleId}
-      onClose={onClose}
-      // The page under a modal dialog is out of reach: its shortcuts, Undo among them, must not
-      // hear a key pressed in here.
-      onKeyDown={(e) => e.stopPropagation()}
-    >
-      <div className="modal-box max-w-4xl space-y-3">
-        <div className="flex items-center gap-2">
-          <h2 id={titleId} className="font-semibold text-base">
-            Export image
-          </h2>
-          <HelpLink help={HELP.shareImage} />
-          {/* In the title's row, which has room at the right, not in the buttons' row, which has none
-              on a phone: the status is temporary and makes no row of its own. */}
-          {preparing && (
-            <span
-              className="ml-auto flex min-w-0 items-center gap-2 text-xs opacity-70"
-              role="status"
-            >
-              <span className="loading loading-dots loading-xs" />
-              Preparing…
-            </span>
+    <>
+      {preparing && (
+        <span className="ml-auto flex min-w-0 items-center gap-2 text-xs opacity-70" role="status">
+          <span className="loading loading-dots loading-xs" />
+          Preparing…
+        </span>
+      )}
+      {multiple && (
+        <div className="form-control min-w-0">
+          <label className="label cursor-pointer justify-start gap-2 py-0">
+            <input
+              type="checkbox"
+              className="checkbox checkbox-sm"
+              checked={all}
+              aria-describedby={capped ? layersHint : undefined}
+              onChange={(e) => setAll(e.target.checked)}
+            />
+            <span className="label-text text-sm">All layers</span>
+          </label>
+          {capped && (
+            <p id={layersHint} className="mt-1 text-xs opacity-70">
+              A card holds the first {capped?.layers.length} of each.
+            </p>
           )}
         </div>
-        <p className="text-xs opacity-70">
-          {drawAll
-            ? image.boards.length > 1
-              ? 'Every layer of each layout, side by side'
-              : 'Every layer'
-            : image.boards.length > 1
-              ? 'Each layout’s first layer'
-              : 'The first layer'}
-          , with its heat, its Summary and its credits, as an image to post in a thread or a chat.
-        </p>
+      )}
 
-        {multiple && (
-          <div className="form-control min-w-0">
-            <label className="label cursor-pointer justify-start gap-2 py-0">
-              <input
-                type="checkbox"
-                className="checkbox checkbox-sm"
-                checked={all}
-                aria-describedby={layersHint}
-                onChange={(e) => setAll(e.target.checked)}
-              />
-              <span className="label-text text-sm">All layers</span>
-            </label>
-            <p id={layersHint} className="mt-1 text-xs opacity-70">
-              {allLayersHint(image.boards, all)}
-            </p>
-          </div>
-        )}
-
-        {edited && (
-          <div className="form-control min-w-0 sm:max-w-sm">
-            <label htmlFor={editorId} className="label-text text-xs">
-              Unsaved edits by
-            </label>
-            <input
-              id={editorId}
-              className="input input-sm input-bordered"
-              value={typed}
-              maxLength={EDITOR_MAX}
-              placeholder="your name or @handle"
-              aria-describedby={editorHint}
-              autoComplete="off"
-              onChange={(e) => {
-                setTyped(e.target.value);
-                rememberEditor(e.target.value);
-              }}
-            />
-            <p id={editorHint} className="mt-1 text-xs opacity-70">
-              {whoseEdits} changes that are not saved, so the image names who made them beside the
-              author. Leave it empty to name no one.
-            </p>
-          </div>
-        )}
-
-        {image.link && (
-          <fieldset
-            className="form-control min-w-0 space-y-1"
-            aria-busy={frozen.state === 'pending'}
-          >
-            <legend className="label-text text-xs">Link on the image</legend>
-            {frozen.state === 'pending' && <p className="text-xs opacity-70">Checking the link…</p>}
-            {frozen.state === 'none' && (
-              <p className="text-xs opacity-70" role="status">
-                {frozen.reason ? `${frozen.reason} ` : ''}The image is exported without a link.
-              </p>
-            )}
-            {choice?.kind === 'address' && (
-              <>
-                <label className="label cursor-pointer justify-start gap-2 py-0">
-                  <input
-                    type="checkbox"
-                    className="checkbox checkbox-sm"
-                    checked={includeLink}
-                    onChange={(e) => setIncludeLink(e.target.checked)}
-                  />
-                  <span className="label-text text-sm">Print the link to this view</span>
-                </label>
-                <p className="break-all text-xs opacity-70">{choice.url}</p>
-              </>
-            )}
-            {choice?.kind === 'publish' && frozen.state === 'ready' && (
-              <>
-                <p className="text-xs opacity-70">
-                  This view needs a short link, which is stored on LayerBench’s server. Anyone with
-                  the link can open it; links are public and unlisted, not for private information.
-                  Nothing is published unless you create it here. The image can be exported without
-                  a link.
-                </p>
-                <ShortLinkControl
-                  target={frozen.offer.path}
-                  onCreated={() => setIncludeLink(true)}
-                />
-              </>
-            )}
-          </fieldset>
-        )}
-
-        {problem !== null && (
-          <p role="alert" className="alert alert-error text-sm">
-            {problem}
-          </p>
-        )}
-
-        {preview && card && (
-          <PreviewPicture
-            src={preview}
-            width={card.width}
-            height={card.height}
-            alt={alt}
-            scrolls={prepared?.all ?? false}
+      {edited && (
+        <div className="form-control min-w-0 sm:max-w-sm">
+          <label htmlFor={editorId} className="label-text text-xs">
+            Unsaved edits by
+          </label>
+          <input
+            id={editorId}
+            className="input input-sm input-bordered"
+            value={typed}
+            maxLength={EDITOR_MAX}
+            placeholder="your name or @handle"
+            aria-describedby={unsavedSide ? editorHint : undefined}
+            autoComplete="off"
+            onChange={(e) => {
+              setTyped(e.target.value);
+              rememberEditor(e.target.value);
+            }}
           />
-        )}
-
-        <div className="modal-action items-center">
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => dialog.current?.close()}
-          >
-            Close
-          </button>
-          {canCopyImage() && (
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              disabled={png === null}
-              onClick={() => {
-                if (!png) return;
-                copyImage(png).then(
-                  () => {
-                    track('layout_exported', { format: 'png' });
-                    toast.info('Copied the image — paste it into your post or chat');
-                  },
-                  () => {
-                    track('operation_failed', { operation: 'export', category: 'unavailable' });
-                    toast.error('The browser would not copy the image — download it instead');
-                  },
-                );
-              }}
-            >
-              {/* The words past the first are for the name and a wide screen: on a phone the three
-                  buttons do not fit one row with them, and they stay in the row they are in. */}
-              Copy <span className="sr-only sm:not-sr-only">image</span>
-            </button>
+          {unsavedSide && (
+            <p id={editorHint} className="mt-1 text-xs opacity-70">
+              Layout {unsavedSide} only
+            </p>
           )}
+        </div>
+      )}
+
+      {link === null && <p role="status">Checking the link…</p>}
+      {link && 'reason' in link && (
+        <p role="status">{link.reason} The image is exported without a link.</p>
+      )}
+      {choice?.kind === 'address' && (
+        <>
+          <label className="label cursor-pointer justify-start gap-2 py-0">
+            <input
+              type="checkbox"
+              className="checkbox checkbox-sm"
+              checked={includeLink}
+              onChange={(e) => setIncludeLink(e.target.checked)}
+            />
+            <span className="label-text text-sm">Include link</span>
+          </label>
+          {includeLink && <p className="break-all text-xs opacity-70">{choice.url}</p>}
+        </>
+      )}
+      {choice?.kind === 'publish' && (
+        <p className="text-sm">
+          {available
+            ? 'To include a link, create a short link on the Link tab.'
+            : 'This link is too long for the image.'}
+        </p>
+      )}
+      {problem !== null && (
+        <p role="alert" className="alert alert-error text-sm">
+          {problem}
+        </p>
+      )}
+
+      {preview && card && (
+        <PreviewPicture
+          src={preview}
+          width={card.width}
+          height={card.height}
+          alt={alt}
+          scrolls={prepared?.all ?? false}
+        />
+      )}
+
+      <div className="modal-action items-center">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+          Close
+        </button>
+        {canCopyImage() && (
           <button
             type="button"
-            className="btn btn-primary btn-sm"
+            className="btn btn-outline btn-sm"
             disabled={png === null}
             onClick={() => {
-              if (png) {
-                downloadBlob(png, fileName);
-                track('layout_exported', { format: 'png' });
-              }
+              if (!png) return;
+              copyImage(png).then(
+                () => {
+                  track('layout_exported', { format: 'png' });
+                  toast.info('Copied the image — paste it into your post or chat');
+                },
+                () => {
+                  track('operation_failed', { operation: 'export', category: 'unavailable' });
+                  toast.error('The browser would not copy the image — download it instead');
+                },
+              );
             }}
           >
-            Download <span className="sr-only sm:not-sr-only">PNG</span>
+            {/* The words past the first are for the name and a wide screen: on a phone the three
+                  buttons do not fit one row with them, and they stay in the row they are in. */}
+            Copy <span className="sr-only sm:not-sr-only">image</span>
           </button>
-        </div>
+        )}
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          disabled={png === null}
+          onClick={() => {
+            if (png) {
+              downloadBlob(png, fileName);
+              track('layout_exported', { format: 'png' });
+            }
+          }}
+        >
+          Download <span className="sr-only sm:not-sr-only">PNG</span>
+        </button>
       </div>
-      <form method="dialog" className="modal-backdrop">
-        <button type="submit">close</button>
-      </form>
-
       {/* Out of sight, not out of the page: the boards must be laid out for their styles to be
           read. The page's own `Keyboard` draws them, so they are what the page shows. */}
       <div ref={stage} aria-hidden="true" className="lb-share-stage">
@@ -590,6 +478,6 @@ export function ShareImageDialog({ image, onClose }: { image: ShareImage; onClos
         )}
         <svg ref={probes} width="0" height="0" />
       </div>
-    </dialog>
+    </>
   );
 }

@@ -100,8 +100,8 @@ function defaults(): PublicationDeps {
 }
 
 /**
- * The one place a short link is made. Share and Export both ask it, by the exact canonical target
- * (`ShareOffer.path`), so a link made for one is the other's too.
+ * Link and Image look up the same short link by its exact canonical target
+ * (`ShareOffer.path`). Only Link requests publication.
  */
 export function createSharePublication(overrides: Partial<PublicationDeps> = {}) {
   const deps = { ...defaults(), ...overrides };

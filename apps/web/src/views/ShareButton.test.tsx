@@ -611,6 +611,28 @@ describe('one Share button', () => {
     expect(screen.getByRole('button', { name: 'Copy link' })).toBeEnabled();
   });
 
+  it('does not publish when signing in or switching tabs', async () => {
+    vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
+    auth.useGitHubSession.setState({ status: 'signed-out' });
+    const user = userEvent.setup();
+    const signIn = vi.spyOn(auth, 'signIn').mockResolvedValue(undefined);
+    const fetcher = vi.spyOn(globalThis, 'fetch');
+    try {
+      render(<ShareButton createTarget={async () => publicTarget.link} />);
+      await user.click(screen.getByRole('button', { name: 'Share' }));
+      await user.click(await screen.findByRole('button', { name: 'Sign in with GitHub' }));
+      expect(signIn).toHaveBeenCalledOnce();
+      await user.click(screen.getByRole('tab', { name: 'Image' }));
+      await user.click(screen.getByRole('tab', { name: 'Link' }));
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally {
+      fetcher.mockRestore();
+      signIn.mockRestore();
+      auth.useGitHubSession.setState({ status: 'unknown' });
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('never creates a stored link before consent is given', async () => {
     vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'true');
     auth.useGitHubSession.setState({ status: 'signed-in' });

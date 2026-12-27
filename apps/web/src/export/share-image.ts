@@ -2,7 +2,7 @@ import type { CompiledLayout, Layout } from '@layerbench/core';
 import { effectiveHeat, HEAT_LABELS, heatMap, layerShare } from '../engine/heat.js';
 import type { ReportDTO } from '../engine/protocol.js';
 import type { HeatMode } from '../url/params.js';
-import type { ShareBoard, ShareImage } from './ShareImageDialog.js';
+import type { ShareBoard, ShareImage } from './ShareImagePanel.js';
 import { summaryCells } from './summary.js';
 
 /** One layout as Analyze or Compare has it open, with the numbers its heat is drawn from. */

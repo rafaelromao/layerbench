@@ -44,11 +44,8 @@ async function press(user: User) {
 async function share(route: string) {
   const { user, writeText } = await open(route);
   await press(user);
-  if (
-    (await screen.findByRole('button', { name: 'Copy link' })) &&
-    screen.queryByLabelText('Public link')
-  )
-    await user.click(screen.getByRole('button', { name: 'Copy link' }));
+  const copy = await screen.findByRole('button', { name: 'Copy link' });
+  if (screen.queryByLabelText('Public link')) await user.click(copy);
   return writeText;
 }
 
@@ -58,7 +55,7 @@ async function exportedSvg(): Promise<string> {
   return decodeURIComponent(src.slice(src.indexOf(',') + 1));
 }
 
-/** Close the dialog a non-public view opened, so the next press starts clean. */
+/** Close the dialog, so the next press starts clean. */
 async function closeDialog(user: User) {
   await user.click(screen.getByRole('button', { name: 'Close' }));
 }
@@ -165,7 +162,7 @@ describe('Share on a public view', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(pair));
   }, 60_000);
 
-  it('gives Share and Export the same ordered public Compare link, without sender settings', async () => {
+  it('gives Link and Image the same ordered public Compare link, without sender settings', async () => {
     const publicUrl = 'https://layerbench.github.io/compare/qwerty/colemak/';
     const { user, writeText } = await open(
       '/compare?layout=qwerty&b=colemak&corpus=pt-br-general&sample=10000&heat=sfb&rules=cyanophage',
@@ -175,16 +172,14 @@ describe('Share on a public view', () => {
     await user.click(await screen.findByRole('button', { name: 'Copy link' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(publicUrl));
 
-    const exportButton = screen.getByRole('button', { name: 'Export image' });
-    await waitFor(() => expect(exportButton).toBeEnabled(), { timeout: 25_000 });
-    await user.click(exportButton);
-    await user.click(await screen.findByRole('checkbox', { name: 'Print the link to this view' }));
+    await user.click(screen.getByRole('tab', { name: 'Image' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Include link' }));
     const svg = await exportedSvg();
     expect(svg).toContain(publicUrl);
     expect(svg).not.toMatch(/corpus=|sample=|heat=|rules=/);
   }, 60_000);
 
-  it('gives Share and Export the same portable link for the selected non-first layer', async () => {
+  it('gives Link and Image the same portable link for the selected non-first layer', async () => {
     const { user } = await open(
       '/analyze?layout=magic-romak&layer=1&corpus=pt-br-general&sample=10000&heat=effort&rules=cyanophage',
     );
@@ -196,12 +191,9 @@ describe('Share on a public view', () => {
     expect(regularLink.searchParams.get('layer')).toBe('1');
     for (const setting of ['corpus', 'sample', 'heat', 'rules'])
       expect(regularLink.searchParams.has(setting)).toBe(false);
-    await closeDialog(user);
 
-    const exportButton = screen.getByRole('button', { name: 'Export image' });
-    await waitFor(() => expect(exportButton).toBeEnabled(), { timeout: 25_000 });
-    await user.click(exportButton);
-    await user.click(await screen.findByRole('checkbox', { name: 'Print the link to this view' }));
+    await user.click(screen.getByRole('tab', { name: 'Image' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Include link' }));
     const svg = await exportedSvg();
     expect(svg).toContain(regularLink.href.replaceAll('&', '&amp;'));
     expect(svg).not.toMatch(/corpus=|sample=|heat=|rules=/);

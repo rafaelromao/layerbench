@@ -41,14 +41,11 @@ import {
 } from '../engine/heat.js';
 import type { AnalyzeRequest, ReportDTO } from '../engine/protocol.js';
 import { type AnalysisState, useAnalysis } from '../engine/use-analysis.js';
-import { ExportImageButton } from '../export/ExportImageButton.js';
-import { type ShareImage, ShareImageDialog } from '../export/ShareImageDialog.js';
 import { compareImage, unsavedVersion } from '../export/share-image.js';
 import { HELP, rulerShown } from '../guide/help.js';
 import { tabDrafts } from '../layout-session/drafts.js';
 import { isLocalDraft } from '../layout-session/local-draft.js';
 import { layoutSnapshot, snapshotRef } from '../layout-session/open.js';
-import { freezeLink } from '../sharing/link-choice.js';
 import { useRememberSelection } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
 import { useCollection, useStorage } from '../storage/use-storage.js';
@@ -335,7 +332,7 @@ function ComparePage({ search }: { search: RawSearch }) {
 
   /**
    * Whether Layout B is drawn before Layout A. It is the order of the two cards and nothing more: A
-   * and B stay with their layouts, so the address, Share and Export are the same either way.
+   * and B stay with their layouts, so the address, shared link and image are the same either way.
    */
   const [swapped, setSwapped] = useState(false);
   const swap = () => {
@@ -361,46 +358,35 @@ function ComparePage({ search }: { search: RawSearch }) {
    * for. It needs both sides opened and scored: the one scale the boards are coloured on is of
    * the two, and an image with one side plain would be read as that layout having no heat.
    */
-  const [sharing, setSharing] = useState<ShareImage | null>(null);
   const scoredA = heatSettled && heatA ? ratedA.report : null;
   const scoredB = heatSettled && heatB ? ratedB.report : null;
-  const exportBlocked =
-    a.compiled && b.compiled && scoredA && scoredB && a.layout && b.layout
-      ? null
-      : error
-        ? 'Available once both layouts open and are scored'
-        : 'Available once both layouts are scored';
   const exportImage = () => {
-    if (!(a.layout && b.layout && a.compiled && b.compiled && scoredA && scoredB)) return;
+    if (!(a.layout && b.layout && a.compiled && b.compiled && scoredA && scoredB)) return null;
     // The edits this tab sent along from Analyze are this user's; a link someone else made is not.
     const madeHere = (ref: string) => tabDrafts().originOf(ref) !== undefined;
-    setSharing({
-      ...compareImage(
-        {
-          layout: a.layout,
-          compiled: a.compiled,
-          typed: typedA ?? a.compiled,
-          report: scoredA,
-          lacks: ratedA.missing,
-          unsaved: unsavedVersion(a, madeHere),
-          combos: true,
-        },
-        {
-          layout: b.layout,
-          compiled: b.compiled,
-          typed: typedB ?? b.compiled,
-          report: scoredB,
-          lacks: ratedB.missing,
-          unsaved: unsavedVersion(b, madeHere),
-          combos: true,
-        },
-        params.heat,
-        heatTop,
-        settingsSummary(settings, corpora),
-      ),
-      // Asked for now, with the layouts and layers the image shows, and kept with it.
-      link: freezeLink(shareLink),
-    });
+    return compareImage(
+      {
+        layout: a.layout,
+        compiled: a.compiled,
+        typed: typedA ?? a.compiled,
+        report: scoredA,
+        lacks: ratedA.missing,
+        unsaved: unsavedVersion(a, madeHere),
+        combos: true,
+      },
+      {
+        layout: b.layout,
+        compiled: b.compiled,
+        typed: typedB ?? b.compiled,
+        report: scoredB,
+        lacks: ratedB.missing,
+        unsaved: unsavedVersion(b, madeHere),
+        combos: true,
+      },
+      params.heat,
+      heatTop,
+      settingsSummary(settings, corpora),
+    );
   };
 
   // Each board's chosen layer is in the URL, independently, so reload and sharing restore both.
@@ -552,12 +538,19 @@ function ComparePage({ search }: { search: RawSearch }) {
             >
               Analyze B
             </AnalyzeDestination>
-            <ShareButton createTarget={shareLink} />
+            <ShareButton
+              createTarget={shareLink}
+              image={exportImage}
+              view={[a.layout, b.layout, layerA, layerB]}
+              waiting={
+                error
+                  ? 'Both layouts must load to share an image.'
+                  : 'Waiting for both layouts to finish scoring'
+              }
+            />
           </div>
         </div>
       </div>
-
-      {sharing && <ShareImageDialog image={sharing} onClose={() => setSharing(null)} />}
 
       {params.without.length > 0 && (
         <div className="alert text-sm py-2" role="status">
@@ -591,12 +584,6 @@ function ComparePage({ search }: { search: RawSearch }) {
             />
             <HelpLink help={HELP.heat} />
             {wide && <SwapButton className="ml-auto" swapped={swapped} onClick={swap} />}
-            <ExportImageButton
-              className={wide ? '' : 'ml-auto'}
-              blocked={exportBlocked}
-              onClick={exportImage}
-              what="both layouts’ boards"
-            />
           </div>
           <div className="flex items-center gap-2">
             {/* The scale is of both only while neither side has failed. */}
@@ -605,7 +592,6 @@ function ComparePage({ search }: { search: RawSearch }) {
               fallback={heatFallback}
               both={heatA !== null && heatB !== null}
             />
-            {/* Under Export on a phone, and at least 24px high, which Export is not with a mouse. */}
             {!wide && <SwapButton className="ml-auto min-h-6" swapped={swapped} onClick={swap} />}
           </div>
         </div>

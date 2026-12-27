@@ -96,8 +96,14 @@ function gatedEngine(): { client: AnalysisClient; hold: () => void; release: () 
 // A draft is this tab's own record; one test's must not be the next one's.
 afterEach(() => sessionStorage.clear());
 
-const exportButton = () => screen.getByRole('button', { name: 'Export image' });
-const dialog = () => screen.getByRole('dialog', { name: 'Export image' });
+const shareButton = () => screen.getByRole('button', { name: 'Share' });
+const dialog = () => screen.getByRole('dialog', { name: 'Share' });
+
+async function openImage(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(shareButton());
+  await user.click(screen.getByRole('tab', { name: 'Image' }));
+  await within(dialog()).findByRole('img', { name: /Preview of the image/ }, { timeout: 25000 });
+}
 
 /** The card the dialog previews, as the SVG text it is made of. */
 async function previewSvg(): Promise<string> {
@@ -113,9 +119,9 @@ describe('Export image in Analyze', () => {
       storage: freshStorage(),
     });
     await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
 
-    await user.click(exportButton());
+    await openImage(user);
     const svg = await previewSvg();
     expect(svg).toContain('Magic Romak');
     expect(svg).toContain('by Rafael Romão');
@@ -140,9 +146,9 @@ describe('Export image in Analyze', () => {
     await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
     await showLayer(user, 'Numbers');
     expect(shownLayer()).toBe('Numbers');
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
 
-    await user.click(exportButton());
+    await openImage(user);
     const svg = await previewSvg();
     // The card says it is the base layer, and carries the keys of that layer, not the digits.
     expect(svg).toContain('Alpha 1');
@@ -159,9 +165,9 @@ describe('Export image in Analyze', () => {
     const search = new URLSearchParams({ layout: link });
     renderRoute(`/analyze?${search}&corpus=en-general&sample=1000`, { storage: freshStorage() });
     await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
 
-    await user.click(exportButton());
+    await openImage(user);
     // Analyze marks no such layout unsaved either: nothing here was edited by whoever opened it.
     expect(screen.queryByTitle('Unsaved changes', { exact: true })).toBeNull();
     expect(within(dialog()).queryByLabelText('Unsaved edits by')).toBeNull();
@@ -179,9 +185,9 @@ describe('Export image in Analyze', () => {
     renderRoute(`/analyze?${search}&corpus=en-general&sample=1000`, { storage });
     await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
     await screen.findByTitle('Unsaved changes', { exact: true });
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
 
-    await user.click(exportButton());
+    await openImage(user);
     // Whoever opened the link is the one sharing the image: the field says so, and they can change
     // or clear it.
     expect(within(dialog()).getByLabelText('Unsaved edits by')).toBeInTheDocument();
@@ -194,8 +200,8 @@ describe('Export image in Analyze', () => {
       storage: freshStorage(),
     });
     await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
-    await user.click(exportButton());
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
+    await openImage(user);
     // One layer to start: the digits of the Numbers layer are not on it.
     expect(await previewSvg()).not.toContain('>7<');
 
@@ -229,9 +235,9 @@ describe('Export image in Analyze', () => {
     await user.keyboard('{Delete}');
     await screen.findByTitle('Unsaved changes', { exact: true });
     // Until the analysis has caught up with the edit, its numbers are not this layout's.
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
 
-    await user.click(exportButton());
+    await openImage(user);
     const field = within(dialog()).getByLabelText('Unsaved edits by');
     await user.type(field, '@someone');
     await waitFor(async () => expect(await previewSvg()).toContain('Unsaved edits by @someone'));
@@ -239,7 +245,7 @@ describe('Export image in Analyze', () => {
     expect(await previewSvg()).toContain('unsaved');
   }, 60_000);
 
-  it('holds the button back while the numbers are of the layout before the edit', async () => {
+  it('holds the image back while the numbers are of the layout before the edit', async () => {
     const user = userEvent.setup();
     const engine = gatedEngine();
     renderRoute('/analyze?layout=qwerty&corpus=en-general&sample=1000', {
@@ -247,33 +253,35 @@ describe('Export image in Analyze', () => {
       storage: freshStorage(),
     });
     await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
 
     engine.hold();
     key('Key LHM: d').focus();
     await user.keyboard('{Delete}');
-    // The report on show is the layout's before the edit: an image of it would be of the wrong
-    // keys. The button says so until the new numbers land.
-    await waitFor(() => expect(exportButton()).toBeDisabled());
-    expect(exportButton()).toHaveAttribute('title', expect.stringMatching(/caught up/));
+    await user.click(shareButton());
+    await user.click(screen.getByRole('tab', { name: 'Image' }));
+    expect(screen.getByText(/Waiting for the layout/)).toBeVisible();
     engine.release();
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await previewSvg();
   }, 60_000);
 });
 
 describe('Export image in Compare', () => {
-  it('is off until both layouts are scored, and says why', async () => {
+  it('shares a link while both scores are pending and then shows the image', async () => {
+    const user = userEvent.setup();
+    const engine = gatedEngine();
+    engine.hold();
     renderRoute('/compare?layout=qwerty&b=magic-romak&corpus=en-general&sample=1000', {
       storage: freshStorage(),
+      client: engine.client,
     });
-    // The button is there from the first render, and nothing is scored until after it.
-    await screen.findByRole('button', { name: 'Export image' });
-    expect(exportButton()).toBeDisabled();
-    expect(exportButton()).toHaveAttribute(
-      'title',
-      expect.stringMatching(/both layouts are scored/),
-    );
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await screen.findByRole('group', { name: 'Layers of B' }, { timeout: 25000 });
+    await user.click(shareButton());
+    expect(await screen.findByRole('button', { name: 'Copy link' })).toBeEnabled();
+    await user.click(screen.getByRole('tab', { name: 'Image' }));
+    expect(screen.getByText(/Waiting for both layouts/)).toBeVisible();
+    engine.release();
+    await previewSvg();
   }, 60_000);
 
   it('opens one image of both layouts, each credited, once both are scored', async () => {
@@ -281,9 +289,9 @@ describe('Export image in Compare', () => {
     renderRoute('/compare?layout=qwerty&b=magic-romak&corpus=en-general&sample=1000', {
       storage: freshStorage(),
     });
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
 
-    await user.click(exportButton());
+    await openImage(user);
     const svg = await previewSvg();
     expect(svg).toContain('A · Qwerty');
     expect(svg).toContain('B · Magic Romak');
@@ -300,15 +308,15 @@ describe('Export image in Compare', () => {
     renderRoute('/compare?layout=qwerty&b=magic-romak&corpus=en-general&sample=1000', {
       storage: freshStorage(),
     });
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
     // The image says what it was measured on, by its name once the texts are listed.
     await screen.findAllByText(/^English — news/);
-    await user.click(exportButton());
+    await openImage(user);
     const before = await previewSvg();
     await user.click(within(dialog()).getByRole('button', { name: 'Close' }));
 
     await user.click(screen.getByRole('button', { name: 'Swap' }));
-    await user.click(exportButton());
+    await openImage(user);
     expect((await previewSvg()) === before).toBe(true);
     expect(before.indexOf('A · Qwerty')).toBeLessThan(before.indexOf('B · Magic Romak'));
   }, 60_000);
@@ -318,8 +326,8 @@ describe('Export image in Compare', () => {
     renderRoute('/compare?layout=qwerty&b=magic-romak&corpus=en-general&sample=1000', {
       storage: freshStorage(),
     });
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
-    await user.click(exportButton());
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
+    await openImage(user);
     // One over the other until asked: a card one column wide.
     expect(await previewSvg()).toContain('width="1200"');
 
@@ -353,9 +361,9 @@ describe('Export image in Compare', () => {
     tabDrafts().remember(draft, null);
     const search = new URLSearchParams({ layout: draft, b: 'magic-romak' });
     renderRoute(`/compare?${search}&corpus=en-general&sample=1000`, { storage: freshStorage() });
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
 
-    await user.click(exportButton());
+    await openImage(user);
     await user.type(within(dialog()).getByLabelText('Unsaved edits by'), '@someone');
     await waitFor(async () => expect(await previewSvg()).toContain('Unsaved edits by @someone'));
     const svg = await previewSvg();
@@ -373,9 +381,9 @@ describe('Export image in Compare', () => {
     const link = inlineRef(await encodeInline({ ...rest, name: 'Qwerty, theirs' } as Layout));
     const search = new URLSearchParams({ layout: link, b: 'magic-romak' });
     renderRoute(`/compare?${search}&corpus=en-general&sample=1000`, { storage: freshStorage() });
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
 
-    await user.click(exportButton());
+    await openImage(user);
     expect(within(dialog()).queryByLabelText('Unsaved edits by')).toBeNull();
     expect(await previewSvg()).not.toContain('Unsaved edits');
   }, 60_000);
@@ -389,8 +397,8 @@ describe('Export image in Compare', () => {
     const search = new URLSearchParams({ layout: edited, b: 'custom:mine' });
     renderRoute(`/compare?${search}&corpus=en-general&sample=1000`, { storage });
     // Both layouts must be scored before exporting, regardless of their navigation references.
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
-    await user.click(exportButton());
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
+    await openImage(user);
     expect(within(dialog()).getByLabelText('Unsaved edits by')).toBeInTheDocument();
     // The saved copy beside it is not an edit.
     expect((await previewSvg()).match(/Unsaved edits/g)).toHaveLength(1);
@@ -406,9 +414,7 @@ describe('the link on the exported image', () => {
   const requests = (fetcher: { mock: { calls: unknown[][] } }) =>
     fetcher.mock.calls.filter(([url]) => String(url).includes('/api/share'));
   const tick = async (user: ReturnType<typeof userEvent.setup>) =>
-    user.click(
-      await within(dialog()).findByRole('checkbox', { name: 'Print the link to this view' }),
-    );
+    user.click(await within(dialog()).findByRole('checkbox', { name: 'Include link' }));
 
   afterEach(() => {
     vi.restoreAllMocks();
@@ -442,9 +448,9 @@ describe('the link on the exported image', () => {
       storage: freshStorage(),
     });
     await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
 
-    await user.click(exportButton());
+    await openImage(user);
     // Opening and previewing print and publish nothing.
     expect(await previewSvg()).not.toContain('share=1');
     await tick(user);
@@ -470,9 +476,9 @@ describe('the link on the exported image', () => {
     await dragKey('LTR', 'LTM');
     await screen.findByText('unsaved');
     await compression.started;
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
     try {
-      await user.click(exportButton());
+      await openImage(user);
       await user.click(screen.getByRole('button', { name: 'Next layer' }));
       await waitFor(() => expect(shownLayer()).not.toBe('Alpha 2'));
     } finally {
@@ -481,10 +487,12 @@ describe('the link on the exported image', () => {
     await compression.finished;
     // Never a link of the layer the image is not of, and none made unasked.
     expect(
-      await within(dialog()).findByText(/view changed while the image was prepared/),
+      await within(screen.getByRole('tabpanel', { name: 'Image' })).findByText(
+        /view changed while the image was prepared/,
+      ),
     ).toBeInTheDocument();
     expect(within(dialog()).queryByRole('button', { name: 'Create short link' })).toBeNull();
-    expect(within(dialog()).queryByRole('checkbox', { name: /Print the link/ })).toBeNull();
+    expect(within(dialog()).queryByRole('checkbox', { name: /Include link/ })).toBeNull();
     expect(requests(fetcher)).toHaveLength(0);
   }, 60_000);
 
@@ -502,9 +510,9 @@ describe('the link on the exported image', () => {
     await user.keyboard('{Delete}');
     await screen.findByTitle('Unsaved changes', { exact: true });
     await compression.started;
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
     try {
-      await user.click(exportButton());
+      await openImage(user);
       // The editor moves on while the link for the first edit is still being written.
       key('Key LHR: s').focus();
       await user.keyboard('{Delete}');
@@ -513,11 +521,13 @@ describe('the link on the exported image', () => {
     }
     await compression.finished;
     expect(
-      await within(dialog()).findByText(/view changed while the image was prepared/),
+      await within(screen.getByRole('tabpanel', { name: 'Image' })).findByText(
+        /view changed while the image was prepared/,
+      ),
     ).toBeInTheDocument();
     // Never a link of the layout the image is not of, and none made unasked.
     expect(within(dialog()).queryByRole('button', { name: 'Create short link' })).toBeNull();
-    expect(within(dialog()).queryByRole('checkbox', { name: /Print the link/ })).toBeNull();
+    expect(within(dialog()).queryByRole('checkbox', { name: /Include link/ })).toBeNull();
     expect(requests(fetcher)).toHaveLength(0);
     await waitFor(() =>
       expect(within(dialog()).getByRole('button', { name: 'Download PNG' })).toBeEnabled(),
@@ -537,12 +547,10 @@ describe('the link on the exported comparison', () => {
     renderRoute('/compare?layout=qwerty&b=magic-romak&layerB=1&corpus=en-general&sample=1000', {
       storage: freshStorage(),
     });
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
 
-    await user.click(exportButton());
-    await user.click(
-      await within(dialog()).findByRole('checkbox', { name: 'Print the link to this view' }),
-    );
+    await openImage(user);
+    await user.click(await within(dialog()).findByRole('checkbox', { name: 'Include link' }));
     await waitFor(async () =>
       expect(await previewSvg()).toContain(
         'b=magic-romak&amp;layerB=1&amp;layout=qwerty&amp;share=1',
@@ -559,12 +567,12 @@ describe('the link on the exported comparison', () => {
       '/compare?layout=qwerty&b=magic-romak&layerB=1&corpus=en-general&sample=1000',
       { storage: freshStorage() },
     );
-    await waitFor(() => expect(exportButton()).toBeEnabled(), { timeout: 25_000 });
+    await waitFor(() => expect(shareButton()).toBeEnabled(), { timeout: 25_000 });
 
     // The link is held while it is made, so the pair can be turned around before it is known.
     const catalog = holdNextCatalog();
     try {
-      await user.click(exportButton());
+      await openImage(user);
       await catalog.started;
       // The pair is turned around behind the dialog (the address changes, as Back would): the link
       // the click asked for is of a pair the image no longer sits on, so the image carries none.
@@ -573,9 +581,11 @@ describe('the link on the exported comparison', () => {
       catalog.release();
     }
     expect(
-      await within(dialog()).findByText(/view changed while the image was prepared/),
+      await within(screen.getByRole('tabpanel', { name: 'Image' })).findByText(
+        /view changed while the image was prepared/,
+      ),
     ).toBeInTheDocument();
-    expect(within(dialog()).queryByRole('checkbox', { name: /Print the link/ })).toBeNull();
+    expect(within(dialog()).queryByRole('checkbox', { name: /Include link/ })).toBeNull();
     expect(await previewSvg()).not.toContain('share=1');
     expect(shown(fetcher)).toHaveLength(0);
   }, 60_000);

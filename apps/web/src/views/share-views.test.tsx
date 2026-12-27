@@ -86,26 +86,10 @@ function holdNextDecompression() {
   return { started, release, finished };
 }
 
-/**
- * Press Share. A view that has no public address opens the dialog, whose regular link is the
- * regular one: copy it, as a person who wants the regular link would.
- */
 async function pressShare(user: ReturnType<typeof userEvent.setup>, held = false) {
   await user.click(screen.getByRole('button', { name: 'Share' }));
-  if (held) return;
-  await copyRegular(user);
-}
-
-/** Wait for a pending Share to finish, then copy the dialog's regular link if it opened. */
-async function copyRegular(user: ReturnType<typeof userEvent.setup>) {
-  await waitFor(() =>
-    expect(screen.getByRole('button', { name: /^Share$/i })).not.toHaveAttribute(
-      'aria-busy',
-      'true',
-    ),
-  );
-  const copy = screen.queryByRole('button', { name: 'Copy link' });
-  if (copy) await user.click(copy);
+  if (!held)
+    await user.click(await screen.findByRole('button', { name: 'Copy link' }, { timeout: 25000 }));
 }
 
 /**
@@ -220,6 +204,7 @@ describe('Analyze and Compare share links', () => {
     expect(new URLSearchParams(shared.hash.slice(1)).get('layout')).toMatch(/^inline:/);
     expect(shared.searchParams.has('layer')).toBe(false);
 
+    await user.click(screen.getByRole('button', { name: 'Close' }));
     source.forward();
     await waitFor(() => expect(shownLayer()).toBe('Alpha 2'));
     await pressShare(user);
@@ -308,7 +293,10 @@ describe('Analyze and Compare share links', () => {
     }
     await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
     expect(writeText).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      await screen.findByText(/view changed while the image was prepared/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
   }, 60_000);
 
   it('cancels Share when the editor layer changes during compression', async () => {
@@ -347,7 +335,10 @@ describe('Analyze and Compare share links', () => {
     await compression.finished;
     await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
     expect(writeText).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      await screen.findByText(/view changed while the image was prepared/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
   }, 60_000);
 
   it('does not share an old opening after Back during draft compression', async () => {
@@ -487,7 +478,10 @@ describe('Analyze and Compare share links', () => {
     await decompression.finished;
     await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
     expect(writeText).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      await screen.findByText(/view changed while the image was prepared/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
   }, 60_000);
 
   it('does not compare an old opening after Back during draft compression', async () => {
@@ -1503,7 +1497,10 @@ describe('Analyze and Compare share links', () => {
     await compression.finished;
     await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
     expect(writeText).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      await screen.findByText(/view changed while the image was prepared/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
   }, 60_000);
 
   it('does not share a Compare layout replaced in storage during encoding', async () => {
@@ -1541,7 +1538,10 @@ describe('Analyze and Compare share links', () => {
     await compression.finished;
     await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
     expect(writeText).not.toHaveBeenCalled();
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(
+      await screen.findByText(/view changed while the image was prepared/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
   }, 60_000);
 
   it('does not let a pending Analyze pick survive Back and Forward before effects run', async () => {

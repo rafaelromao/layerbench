@@ -61,8 +61,6 @@ import { measureLanguagesOf } from '../../engine/measure-languages.js';
 import type { AnalyzeRequest, ExplainDTO, ProducerDTO, ReportDTO } from '../../engine/protocol.js';
 import { useAnalysis } from '../../engine/use-analysis.js';
 import { useKeyStats } from '../../engine/use-key-stats.js';
-import { ExportImageButton } from '../../export/ExportImageButton.js';
-import { type ShareImage, ShareImageDialog } from '../../export/ShareImageDialog.js';
 import { analyzeImage } from '../../export/share-image.js';
 import { HELP, type HelpTopic, rulerShown } from '../../guide/help.js';
 import { LayerLink } from '../../layout-session/layer-link.js';
@@ -83,7 +81,6 @@ import {
 } from '../../proposals/propose-layout.js';
 import { libraryLayoutNamed } from '../../proposals/target.js';
 import { useProposalUrl } from '../../proposals/use-proposal.js';
-import { freezeLink } from '../../sharing/link-choice.js';
 import type { UnsavedDraft } from '../../state/draft.js';
 import { useCarried } from '../../state/selection.js';
 import { useSession } from '../../state/session.js';
@@ -968,33 +965,22 @@ export function Workbench({
    * when it was asked for. Only numbers of this layout on these settings are shown in one
    * (`current`): an edit's estimate, or the analysis before it, is not what the layout is.
    */
-  const [sharing, setSharing] = useState<ShareImage | null>(null);
-  const exportBlocked =
-    shown === null
-      ? 'Available once the layout is scored'
-      : current
-        ? null
-        : 'Available once the analysis has caught up with your edits';
   const exportImage = () => {
-    if (!shown || !current) return;
-    setSharing({
-      ...analyzeImage(
-        {
-          layout: state.layout,
-          compiled: state.compiled,
-          typed: typedCompiled,
-          report: shown,
-          lacks: lettersLacked,
-          // Unsaved edits are this tab's, made by whoever shares the image.
-          unsaved: state.dirty,
-          combos: showCombos,
-        },
-        params.heat,
-        settingsSummary(settings, corpora),
-      ),
-      // Asked for now, with the layout and layer the image shows, and kept with it.
-      link: freezeLink(shareLink),
-    });
+    if (!shown || !current) return null;
+    return analyzeImage(
+      {
+        layout: state.layout,
+        compiled: state.compiled,
+        typed: typedCompiled,
+        report: shown,
+        lacks: lettersLacked,
+        // Unsaved edits are this tab's, made by whoever shares the image.
+        unsaved: state.dirty,
+        combos: showCombos,
+      },
+      params.heat,
+      settingsSummary(settings, corpora),
+    );
   };
 
   const clearOutline = useCallback(() => {
@@ -1770,15 +1756,18 @@ export function Workbench({
         settings={settings}
         onParams={setParams}
         onCompare={compare}
-        onShareLink={shareLink}
+        share={{
+          createTarget: shareLink,
+          image: exportImage,
+          view: [state.layout, state.layer],
+          waiting: 'Waiting for the layout to finish scoring',
+        }}
         showCombos={hasTypingCombos ? { on: showCombos, onChange: setShowCombos } : undefined}
       />
 
       {submitting && submitted && (
         <SubmitDialog layout={submitted} dirty={state.dirty} onClose={() => setSubmitting(false)} />
       )}
-
-      {sharing && <ShareImageDialog image={sharing} onClose={() => setSharing(null)} />}
 
       {choosing && (
         <ProposeDialog
@@ -2027,9 +2016,6 @@ export function Workbench({
                                 />
                               )}
                             </>
-                          }
-                          toolsEnd={
-                            <ExportImageButton blocked={exportBlocked} onClick={exportImage} />
                           }
                         />
 

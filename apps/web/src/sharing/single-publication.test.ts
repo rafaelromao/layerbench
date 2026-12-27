@@ -22,7 +22,7 @@ const using = (pattern: RegExp) =>
     .sort();
 
 /**
- * Making a short link is one implementation: Share and Export both call `sharePublication`. A
+ * Making a short link is one implementation: Link and Image both read `sharePublication`. A
  * second place that sends the request, keeps its key or remembers its links would be the two
  * publications this replaced, each with its own retry, its own cache and its own account rules.
  */
@@ -42,15 +42,15 @@ describe('one publication implementation', () => {
     expect(using(/idempotencyKey/)).toEqual(['url/snapshot-api.ts']);
     for (const path of [
       'views/ShareButton.tsx',
-      'export/ShareImageDialog.tsx',
+      'export/ShareImagePanel.tsx',
       'sharing/ShortLinkControl.tsx',
     ])
       expect(read(join(src, path)), path).not.toMatch(/randomUUID|sessionStorage/);
   });
 
-  it('has Share and Export publish through the shared control and service, not each its own', () => {
-    for (const path of ['views/ShareButton.tsx', 'export/ShareImageDialog.tsx']) {
-      expect(read(join(src, path)), path).toMatch(/ShortLinkControl/);
+  it('offers publication only from the shared Link tab', () => {
+    expect(using(/<ShortLinkControl/)).toEqual(['views/ShareButton.tsx']);
+    for (const path of ['views/ShareButton.tsx', 'export/ShareImagePanel.tsx']) {
       expect(read(join(src, path)), path).not.toMatch(/sharingSession|verifyShareTarget/);
     }
   });

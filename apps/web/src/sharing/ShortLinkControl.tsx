@@ -4,6 +4,11 @@ import { signIn, useGitHubSession } from '../auth/github-session.js';
 import { toast } from '../state/toasts.js';
 import { type SharePublication, sharePublication } from './publication.js';
 
+export function useShortLinksAvailable() {
+  const status = useGitHubSession((session) => session.status);
+  return import.meta.env.VITE_SNAPSHOT_SHARING_ENABLED === 'true' && status !== 'unavailable';
+}
+
 /** Copy a link, or select it for the person to copy by hand where the clipboard is not there. */
 export async function copyLink(value: string, input: HTMLInputElement | null) {
   try {
@@ -22,19 +27,16 @@ export async function copyLink(value: string, input: HTMLInputElement | null) {
 /**
  * Making a short link for one target, the same wherever it is asked: the consent to publish it, the
  * sign-in it needs, the retry of an earlier attempt, and what went wrong. It makes nothing until the
- * person presses the button, with consent given, and shows a link made elsewhere (Export, Share)
+ * person presses the button, with consent given, and shows any existing short link
  * for the same target as it is, with no request.
  */
 export function ShortLinkControl({
   target,
   publication = sharePublication,
-  onCreated,
 }: {
   /** The canonical path of what is shared, `ShareOffer.path`: the identity of its link. */
   target: string;
   publication?: SharePublication;
-  /** Called with the link when this control's own press made it (not when one was already there). */
-  onCreated?: (url: string) => void;
 }) {
   const state = useSyncExternalStore(publication.subscribe, publication.getSnapshot);
   const status = useGitHubSession((session) => session.status);
@@ -43,12 +45,12 @@ export function ShortLinkControl({
   const [error, setError] = useState<string | null>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [attempt, setAttempt] = useState<string | null>(null);
-  const enabled = import.meta.env.VITE_SNAPSHOT_SHARING_ENABLED === 'true';
+  const enabled = useShortLinksAvailable();
   const short = publication.linkFor(target);
   const busy = state.sending.includes(target);
-  // A link just made, or one made elsewhere, is put in reach to be copied.
+  // A slow response must not move focus away from Image.
   useEffect(() => {
-    if (short) input.current?.focus();
+    if (short && !input.current?.closest('[hidden]')) input.current?.focus();
   }, [short]);
 
   const publish = async () => {
@@ -56,10 +58,7 @@ export function ShortLinkControl({
     setError(null);
     setAttempt(null);
     const result = await publication.publish(target);
-    if (result.ok) {
-      onCreated?.(result.url);
-      return;
-    }
+    if (result.ok) return;
     track('operation_failed', { operation: 'share', category: 'unavailable' });
     setError(result.message);
     setNeedsSignIn(result.kind === 'sign-in');
@@ -91,7 +90,7 @@ export function ShortLinkControl({
         </div>
       )}
       {error && <p role="alert">{error}</p>}
-      {!short && (
+      {!short && enabled && status === 'signed-in' && !needsSignIn && (
         <label className="flex items-center gap-2">
           <input
             type="checkbox"
@@ -99,7 +98,7 @@ export function ShortLinkControl({
             checked={consent}
             onChange={(e) => setConsent(e.target.checked)}
           />
-          I agree to publish these layouts as a public, unlisted short link
+          I agree to publish this view. Anyone with the link can open it.
         </label>
       )}
       {attempt && (
@@ -115,7 +114,7 @@ export function ShortLinkControl({
           Abandon previous retry
         </button>
       )}
-      {short ? null : !enabled || status === 'unavailable' ? (
+      {short ? null : !enabled ? (
         <p>Short links are unavailable on this site.</p>
       ) : status !== 'signed-in' || needsSignIn ? (
         <button type="button" className="btn btn-sm" onClick={() => void signIn()}>

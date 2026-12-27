@@ -3,10 +3,17 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 
 /**
  * The link on an exported image, in a real browser: what the card prints, what the preview, the
- * copy and the download each carry, and what a short link made in Share or in Export costs. The
+ * copy and the download each carry, and what a short link made on Link costs. The
  * sharing server and the sign-in server are stood in for, so nothing leaves: the stand-ins count
  * the requests, which is what "one link, one charge" means.
  */
+
+// These bundled layouts need no live community catalog.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/layerbench-data/community/index.json', (route) =>
+    route.fulfill({ json: { layouts: [] } }),
+  );
+});
 
 const ANALYZE = '/analyze?layout=magic-romak&corpus=en-general&sample=10000&heat=usage';
 const COMPARE = '/compare?layout=qwerty&b=graphite&corpus=en-general&sample=10000&heat=usage';
@@ -15,8 +22,8 @@ const COMPARE = '/compare?layout=qwerty&b=graphite&corpus=en-general&sample=1000
 const CARD = 1200;
 const PAD = 48;
 
-const CONSENT = 'I agree to publish these layouts as a public, unlisted short link';
-const PRINT = 'Print the link to this view';
+const CONSENT = 'I agree to publish this view. Anyone with the link can open it.';
+const PRINT = 'Include link';
 
 /** What the browser says is wrong with the page: errors, and a policy that refused something. */
 function problems(page: Page): string[] {
@@ -91,11 +98,12 @@ async function previewSvg(page: Page): Promise<string> {
 
 /** Open the dialog once the button is on, and wait for the picture it makes first. */
 async function openExport(page: Page): Promise<Locator> {
-  const open = page.getByRole('button', { name: 'Export image' });
+  const open = page.getByRole('button', { name: 'Share' });
   await expect(open).toBeEnabled({ timeout: 60_000 });
-  await expect(open).toHaveText('Export');
+  await expect(page.getByRole('button', { name: 'Export image' })).toHaveCount(0);
   await open.click();
-  const dialog = page.getByRole('dialog', { name: 'Export image' });
+  await page.getByRole('tab', { name: 'Image', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Share' });
   await expect(dialog.getByRole('button', { name: 'Download PNG' })).toBeEnabled({
     timeout: 30_000,
   });
@@ -348,9 +356,7 @@ test('the longest regular link of a bundled pair is printed whole, in a size tha
   expect(asked).toEqual([]);
 });
 
-test('a short link made in Share is the one Export prints, at no second charge', async ({
-  page,
-}) => {
+test('a short link made on Link is the one Image prints, at no second charge', async ({ page }) => {
   test.slow();
   const found = problems(page);
   const posts = await signedIn(page, ['Ab3dE9']);
@@ -358,7 +364,7 @@ test('a short link made in Share is the one Export prints, at no second charge',
   await rename(page, 'Magic Romak (shared)');
 
   await page.getByRole('button', { name: 'Share' }).click();
-  const share = page.getByRole('dialog', { name: 'Share this view' });
+  const share = page.getByRole('dialog', { name: 'Share' });
   await createShortLink(share);
   await expect(share.getByRole('textbox', { name: 'Short link to copy' })).toHaveValue(
     /[?&]share=Ab3dE9$/,
@@ -381,7 +387,7 @@ test('a short link made in Share is the one Export prints, at no second charge',
   expect(found).toEqual([]);
 });
 
-test('a short link made in Export is the one Share shows, at no second charge', async ({
+test('a short link printed on Image is still available on Link, at no second charge', async ({
   page,
 }) => {
   test.slow();
@@ -394,8 +400,11 @@ test('a short link made in Export is the one Share shows, at no second charge', 
   // Opening the dialog made nothing, and printed nothing.
   expect(posts).toHaveLength(0);
   expect(await previewSvg(page)).not.toMatch(/>https?:\/\//);
+  await dialog.getByRole('tab', { name: 'Link' }).click();
   await createShortLink(dialog);
-  // A link made here is the one the person wants on the image.
+  await dialog.getByRole('tab', { name: 'Image' }).click();
+  await dialog.getByLabel(PRINT).check();
+
   const print = dialog.getByRole('checkbox', { name: PRINT });
   await expect(print).toBeChecked();
   await expect(dialog.getByRole('button', { name: 'Download PNG' })).toBeEnabled({
@@ -408,7 +417,7 @@ test('a short link made in Export is the one Share shows, at no second charge', 
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
   await page.getByRole('button', { name: 'Share' }).click();
-  const share = page.getByRole('dialog', { name: 'Share this view' });
+  const share = page.getByRole('dialog', { name: 'Share' });
   await expect(share.getByRole('textbox', { name: 'Short link to copy' })).toHaveValue(
     /[?&]share=Zq81Lm$/,
   );
@@ -417,7 +426,7 @@ test('a short link made in Export is the one Share shows, at no second charge', 
   expect(found).toEqual([]);
 });
 
-test('a slow link leaves the image without it, then puts it on, and asks once', async ({
+test('a slow request survives a tab switch and the image can include the result', async ({
   page,
 }) => {
   test.slow();
@@ -428,11 +437,13 @@ test('a slow link leaves the image without it, then puts it on, and asks once', 
 
   const dialog = await openExport(page);
   const before = await download(page, dialog);
+  await dialog.getByRole('tab', { name: 'Link' }).click();
   await dialog.getByLabel(CONSENT).check();
   const create = dialog.getByRole('button', { name: 'Create short link' });
   await create.dblclick();
   await expect(dialog.getByRole('button', { name: 'Creating…' })).toBeDisabled();
 
+  await dialog.getByRole('tab', { name: 'Image' }).click();
   // While the link is made the image is the one it was: no link in the preview, none in the PNG.
   expect(await previewSvg(page)).not.toMatch(/>https?:\/\//);
   const during = await download(page, dialog);
@@ -440,7 +451,7 @@ test('a slow link leaves the image without it, then puts it on, and asks once', 
 
   // Then the link is made, printed, and the image is made again with it.
   const print = dialog.getByRole('checkbox', { name: PRINT });
-  await expect(print).toBeChecked({ timeout: 15_000 });
+  await print.check({ timeout: 15000 });
   await expect(dialog.getByRole('button', { name: 'Download PNG' })).toBeEnabled({
     timeout: 30_000,
   });
@@ -463,7 +474,10 @@ test('an image made after an edit does not take the link of the layout before it
   await rename(page, 'Magic Romak (first)');
 
   let dialog = await openExport(page);
+  await dialog.getByRole('tab', { name: 'Link' }).click();
   await createShortLink(dialog);
+  await dialog.getByRole('tab', { name: 'Image' }).click();
+  await dialog.getByLabel(PRINT).check();
   await expect(dialog.getByRole('checkbox', { name: PRINT })).toBeChecked();
   expect(posts).toHaveLength(1);
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
@@ -472,12 +486,15 @@ test('an image made after an edit does not take the link of the layout before it
   await rename(page, 'Magic Romak (second)');
   dialog = await openExport(page);
   await expect(dialog.getByRole('checkbox', { name: PRINT })).toHaveCount(0);
-  await expect(dialog.getByRole('button', { name: 'Create short link' })).toBeVisible();
+  await expect(dialog.getByText(/create a short link on the Link tab/)).toBeVisible();
   expect(await previewSvg(page)).not.toContain('Ab3dE9');
   expect(posts).toHaveLength(1);
 
   // Its own link is another one, and an image of it prints that one alone.
+  await dialog.getByRole('tab', { name: 'Link' }).click();
   await createShortLink(dialog);
+  await dialog.getByRole('tab', { name: 'Image' }).click();
+  await dialog.getByLabel(PRINT).check();
   await expect(dialog.getByRole('checkbox', { name: PRINT })).toBeChecked();
   expect(posts).toHaveLength(2);
   expect(posts[1]?.target).not.toBe(posts[0]?.target);
@@ -522,7 +539,9 @@ test('signed out, an edited layout is exported without a link, and nothing is as
   await expect(dialog.getByRole('checkbox', { name: PRINT })).toHaveCount(0);
   // Nothing to create with, nobody signed in: the dialog says how to, and the image is still saved.
   await expect(dialog.getByRole('button', { name: 'Create short link' })).toHaveCount(0);
+  await dialog.getByRole('tab', { name: 'Link' }).click();
   await expect(dialog.getByRole('button', { name: 'Sign in with GitHub' })).toBeVisible();
+  await dialog.getByRole('tab', { name: 'Image' }).click();
   expect(await previewSvg(page)).not.toMatch(/>https?:\/\//);
   const png = await download(page, dialog);
   expect(png.subarray(0, 4).toString('latin1')).toBe('\x89PNG');
