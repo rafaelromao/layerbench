@@ -86,7 +86,7 @@ const sourceName = (from: CompiledLayout, id: string) =>
 /** On the cloned bindings, pin only settings that would change in the destination. */
 function preserveBehavior(b: Binding, selection: Selection, where: string) {
   const { from, to, host } = selection;
-  if (b.kind === 'adaptive') host.adaptive(b, where);
+  host.observe(b, where);
   if (b.kind === 'sk' || b.kind === 'sl') {
     const source = from.behaviorDefaults[b.kind];
     const destination = to.behaviorDefaults[b.kind];
@@ -222,6 +222,7 @@ export function importLayers(layout: Layout, source: Layout, layers: string[]) {
     const { copies, losses } = selection;
     transferKeys(selection);
     const combos = transferCombos(selection);
+    selection.host.finish();
     const conditionalLayers = transferConditions(selection);
     const next = {
       ...layout,

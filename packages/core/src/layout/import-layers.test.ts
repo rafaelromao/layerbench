@@ -127,18 +127,18 @@ describe('copying layers from another layout', () => {
     };
   }
 
-  function runMacro(layout: Layout) {
+  function runMacro(layout: Layout, fold = false) {
     const compiled = compileLayout(layout);
-    const machine = new Machine(compiled);
+    const machine = new Machine(compiled, fold);
     machine.state.persistentMask |= 1 << (layout.layers.length - 1);
     machine.recomputeMask();
     return machine.perform({ type: 'tap', pos: compiled.keyIndex.get('L0')! })[0].symbols;
   }
 
-  function beforeAndAfterSave(result: Layout) {
+  function beforeAndAfterSave(result: Layout, fold = false) {
     const saved = safeParseLayout(toCanonicalJson(result));
     if (!saved.ok) throw Error(saved.error);
-    return [runMacro(result), runMacro(saved.layout)];
+    return [runMacro(result, fold), runMacro(saved.layout, fold)];
   }
 
   it('keeps adaptive branches after a keycode, including when the host needs literal outputs', () => {
@@ -160,6 +160,70 @@ describe('copying layers from another layout', () => {
     expect(beforeAndAfterSave(sameKey.layout)).toEqual(['1y', '1y']);
     expect(sameKey.layout.layers[2].bindings.L0).toEqual(source.layers[0].bindings.L0);
     expect(sameKey.at.imported?.losses).toEqual([]);
+  });
+
+  function after(code: string): Binding {
+    return {
+      kind: 'adaptive',
+      default: kp('x'),
+      triggers: [{ afterAny: [code], binding: kp('y') }],
+    };
+  }
+
+  it('names a literal branch that starts matching a converted keycode', () => {
+    const source = withMacro([numberKey, after('1')]);
+    expect(runMacro(source)).toBe('1x');
+    const { layout, at } = copy(source, ['base']);
+    expect(beforeAndAfterSave(layout)).toEqual(['1y', '1y']);
+    expect(at.imported?.losses).toContainEqual(
+      expect.stringMatching(/Numbers L0.*adaptive branch 1.*1.*N1/),
+    );
+    expect(copy(withMacro([kp('1'), after('1')]), ['base']).at.imported?.losses).toEqual([]);
+    expect(copy(source, ['base'], { ...draft, hostLocale: 'abnt2' }).at.imported?.losses).toEqual(
+      [],
+    );
+  });
+
+  it('checks adaptive branches against keys converted later, including shifted combo outputs', () => {
+    const source: Layout = {
+      ...withMacro([after(':')]),
+      combos: [{ keys: ['R0', 'LHI'], binding: { kind: 'kp', keycode: 'SEMI' } }],
+    };
+    const { at } = copy(source, ['base'], { ...draft, hostLocale: 'abnt2' });
+    expect(at.imported?.losses).toContainEqual(
+      expect.stringMatching(/Numbers L0.*adaptive branch 1.*:.*SEMI/),
+    );
+  });
+
+  it('lists the new match in Fold mode when the destination compares keycodes in both modes', () => {
+    const source: Layout = { ...withMacro([kp('a'), after('A')]), hostLocale: 'symbols' };
+    expect(runMacro(source)).toBe('ay');
+    expect(runMacro(source, true)).toBe('ax');
+    const { layout, at } = copy(source, ['base'], { ...draft, hostLocale: 'us' });
+    expect(beforeAndAfterSave(layout)).toEqual(['ay', 'ay']);
+    expect(beforeAndAfterSave(layout, true)).toEqual(['ay', 'ay']);
+    expect(at.imported?.losses).toContainEqual(
+      expect.stringMatching(/Numbers L0.*adaptive branch 1.*A.*“a”.*Fold/),
+    );
+  });
+
+  it('flags new literal matches for accented letters and a sentence space', () => {
+    const source = withMacro([kp('é'), after('É')]);
+    expect(runMacro(source)).toBe('éx');
+    const literal = copy(source, ['base']);
+    expect(beforeAndAfterSave(literal.layout)).toEqual(['éy', 'éy']);
+    expect(literal.at.imported?.losses).toContainEqual(expect.stringMatching(/É.*é.*case/));
+
+    const spaces: Layout = {
+      ...withMacro([{ kind: 'sentence_space' }, after('SPACE')]),
+      hostLocale: 'symbols',
+    };
+    expect(runMacro(spaces)).toBe(' x');
+    const coded = copy(spaces, ['base'], { ...draft, hostLocale: 'us' });
+    expect(beforeAndAfterSave(coded.layout)).toEqual([' y', ' y']);
+    expect(coded.at.imported?.losses).toContainEqual(
+      expect.stringMatching(/SPACE.*sentence space/),
+    );
   });
 
   it('keeps Caps Word where the host supports the keycode and previews the literal difference', () => {

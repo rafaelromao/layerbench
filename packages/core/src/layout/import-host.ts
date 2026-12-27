@@ -47,6 +47,19 @@ export function importHost(from: CompiledLayout, to: CompiledLayout, warn: (loss
   const source = from.hostLocale;
   const target = to.hostLocale;
   const caps = source !== target && source !== 'symbols' ? capsModes([from, to]) : [];
+  // Which press identities collapse to each literal output? A trigger written
+  // as "1" never followed N1 on a keycode host, even though N1 types 1.
+  const identity = (s: string) => (target === 'symbols' ? s.toLowerCase() : s);
+  const byOutput = new Map<string, Set<string>>();
+  const branches: (() => void)[] = [];
+  function converted(code: string, symbol: string) {
+    if (!symbol) return;
+    const key = identity(symbol);
+    const codes = byOutput.get(key) ?? new Set<string>();
+    codes.add(code);
+    byOutput.set(key, codes);
+  }
+
   function unchanged(code: string, outputs: Outputs) {
     const dest = target !== 'symbols' && keycodeOutputs(target, code);
     return dest && outputs.every((o, i) => sameOutput(o, dest[i]));
@@ -63,6 +76,7 @@ export function importHost(from: CompiledLayout, to: CompiledLayout, warn: (loss
       return { kind: 'none' };
     }
     if (unchanged(keycode, outputs)) return key;
+    for (const output of outputs) converted(keycode, output.symbol);
     const [plain, shifted, alt, altShift] = outputs;
     const { tag } = key;
     if (tag && outputs.some((o) => o.deadKey)) {
@@ -100,23 +114,45 @@ export function importHost(from: CompiledLayout, to: CompiledLayout, warn: (loss
 
   // A literal press leaves the typed symbol as its identity. Match both shifted and
   // unshifted forms, and make the loss of the original key's identity explicit.
-  function adaptive(b: Extract<Binding, { kind: 'adaptive' }>, where: string) {
+  function observe(b: Binding, where: string) {
     if (source === target) return;
+    if (b.kind === 'sentence_space') {
+      if (target === 'symbols') converted('SPACE', ' ');
+      if (source === 'symbols') converted(' ', 'SPACE');
+    }
+    if (b.kind === 'adaptive') branches.push(() => adapt(b, where));
+  }
+
+  function adapt(b: Extract<Binding, { kind: 'adaptive' }>, where: string) {
     for (const [i, trigger] of (b.triggers ?? []).entries()) {
       if (!trigger.afterAny?.length) continue;
       const branch = `${where} adaptive branch ${i + 1}`;
+      const previous = new Set(trigger.afterAny);
       const keys = new Set<string>();
-      for (const code of trigger.afterAny) {
+      for (const code of previous) {
+        const variants = [code.toLowerCase(), code.toUpperCase()].filter(
+          (v) => !previous.has(v) && v.toLowerCase() === code.toLowerCase(),
+        );
         if (source === 'symbols') {
           keys.add(code);
-          keys.add(code.toLowerCase());
-          keys.add(code.toUpperCase());
-          if (code === ' ') keys.add('SPACE');
+          for (const variant of variants) {
+            keys.add(variant);
+            warn(
+              `${branch} after “${code}” also matches “${variant}” in Fold mode because ${target} checks the same keycodes in both modes.`,
+            );
+          }
+          if (code === ' ' && byOutput.has('SPACE')) keys.add('SPACE');
           continue;
         }
         const outputs = keycodeOutputs(source, code);
         if (!outputs || unchanged(code, outputs)) {
           keys.add(code);
+          if (target === 'symbols') {
+            for (const variant of variants)
+              warn(
+                `${branch} after “${code}” also matches “${variant}” because symbols ignore case outside Fold mode.`,
+              );
+          }
           continue;
         }
         const symbols = new Set(outputs.map((o) => o.symbol).filter(Boolean));
@@ -127,9 +163,28 @@ export function importHost(from: CompiledLayout, to: CompiledLayout, warn: (loss
         const dead = outputs.some((o) => o.deadKey) ? ' A dead key leaves no symbol to match.' : '';
         warn(`${branch} after ${code} now ${change} because the copy uses symbols.${dead}`);
       }
+      for (const key of keys) {
+        for (const original of byOutput.get(identity(key)) ?? []) {
+          if (previous.has(original)) continue;
+          if (
+            source !== 'symbols' &&
+            !b.strictModifiers &&
+            trigger.afterAny.some((k) => original.endsWith(`(${k})`))
+          )
+            continue;
+          const press = original === ' ' ? 'a sentence space' : original;
+          warn(
+            `${branch} after “${key}” also matches ${press} because the copy records that press as “${key}”.`,
+          );
+        }
+      }
       trigger.afterAny = [...keys];
     }
   }
 
-  return { keypress, adaptive };
+  // A later layer or combo can supply the previous press for an earlier rule.
+  function finish() {
+    for (const adaptBranch of branches) adaptBranch();
+  }
+  return { keypress, observe, finish };
 }
