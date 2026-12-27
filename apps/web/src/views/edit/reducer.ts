@@ -123,6 +123,7 @@ export type EditAction =
    * turns to, for a combo picked where it is not drawn.
    */
   | { type: 'selectCombo'; combo: number | null; layer?: number }
+  | { type: 'importLayers'; preview: Extract<EditOutcome, { status: 'landed' }> }
   | { type: 'jsonChange'; text: string }
   | { type: 'setPanel'; panel: Panel }
   | { type: 'saved'; layout: Layout }
@@ -322,6 +323,13 @@ export function editReducer(state: EditState, action: EditAction): EditState {
 
 function reduce(state: EditState, action: EditAction): EditState {
   switch (action.type) {
+    case 'importLayers': {
+      const { preview } = action;
+      if (preview.before !== state.layout || !preview.at.imported) return state;
+      const count = preview.layout.layers.length - state.layout.layers.length;
+      return land(state, preview, `Added ${count} ${count === 1 ? 'layer' : 'layers'}`);
+    }
+
     case 'edit':
       return make(state, action.edit, action.say);
 

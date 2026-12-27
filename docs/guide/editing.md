@@ -225,6 +225,10 @@ banded in the colour its keys are drawn in, and does everything else with them:
 - **New layer**, one of the last two cards of the strip, adds one at the end, named as you type in
   it or `Layer` and its number, whose keys all let the layer below show through. A layer added is
   brought into view.
+- **Import layers…**, beside **Add layer**, copies layers from another layout. Pick a bundled,
+  community or custom layout, or a variant, and check the layers you want. The preview shows
+  their new names. A second **Symbols** becomes **Symbols 2**. You can even copy a base layer
+  as a second alphabet. Your own base and thumb keys stay where they are.
 - **Conditional layers**, a card each after the layers, are layers that come on by themselves while
   every layer they wait for is on, as ZMK's conditional layers: Extras while Numbers and Symbols are
   both held. **New condition**, the last card, adds one, bringing on a layer nothing else reaches
@@ -234,6 +238,32 @@ banded in the colour its keys are drawn in, and does everything else with them:
   one condition at most, and by no other way: a key or combo that reaches it no longer does, and
   the panel names them. A layer later in the list, further right, is drawn over an earlier one, so
   one brought on should come after the layers it waits for; the panel says so when it does not.
+
+### Copying layers from another layout
+
+For example, choose **Magic Romak** and check **Numbers** and **Symbols**. The copies keep
+their shortcuts to each other. The € combo works on the new Symbols. Choose Numbers alone
+and R0 still types a space, but loses its hold for Symbols, even if you have a Symbols of your own.
+
+Keys match by position ID. Extra positions on your board are transparent. A combo needs all
+its keys and works only on the copies it covers. An existing combo wins if both use the same
+keys on the same layer. To keep a condition, select both the layer it brings on and all the
+layers it waits for. Review and accept any losses before clicking **Import**. Changing the
+selection asks you to review the new list.
+
+If the layouts use different host locales, the copy keeps keycodes that produce the same
+outputs on both. Otherwise it uses the symbols the source would type. The preview flags
+changes to Caps Word and adaptive keys. For example, a rule that follows `N1` may now
+follow any key that types `1` or `!`. If a dead key has to become a literal accent,
+an adaptive rule can see the key pressed before it. The preview names those rules too.
+
+The copies go at the end in their original order, up to 32 layers in all. The board shows
+the first copy. You decide how to reach it. On **Board**, switch to the base, pick a key,
+choose **Layer** and select the new layer. To keep the key’s tap, set its hold instead.
+A warning about a missing way in still lets you import.
+
+**Undo** takes back the whole import. **Redo** restores it. The copies are part of your
+draft and stay independent of the original. **Save** when you want to keep them.
 
 ### The keys that reach a layer
 

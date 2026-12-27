@@ -1,3 +1,4 @@
+import { type HostResult, keycodeOutputs, outputName, sameOutput } from '../host/locale.js';
 import type { CompiledLayout } from './compile.js';
 import { type Chooser, type Choosing, heldPart, partOf } from './parts.js';
 import {
@@ -316,6 +317,17 @@ function triggerText(c: CompiledLayout, t: AdaptiveTrigger): string {
 export function describe(c: CompiledLayout, b: Binding): string {
   switch (b.kind) {
     case 'kp': {
+      if (b.keycode !== undefined && c.hostLocale !== 'symbols') {
+        const outputs = keycodeOutputs(c.hostLocale, b.keycode);
+        if (!outputs) return `unknown keycode ${b.keycode} (types nothing)`;
+        const [plain, shift, alt, altShift] = outputs;
+        const pair = (a: HostResult, b: HostResult) =>
+          sameOutput(a, b) ? outputName(a) : `${outputName(a)}, ${outputName(b)} with shift`;
+        const normal = `${plain.deadKey ? '' : 'types '}${pair(plain, shift)}`;
+        return sameOutput(plain, alt) && sameOutput(shift, altShift)
+          ? normal
+          : `${normal}, with AltGr ${pair(alt, altShift)}`;
+      }
       const s = b.symbol === ' ' ? 'a space' : symbolText(b.symbol, b.keycode);
       const shifted = shiftedOf(c, b);
       return shifted ? `types ${s}, ${shifted} with shift` : `types ${s}`;
@@ -357,16 +369,15 @@ export function describe(c: CompiledLayout, b: Binding): string {
     case 'tap_dance':
       return b.bindings.map((t, i) => `${i + 1}× ${describe(c, t)}`).join('; ');
     case 'macro': {
-      const then = b.then?.[0]?.kind === 'sl' ? `, then ${describe(c, b.then[0])}` : '';
-      if (b.symbols) return `types ${b.symbols}${then}`;
+      // Explicit steps replace the text. The tail runs after either one.
       // Letters typed one after another read as the text they make, not as a press each.
       const parts: string[] = [];
-      let typed = '';
+      let typed = b.steps ? '' : (b.symbols ?? '');
       const flush = () => {
         if (typed) parts.push(`types ${typed === ' ' ? 'a space' : typed}`);
         typed = '';
       };
-      for (const s of b.steps ?? []) {
+      for (const s of [...(b.steps ?? []), ...(b.then ?? [])]) {
         if (s.kind === 'kp' && s.symbol && !s.keycode && s.shifted === undefined) {
           typed += s.symbol;
           continue;
@@ -376,7 +387,7 @@ export function describe(c: CompiledLayout, b: Binding): string {
         if (d !== '') parts.push(d);
       }
       flush();
-      return parts.length > 0 ? `${parts.join(', then ')}${then}` : 'an empty macro';
+      return parts.length > 0 ? parts.join(', then ') : 'an empty macro';
     }
     case 'adaptive': {
       // An adaptive key can fall back to another adaptive key, and saying "adaptive" twice

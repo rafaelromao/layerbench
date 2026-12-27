@@ -8,6 +8,7 @@ import {
 import { type CSSProperties, useEffect, useId, useRef, useState } from 'react';
 import { layerColourOf } from '../../components/layer-colour.js';
 import { Carousel, CarouselHint, revealInCarousel, Slide } from './Carousel.js';
+import { ImportLayers } from './ImportLayers.js';
 import { LayerChips, TextField } from './inspector/controls.js';
 import type { PanelProps } from './panel-props.js';
 
@@ -77,6 +78,7 @@ function LayerColourPicker({
  * falls back to, stays first. Dragging a card moves it; the arrows do the same without a pointer.
  */
 export function LayersPanel({ state, send }: PanelProps) {
+  const [importing, setImporting] = useState(false);
   const [newLayer, setNewLayer] = useState('');
   const [dragging, setDragging] = useState<number | null>(null);
   const layers = state.layout.layers;
@@ -97,8 +99,13 @@ export function LayersPanel({ state, send }: PanelProps) {
           ? `[data-condition="${conditions - 1}"]`
           : null;
     const slide = added && panel.current?.querySelector<HTMLElement>(added);
-    if (slide) revealInCarousel(slide);
-  }, [layers.length, conditions, state.layer]);
+    if (!slide) return;
+    revealInCarousel(slide);
+    // Focus the card itself. Focusing the name field brings up a phone’s keyboard.
+    if (state.lastEdit?.status === 'landed' && state.lastEdit.at.imported) {
+      slide.focus({ preventScroll: true });
+    }
+  }, [layers.length, conditions, state.layer, state.lastEdit]);
 
   return (
     <div ref={panel} className="space-y-2 min-w-0">
@@ -107,6 +114,8 @@ export function LayersPanel({ state, send }: PanelProps) {
           <Slide
             key={layer.id}
             data-layer={i}
+            tabIndex={-1}
+            aria-label={nameOf(i)}
             draggable={i > 0}
             onDragStart={(e) => {
               e.dataTransfer.setData('text/plain', String(i));
@@ -229,7 +238,7 @@ export function LayersPanel({ state, send }: PanelProps) {
 
         <ConditionCards state={state} send={send} />
 
-        <Slide className="lb-slide-new">
+        <Slide className="lb-slide-new lb-slide-wide">
           <form
             className="flex w-full flex-col items-center gap-1.5"
             onSubmit={(e) => {
@@ -249,14 +258,25 @@ export function LayersPanel({ state, send }: PanelProps) {
               value={newLayer}
               onChange={(e) => setNewLayer(e.target.value)}
             />
-            <button type="submit" className="btn btn-xs">
-              Add layer
-            </button>
+            <div className="flex gap-2">
+              <button type="submit" className="btn btn-xs">
+                Add layer
+              </button>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                className="btn btn-xs"
+                onClick={() => setImporting(true)}
+              >
+                Import layers…
+              </button>
+            </div>
           </form>
         </Slide>
 
         <NewConditionCard state={state} send={send} />
       </Carousel>
+      {importing && <ImportLayers state={state} send={send} onClose={() => setImporting(false)} />}
       <CarouselHint>
         When two layers are on at once, a key comes from the one further right. The first is the
         base layer, which every key falls back to. A condition brings a layer on while the layers it
