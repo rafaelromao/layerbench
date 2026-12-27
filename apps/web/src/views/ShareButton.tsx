@@ -20,6 +20,7 @@ const SHARE = (
 );
 
 export interface ShareSource {
+  loading?: boolean;
   createTarget: () => Promise<ShareOffer | null>;
   image?: () => ShareImage | null;
   waiting?: string;
@@ -44,6 +45,7 @@ export function ShareButton(source: ShareSource) {
         className={BAR_ICON_BUTTON}
         aria-label="Share"
         aria-haspopup="dialog"
+        disabled={source.loading}
         title="Share this view"
         onClick={() =>
           setCapture({

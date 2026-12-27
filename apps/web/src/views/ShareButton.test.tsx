@@ -100,8 +100,10 @@ describe('short-link dialog', () => {
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
-    await publish(user, 'Create short link');
-    expect(await screen.findByRole('alert')).toHaveTextContent(/too large for a short link/i);
+    expect(screen.queryByRole('checkbox', { name: /agree to publish/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Create short link' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy link' })).toBeEnabled();
+    expect(screen.getByText(/too large for a short link/i)).toBeVisible();
     expect(fetcher).not.toHaveBeenCalled();
     expect(session).not.toHaveBeenCalled();
     fetcher.mockRestore();

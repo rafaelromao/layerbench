@@ -539,6 +539,12 @@ function ComparePage({ search }: { search: RawSearch }) {
               Analyze B
             </AnalyzeDestination>
             <ShareButton
+              loading={
+                a.ref !== params.layoutRef ||
+                b.ref !== refB ||
+                (!a.layout && !a.error) ||
+                (!b.layout && !b.error)
+              }
               createTarget={shareLink}
               image={exportImage}
               view={[a.layout, b.layout, layerA, layerB]}

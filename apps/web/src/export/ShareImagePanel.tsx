@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } fro
 import { track } from '../analytics/client.js';
 import { useGitHubSession } from '../auth/github-session.js';
 import { Keyboard, typingCombos } from '../components/Keyboard.js';
+import { MAX_STORED_TARGET_CHARS } from '../contract/share-contract.js';
 import { formatShare } from '../engine/heat.js';
 import { chooseLink, type FrozenLink } from '../sharing/link-choice.js';
 import { sharePublication } from '../sharing/publication.js';
@@ -390,7 +391,7 @@ export function ShareImagePanel({
       )}
       {choice?.kind === 'publish' && (
         <p className="text-sm">
-          {available
+          {available && target && target.length <= MAX_STORED_TARGET_CHARS
             ? 'To include a link, create a short link on the Link tab.'
             : 'This link is too long for the image.'}
         </p>

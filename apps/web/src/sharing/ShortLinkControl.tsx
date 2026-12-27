@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { track } from '../analytics/client.js';
 import { signIn, useGitHubSession } from '../auth/github-session.js';
+import { MAX_STORED_TARGET_CHARS } from '../contract/share-contract.js';
 import { toast } from '../state/toasts.js';
 import { type SharePublication, sharePublication } from './publication.js';
 
@@ -52,6 +53,9 @@ export function ShortLinkControl({
   useEffect(() => {
     if (short && !input.current?.closest('[hidden]')) input.current?.focus();
   }, [short]);
+
+  if (target.length > MAX_STORED_TARGET_CHARS)
+    return <p role="status">These layouts are too large for a short link.</p>;
 
   const publish = async () => {
     if (!consent || busy || short) return;
