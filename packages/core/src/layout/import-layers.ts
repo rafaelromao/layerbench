@@ -1,7 +1,15 @@
 import { slugWords, unusedId } from '../storage/ids.js';
-import { type CompiledLayout, compileLayout, messageOf, referencedLayers } from './compile.js';
+import {
+  bindingParts,
+  type CompiledLayout,
+  compileLayout,
+  messageOf,
+  referencedLayers,
+} from './compile.js';
+import { toCanonicalJson } from './json.js';
 import { describe } from './labels.js';
 import { comboId, freeComboId, layerDefault, mapLayerTargets, sameKeySet } from './ops.js';
+import { safeParseLayout } from './schema.js';
 import type { Binding, LayerDef, Layout } from './types.js';
 
 // Compilation checks keys in use. Also check a default covered by explicit keys
@@ -71,8 +79,23 @@ function select(from: CompiledLayout, to: CompiledLayout, layers: string[]): Sel
 const sourceName = (from: CompiledLayout, id: string) =>
   from.layers.find((l) => l.id === id)?.name ?? id;
 
-function remap({ from, targets, losses }: Selection, b: Binding, where: string, combo = false) {
+/** On the cloned bindings, pin only settings that would change in the destination. */
+function preserveDefaults(b: Binding, from: CompiledLayout, to: CompiledLayout) {
+  if (b.kind === 'sk' || b.kind === 'sl') {
+    const source = from.behaviorDefaults[b.kind];
+    const destination = to.behaviorDefaults[b.kind];
+    if (source.quickRelease !== destination.quickRelease) b.quickRelease ??= source.quickRelease;
+    if (source.ignoreModifiers !== destination.ignoreModifiers)
+      b.ignoreModifiers ??= source.ignoreModifiers;
+    if (source.releaseAfterMs !== destination.releaseAfterMs)
+      b.releaseAfterMs ??= source.releaseAfterMs;
+  }
+  for (const part of bindingParts(b)) preserveDefaults(part, from, to);
+}
+
+function remap({ from, to, targets, losses }: Selection, b: Binding, where: string, combo = false) {
   const next = mapLayerTargets(b, (id) => targets.get(id));
+  if (next) preserveDefaults(next, from, to);
   const missing = [...referencedLayers(b)].filter((id) => !targets.has(id));
   if (missing.length) {
     // Resolve the surviving targets against the final layout, including any numbered names.
@@ -112,8 +135,6 @@ function transferKeys(selection: Selection) {
       for (const key of to.keyIndex.keys())
         if (!from.keyIndex.has(key)) bindings[key] = { kind: 'trans' };
     }
-    // Canonical JSON omits an empty object. Keep even an empty layer readable after saving.
-    if (!Object.keys(bindings).length) bindings['*'] = { kind: 'trans' };
     copy.bindings = bindings;
   }
 }
@@ -197,6 +218,9 @@ export function importLayers(layout: Layout, source: Layout, layers: string[]) {
       ...(conditionalLayers.length && { conditionalLayers }),
       ...(combos.length && { combos }),
     };
+    // Two readable layouts can together exceed the reader's limit after serialization.
+    const saved = safeParseLayout(toCanonicalJson(next));
+    if (!saved.ok) return { refused: saved.error };
     const reached = reachable(next);
     const unreachable = copies.filter((l) => !reached.has(l.id)).map((l) => l.name);
     return {

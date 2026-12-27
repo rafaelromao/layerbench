@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { bundledLayout } from '../layouts/index.js';
+import { macroSteps } from '../sim/producers.js';
+import { compileLayout } from './compile.js';
 import { applyEdit } from './edit.js';
 import { toCanonicalJson } from './json.js';
 import { safeParseLayout } from './schema.js';
@@ -68,6 +70,111 @@ describe('copying layers from another layout', () => {
     expect(attempt({ ...draft, layers: [{ id: 'base', bindings: { '*': binding } }] }).status).toBe(
       'refused',
     );
+  });
+
+  it('refuses a combined document that exceeds the reader limit even below 32 layers', () => {
+    const keys = [...compileLayout(draft).keyIndex.keys()];
+    const macro: Binding = { kind: 'macro', steps: Array.from({ length: 20 }, () => kp('a')) };
+    const bindings = Object.fromEntries(keys.map((key) => [key, macro]));
+    const big = {
+      ...draft,
+      layers: Array.from({ length: 12 }, (_, i) => ({ id: `large${i}`, bindings })),
+    };
+    expect(safeParseLayout(toCanonicalJson(big)).ok).toBe(true);
+    expect(
+      applyEdit(big, {
+        kind: 'importLayers',
+        source: structuredClone(big),
+        layers: big.layers.map((l) => l.id),
+      }),
+    ).toMatchObject({
+      status: 'refused',
+      message: expect.stringContaining('50,000'),
+    });
+    expect(big.layers).toHaveLength(12);
+  });
+
+  it('keeps an existing empty layer readable when the draft is saved', () => {
+    const before = { ...draft, layers: [...draft.layers, { id: 'empty', bindings: {} }] };
+    const saved = safeParseLayout(toCanonicalJson(copy(draft, ['sym'], before).layout));
+    expect(saved.ok && saved.layout.layers[2].bindings).toEqual({});
+  });
+
+  it('preserves inherited one-shot settings inside keys, defaults and combos after reopening', () => {
+    const sticky: Binding = { kind: 'sk', mod: 'LSHIFT' };
+    const once: Binding = { kind: 'sl', layer: 'sym', releaseAfterMs: 800 };
+    const source: Layout = {
+      ...draft,
+      behaviorDefaults: {
+        sk: { quickRelease: true, releaseAfterMs: 1500 },
+        sl: { ignoreModifiers: true },
+      },
+      layers: [
+        draft.layers[0],
+        {
+          id: 'sym',
+          bindings: {
+            '*': sticky,
+            L0: { kind: 'hold_tap', tap: once, hold: sticky },
+          },
+        },
+      ],
+      combos: [{ keys: ['L0', 'R0'], binding: { kind: 'macro', steps: [sticky], then: [once] } }],
+    };
+    const before = {
+      ...draft,
+      behaviorDefaults: { sl: { quickRelease: false }, sk: { ignoreModifiers: false } },
+    };
+    const { layout, at } = copy(source, ['sym'], before);
+    expect(at.imported?.losses).toEqual([]);
+    expect(layout.behaviorDefaults).toEqual(before.behaviorDefaults);
+    const saved = safeParseLayout(toCanonicalJson(layout));
+    if (!saved.ok) throw Error(saved.error);
+    const layer = saved.layout.layers[2];
+    const shift = { ...sticky, quickRelease: true, releaseAfterMs: 1500, ignoreModifiers: true };
+    const target = { ...once, layer: layer.id, quickRelease: true, ignoreModifiers: true };
+    expect(layer.bindings['*']).toEqual(shift);
+    expect(layer.bindings.L0).toMatchObject({ tap: target, hold: shift });
+    expect(saved.layout.combos?.[0].binding).toMatchObject({ steps: [shift], then: [target] });
+    expect(sticky).toEqual({ kind: 'sk', mod: 'LSHIFT' });
+  });
+
+  it('shows the entire macro tail in the loss preview', () => {
+    const binding: Binding = {
+      kind: 'macro',
+      symbols: 'x',
+      then: [kp('y'), { kind: 'tog', layer: 'sym' }],
+    };
+    const source = {
+      ...draft,
+      layers: [{ id: 'base', bindings: { L0: binding } }, draft.layers[1]],
+    };
+    expect(copy(source, ['base']).at.imported?.losses).toEqual([
+      expect.stringMatching(/L0.*types x.*y.*toggles Symbols.*now.*types x.*y/),
+    ]);
+  });
+
+  it('never revives shadowed text when the last explicit macro step is removed', () => {
+    const binding: Binding = {
+      kind: 'macro',
+      tag: 'keep',
+      symbols: 'x',
+      steps: [{ kind: 'tog', layer: 'sym' }],
+      then: [kp('y')],
+    };
+    const source = {
+      ...draft,
+      layers: [{ id: 'base', bindings: { L0: binding } }, draft.layers[1]],
+    };
+    const { layout, at } = copy(source, ['base']);
+    const saved = safeParseLayout(toCanonicalJson(layout));
+    if (!saved.ok) throw Error(saved.error);
+    for (const result of [layout, saved.layout]) {
+      const macro = result.layers[2].bindings.L0;
+      expect(macro).toMatchObject({ kind: 'macro', tag: 'keep', then: [kp('y')] });
+      expect(macro.kind === 'macro' && macroSteps(macro)).toEqual([kp('y')]);
+    }
+    expect(at.imported?.losses).toEqual([expect.stringMatching(/toggles Symbols.*now.*types y/)]);
   });
 
   it('keeps Magic Romak’s cycle between the copies and the euro chord on Symbols 2', () => {

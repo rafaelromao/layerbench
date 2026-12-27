@@ -357,16 +357,15 @@ export function describe(c: CompiledLayout, b: Binding): string {
     case 'tap_dance':
       return b.bindings.map((t, i) => `${i + 1}× ${describe(c, t)}`).join('; ');
     case 'macro': {
-      const then = b.then?.[0]?.kind === 'sl' ? `, then ${describe(c, b.then[0])}` : '';
-      if (b.symbols) return `types ${b.symbols}${then}`;
+      // Explicit steps replace the text. The tail runs after either one.
       // Letters typed one after another read as the text they make, not as a press each.
       const parts: string[] = [];
-      let typed = '';
+      let typed = b.steps ? '' : (b.symbols ?? '');
       const flush = () => {
         if (typed) parts.push(`types ${typed === ' ' ? 'a space' : typed}`);
         typed = '';
       };
-      for (const s of b.steps ?? []) {
+      for (const s of [...(b.steps ?? []), ...(b.then ?? [])]) {
         if (s.kind === 'kp' && s.symbol && !s.keycode && s.shifted === undefined) {
           typed += s.symbol;
           continue;
@@ -376,7 +375,7 @@ export function describe(c: CompiledLayout, b: Binding): string {
         if (d !== '') parts.push(d);
       }
       flush();
-      return parts.length > 0 ? `${parts.join(', then ')}${then}` : 'an empty macro';
+      return parts.length > 0 ? parts.join(', then ') : 'an empty macro';
     }
     case 'adaptive': {
       // An adaptive key can fall back to another adaptive key, and saying "adaptive" twice

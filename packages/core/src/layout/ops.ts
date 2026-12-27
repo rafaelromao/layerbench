@@ -263,9 +263,13 @@ export function mapLayerTargets(
     case 'macro': {
       const { then, ...macro } = b;
       const after = then && steps(then);
+      if (b.steps) {
+        macro.steps = steps(b.steps);
+        // Empty arrays disappear on save. Never expose text shadowed by the original steps.
+        if (!macro.steps.length) delete macro.symbols;
+      }
       return {
         ...macro,
-        ...(b.steps && { steps: steps(b.steps) }),
         ...(after && (after.length || !then?.length) && { then: after }),
       };
     }

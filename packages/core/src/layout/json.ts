@@ -14,7 +14,8 @@ import type {
 
 /**
  * Canonical JSON for a layout: the format used for storage, share links and hashing. `null`, `{}`
- * and `[]` are dropped, except `keys.shift`, which is written as `null` when unset.
+ * and `[]` are dropped except where required, such as a layer's bindings. An unset `keys.shift`
+ * is written as `null`.
  */
 export type LayoutJson = Record<string, unknown>;
 
@@ -148,7 +149,8 @@ function triggerToJson(t: AdaptiveTrigger): Record<string, unknown> {
 function layerToJson(l: LayerDef): Record<string, unknown> {
   const bindings: Record<string, unknown> = {};
   for (const [k, b] of Object.entries(l.bindings)) bindings[k] = bindingToJson(b);
-  return compact({ id: l.id, name: l.name, color: l.color, bindings });
+  // A layer needs a bindings object even when every key uses the implicit default.
+  return { ...compact({ id: l.id, name: l.name, color: l.color }), bindings };
 }
 
 function comboToJson(c: ComboDef): Record<string, unknown> {
