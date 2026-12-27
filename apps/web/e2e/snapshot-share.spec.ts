@@ -20,7 +20,7 @@ test('signed-out readers open a custom Analyze snapshot and can refresh and go b
   await page.goto('/library?sample=1000');
   await page.goto('/?share=xPt0aO&utm=discard');
   await expect(page).toHaveURL(/\/analyze[?#]/);
-  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
   expect(new URL(page.url()).hash).toContain('layout=inline%3A');
   // The reader opens it on their own settings: nothing of the sender's, and no marker, is kept.
   expect(page.url()).not.toContain('utm=');
@@ -28,7 +28,7 @@ test('signed-out readers open a custom Analyze snapshot and can refresh and go b
   expect(page.url()).not.toContain('corpus=');
   await page.reload();
   await expect(page).toHaveURL(/\/analyze[?#]/);
-  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
   expect(requests).toBe(1);
   await page.goBack();
   await expect(page).toHaveURL(/\/library/);
@@ -42,7 +42,7 @@ test('signed-out readers open two-layout Compare snapshots', async ({ page }) =>
   );
   await page.goto('/?share=Ab43Kd');
   await expect(page).toHaveURL(/\/compare[?#]/);
-  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
   expect(page.url()).not.toContain('share=');
   const hash = new URLSearchParams(new URL(page.url()).hash.slice(1));
   expect(hash.get('layout')).toMatch(/^inline:/);
@@ -71,11 +71,11 @@ test('a share link with an unknown field opens nothing and says so', async ({ pa
   );
   await page.goto('/?share=Zz9yX8');
   await expect(page.getByRole('heading', { name: 'Invalid share link' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Share link' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Share' })).toHaveCount(0);
 
   await page.goto('/analyze?unexpected=x&layout=qwerty&share=1');
   await expect(page.getByRole('alert')).toContainText(/unsupported fields/i);
-  await expect(page.getByRole('button', { name: 'Share link' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Share' })).toHaveCount(0);
 });
 
 test('a legacy inline share opens and its address works in another browser context', async ({
@@ -83,7 +83,7 @@ test('a legacy inline share opens and its address works in another browser conte
   browser,
 }) => {
   await page.goto(`/analyze?corpus=en-general&share=1#layout=${inline}`);
-  await expect(page.getByRole('button', { name: 'Share link' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share' })).toBeVisible();
   const copied = new URL(page.url());
   expect(copied.searchParams.has('share')).toBe(false);
   expect(copied.searchParams.has('corpus')).toBe(false);
@@ -91,7 +91,7 @@ test('a legacy inline share opens and its address works in another browser conte
   const reader = await browser.newPage();
   try {
     await reader.goto(copied.href);
-    await expect(reader.getByRole('button', { name: 'Share link' })).toBeVisible();
+    await expect(reader.getByRole('button', { name: 'Share' })).toBeVisible();
     expect(new URL(reader.url()).hash).toBe(copied.hash);
   } finally {
     await reader.close();

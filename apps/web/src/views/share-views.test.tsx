@@ -91,7 +91,7 @@ function holdNextDecompression() {
  * regular one: copy it, as a person who wants the regular link would.
  */
 async function pressShare(user: ReturnType<typeof userEvent.setup>, held = false) {
-  await user.click(screen.getByRole('button', { name: 'Share link' }));
+  await user.click(screen.getByRole('button', { name: 'Share' }));
   if (held) return;
   await copyRegular(user);
 }
@@ -99,12 +99,12 @@ async function pressShare(user: ReturnType<typeof userEvent.setup>, held = false
 /** Wait for a pending Share to finish, then copy the dialog's regular link if it opened. */
 async function copyRegular(user: ReturnType<typeof userEvent.setup>) {
   await waitFor(() =>
-    expect(screen.getByRole('button', { name: /share link/i })).not.toHaveAttribute(
+    expect(screen.getByRole('button', { name: /^Share$/i })).not.toHaveAttribute(
       'aria-busy',
       'true',
     ),
   );
-  const copy = screen.queryByRole('button', { name: 'Copy regular link' });
+  const copy = screen.queryByRole('button', { name: 'Copy link' });
   if (copy) await user.click(copy);
 }
 
@@ -306,7 +306,7 @@ describe('Analyze and Compare share links', () => {
     } finally {
       release();
     }
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
     expect(writeText).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
   }, 60_000);
@@ -345,7 +345,7 @@ describe('Analyze and Compare share links', () => {
       compression.release();
     }
     await compression.finished;
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
     expect(writeText).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
   }, 60_000);
@@ -378,7 +378,7 @@ describe('Analyze and Compare share links', () => {
       compression.release();
     }
     await compression.finished;
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
 
     expect(source.currentPath()).toBe('/analyze');
     expect(new URLSearchParams(source.currentSearch()).get('layout')).toBe('qwerty');
@@ -485,7 +485,7 @@ describe('Analyze and Compare share links', () => {
       decompression.release();
     }
     await decompression.finished;
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
     expect(writeText).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
   }, 60_000);
@@ -585,14 +585,14 @@ describe('Analyze and Compare share links', () => {
       compression.release();
     }
     await compression.finished;
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
 
     expect(source.currentPath()).toBe('/analyze');
     expect(new URLSearchParams(source.currentSearch()).get('corpus')).toBe('en-general');
     expect(writeText).not.toHaveBeenCalled();
   }, 60_000);
 
-  it.each(['Share link', 'Compare'])(
+  it.each(['Share', 'Compare'])(
     'cancels %s after analysis settings change',
     async (action) => {
       const user = userEvent.setup();
@@ -619,7 +619,7 @@ describe('Analyze and Compare share links', () => {
         compression.release();
       }
       await compression.finished;
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
       expect(source.currentPath()).toBe('/analyze');
       expect(new URLSearchParams(source.currentSearch()).get('corpus')).toBe('en-general');
       expect(writeText).not.toHaveBeenCalled();
@@ -1501,7 +1501,7 @@ describe('Analyze and Compare share links', () => {
       compression.release();
     }
     await compression.finished;
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
     expect(writeText).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
   }, 60_000);
@@ -1539,7 +1539,7 @@ describe('Analyze and Compare share links', () => {
       compression.release();
     }
     await compression.finished;
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
     expect(writeText).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
   }, 60_000);

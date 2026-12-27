@@ -199,7 +199,7 @@ describe('New variant', () => {
       'Settings',
       'Layout',
       'Compare',
-      'Share link',
+      'Share',
     ]);
   }, 60_000);
 });

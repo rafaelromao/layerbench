@@ -46,8 +46,8 @@ describe('short-link dialog', () => {
       .mockResolvedValue('https://example.com/analyze?layout=qwerty&share=1');
     const fetcher = vi.spyOn(globalThis, 'fetch');
     render(<ShareButton createTarget={createTarget} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Share link' }));
-    expect(await screen.findByText(/anyone with the link/i)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Share' }));
+    await screen.findByLabelText('Regular link');
     expect(screen.getByLabelText('Regular link')).toHaveValue(
       'https://example.com/analyze?layout=qwerty&share=1',
     );
@@ -72,7 +72,7 @@ describe('short-link dialog', () => {
       .mockResolvedValue(`${location.origin}/analyze?layout=qwerty&share=1`);
     render(<ShareButton createTarget={createTarget} />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     expect(fetcher).not.toHaveBeenCalled();
     await publish(user, 'Create short link');
@@ -98,7 +98,7 @@ describe('short-link dialog', () => {
     expect(over.length - location.origin.length).toBe(MAX_STORED_TARGET_CHARS + 1);
     render(<ShareButton createTarget={async () => over} />);
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     await publish(user, 'Create short link');
     expect(await screen.findByRole('alert')).toHaveTextContent(/too large for a short link/i);
@@ -116,9 +116,9 @@ describe('short-link dialog', () => {
     render(
       <ShareButton createTarget={async () => `${location.origin}/analyze?layout=qwerty&share=1`} />,
     );
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     const input = (await screen.findByLabelText('Regular link')) as HTMLInputElement;
-    await user.click(screen.getByRole('button', { name: 'Copy regular link' }));
+    await user.click(screen.getByRole('button', { name: 'Copy link' }));
     expect(input).toHaveFocus();
     expect(input.selectionStart).toBe(0);
     expect(input.selectionEnd).toBe(input.value.length);
@@ -130,7 +130,7 @@ describe('short-link dialog', () => {
     render(
       <ShareButton createTarget={async () => `${location.origin}/analyze?layout=qwerty&share=1`} />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Share link' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Share' }));
     expect(screen.getByText('Short links are unavailable on this site.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Create short link' })).not.toBeInTheDocument();
     auth.useGitHubSession.setState({ status: 'unknown' });
@@ -162,14 +162,14 @@ describe('short-link dialog', () => {
       <ShareButton createTarget={async () => `${location.origin}/analyze?layout=qwerty&share=1`} />,
     );
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     await publish(user, 'Create short link');
     await screen.findByRole('alert');
     await publish(user, 'Retry');
     expect(await screen.findByRole('alert')).toHaveTextContent(/capacity/i);
     await user.click(screen.getByRole('button', { name: 'Close' }));
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     await publish(user, 'Retry');
     await screen.findByLabelText('Short link to copy');
@@ -204,13 +204,13 @@ describe('short-link dialog', () => {
     const createTarget = async () => `${location.origin}/analyze?layout=qwerty&share=1`;
     const user = userEvent.setup();
     const view = render(<ShareButton createTarget={createTarget} />);
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     await publish(user, 'Create short link');
     await screen.findByRole('alert');
     view.unmount();
     render(<ShareButton createTarget={createTarget} />);
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     await publish(user, 'Retry');
     await screen.findByLabelText('Short link to copy');
@@ -242,14 +242,14 @@ describe('short-link dialog', () => {
     const createTarget = async () => `${location.origin}/analyze?layout=${layout}&share=1`;
     const user = userEvent.setup();
     render(<ShareButton createTarget={createTarget} />);
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     await publish(user, 'Create short link');
     await screen.findByRole('alert');
     await user.click(screen.getByRole('button', { name: 'Close' }));
     layout = 'colemak';
     const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 49 * 60 * 60 * 1000);
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     await publish(user, 'Retry');
     expect(await screen.findByRole('alert')).toHaveTextContent(/retry expired/i);
@@ -283,13 +283,13 @@ describe('short-link dialog', () => {
     const createTarget = async () => `${location.origin}/analyze?layout=${layout}&share=1`;
     const user = userEvent.setup();
     render(<ShareButton createTarget={createTarget} />);
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     await publish(user, 'Create short link');
     await screen.findByRole('alert');
     await user.click(screen.getByRole('button', { name: 'Close' }));
     layout = 'colemak';
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     await publish(user, 'Retry');
     expect(await screen.findByRole('alert')).toHaveTextContent(/may have succeeded/i);
@@ -323,7 +323,7 @@ describe('short-link dialog', () => {
     const createTarget = async () => `${location.origin}/analyze?layout=qwerty&share=1`;
     const user = userEvent.setup();
     render(<ShareButton createTarget={createTarget} />);
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     await publish(user, 'Create short link');
     // Another view saves its own attempt while this one waits on sign-in.
@@ -367,7 +367,7 @@ describe('short-link dialog', () => {
     render(
       <ShareButton createTarget={async () => `${location.origin}/analyze?layout=qwerty&share=1`} />,
     );
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     await publish(user, 'Create short link');
     await screen.findByRole('alert');
@@ -409,13 +409,13 @@ describe('short-link dialog', () => {
     const target = (name: string) => async () =>
       `${location.origin}/analyze?layout=${name}&share=1`;
     const first = render(<ShareButton createTarget={target('qwerty')} />);
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     await publish(user, 'Create short link');
     await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
     first.unmount();
     render(<ShareButton createTarget={target('colemak')} />);
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     await publish(user, 'Retry');
     await user.click(await screen.findByRole('button', { name: 'Abandon previous retry' }));
@@ -453,13 +453,13 @@ describe('short-link dialog', () => {
     const target = async () => `${location.origin}/analyze?layout=qwerty&share=1`;
     const user = userEvent.setup();
     const first = render(<ShareButton createTarget={target} />);
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     await publish(user, 'Create short link');
     await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
     first.unmount();
     render(<ShareButton createTarget={target} />);
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     expect(screen.getByRole('button', { name: 'Creating…' })).toBeDisabled();
     finishFirst(
@@ -488,7 +488,7 @@ describe('short-link dialog', () => {
       <ShareButton createTarget={async () => `${location.origin}/analyze?layout=qwerty&share=1`} />,
     );
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     await publish(user, 'Create short link');
     expect(await screen.findByRole('alert')).toHaveTextContent(/temporarily unavailable/i);
@@ -534,7 +534,7 @@ describe('a pending retry', () => {
     render(
       <ShareButton createTarget={async () => `${location.origin}/analyze?layout=qwerty&share=1`} />,
     );
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     expect(screen.getByRole('button', { name: 'Create short link' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
@@ -545,14 +545,14 @@ describe('a pending retry', () => {
 });
 
 describe('the dialog copy', () => {
-  it('describes what is shared as layouts, with nothing said of an analysis', async () => {
+  it('links to the guide instead of explaining link types', async () => {
     const user = userEvent.setup();
     render(
       <ShareButton createTarget={async () => `${location.origin}/analyze?layout=qwerty&share=1`} />,
     );
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent(/layouts as they are now, and the layer each shows/i);
+    expect(dialog.querySelector('a')?.hash).toBe('#sharing-a-link');
     expect(dialog).not.toHaveTextContent(/setting|corpus|rule|analysis/i);
   });
 });
@@ -564,7 +564,7 @@ describe('one Share button', () => {
     decision: { kind: 'public', url: 'https://layerbench.github.io/layout/qwerty/' },
   };
 
-  it('copies a public address at once, with no dialog, sign-in or request', async () => {
+  it('waits for Copy link on a public view without sign-in or request', async () => {
     const write = vi.fn().mockResolvedValue(undefined);
     const fetcher = vi.spyOn(globalThis, 'fetch');
     const user = userEvent.setup();
@@ -573,7 +573,9 @@ describe('one Share button', () => {
       configurable: true,
     });
     render(<SharePress createTarget={async () => publicTarget} />);
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    expect(write).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole('button', { name: 'Copy link' }));
     await vi.waitFor(() =>
       expect(write).toHaveBeenCalledWith('https://layerbench.github.io/layout/qwerty/'),
     );
@@ -586,10 +588,11 @@ describe('one Share button', () => {
     const user = userEvent.setup();
     Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
     render(<SharePress createTarget={async () => publicTarget} />);
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
-    expect(await screen.findByLabelText('Public link to copy manually')).toHaveValue(
-      'https://layerbench.github.io/layout/qwerty/',
-    );
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    await user.click(await screen.findByRole('button', { name: 'Copy link' }));
+    const field = screen.getByLabelText<HTMLInputElement>('Public link');
+    expect(field.selectionEnd).toBe(field.value.length);
+    expect(field).toHaveValue('https://layerbench.github.io/layout/qwerty/');
   });
 
   it('offers the regular link without sign-in when the page is not published', async () => {
@@ -603,10 +606,9 @@ describe('one Share button', () => {
         })}
       />,
     );
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     expect(await screen.findByLabelText('Regular link')).toHaveValue(publicTarget.link);
-    expect(screen.getByText(/not published yet/i)).toBeInTheDocument();
-    expect(screen.getByText(/follows the current public version/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy link' })).toBeEnabled();
   });
 
   it('never creates a stored link before consent is given', async () => {
@@ -614,7 +616,7 @@ describe('one Share button', () => {
     auth.useGitHubSession.setState({ status: 'signed-in' });
     const user = userEvent.setup();
     render(<ShareButton createTarget={async () => publicTarget.link} />);
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     const create = await screen.findByRole('button', { name: 'Create short link' });
     expect(create).toBeDisabled();
     await user.click(screen.getByRole('checkbox', { name: /agree to publish/i }));
@@ -642,7 +644,7 @@ describe('the one service behind the dialog', () => {
     render(
       <ShareButton createTarget={async () => `${location.origin}/analyze?layout=qwerty&share=1`} />,
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Share link' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Share' }));
 
     expect(await screen.findByLabelText('Short link to copy')).toHaveValue(
       `${location.origin}/?share=xPt0aO`,
@@ -669,7 +671,7 @@ describe('the one service behind the dialog', () => {
         createTarget={async () => `${location.origin}/analyze?layout=${layout}&share=1`}
       />,
     );
-    await user.click(screen.getByRole('button', { name: 'Share link' }));
+    await user.click(screen.getByRole('button', { name: 'Share' }));
     await screen.findByLabelText('Regular link');
     layout = 'colemak';
 

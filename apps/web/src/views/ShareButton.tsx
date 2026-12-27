@@ -2,17 +2,12 @@ import { useRef, useState } from 'react';
 import { track } from '../analytics/client.js';
 import { createdLink } from '../analytics/sharing.js';
 import { BAR_ICON_BUTTON, IconOrWords } from '../components/bar-button.js';
+import { HelpLink } from '../components/HelpLink.js';
+import { HELP } from '../guide/help.js';
 import { reasonOf } from '../sharing/link-choice.js';
 import { copyLink, ShortLinkControl } from '../sharing/ShortLinkControl.js';
 import { toast } from '../state/toasts.js';
-import type { LongLinkReason } from '../url/share-decision.js';
 import type { ShareOffer } from '../url/share-offer.js';
-
-const reasonText: Record<LongLinkReason, string> = {
-  custom: 'This view includes a custom or edited layout, so it has no public page.',
-  layer: 'This view shows a layer other than the first, which a public page does not open on.',
-  unpublished: 'The public page for this view is not published yet.',
-};
 
 /** The drawing of the joined dots Share shows on a phone. */
 const SHARE = (
@@ -24,11 +19,6 @@ const SHARE = (
   </>
 );
 
-/**
- * The one Share entry point. An unchanged public layout (or two) on its first layer is copied as its
- * public address at once; any other view opens the dialog, where its regular link is always at
- * hand and a short link is made only after explicit consent.
- */
 export function ShareButton({ createTarget }: { createTarget: () => Promise<ShareOffer | null> }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const regularInput = useRef<HTMLInputElement>(null);
@@ -36,10 +26,9 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
   const [offer, setOffer] = useState<ShareOffer | null>(null);
   /** Each opening starts the short-link control afresh: consent is never carried over. */
   const [shown, setShown] = useState(0);
-  const [publicLink, setPublicLink] = useState<string | null>(null);
-  const [reason, setReason] = useState<LongLinkReason | null>(null);
   const [sharing, setSharing] = useState(false);
-  const publicInput = useRef<HTMLInputElement>(null);
+  const isPublic = offer?.decision.kind === 'public';
+  const url = offer?.decision.kind === 'public' ? offer.decision.url : offer?.link;
 
   const open = async () => {
     const capture = ++opening.current;
@@ -61,26 +50,7 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
       toast.error('The view changed. Try sharing again.');
       return;
     }
-    setOffer(null);
-    setPublicLink(null);
-    setReason(null);
     setShown((count) => count + 1);
-    if (made.decision.kind === 'public') {
-      const url = made.decision.url;
-      try {
-        if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
-        await navigator.clipboard.writeText(url);
-        createdLink(made.path);
-        toast.info('Copied the public link. It follows the current public version.');
-        return;
-      } catch {
-        track('operation_failed', { operation: 'share', category: 'unavailable' });
-        setPublicLink(url);
-        dialog.current?.showModal();
-        return;
-      }
-    }
-    setReason(made.decision.reason);
     setOffer(made);
     dialog.current?.showModal();
   };
@@ -90,13 +60,13 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
       <button
         type="button"
         className={BAR_ICON_BUTTON}
-        aria-label={sharing ? 'Preparing share link' : 'Share link'}
+        aria-label="Share"
         aria-busy={sharing}
         disabled={sharing}
-        title="Copy a link to these layouts"
+        title="Share this view"
         onClick={() => void open()}
       >
-        <IconOrWords icon={SHARE}>{sharing ? 'Copying…' : 'Share link'}</IconOrWords>
+        <IconOrWords icon={SHARE}>Share</IconOrWords>
       </button>
       <dialog
         ref={dialog}
@@ -107,67 +77,38 @@ export function ShareButton({ createTarget }: { createTarget: () => Promise<Shar
         }}
       >
         <div className="modal-box space-y-3">
-          <h2 id="snapshot-share-title" className="font-semibold">
-            Share this view
-          </h2>
-          {publicLink && (
-            <div>
-              <label>
-                Public link
-                <input
-                  ref={publicInput}
-                  aria-label="Public link to copy manually"
-                  className="input input-bordered w-full"
-                  value={publicLink}
-                  readOnly
-                  autoFocus
-                  onFocus={(e) => e.currentTarget.select()}
-                />
-              </label>
-              <p className="text-xs opacity-70">
-                Copy it to share. The public link follows the current public version.
-              </p>
-            </div>
-          )}
-          {reason && (
+          <div className="flex items-center gap-2">
+            <h2 id="snapshot-share-title" className="font-semibold">
+              Share
+            </h2>
+            <HelpLink help={HELP.shareLink} />
+          </div>
+          {offer && url && (
             <>
-              <p>{reasonText[reason]}</p>
-              <p>
-                The regular link below holds the layouts as they are now, and the layer each shows,
-                and needs no account. A short link is for those exact layouts, while a public link
-                follows the current public version.
-              </p>
-              <p>
-                Short links are public and unlisted: anyone with the link can open them. They are
-                not for private information, and inactive links are removed monthly after a year.
-              </p>
+              <div className="flex items-end gap-2">
+                <label className="min-w-0 flex-1 text-sm">
+                  {isPublic ? 'Public link' : 'Regular link'}
+                  <input
+                    ref={regularInput}
+                    className="input input-bordered w-full"
+                    value={url}
+                    readOnly
+                    onFocus={(e) => e.currentTarget.select()}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={async () => {
+                    if (await copyLink(url, regularInput.current)) createdLink(offer.path);
+                  }}
+                >
+                  Copy link
+                </button>
+              </div>
+              {!isPublic && <ShortLinkControl key={shown} target={offer.path} />}
             </>
           )}
-          {offer && (
-            <div>
-              <label>
-                Regular link
-                <input
-                  ref={regularInput}
-                  aria-label="Regular link"
-                  className="input input-bordered w-full"
-                  value={offer.link}
-                  readOnly
-                  onFocus={(e) => e.currentTarget.select()}
-                />
-              </label>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={async () => {
-                  if (await copyLink(offer.link, regularInput.current)) createdLink(offer.path);
-                }}
-              >
-                Copy regular link
-              </button>
-            </div>
-          )}
-          {offer && <ShortLinkControl key={shown} target={offer.path} />}
           <div className="modal-action">
             <button
               type="button"

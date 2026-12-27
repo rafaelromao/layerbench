@@ -357,7 +357,7 @@ test('a short link made in Share is the one Export prints, at no second charge',
   await page.goto(ANALYZE);
   await rename(page, 'Magic Romak (shared)');
 
-  await page.getByRole('button', { name: 'Share link' }).click();
+  await page.getByRole('button', { name: 'Share' }).click();
   const share = page.getByRole('dialog', { name: 'Share this view' });
   await createShortLink(share);
   await expect(share.getByRole('textbox', { name: 'Short link to copy' })).toHaveValue(
@@ -407,7 +407,7 @@ test('a short link made in Export is the one Share shows, at no second charge', 
   expect(posts).toHaveLength(1);
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 
-  await page.getByRole('button', { name: 'Share link' }).click();
+  await page.getByRole('button', { name: 'Share' }).click();
   const share = page.getByRole('dialog', { name: 'Share this view' });
   await expect(share.getByRole('textbox', { name: 'Short link to copy' })).toHaveValue(
     /[?&]share=Zq81Lm$/,
