@@ -5,7 +5,7 @@ import { comboId, freeComboId, layerDefault, mapLayerTargets, sameKeySet } from 
 import type { Binding, LayerDef, Layout } from './types.js';
 
 // Compilation checks keys in use. Also check a default covered by explicit keys
-// and combo actions before an omitted layer could hide a dangling reference.
+// and combo bindings before an omitted layer could hide a dangling reference.
 function checked(layout: Layout) {
   const compiled = compileLayout(layout);
   const bindings = [
@@ -44,7 +44,7 @@ interface Selection {
   to: CompiledLayout;
   copies: (LayerDef & { name: string })[];
   targets: Map<string, string>;
-  losses: string[];
+  losses: (string | ((result: CompiledLayout) => string))[];
 }
 
 /** Allocate all names and ids before following references, including forward ones. */
@@ -75,12 +75,15 @@ function remap({ from, targets, losses }: Selection, b: Binding, where: string, 
   const next = mapLayerTargets(b, (id) => targets.get(id));
   const missing = [...referencedLayers(b)].filter((id) => !targets.has(id));
   if (missing.length) {
-    // Describe the surviving parts in the same source vocabulary as the original.
-    const kept = mapLayerTargets(b, (id) => (targets.has(id) ? id : undefined));
-    const change = kept ? `now “${describe(from, kept)}”` : combo ? 'dropped' : 'now transparent';
-    losses.push(
-      `${where} (“${describe(from, b)}”) — ${change}. Layers not selected — ${missing.map((id) => sourceName(from, id)).join(', ')}.`,
-    );
+    // Resolve the surviving targets against the final layout, including any numbered names.
+    losses.push((result) => {
+      const change = next
+        ? `now “${describe(result, next)}”`
+        : combo
+          ? 'dropped'
+          : 'now transparent';
+      return `${where} (“${describe(from, b)}”) — ${change}. Layers not selected — ${missing.map((id) => sourceName(from, id)).join(', ')}.`;
+    });
   }
   return next;
 }
@@ -198,7 +201,14 @@ export function importLayers(layout: Layout, source: Layout, layers: string[]) {
     const unreachable = copies.filter((l) => !reached.has(l.id)).map((l) => l.name);
     return {
       layout: next,
-      at: { layer: copies[0].id, keys: [], imported: { losses, unreachable } },
+      at: (result: CompiledLayout) => ({
+        layer: copies[0].id,
+        keys: [],
+        imported: {
+          losses: losses.map((loss) => (typeof loss === 'string' ? loss : loss(result))),
+          unreachable,
+        },
+      }),
     };
   } catch (error) {
     return { refused: messageOf(error) };

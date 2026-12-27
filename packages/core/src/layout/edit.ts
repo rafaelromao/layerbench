@@ -141,7 +141,9 @@ export type EditOutcome = { edit: Edit; before: Layout } & (
 );
 
 /** What one kind of edit makes: a layout and where it landed, the same layout, or a refusal. */
-type Step = { layout: Layout; at?: Landing } | { refused: string };
+type Step =
+  | { layout: Layout; at?: Landing | ((result: CompiledLayout) => Landing) }
+  | { refused: string };
 
 // `Edit & { kind: K }` rather than `Extract`: one member names two kinds (swap and copy, say), and
 // `Extract` would hand those handlers `never`, so a misspelt field would still compile.
@@ -716,6 +718,6 @@ export function applyEdit(layout: Layout, edit: Edit): EditOutcome {
     status: 'landed',
     layout: edited,
     compiled,
-    at: step.at ?? {},
+    at: typeof step.at === 'function' ? step.at(compiled) : (step.at ?? {}),
   };
 }

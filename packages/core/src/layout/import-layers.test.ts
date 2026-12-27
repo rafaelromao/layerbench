@@ -84,7 +84,7 @@ describe('copying layers from another layout', () => {
     expect(at.imported).toEqual({ losses: [], unreachable: ['Numbers', 'Symbols 2'] });
   });
 
-  it('drops only the missing hold or macro action, even when a matching id already exists', () => {
+  it('drops only the missing hold or macro step, even when a matching id already exists', () => {
     const numbers = copy(magic, ['num']);
     expect(numbers.layout.layers[2].bindings.R0).toEqual(kp(' '));
     expect(numbers.at.imported?.losses).toEqual([
@@ -97,8 +97,30 @@ describe('copying layers from another layout', () => {
     );
   });
 
-  it('shows what remains of nested actions even when a new id matches another old id', () => {
-    const action: Binding = {
+  it('names the new target when a macro loses only one step', () => {
+    const binding: Binding = {
+      kind: 'macro',
+      steps: [
+        { kind: 'tog', layer: 'sym' },
+        { kind: 'tog', layer: 'out' },
+      ],
+    };
+    const source: Layout = {
+      ...draft,
+      layers: [
+        { id: 'base', bindings: { L0: binding } },
+        draft.layers[1],
+        { id: 'out', name: 'Third', bindings: {} },
+      ],
+    };
+    const { at } = copy(source, ['base', 'sym']);
+    expect(at.imported?.losses).toEqual([
+      expect.stringMatching(/toggles Symbols, then toggles Third.*now “toggles Symbols 2”/),
+    ]);
+  });
+
+  it('shows what remains of nested bindings even when a new id matches another old id', () => {
+    const macro: Binding = {
       kind: 'macro',
       steps: [kp('x'), { kind: 'sl', layer: 'out' }],
       then: [{ kind: 'tog', layer: 'two' }],
@@ -110,7 +132,7 @@ describe('copying layers from another layout', () => {
           id: 'one',
           name: 'Two',
           bindings: {
-            L0: { kind: 'layer_morph', layers: ['two', 'out'], active: action, inactive: kp('y') },
+            L0: { kind: 'layer_morph', layers: ['two', 'out'], active: macro, inactive: kp('y') },
           },
         },
         { id: 'two', name: 'One', bindings: {} },

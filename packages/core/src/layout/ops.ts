@@ -225,7 +225,7 @@ export function removeLayer(layout: Layout, layerId: string): Layout {
   return next;
 }
 
-/** Map all targets simultaneously. An omitted action leaves its slot empty, so later taps keep their counts. */
+/** Map all targets simultaneously. An omitted tap dance binding leaves its slot empty, so later taps keep their counts. */
 export function mapLayerTargets(
   b: Binding,
   layer: (id: string) => string | undefined,
