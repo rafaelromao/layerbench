@@ -117,6 +117,120 @@ describe('copying layers from another layout', () => {
     expect(result.status === 'refused' && result.message).toContain('50,000');
   });
 
+  const numberKey: Binding = { kind: 'kp', keycode: 'N1', symbol: '' };
+
+  function withMacro(steps: Binding[]): Layout {
+    return {
+      ...draft,
+      hostLocale: 'us',
+      layers: [{ id: 'base', name: 'Numbers', bindings: { L0: { kind: 'macro', steps } } }],
+    };
+  }
+
+  function runMacro(layout: Layout) {
+    const compiled = compileLayout(layout);
+    const machine = new Machine(compiled);
+    machine.state.persistentMask |= 1 << (layout.layers.length - 1);
+    machine.recomputeMask();
+    return machine.perform({ type: 'tap', pos: compiled.keyIndex.get('L0')! })[0].symbols;
+  }
+
+  function beforeAndAfterSave(result: Layout) {
+    const saved = safeParseLayout(toCanonicalJson(result));
+    if (!saved.ok) throw Error(saved.error);
+    return [runMacro(result), runMacro(saved.layout)];
+  }
+
+  it('keeps adaptive branches after a keycode, including when the host needs literal outputs', () => {
+    const source = withMacro([
+      numberKey,
+      {
+        kind: 'adaptive',
+        default: kp('x'),
+        triggers: [{ afterAny: ['N1'], binding: kp('y') }],
+      },
+    ]);
+    expect(runMacro(source)).toBe('1y');
+    const literal = copy(source, ['base']);
+    expect(beforeAndAfterSave(literal.layout)).toEqual(['1y', '1y']);
+    expect(literal.at.imported?.losses).toContainEqual(
+      expect.stringMatching(/Numbers L0.*adaptive.*N1.*1.*!/i),
+    );
+    const sameKey = copy(source, ['base'], { ...draft, hostLocale: 'abnt2' });
+    expect(beforeAndAfterSave(sameKey.layout)).toEqual(['1y', '1y']);
+    expect(sameKey.layout.layers[2].bindings.L0).toEqual(source.layers[0].bindings.L0);
+    expect(sameKey.at.imported?.losses).toEqual([]);
+  });
+
+  it('keeps Caps Word where the host supports the keycode and previews the literal difference', () => {
+    const source = withMacro([{ kind: 'caps_word' }, numberKey]);
+    expect(runMacro(source)).toBe('!');
+    const sameKey = copy(source, ['base'], { ...draft, hostLocale: 'abnt2' });
+    expect(beforeAndAfterSave(sameKey.layout)).toEqual(['!', '!']);
+    expect(sameKey.at.imported?.losses).toEqual([]);
+    const literal = copy(source, ['base']);
+    expect(beforeAndAfterSave(literal.layout)).toEqual(['1', '1']);
+    expect(literal.at.imported?.losses).toContainEqual(
+      expect.stringMatching(/Numbers L0.*N1.*Caps Word.*!.*1/),
+    );
+  });
+
+  it('previews Caps Word differences when AltGr turns a letter into punctuation', () => {
+    const source: Layout = {
+      ...withMacro([
+        { kind: 'caps_word' },
+        { kind: 'sk', mod: 'RALT' },
+        { kind: 'kp', keycode: 'Q' },
+      ]),
+      hostLocale: 'abnt2',
+    };
+    expect(runMacro(source)).toBe('?');
+    const literal = copy(source, ['base']);
+    expect(beforeAndAfterSave(literal.layout)).toEqual(['/', '/']);
+    expect(literal.at.imported?.losses).toContainEqual(
+      expect.stringMatching(/Numbers L0.*Q.*Caps Word.*AltGr.*\?.*\//),
+    );
+  });
+
+  it('keeps tags and case-insensitive triggers when moving from symbols to keycodes', () => {
+    const source: Layout = {
+      ...withMacro([
+        { kind: 'kp', symbol: 'A', tag: 'letter' },
+        {
+          kind: 'adaptive',
+          default: kp('x'),
+          triggers: [{ afterAny: ['a'], afterTags: ['letter'], binding: kp('y') }],
+        },
+      ]),
+      hostLocale: 'symbols',
+    };
+    expect(runMacro(source)).toBe('Ay');
+    const { layout } = copy(source, ['base'], { ...draft, hostLocale: 'us' });
+    expect(beforeAndAfterSave(layout)).toEqual(['Ay', 'Ay']);
+  });
+
+  it('shows the plain and shifted outputs of missing keys, defaults and combos from the editor', () => {
+    const wide: Layout = {
+      ...draft,
+      hostLocale: 'us',
+      geometry: { preset: '3x6+3' },
+      layers: [
+        {
+          id: 'num',
+          name: 'Numbers',
+          bindings: {
+            '*': numberKey,
+            LTO: { kind: 'macro', steps: [numberKey] },
+          },
+        },
+      ],
+      combos: [{ keys: ['LTO', 'RTO'], binding: numberKey }],
+    };
+    const losses = copy(wide, ['num']).at.imported?.losses;
+    expect(losses).toHaveLength(7);
+    for (const warning of losses ?? []) expect(warning).toMatch(/types 1, ! with shift.*missing/);
+  });
+
   it('preserves plain and shifted host keycodes on nested keys, defaults and combos after saving', () => {
     const one: Binding = { kind: 'kp', keycode: 'N1', tag: 'num' };
     const source: Layout = {

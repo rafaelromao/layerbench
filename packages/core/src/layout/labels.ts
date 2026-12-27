@@ -1,3 +1,4 @@
+import { type HostResult, keycodeOutputs, outputName, sameOutput } from '../host/locale.js';
 import type { CompiledLayout } from './compile.js';
 import { type Chooser, type Choosing, heldPart, partOf } from './parts.js';
 import {
@@ -316,6 +317,17 @@ function triggerText(c: CompiledLayout, t: AdaptiveTrigger): string {
 export function describe(c: CompiledLayout, b: Binding): string {
   switch (b.kind) {
     case 'kp': {
+      if (b.keycode !== undefined && c.hostLocale !== 'symbols') {
+        const outputs = keycodeOutputs(c.hostLocale, b.keycode);
+        if (!outputs) return `unknown keycode ${b.keycode} (types nothing)`;
+        const [plain, shift, alt, altShift] = outputs;
+        const pair = (a: HostResult, b: HostResult) =>
+          sameOutput(a, b) ? outputName(a) : `${outputName(a)}, ${outputName(b)} with shift`;
+        const normal = `${plain.deadKey ? '' : 'types '}${pair(plain, shift)}`;
+        return sameOutput(plain, alt) && sameOutput(shift, altShift)
+          ? normal
+          : `${normal}, with AltGr ${pair(alt, altShift)}`;
+      }
       const s = b.symbol === ' ' ? 'a space' : symbolText(b.symbol, b.keycode);
       const shifted = shiftedOf(c, b);
       return shifted ? `types ${s}, ${shifted} with shift` : `types ${s}`;

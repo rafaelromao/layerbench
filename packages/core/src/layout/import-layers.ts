@@ -1,4 +1,3 @@
-import { type HostResult, translateKeycode } from '../host/locale.js';
 import { slugWords, unusedId } from '../storage/ids.js';
 import {
   bindingParts,
@@ -7,11 +6,12 @@ import {
   messageOf,
   referencedLayers,
 } from './compile.js';
+import { importHost } from './import-host.js';
 import { toCanonicalJson } from './json.js';
 import { describe } from './labels.js';
 import { comboId, freeComboId, layerDefault, mapLayerTargets, sameKeySet } from './ops.js';
 import { safeParseLayout } from './schema.js';
-import type { Binding, LayerDef, Layout, Mod } from './types.js';
+import type { Binding, LayerDef, Layout } from './types.js';
 
 // Compilation checks keys in use. Also check a default covered by explicit keys
 // and combo bindings before an omitted layer could hide a dangling reference.
@@ -53,6 +53,7 @@ interface Selection {
   to: CompiledLayout;
   copies: (LayerDef & { name: string })[];
   targets: Map<string, string>;
+  host: ReturnType<typeof importHost>;
   losses: (string | ((result: CompiledLayout) => string))[];
 }
 
@@ -74,14 +75,18 @@ function select(from: CompiledLayout, to: CompiledLayout, layers: string[]): Sel
       i === 0 ? { '*': layerDefault(from.layout, i), ...layer.bindings } : { ...layer.bindings };
     return [{ ...layer, id, name, bindings }];
   });
-  return { from, to, copies, targets, losses: [] };
+  const losses: Selection['losses'] = [];
+  const host = importHost(from, to, (warning) => losses.push(warning));
+  return { from, to, copies, targets, losses, host };
 }
 
 const sourceName = (from: CompiledLayout, id: string) =>
   from.layers.find((l) => l.id === id)?.name ?? id;
 
 /** On the cloned bindings, pin only settings that would change in the destination. */
-function preserveDefaults(b: Binding, from: CompiledLayout, to: CompiledLayout) {
+function preserveBehavior(b: Binding, selection: Selection, where: string) {
+  const { from, to, host } = selection;
+  if (b.kind === 'adaptive') host.adaptive(b, where);
   if (b.kind === 'sk' || b.kind === 'sl') {
     const source = from.behaviorDefaults[b.kind];
     const destination = to.behaviorDefaults[b.kind];
@@ -91,61 +96,17 @@ function preserveDefaults(b: Binding, from: CompiledLayout, to: CompiledLayout) 
     if (source.releaseAfterMs !== destination.releaseAfterMs)
       b.releaseAfterMs ??= source.releaseAfterMs;
   }
-  for (const part of bindingParts(b)) preserveDefaults(part, from, to);
-}
-
-/** Express a host keycode's output directly when a different host would reinterpret it. */
-function copyKeypress(
-  key: Extract<Binding, { kind: 'kp' }>,
-  { from, to, losses }: Selection,
-  where: string,
-): Binding {
-  if (from.hostLocale === to.hostLocale || key.keycode === undefined) return key;
-  const { keycode, ...literal } = key;
-  if (from.hostLocale === 'symbols') return literal;
-  const read = (...mods: Mod[]) => translateKeycode(from.hostLocale, keycode, mods);
-  const plain = read();
-  const shifted = read('LSHIFT');
-  const context = `${where} (${keycode}, ${from.hostLocale} → ${to.hostLocale})`;
-  if (!plain || !shifted) {
-    losses.push(`${context} has no known translation. It will type nothing.`);
-    return { kind: 'none' };
-  }
-  const { tag } = key;
-  if (tag && (plain.deadKey || shifted.deadKey)) {
-    losses.push(
-      `${context} loses the tag “${tag}” on its dead key because dead keys cannot carry tags.`,
-    );
-  }
-  const pair = (base: HostResult, shift: HostResult): Binding => {
-    if (base.deadKey && shift.deadKey)
-      return { kind: 'dead_key', diacritic: base.deadKey, shifted: shift.deadKey };
-    if (shift.deadKey)
-      return {
-        kind: 'mod_morph',
-        mods: ['LSHIFT', 'RSHIFT'],
-        default: { kind: 'kp', symbol: base.symbol, tag },
-        morphed: { kind: 'dead_key', diacritic: shift.deadKey },
-      };
-    return { kind: 'kp', symbol: base.symbol, shifted: shift.symbol, tag };
-  };
-  const normal = pair(plain, shifted);
-  const alt = read('RALT');
-  const altShift = read('RALT', 'LSHIFT');
-  if (alt && altShift && (alt.symbol !== plain.symbol || altShift.symbol !== shifted.symbol)) {
-    return { kind: 'mod_morph', mods: ['RALT'], default: normal, morphed: pair(alt, altShift) };
-  }
-  return normal;
+  for (const part of bindingParts(b)) preserveBehavior(part, selection, where);
 }
 
 function remap(selection: Selection, b: Binding, where: string, combo = false) {
-  const { from, to, targets, losses } = selection;
+  const { from, host, targets, losses } = selection;
   const next = mapLayerTargets(
     b,
     (id) => targets.get(id),
-    (key) => copyKeypress(key, selection, where),
+    (key) => host.keypress(key, where),
   );
-  if (next) preserveDefaults(next, from, to);
+  if (next) preserveBehavior(next, selection, where);
   const missing = [...referencedLayers(b)].filter((id) => !targets.has(id));
   if (missing.length) {
     // Resolve the surviving targets against the final layout, including any numbered names.

@@ -251,6 +251,11 @@ keys on the same layer. To keep a condition, select both the layer it brings on 
 layers it waits for. Review and accept any losses before clicking **Import**. Changing the
 selection asks you to review the new list.
 
+If the layouts use different host locales, the copy keeps keycodes that produce the same
+outputs on both. Otherwise it uses the symbols the source would type. The preview flags
+changes to Caps Word and adaptive keys. For example, a rule that follows `N1` may now
+follow any key that types `1` or `!`.
+
 The copies go at the end in their original order, up to 32 layers in all. The board shows
 the first copy. You decide how to reach it. On **Board**, switch to the base, pick a key,
 choose **Layer** and select the new layer. To keep the key’s tap, set its hold instead.
