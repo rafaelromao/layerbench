@@ -1760,6 +1760,7 @@ export function Workbench({
           createTarget: shareLink,
           image: exportImage,
           view: [state.layout, state.layer],
+          imageError: analysisError,
           waiting: 'Waiting for the layout to finish scoring',
         }}
         showCombos={hasTypingCombos ? { on: showCombos, onChange: setShowCombos } : undefined}

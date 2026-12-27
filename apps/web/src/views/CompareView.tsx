@@ -548,11 +548,8 @@ function ComparePage({ search }: { search: RawSearch }) {
               createTarget={shareLink}
               image={exportImage}
               view={[a.layout, b.layout, layerA, layerB]}
-              waiting={
-                error
-                  ? 'Both layouts must load to share an image.'
-                  : 'Waiting for both layouts to finish scoring'
-              }
+              imageError={error}
+              waiting="Waiting for both layouts to finish scoring"
             />
           </div>
         </div>

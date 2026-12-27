@@ -1717,6 +1717,13 @@ describe('Analyze and Compare share links', () => {
     expect(await screen.findByText('B: Right custom')).toBeInTheDocument();
   }, 60_000);
 
+  async function expectMissingRules(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('tab', { name: 'Image' }));
+    const panel = screen.getByRole('tabpanel', { name: 'Image' });
+    await waitFor(() => expect(panel).toHaveTextContent(/rule set .* is not saved here/i));
+    expect(panel).not.toHaveTextContent(/waiting|both layouts must load/i);
+  }
+
   it('shares a loaded layout while its rule set is missing, and the link holds no setting', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn(async (_text: string) => {});
@@ -1735,6 +1742,7 @@ describe('Analyze and Compare share links', () => {
     expect([...shared.searchParams.keys()].sort()).toEqual(['layer', 'layout', 'share']);
     expect(shared.searchParams.get('layout')).toBe('magic-romak');
     expect(shared.searchParams.get('layer')).toBe('1');
+    await expectMissingRules(user);
     expect(shared.hash).toBe('');
   }, 60_000);
 
@@ -1776,6 +1784,7 @@ describe('Analyze and Compare share links', () => {
       );
       expect(shared.searchParams.get('layout')).toBe('magic-romak');
       if (!analyze) expect(shared.searchParams.get('b')).toBe('rsthd');
+      if (settings === 'rules=custom:missing') await expectMissingRules(user);
       expect(shared.hash).toBe('');
     },
     60_000,

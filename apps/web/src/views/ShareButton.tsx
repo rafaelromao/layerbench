@@ -23,6 +23,7 @@ export interface ShareSource {
   loading?: boolean;
   createTarget: () => Promise<ShareOffer | null>;
   image?: () => ShareImage | null;
+  imageError?: string | null;
   waiting?: string;
   /** Layouts and layers that must still match if scoring finishes after opening. */
   view?: readonly unknown[];
@@ -214,7 +215,9 @@ function ShareDialog({
           ) : (
             <>
               <p role="status">
-                {changed ? 'The view changed. Open Share again.' : source.waiting}
+                {changed
+                  ? 'The view changed. Open Share again.'
+                  : (source.imageError ?? source.waiting)}
               </p>
               <div className="modal-action">{close}</div>
             </>
