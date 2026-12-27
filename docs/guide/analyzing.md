@@ -703,7 +703,7 @@ A custom rule set carries the rulers it was saved with, and its badge for Effort
 [The rulers](#the-rulers). The bounds belong to the set, so one saved with other bounds keeps
 them, and its badges rate by them, until they are changed in **Rules**, under **Bands (upper
 bounds)**. A set made from one of the presets above starts with that preset's rulers. A link that names a
-custom set needs it to be saved in the browser or account that opens it; **Share link** carries
+custom set needs it to be saved in the browser or account that opens it; **Share** → **Link** carries
 layouts only, never a rule set (see [Sharing a link](saving.md#sharing-a-link)).
 
 Hand balance is read as the Doc reads it, from the share of the keystrokes each hand's fingers type:
@@ -726,7 +726,7 @@ be composed; anything else, such as a key's cost, is changed in the set's **JSON
 key counts is not the set's to say: **Space**, where layouts are analyzed, decides it. A custom rule set is
 saved like a layout, and offered by its name beside the presets wherever layouts are analyzed.
 A link that names a custom set needs it to be saved in the browser or account that opens it;
-**Share link** never carries a rule set, nor a corpus (see [Sharing a link](saving.md#sharing-a-link)).
+**Share** → **Link** never carries a rule set, nor a corpus (see [Sharing a link](saving.md#sharing-a-link)).
 
 Every built-in rule names where its definition comes from: a section of the Keyboard Layouts Doc,
 a line of another analyzer's code, or the glossary where the rule is LayerBench's own. Open

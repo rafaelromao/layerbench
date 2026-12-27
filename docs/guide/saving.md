@@ -137,7 +137,7 @@ card, in one place in the ranking, and only the one chosen is scored. The choice
 browser, not in the Library's link nor in your account, and goes back to the base if that variant is
 deleted. **Delete**, on the card, is the base's, whichever is ranked.
 
-A variant is shared as a custom layout is, by **Share link** or **Export** while it is open. Whoever
+A variant is shared as a custom layout is, with **Share** while it is open. Whoever
 opens the link gets a layout of their own, with nothing that says what it was a variant of.
 
 What happens to its base leaves a variant as you made it:
@@ -485,23 +485,17 @@ here until you sign in again. What you save while signed out is sent when you si
 
 ## Sharing a link
 
-**Share link** in **Analyze** or **Compare** shares layouts, and nothing else: the layout (or the
-two of **Compare**, A then B, swapped or not), its contents if it is custom or edited, and the
-layer each is showing. It never carries the text, the rule set, the sample size, the case, the
-space, the heat or any switch. Whoever opens the link looks at your layouts on their own settings,
-or on the defaults if they have none, and may see different numbers than you do; send them the
-settings by word. Because of that, sharing never stops for a custom text or a rule set that is
-missing, still loading or private to you. A layout still has to fit the link's size limits.
+In **Analyze** or **Compare**, choose **Share**. The dialog opens on **Link**. Press **Copy link**
+or select the address to copy it yourself. You can do this while scoring runs. Switch to
+[**Image**](#sharing-an-image) for a PNG. The **?** beside the title opens the guide for the active tab.
 
-**Share link**, and **Export** when it prints a link on an image (see [Sharing an
-image](#sharing-an-image)), work from the same links for a view, and you are never asked to choose a
-format. An unchanged bundled or community layout (or two, in Compare) with the first layer shown has a
-public link (see below), which is free, needs no sign-in or agreement, and is the same whatever
-settings you are looking at it on; **Share link** copies it at once. Any other view, a selected layer
-other than the first or a custom or edited layout, has a regular link, and a short link if you
-create one, so **Share link** opens a dialog instead. It holds the regular link to copy, which needs
-no account, and the option to create a short link. A custom copy of a public layout is still custom,
-even when its content matches.
+The link opens the layout and selected layer, or both layouts and their layers in **Compare**.
+A comes before B even after **Swap**. The recipient uses their own text, rules and settings, so
+their scores can differ. To show your scores and heat, share an image.
+
+An unchanged bundled or community layout on its first layer uses its public address when published.
+The same applies to a published pair on their first layers. Otherwise you get a regular link,
+including for a custom copy that matches a public layout. Neither address needs an account.
 
 The regular link holds the layouts as they are now. Bundled and community layouts keep their public
 references; custom, new and edited layouts travel as snapshots, whether saved or not, kept after the
@@ -516,20 +510,19 @@ a repeated field, an unreadable layout or a missing layer still produces an erro
 
 You can also copy the address bar when the address contains the layout itself or a public
 reference. A working address can preserve your analysis settings. An address that points to a
-local draft or saved layout only works where that layout is stored. Use **Share link** to send
+local draft or saved layout only works where that layout is stored. Use **Share** to send
 a portable copy. A deleted short link cannot be recovered from its code.
 
-A layout with more than 2 MB of content cannot be shared: **Share link** says so, and the layout
+A layout with more than 2 MB of content cannot be shared by link: **Share** says so, and the layout
 stays usable on this device.
 
-When short links are enabled, the dialog also asks you to agree before it creates one; nothing is
-published until you do. Sign in with GitHub to create one; opening it needs no sign-in. A public
-address follows the current public version of the layout, while a short link is for the layouts
-exactly as you shared them: their contents, their order and the layer each shows.
+Where available, you can shorten a regular link. Sign in with GitHub, tick the agreement on
+**Link**, then press **Create short link**. Only that action publishes the view. Use **Copy short
+link** to send it. Anyone with the link can open it without signing in. A public address follows
+the published version. A short link keeps the exact contents, order and layers you shared.
 
-**Share link** and **Export** make a short link the same way, and share what they make. A short
-link made in one is the link the other shows for the same view, with no second link made and none
-more counted against your ten a day (UTC), for as long as the page stays open. A change to a layout's
+Both tabs reuse the short link for the same view while the page stays open. Reuse costs nothing
+against your limit of ten creations a day (UTC). A change to a layout's
 contents, which of the two is A in **Compare** or a layer is another view and needs a link of its
 own; the settings you are looking at, and how an image looks, are not part of a view and never make a
 new one. If the answer to a request is lost, the button says **Retry** and sends the same request
@@ -580,19 +573,16 @@ has been removed shows that no layout is published under that name; no other lay
 place. Your own saved layouts, even of the same name, are never opened by these links.
 
 The social preview of a public link is specific to the layout or the pair, and its address is only
-shared once the static page that carries it is published; until then, **Share link** offers the
+shared once the static page that carries it is published; until then, **Share** offers the
 regular link above, without signing in, and never a public link that might not exist. A short link's `/?share=<id>` is different: it keeps the layouts as you
 shared them, custom ones included, and its preview is always the generic card. All of these addresses stay
 on `layerbench.github.io`; the sign-in server is an internal service no link names.
 
 ## Sharing an image
 
-A link opens LayerBench; where a link will not do, such as a post on Reddit or a message in Discord,
-the **Export** button makes a picture instead (its dialog is **Export image**, and the editor's
-**Export** tab, which exports the layout as text, is another thing). The button is in **Analyze**,
-beside **Heat** under the board, and in **Compare**, beside **Heat** above the two boards. It is off until the numbers the colours are
-made from are of the layout in hand: while **Analyze** is still working out an edit, and until both
-layouts of **Compare** are scored, its title says which.
+Choose **Share** and then **Image** in **Analyze** or **Compare**. The preview appears when the
+layout or both sides of the comparison finish scoring. Switch between tabs without losing your
+preview choices. For LayerBench JSON or keymap-drawer YAML, use the editor’s **Export** tab.
 
 The image holds each layout's **first layer**, whichever layer the board is showing, drawn as the
 page draws it with the same **Heat**, and the scale of that heat. For a layout of more than one
@@ -626,21 +616,12 @@ picture about as high as one layout's. It also holds:
   it lacks.
 - **What the numbers were made on.** The text, the rule set and the switches, as the line in the bar
   at the top says them, so a picture of one text is not read as a picture of another.
-- **A link, if you choose one.** The footer names LayerBench and, when you tick **Print the link to
-  this view**, the address of the view the image was made from, in the preview and in every
-  downloaded or copied picture. It is one of the links **Share link** gives for that view
-  ([Sharing a link](#sharing-a-link)), the first that applies: its public link, if it has one; else a
-  short link already made for the same view, here or in **Share link**; else its regular link, if that is short enough to be
-  printed whole; else a short link, which the dialog offers to create, asks you first, says is public
-  and unlisted and needs you signed in for, and prints at once when it is made. Like every link, it
-  is of the layouts and the layers, not of the numbers: the settings the picture was made on are the
-  line above's to say. The link is kept with the picture it was chosen for: a layout edited, a pair
-  turned round or a layer changed after the picture was made does not give it another view's link,
-  and a picture made of the new view gets one of its own. What the picture looks like, **All layers**
-  among it, is not part of a view, so changing it makes no new link. Opening the dialog, previewing,
-  signing in or downloading never creates a link; only **Create short link**, with your agreement,
-  does. If the view cannot have a link (no sign-in, no connection, today's limit reached), the
-  dialog says so and the image is made without one, with no address in its footer.
+- **Include link** adds the address to the preview and PNG. It opens the layers selected in the
+  view, even if you draw all layers. LayerBench uses the public address when available, then a
+  short link already created for that view, then a regular link if it fits. For a longer address,
+  create a short link on [**Link**](#sharing-a-link), return to **Image** and tick **Include link**.
+  You can always save the image without a link. Previewing, signing in, copying and downloading
+  never publish a short link.
 
 The image is made in your browser and goes nowhere until you post it: **Download PNG** saves it, and
 **Copy image**, where the browser allows it, puts it on the clipboard to paste into a post or a
