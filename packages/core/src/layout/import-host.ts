@@ -52,6 +52,10 @@ export function importHost(from: CompiledLayout, to: CompiledLayout, warn: (loss
   const identity = (s: string) => (target === 'symbols' ? s.toLowerCase() : s);
   const byOutput = new Map<string, Set<string>>();
   const branches: (() => void)[] = [];
+  // A host dead key records its keycode even though it emits no text. A
+  // literal dead key leaves the earlier press visible to any adaptive rule.
+  const exposedBy = new Set<string>();
+  const affected = new Set<string>();
   function converted(code: string, symbol: string) {
     if (!symbol) return;
     const key = identity(symbol);
@@ -72,12 +76,19 @@ export function importHost(from: CompiledLayout, to: CompiledLayout, warn: (loss
     const outputs = keycodeOutputs(source, keycode);
     const context = `${where} (${keycode}, ${source} → ${target})`;
     if (!outputs) {
+      exposedBy.add(`${where} ${keycode} (untranslated)`);
       warn(`${context} has no known translation. It will type nothing.`);
       return { kind: 'none' };
     }
     if (unchanged(keycode, outputs)) return key;
     for (const output of outputs) converted(keycode, output.symbol);
     const [plain, shifted, alt, altShift] = outputs;
+    if (plain.deadKey || shifted.deadKey) {
+      const dead = [plain.deadKey, shifted.deadKey && `${shifted.deadKey} with shift`].filter(
+        Boolean,
+      );
+      exposedBy.add(`${where} ${keycode} (dead key ${dead.join(', ')})`);
+    }
     const { tag } = key;
     if (tag && outputs.some((o) => o.deadKey)) {
       warn(
@@ -127,6 +138,7 @@ export function importHost(from: CompiledLayout, to: CompiledLayout, warn: (loss
     for (const [i, trigger] of (b.triggers ?? []).entries()) {
       if (!trigger.afterAny?.length) continue;
       const branch = `${where} adaptive branch ${i + 1}`;
+      if (exposedBy.size) affected.add(`${branch} after ${trigger.afterAny.join(' or ')}`);
       const previous = new Set(trigger.afterAny);
       const keys = new Set<string>();
       for (const code of previous) {
@@ -185,6 +197,11 @@ export function importHost(from: CompiledLayout, to: CompiledLayout, warn: (loss
   // A later layer or combo can supply the previous press for an earlier rule.
   function finish() {
     for (const adaptBranch of branches) adaptBranch();
+    if (affected.size) {
+      warn(
+        `${[...affected].join(', ')} can match differently after ${[...exposedBy].join(', ')}. These presses leave the previous key visible to adaptive rules instead of recording their own keycode.`,
+      );
+    }
   }
   return { keypress, observe, finish };
 }

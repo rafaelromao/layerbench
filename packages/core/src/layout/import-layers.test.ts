@@ -226,6 +226,50 @@ describe('copying layers from another layout', () => {
     );
   });
 
+  it.each([
+    ['SQT', false, '1é', '1á'],
+    ['SQT', true, '1ë', '1ä'],
+    ['N6', true, '1ê', '1â'],
+  ] as const)(
+    'reports the previous press exposed by dead key %s with shift %s',
+    (code, shift, before, expected) => {
+      const source: Layout = {
+        ...withMacro([
+          numberKey,
+          ...(shift ? [{ kind: 'sk' as const, mod: 'LSHIFT' as const }] : []),
+          { kind: 'kp', keycode: code, symbol: '' },
+          {
+            kind: 'adaptive',
+            default: kp('e'),
+            triggers: [{ afterAny: ['N1'], binding: kp('a') }],
+          },
+        ]),
+        hostLocale: 'us-intl',
+      };
+      expect(runMacro(source)).toBe(before);
+      const result = copy(source, ['base'], { ...draft, hostLocale: 'us' });
+      expect(beforeAndAfterSave(result.layout)).toEqual([expected, expected]);
+      expect(result.at.imported?.losses).toContainEqual(
+        expect.stringMatching(new RegExp(`Numbers L0.*adaptive branch 1.*N1.*${code}.*previous`)),
+      );
+      if (shift) expect(result.at.imported?.losses?.join(' ')).toMatch(/shift/i);
+    },
+  );
+
+  it('warns about a dead key in a later combo but keeps compatible cross-host imports clean', () => {
+    const source: Layout = {
+      ...withMacro([after('N1')]),
+      hostLocale: 'us-intl',
+      combos: [{ keys: ['L0', 'R0'], binding: { kind: 'kp', keycode: 'SQT' } }],
+    };
+    const { at } = copy(source, ['base'], { ...draft, hostLocale: 'us' });
+    expect(at.imported?.losses).toContainEqual(
+      expect.stringMatching(/Numbers L0.*adaptive branch 1.*N1.*Combo L0\+R0.*SQT.*previous/),
+    );
+    const same = copy(source, ['base'], { ...draft, hostLocale: 'us-intl' });
+    expect(same.at.imported?.losses).toEqual([]);
+  });
+
   it('keeps Caps Word where the host supports the keycode and previews the literal difference', () => {
     const source = withMacro([{ kind: 'caps_word' }, numberKey]);
     expect(runMacro(source)).toBe('!');
