@@ -1095,9 +1095,15 @@ test.describe('on a phone', () => {
     await page.getByRole('button', { name: /^Key LHI:/ }).click();
     await expect(page.getByRole('group', { name: 'Edit LHI' })).toBeVisible();
     const board = page.getByRole('region', { name: 'Board', exact: true });
-    const [w, b] = await Promise.all([word.boundingBox(), board.boundingBox()]);
-    if (!w || !b) throw new Error('word or board is not drawn');
-    expect(w.y + w.height).toBeLessThanOrEqual(b.y);
+    // Selecting a key scrolls to the inspector on phones. Compare both viewport-relative edges
+    // in a single browser evaluation so a scroll frame cannot land between the two measurements.
+    await expect(board).toBeVisible();
+    expect(
+      await word.evaluate(
+        (w, b) => w.getBoundingClientRect().bottom - b.getBoundingClientRect().top,
+        await board.elementHandle(),
+      ),
+    ).toBeLessThanOrEqual(0);
     await expect(board.getByRole('region', { name: 'Summary' })).toBeVisible();
     await expect(word.getByRole('textbox')).toHaveValue('ação');
     expect(await overflow(page)).toBeLessThanOrEqual(0);
