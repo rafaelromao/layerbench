@@ -12,8 +12,10 @@ not: it is a button at the right of the **Board** heading in **Analyze**, and of
 heading in **Compare**, and opens a popup. In **Compare** the popup lists both layouts' keys, each
 under its layout and the layer its board shows, so one is read against the other. It lists the keys
 of the layer the board is showing when you open it; **Close**, **Escape** or a tap beside it closes
-it. The **Summary** is beside the board in **Analyze**, under the editor, or under the board on a
-phone, and in each layout's card in **Compare**.
+it. At a desk, the **Summary** is beside the board in **Analyze**, under the editor. When a key is
+selected, **A word, typed** moves under the editor, level with the bottom of the Board card, and
+**Summary** spans both columns below them. On a phone, the Summary is under the board; in
+**Compare** it is in each layout's card.
 
 Two numbers lead: **Effort**, how far the fingers move to type the text, and **SFB**, how often
 one finger presses two keys in a row. Lower is better for both. Both, and some other numbers, also

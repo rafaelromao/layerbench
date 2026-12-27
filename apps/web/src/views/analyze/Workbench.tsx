@@ -1483,8 +1483,8 @@ export function Workbench({
       )}
     </div>
   );
-  // Typed and played on the board: at a desk it is under it, on every tab. In one column it is on the
-  // Board tab, over the board, where a word being explained takes the row.
+  // Typed and played on the board: at a desk it is under it, or below the editor when a key is
+  // selected. In one column it is on the Board tab, over the board, where a word takes the row.
   const word = (
     <section
       className={`lb-card max-sm:p-2! min-w-0 ${stacked && explain ? 'max-sm:col-span-2' : ''}`}
@@ -1629,7 +1629,10 @@ export function Workbench({
 
   // The tabs and what they hold: over the board in one column, beside it at a desk.
   const editorCard = (
-    <section className="card bg-base-100 border border-base-300 min-w-0" aria-label="Editor">
+    <section
+      className="lb-edit-editor-card card bg-base-100 border border-base-300 min-w-0"
+      aria-label="Editor"
+    >
       <div className="card-body gap-2 sm:gap-3 p-2 sm:p-3 sm:p-4 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
           <Tabs
@@ -1667,7 +1670,7 @@ export function Workbench({
     <UndoRedo canUndo={state.past.length > 0} canRedo={state.future.length > 0} onUndo={undo} />
   );
   // On a phone the Summary sits in the Board card, as the legend does, or in a card of its own on the
-  // tabs that draw no board; at a desk it is under the editor, beside the board.
+  // tabs that draw no board; at a desk it is under the editor, or across both columns with a key selected.
   const summary = (
     <SummaryCard
       // The selected key's numbers, where the page has no section for them: one key's alone.
@@ -1904,10 +1907,11 @@ export function Workbench({
           {/* At a desk, the board's card, with the board, the legend and the selected key's numbers in
           it, over the word typed, and beside them Undo and Redo with what the last edit did, which
           stay where they are whatever is selected, the editor, its tabs over the selected key's, and
-          the summary. On a phone the board's card has the selected key's editor and the summary under
+          the summary. With a selected key the word moves beside the board and the summary spans
+          both columns. On a phone the board's card has the selected key's editor and the summary under
           the board (the page is brought down to the editor), and the key's numbers are in a popup.
           The board scrolls with the page at every width. */}
-          <div className={`lb-edit-grid ${state.selected ? 'lb-editing' : ''}`}>
+          <div className={`lb-edit-grid ${state.selected !== null ? 'lb-editing' : ''}`}>
             <div className="lb-edit-main">
               {showBoard && (
                 <section
@@ -2128,7 +2132,7 @@ export function Workbench({
             {!stacked && (
               <div className="lb-edit-side">
                 <section
-                  className="card bg-base-100 border border-base-300 min-w-0"
+                  className="lb-edit-change-card card bg-base-100 border border-base-300 min-w-0"
                   aria-label="Last change"
                 >
                   {/* As tall for a line that wraps as for one that does not: nothing under it moves. */}
@@ -2145,7 +2149,7 @@ export function Workbench({
                   </div>
                 </section>
                 {editorCard}
-                <div className="card bg-base-100 border border-base-300 min-w-0">
+                <div className="lb-edit-summary-card card bg-base-100 border border-base-300 min-w-0">
                   <div className="card-body gap-2 p-3 sm:p-4 min-w-0">{summary}</div>
                 </div>
               </div>
