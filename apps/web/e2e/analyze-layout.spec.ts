@@ -1294,7 +1294,7 @@ test.describe('at a desk', () => {
     const numbers = page.getByRole('region', { name: 'Key numbers' });
     const heading = numbers.getByRole('heading');
     await page.getByRole('button', { name: /^Key LHI:/ }).click();
-    await expect(heading).toHaveText('Numbers for t / ⇧ (LHI) on Alpha 1');
+    await expect(heading).toHaveAccessibleName('Numbers for t / ⇧ (LHI) on Alpha 1');
     await page.getByRole('button', { name: /^Key R0:/ }).click();
     await expect(heading).toContainText('(R0) on Alpha 1');
     await page.getByRole('button', { name: 'Next layer' }).click();
@@ -1306,7 +1306,7 @@ test.describe('at a desk', () => {
     await expect(heading).toContainText(`on ${layerName}`);
     await page.getByRole('button', { name: /^Key R0:/ }).press('Delete');
     // An empty binding still identifies its position and layer rather than the previous symbol.
-    await expect(heading).toHaveText(`Numbers for R0 on ${layerName}`);
+    await expect(heading).toHaveAccessibleName(`Numbers for R0 on ${layerName}`);
   });
 
   test('Summary contains the only Undo and Redo controls and reports edits', async ({ page }) => {
