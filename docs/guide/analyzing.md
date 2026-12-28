@@ -12,10 +12,14 @@ not: it is a button at the right of the **Board** heading in **Analyze**, and of
 heading in **Compare**, and opens a popup. In **Compare** the popup lists both layouts' keys, each
 under its layout and the layer its board shows, so one is read against the other. It lists the keys
 of the layer the board is showing when you open it; **Close**, **Escape** or a tap beside it closes
-it. At a desk, the **Summary** is beside the board in **Analyze**, under the editor. When a key is
-selected, **A word, typed** moves under the editor, level with the bottom of the Board card, and
-**Summary** spans both columns below them. On a phone, the Summary is under the board; in
-**Compare** it is in each layout's card.
+it. In **Analyze**, the editor tabs, key hint and **A word, typed** are above the board.
+On a wide desktop, the board is on the left and the selected key or combo's editor is on the
+right. On a compact desktop, the board takes the full width, with the editor below it. The
+**Summary** spans the page under both, with **Undo**, **Redo** and the last change together. When
+a key is selected, its numbers appear on the right of the Summary; the layout's numbers are on
+the left. Without a selected key, the layout's numbers fill the Summary. On a phone the editor
+and Summary remain in the board's card and selecting a key brings its editor into view.
+In **Compare**, the Summary is in each layout's card.
 
 Two numbers lead: **Effort**, how far the fingers move to type the text, and **SFB**, how often
 one finger presses two keys in a row. Lower is better for both. Both, and some other numbers, also
@@ -440,8 +444,8 @@ text opens on English news, in every view.
 
 ## A key's numbers
 
-Select a key and a section of its own opens under the board, **Its numbers on** the
-layer shown: what the key adds to the analysis there. On a phone, or a tablet held upright, it is a
+Select a key and a section of its own opens on the right of **Summary**, headed by the
+key’s binding, position and layer: what the key adds to the analysis there. On a phone, or a tablet held upright, it is a
 popup instead, which **Key metrics**, at the right of the **Summary** heading, opens. Either has:
 
 - its share of the presses, the one its tooltip on the board gives (see [Heat](#heat)), and how many

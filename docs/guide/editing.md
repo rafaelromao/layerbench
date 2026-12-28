@@ -1,16 +1,16 @@
 # Editing a layout
 
-A layout is edited where it is analyzed, in **Analyze**, with the board and the editor side by side.
-The board shows one layer at a time, with the layer navigator under it, and a **Legend** button at the
-right of its **Board** heading opens the list of numbered keys in a popup; **A word, typed** is under
-it. The editor's tabs, **Board**, **Layers**, **Combos**, **Special Behaviors**, **Typing paths**,
-**Configuration** and **Export**, hold everything there is to edit, and the board stays beside them
-all. **Board** is the first, and says how a key is picked and moved until one is selected. The
-**Summary** is under the editor, and the rest of the numbers under both. On a phone, or a tablet held
-upright, there is one column: see [On a phone](#on-a-phone).
+A layout is edited where it is analyzed, in **Analyze**. The editor's tabs, **Board**, **Layers**,
+**Combos**, **Special Behaviors**, **Typing paths**, **Configuration** and **Export**, hold everything
+there is to edit. The key hint and **A word, typed** are above the board. The board shows one layer
+at a time, with the layer navigator under it, and a **Legend** button at the right of its **Board**
+heading opens the list of numbered keys in a popup. At a wide desk the selected key's editor is
+beside the board; at a compact desk the board is full width and the editor opens below it. The
+**Summary** spans the page beneath both, and the rest of the numbers are below it. On a phone,
+or a tablet held upright, there is one column: see [On a phone](#on-a-phone).
 
-Tap or click a key to select it. Its editor, under the tab's own, says what the key does and lets you
-change it; what the key adds to the numbers is under the board, or in a popup on a phone, opened by
+Tap or click a key to select it. Its editor says what the key does and lets you change it; what the
+key adds to the numbers is on the right of **Summary**, or in a popup on a phone, opened by
 **Key metrics** in the **Summary**'s heading. Tap or
 click the board between the keys to put the selection away, cancel a swap or a
 [missing key](#missing-keys) tapped, or clear an outline; the end of a drag or a swipe does not,
@@ -21,9 +21,8 @@ though a key dropped on another puts the selection away itself.
 3. **Fill in the rest**, such as the symbol it types, the layer it reaches or what a hold does.
 
 Every change is kept as you make it, so there is nothing to apply. **Undo** (↶) and **Redo** (↷)
-step back and forth through your changes on every tab. They are beside the board, above the editor,
-where they stay whatever is selected; on a phone they are in the **Summary**, to the right of the
-languages above the metrics. With them is
+step back and forth through your changes on every tab. They are in the **Summary**, to the right
+of the languages above the metrics, at every width. With them is
 the **last change**: Effort and SFB before and after the last edit, **Undo** or **Redo**, and the
 characters of the text the layout no longer types, or types now. Read those with the numbers: a
 word with a character the layout cannot type is left out of them, so a letter lost can make both
@@ -536,7 +535,7 @@ keeps the page where it is, at either end too:
   after a letter are in the key's editor. A macro's card opens it with its steps in the key's
   editor, where each step is edited as a key is ([Macros](special-keys.md#macros)). The board is under the
   cards, as on **Combos**: pick one and the board turns to its layer with the key selected, or
-  opens its combo, with the editor beside the board, and the card is marked. A key or combo picked
+  opens its combo in the editor, and the card is marked. A key or combo picked
   on the board scrolls its card into view in the strip. A shift key that starts caps word is one of
   the mod morphs. Adaptive keys, alt repeats and sentence spaces need a ZMK module, linked in the
   key editor. Caps word and the sentence space are keys, made with their tiles like any other, on

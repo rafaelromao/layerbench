@@ -81,7 +81,7 @@ describe('Analyze on a phone, with a key selected', () => {
 
     await user.click(button);
     const popup = await screen.findByRole('dialog', { name: /^Key metrics/ });
-    expect(within(popup).getByRole('heading', { name: /R0 on Alpha 1/ })).toBeInTheDocument();
+    expect(within(popup).getByRole('heading', { name: /\(R0\) on Alpha 1/ })).toBeInTheDocument();
     expect(within(popup).getByText(/of the presses/)).toBeVisible();
     expect(within(popup).getByRole('link', { name: /^Help on / })).toBeInTheDocument();
     const parts = within(popup).getByRole('list', { name: 'Parts of R0 on Alpha 1' });
@@ -256,7 +256,7 @@ describe('Analyze, as wide as a tablet', () => {
 });
 
 describe('Analyze at a desk, with a key selected', () => {
-  it("keeps the editor beside the board's card and the key's numbers in it", async () => {
+  it("keeps the editor outside the board's card and the key's numbers in Summary", async () => {
     const user = userEvent.setup();
     await openEdit();
     await user.click(key('Key LHM: d'));
@@ -264,8 +264,9 @@ describe('Analyze at a desk, with a key selected', () => {
     expect(card()).not.toContainElement(editor);
     const numbers = await screen.findByRole('region', { name: 'Key numbers' });
     expect(follows(boardArea(), numbers)).toBe(true);
-    expect(card()).toContainElement(numbers);
-    // The Summary is beside the board too, under the editor.
+    expect(card()).not.toContainElement(numbers);
+    expect(screen.getByRole('region', { name: 'Summary' })).toContainElement(numbers);
+    // The Summary follows the board and editor.
     expect(follows(editor, screen.getByRole('region', { name: 'Summary' }))).toBe(true);
     expect(screen.queryByRole('button', { name: 'Key metrics' })).toBeNull();
   }, 60_000);
