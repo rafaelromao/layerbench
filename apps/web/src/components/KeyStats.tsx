@@ -1,9 +1,10 @@
-import { type CompiledLayout, type RuleItem, ratingOf } from '@layerbench/core';
+import { type CompiledLayout, legend, legendText, type RuleItem, ratingOf } from '@layerbench/core';
 import { useState } from 'react';
 import { type KeyNumberRow, keyNumbers } from '../engine/key-numbers.js';
 import type { KeyStatsDTO, ReportDTO } from '../engine/protocol.js';
 import { HELP } from '../guide/help.js';
 import { Collapsible } from './Collapsible.js';
+import { eachGrapheme } from './fit-label.js';
 import {
   describeKeys,
   formatItem,
@@ -48,6 +49,26 @@ export function keyStatsLayer({ compiled, layer }: Pick<KeyStatsProps, 'compiled
   return compiled.layers[layer]?.name ?? String(layer);
 }
 
+/** Name the key by its binding and position, so identical or empty keys stay distinguishable. */
+export function keyStatsIdentity({
+  compiled,
+  keyId,
+  layer,
+}: Pick<KeyStatsProps, 'compiled' | 'keyId' | 'layer'>) {
+  const pos = compiled.keyIndex.get(keyId);
+  const binding = pos === undefined ? undefined : compiled.layers[layer]?.bindings[pos];
+  const label = binding ? legendText(legend(compiled, binding)).trim() : '';
+  if (!label) return keyId;
+  // A macro's legend can be a whole paragraph. Keep the binding recognizable, not the heading
+  // taller than the metrics; the position and layer are always stated in full.
+  const prefix: string[] = [];
+  for (const grapheme of eachGrapheme(label)) {
+    if (prefix.length === 24) return `${prefix.join('')}… (${keyId})`;
+    prefix.push(grapheme);
+  }
+  return `${label} (${keyId})`;
+}
+
 /** What goes beside the heading of a key's numbers: where they are explained, and their state. */
 export function KeyStatsExtra({ updating }: Pick<KeyStatsProps, 'updating'>) {
   return (
@@ -58,13 +79,13 @@ export function KeyStatsExtra({ updating }: Pick<KeyStatsProps, 'updating'>) {
   );
 }
 
-/** A key's numbers as a group of its own on the page, headed with the layer's name. */
+/** A key's numbers as a group of its own on the page, headed with the key and layer. */
 export function KeyStats(props: KeyStatsProps) {
   if (!props.compiled.keyIndex.has(props.keyId)) return null;
   return (
     <Collapsible
       id="analyze.keyNumbers"
-      title={`Its numbers on ${keyStatsLayer(props)}`}
+      title={`Numbers for ${keyStatsIdentity(props)} on ${keyStatsLayer(props)}`}
       extra={<KeyStatsExtra updating={props.updating} />}
     >
       <KeyStatsBody {...props} />

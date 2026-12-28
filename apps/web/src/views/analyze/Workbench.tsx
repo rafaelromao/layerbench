@@ -423,7 +423,7 @@ export function Workbench({
   // is the board, which the page can be scrolled past: a phone's screen is filled by the editor
   // under it, a desk's by whatever was being read. A control that hands its next step to the board
   // asks for it, the whole board area (the keys, the layers, the tray and the hint that says what
-  // is armed, not the legend, key numbers and summary under them in the same card), brought into
+  // is armed, not the legend or the summary), brought into
   // view as little as it takes, clear of the sticky header (the area's scroll margin). A count, not
   // a flag, so asking again, after scrolling away, scrolls again; the scroll waits for the render,
   // so the hint that says what is armed is in the area's height.
@@ -1440,14 +1440,13 @@ export function Workbench({
     if (collapsedGroups.includes('analyze.board')) toggleGroup('analyze.board');
     revealBoard();
   };
-  // At a desk the board is beside the editor on every tab. In one column, Combos draws it under its
+  // At a desk the board is visible on every tab. In one column, Combos draws it under its
   // strip of combos, to pick a combo's keys on, and Special Behaviors under its own, to show the key
   // or combo picked; the other tabs have none.
   const showBoard = !stacked || onBoard || state.panel === 'combos' || state.panel === 'behaviors';
   /**
-   * The editor of the key, the keys or the combo selected: under the tab's panel at a desk, in the
-   * card beside the board, and in the board's card on a phone, between the board and the Summary. Its
-   * slot is hidden while it is empty. It
+   * The editor of the key, the keys or the combo selected: beside the board at a wide desk, below
+   * it at a compact desk, and inside the board's card on a phone, before Summary. It
    * is drawn afresh when the window crosses from one to the other, as a tablet turned on its side
    * does: the selection and every edit made stay, and a field still being typed in starts over.
    */
@@ -1483,8 +1482,7 @@ export function Workbench({
       )}
     </div>
   );
-  // Typed and played on the board: at a desk it is under it, or below the editor when a key is
-  // selected. In one column it is on the Board tab, over the board, where a word takes the row.
+  // Typed and played on the board, in the tools above it.
   const word = (
     <section
       className={`lb-card max-sm:p-2! min-w-0 ${stacked && explain ? 'max-sm:col-span-2' : ''}`}
@@ -1594,20 +1592,8 @@ export function Workbench({
       role="tabpanel"
       id={tabPanelId('editor', state.panel)}
       aria-labelledby={tabId('editor', state.panel)}
-      className="min-w-0 empty:hidden"
+      className="min-w-0 empty:hidden space-y-3"
     >
-      {/* At a desk the hint gives its place to the editor of what is selected. */}
-      {onBoard && !stacked && state.selected === null && state.combo === null && (
-        <KeyHint className="lb-card" />
-      )}
-      {onBoard && stacked && (
-        // Side by side, so the board is in sight under them on a phone too, and as tall as each other.
-        // On a phone a word being explained takes the row, its presses too wide for half.
-        <div className="grid grid-cols-2 items-stretch gap-2 sm:gap-3">
-          <KeyHint className={`lb-card max-sm:p-2! ${explain ? 'max-sm:hidden' : ''}`} />
-          {word}
-        </div>
-      )}
       {state.panel === 'layers' && <LayersPanel state={state} send={send} />}
       {state.panel === 'configuration' && <ConfigurationPanel state={state} send={send} />}
       {state.panel === 'combos' && (
@@ -1624,10 +1610,17 @@ export function Workbench({
       )}
       {state.panel === 'paths' && <PathsPanel state={state} send={send} producers={producers} />}
       {state.panel === 'export' && <ExportPanel state={state} send={send} />}
+      {(onBoard || !stacked) && (
+        // On a phone a word being explained takes the row, its presses too wide for half.
+        <div className="lb-edit-tools grid grid-cols-2 items-stretch gap-2 sm:gap-3">
+          <KeyHint className={`lb-card max-sm:p-2! ${explain ? 'max-sm:hidden' : ''}`} />
+          {word}
+        </div>
+      )}
     </div>
   );
 
-  // The tabs and what they hold: over the board in one column, beside it at a desk.
+  // The tabs and what they hold precede the board at every width.
   const editorCard = (
     <section
       className="lb-edit-editor-card card bg-base-100 border border-base-300 min-w-0"
@@ -1653,7 +1646,6 @@ export function Workbench({
               : message}
         </p>
         {editorPanel}
-        {!stacked && editor}
       </div>
     </section>
   );
@@ -1670,7 +1662,7 @@ export function Workbench({
     <UndoRedo canUndo={state.past.length > 0} canRedo={state.future.length > 0} onUndo={undo} />
   );
   // On a phone the Summary sits in the Board card, as the legend does, or in a card of its own on the
-  // tabs that draw no board; at a desk it is under the editor, or across both columns with a key selected.
+  // tabs that draw no board; at a desk it spans the workspace below the board and editor.
   const summary = (
     <SummaryCard
       // The selected key's numbers, where the page has no section for them: one key's alone.
@@ -1688,6 +1680,29 @@ export function Workbench({
           />
         )
       }
+      keyNumbers={
+        !stacked &&
+        keyStatsOf && (
+          // Escape in the key's numbers does what it does in the editor itself.
+          <section
+            className="lb-edit-keynumbers card bg-base-100 border border-base-300 min-w-0"
+            aria-label="Key numbers"
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape' || e.defaultPrevented || cancelWaiting(e)) return;
+              if (state.selected === null) return;
+              e.preventDefault();
+              const keyId = state.selected;
+              send({ type: 'deselect' });
+              focusKey(keyId);
+            }}
+          >
+            <div className="card-body gap-2 p-3 sm:p-4 min-w-0">
+              <KeyStats {...keyStatsOf} />
+            </div>
+          </section>
+        )
+      }
+      standalone={!stacked}
       shown={shown}
       provisional={provisional}
       stale={numbersBehind}
@@ -1695,8 +1710,8 @@ export function Workbench({
       params={params}
       corpusName={corpusName}
       languages={languageChips}
-      history={stacked ? <LastChange {...lastChange} /> : null}
-      historyControls={stacked ? undoRedo : null}
+      history={<LastChange {...lastChange} />}
+      historyControls={undoRedo}
       onText={(corpus) => setParams({ corpus, corpus2: null })}
       gaps={gaps}
       lettersLacked={lettersLacked}
@@ -1900,263 +1915,211 @@ export function Workbench({
       {state.error && <ErrorAlert message={state.error} />}
       {analysisError && <ErrorAlert message={`Could not analyze: ${analysisError}`} />}
 
-      {stacked && editorCard}
+      {editorCard}
 
       {showBoard && (
-        <div className="min-w-0">
-          {/* At a desk, the board's card, with the board, the legend and the selected key's numbers in
-          it, over the word typed, and beside them Undo and Redo with what the last edit did, which
-          stay where they are whatever is selected, the editor, its tabs over the selected key's, and
-          the summary. With a selected key the word moves beside the board and the summary spans
-          both columns. On a phone the board's card has the selected key's editor and the summary under
-          the board (the page is brought down to the editor), and the key's numbers are in a popup.
-          The board scrolls with the page at every width. */}
-          <div className={`lb-edit-grid ${state.selected !== null ? 'lb-editing' : ''}`}>
-            <div className="lb-edit-main">
-              {showBoard && (
-                <section
-                  className="lb-edit-board card bg-base-100 border border-base-300 min-w-0"
-                  aria-label="Board"
-                >
-                  <div className="card-body gap-2 p-3 max-sm:pt-2 sm:p-4 min-w-0">
-                    <Collapsible
-                      id="analyze.board"
-                      title="Board"
-                      // The Legend is a popup, its button at the right of the heading, where the row
-                      // has room: no row of its own, folded or not, and the Heat's row as it was.
-                      extra={
-                        <LegendButton
-                          className="ml-auto"
-                          legends={[{ compiled: state.compiled, layer: boardLayer }]}
-                        />
-                      }
-                    >
-                      {/* The board first, with nothing above it; the layers centred under it, as on a
+        <div className="lb-edit-grid">
+          <section
+            className="lb-edit-board card bg-base-100 border border-base-300 min-w-0"
+            aria-label="Board"
+          >
+            <div className="card-body gap-2 p-3 max-sm:pt-2 sm:p-4 min-w-0">
+              <Collapsible
+                id="analyze.board"
+                title="Board"
+                // The Legend is a popup, its button at the right of the heading, where the row
+                // has room: no row of its own, folded or not, and the Heat's row as it was.
+                extra={
+                  <LegendButton
+                    className="ml-auto"
+                    legends={[{ compiled: state.compiled, layer: boardLayer }]}
+                  />
+                }
+              >
+                {/* The board first, with nothing above it; the layers centred under it, as on a
                     Library card; then Heat. */}
-                      <div ref={boardArea} className="lb-board-area flex flex-col gap-2 min-w-0">
-                        <Board
-                          ref={keyboard}
-                          id="kb-analyze"
-                          compiled={state.compiled}
-                          layer={boardLayer}
-                          selected={state.selected}
-                          alsoSelected={state.also}
-                          heat={heat}
-                          // The numbers on show are those of the board only when not stale: an edit can have moved or
-                          // removed the layer the last analysis counted at this index.
-                          layerShare={shown && !stale ? layerShare(shown, boardLayer) : null}
-                          share={shares}
-                          spaceCounted={shown?.globals.universe === 'with_space'}
-                          shareUpdating={stale}
-                          highlight={highlighted}
-                          pressed={frame?.keys ?? []}
-                          openCombo={openBox}
-                          onComboClick={(combo) => {
-                            // While keys are being picked for a combo, they are all the board is doing.
-                            if (state.comboPick) return;
-                            stopPlaying(() => send({ type: 'selectCombo', combo: placeOf(combo) }));
-                          }}
-                          arcs={playing ? [] : arcs}
-                          draggable
-                          onDragStart={() => setPlay((p) => p && { ...p, playing: false })}
-                          onKeyClick={(keyId, how) => {
-                            if (state.comboPick) {
-                              send({ type: 'comboPickToggle', keyId });
-                              return;
-                            }
-                            if (!state.swapFrom) clearOutline();
-                            // A click, a tap and Space all select; the inspector is where editing
-                            // happens, so a finger and a mouse reach it the same way. With Shift, or a
-                            // finger rested on the key, the key joins the others selected or leaves.
-                            stopPlaying(() =>
-                              send(
-                                how?.add
-                                  ? { type: 'toggleSelect', keyId }
-                                  : { type: 'keyClick', keyId },
-                              ),
-                            );
-                          }}
-                          onDropKey={(drop) =>
-                            stopPlaying(() =>
-                              send({
-                                type: 'dropKey',
-                                ...drop,
-                                say: `${drop.from} ${drop.mode === 'copy' ? 'copied to' : 'swapped with'} ${drop.to}`,
-                              }),
-                            )
-                          }
-                          onKeyShortcut={onKeyShortcut}
-                          onEmptyClick={() => {
-                            // Picking keys for a combo is all the board is doing until it ends.
-                            if (state.comboPick) return;
-                            send({ type: 'deselect' });
-                            // A character tapped in the tray goes down as an armed swap does.
-                            if (state.placing !== null) send({ type: 'armChar', char: null });
-                            clearOutline();
-                          }}
-                          typed={typedCompiled}
-                          combos={boardCombos}
-                          showApart={showCombos}
-                          // The board would turn under the dialog as a word plays.
-                          onApartOpen={() => stopPlaying()}
-                          onApartLostFocus={() =>
-                            focusKey(state.selected ?? state.compiled.keys[0]?.id ?? '')
-                          }
-                          onLayer={selectLayer}
-                          onRename={(layer, name) =>
-                            send({ type: 'edit', edit: { kind: 'renameLayer', layer, name } })
-                          }
-                          tools={
-                            <>
-                              <HeatSelect
-                                id="heat"
-                                value={params.heat}
-                                onChange={(heat) => setParams({ heat })}
-                              />
-                              {loading && (
-                                <span
-                                  className="loading loading-spinner loading-xs"
-                                  role="status"
-                                  aria-label="Analyzing"
-                                />
-                              )}
-                            </>
-                          }
-                        />
-
-                        <MissingKeysTray
-                          chars={tray}
-                          placing={state.placing}
-                          why={(char) => {
-                            const needs = gaps.find((c) => c.missingRequired.includes(char));
-                            return needs ? `${needs.name} needs it` : 'No key types it now';
-                          }}
-                          share={share}
-                          onArm={(char) => {
-                            stopPlaying();
-                            send({ type: 'armChar', char });
-                            // The chip already armed is put down again by a second tap.
-                            if (state.placing !== char) revealBoard();
-                          }}
-                          onDisarm={() => send({ type: 'armChar', char: null })}
-                          onDrop={({ char, to }) => {
-                            stopPlaying(() =>
-                              send({
-                                type: 'placeChar',
-                                keyId: to,
-                                char,
-                                say: `${spoken(char)} on ${to}`,
-                              }),
-                            );
-                          }}
-                          board={() => document.getElementById('kb-analyze')}
-                        />
-
-                        {state.placing !== null && (
-                          <p className="text-xs">
-                            <span className="font-mono">{charLabel(state.placing)}</span> is armed —
-                            tap the key to put it on, or press Escape.{' '}
-                            <button
-                              type="button"
-                              className="btn btn-xs btn-ghost"
-                              onClick={() => send({ type: 'armChar', char: null })}
-                            >
-                              Cancel
-                            </button>
-                          </p>
-                        )}
-
-                        {state.swapFrom && (
-                          <p className="text-xs">
-                            <span className="font-mono">{state.swapFrom}</span>
-                            {armedAway} is armed —{' '}
-                            {state.swapMode === 'copy'
-                              ? 'tap the key to copy it onto'
-                              : 'tap the key to swap it with'}
-                            , or press Escape.{' '}
-                            <button
-                              type="button"
-                              className="btn btn-xs btn-ghost"
-                              onClick={() => send({ type: 'cancelSwap' })}
-                            >
-                              Cancel
-                            </button>
-                          </p>
-                        )}
-
-                        {state.comboPick && (
-                          <p className="text-xs">
-                            Picking keys for a combo:{' '}
-                            <span className="font-mono">
-                              {state.comboPick.join('+') || 'none yet'}
-                            </span>{' '}
-                            — tap them on the board, then{' '}
-                            {state.comboPickFor === null
-                              ? 'add the combo in the Combos panel.'
-                              : 'use them in the combo editor.'}
-                          </p>
-                        )}
-                      </div>
-                    </Collapsible>
-
-                    {/* The selected key's numbers: what the key adds to the layout's, beside them. */}
-                    {!stacked && keyStatsOf && (
-                      // Escape in the key's numbers does what it does in the editor itself.
-                      <section
-                        className="lb-edit-keynumbers card bg-base-100 border border-base-300 min-w-0"
-                        aria-label="Key numbers"
-                        onKeyDown={(e) => {
-                          if (e.key !== 'Escape' || e.defaultPrevented || cancelWaiting(e)) return;
-                          if (state.selected === null) return;
-                          e.preventDefault();
-                          const keyId = state.selected;
-                          send({ type: 'deselect' });
-                          focusKey(keyId);
-                        }}
-                      >
-                        <div className="card-body gap-2 p-3 sm:p-4 min-w-0">
-                          <KeyStats {...keyStatsOf} />
-                        </div>
-                      </section>
-                    )}
-
-                    {stacked && editor}
-
-                    {stacked && summary}
-                  </div>
-                </section>
-              )}
-              {!stacked && <div className="lb-edit-word">{word}</div>}
-            </div>
-
-            {!stacked && (
-              <div className="lb-edit-side">
-                <section
-                  className="lb-edit-change-card card bg-base-100 border border-base-300 min-w-0"
-                  aria-label="Last change"
-                >
-                  {/* As tall for a line that wraps as for one that does not: nothing under it moves. */}
-                  <div className="flex items-center gap-2 min-w-0 min-h-12 px-3 py-1 sm:px-4">
-                    <LastChange
-                      {...lastChange}
-                      none={
-                        <p className="text-xs opacity-70">
-                          Edit a key to see here what it does to Effort and SFB.
-                        </p>
+                <div ref={boardArea} className="lb-board-area flex flex-col gap-2 min-w-0">
+                  <Board
+                    ref={keyboard}
+                    id="kb-analyze"
+                    compiled={state.compiled}
+                    layer={boardLayer}
+                    selected={state.selected}
+                    alsoSelected={state.also}
+                    heat={heat}
+                    // The numbers on show are those of the board only when not stale: an edit can have moved or
+                    // removed the layer the last analysis counted at this index.
+                    layerShare={shown && !stale ? layerShare(shown, boardLayer) : null}
+                    share={shares}
+                    spaceCounted={shown?.globals.universe === 'with_space'}
+                    shareUpdating={stale}
+                    highlight={highlighted}
+                    pressed={frame?.keys ?? []}
+                    openCombo={openBox}
+                    onComboClick={(combo) => {
+                      // While keys are being picked for a combo, they are all the board is doing.
+                      if (state.comboPick) return;
+                      stopPlaying(() => send({ type: 'selectCombo', combo: placeOf(combo) }));
+                    }}
+                    arcs={playing ? [] : arcs}
+                    draggable
+                    onDragStart={() => setPlay((p) => p && { ...p, playing: false })}
+                    onKeyClick={(keyId, how) => {
+                      if (state.comboPick) {
+                        send({ type: 'comboPickToggle', keyId });
+                        return;
                       }
-                    />
-                    {undoRedo}
-                  </div>
-                </section>
-                {editorCard}
-                <div className="lb-edit-summary-card card bg-base-100 border border-base-300 min-w-0">
-                  <div className="card-body gap-2 p-3 sm:p-4 min-w-0">{summary}</div>
+                      if (!state.swapFrom) clearOutline();
+                      // A click, a tap and Space all select; the inspector is where editing
+                      // happens, so a finger and a mouse reach it the same way. With Shift, or a
+                      // finger rested on the key, the key joins the others selected or leaves.
+                      stopPlaying(() =>
+                        send(
+                          how?.add ? { type: 'toggleSelect', keyId } : { type: 'keyClick', keyId },
+                        ),
+                      );
+                    }}
+                    onDropKey={(drop) =>
+                      stopPlaying(() =>
+                        send({
+                          type: 'dropKey',
+                          ...drop,
+                          say: `${drop.from} ${drop.mode === 'copy' ? 'copied to' : 'swapped with'} ${drop.to}`,
+                        }),
+                      )
+                    }
+                    onKeyShortcut={onKeyShortcut}
+                    onEmptyClick={() => {
+                      // Picking keys for a combo is all the board is doing until it ends.
+                      if (state.comboPick) return;
+                      send({ type: 'deselect' });
+                      // A character tapped in the tray goes down as an armed swap does.
+                      if (state.placing !== null) send({ type: 'armChar', char: null });
+                      clearOutline();
+                    }}
+                    typed={typedCompiled}
+                    combos={boardCombos}
+                    showApart={showCombos}
+                    // The board would turn under the dialog as a word plays.
+                    onApartOpen={() => stopPlaying()}
+                    onApartLostFocus={() =>
+                      focusKey(state.selected ?? state.compiled.keys[0]?.id ?? '')
+                    }
+                    onLayer={selectLayer}
+                    onRename={(layer, name) =>
+                      send({ type: 'edit', edit: { kind: 'renameLayer', layer, name } })
+                    }
+                    tools={
+                      <>
+                        <HeatSelect
+                          id="heat"
+                          value={params.heat}
+                          onChange={(heat) => setParams({ heat })}
+                        />
+                        {loading && (
+                          <span
+                            className="loading loading-spinner loading-xs"
+                            role="status"
+                            aria-label="Analyzing"
+                          />
+                        )}
+                      </>
+                    }
+                  />
+
+                  <MissingKeysTray
+                    chars={tray}
+                    placing={state.placing}
+                    why={(char) => {
+                      const needs = gaps.find((c) => c.missingRequired.includes(char));
+                      return needs ? `${needs.name} needs it` : 'No key types it now';
+                    }}
+                    share={share}
+                    onArm={(char) => {
+                      stopPlaying();
+                      send({ type: 'armChar', char });
+                      // The chip already armed is put down again by a second tap.
+                      if (state.placing !== char) revealBoard();
+                    }}
+                    onDisarm={() => send({ type: 'armChar', char: null })}
+                    onDrop={({ char, to }) => {
+                      stopPlaying(() =>
+                        send({
+                          type: 'placeChar',
+                          keyId: to,
+                          char,
+                          say: `${spoken(char)} on ${to}`,
+                        }),
+                      );
+                    }}
+                    board={() => document.getElementById('kb-analyze')}
+                  />
+
+                  {state.placing !== null && (
+                    <p className="text-xs">
+                      <span className="font-mono">{charLabel(state.placing)}</span> is armed — tap
+                      the key to put it on, or press Escape.{' '}
+                      <button
+                        type="button"
+                        className="btn btn-xs btn-ghost"
+                        onClick={() => send({ type: 'armChar', char: null })}
+                      >
+                        Cancel
+                      </button>
+                    </p>
+                  )}
+
+                  {state.swapFrom && (
+                    <p className="text-xs">
+                      <span className="font-mono">{state.swapFrom}</span>
+                      {armedAway} is armed —{' '}
+                      {state.swapMode === 'copy'
+                        ? 'tap the key to copy it onto'
+                        : 'tap the key to swap it with'}
+                      , or press Escape.{' '}
+                      <button
+                        type="button"
+                        className="btn btn-xs btn-ghost"
+                        onClick={() => send({ type: 'cancelSwap' })}
+                      >
+                        Cancel
+                      </button>
+                    </p>
+                  )}
+
+                  {state.comboPick && (
+                    <p className="text-xs">
+                      Picking keys for a combo:{' '}
+                      <span className="font-mono">{state.comboPick.join('+') || 'none yet'}</span> —
+                      tap them on the board, then{' '}
+                      {state.comboPickFor === null
+                        ? 'add the combo in the Combos panel.'
+                        : 'use them in the combo editor.'}
+                    </p>
+                  )}
                 </div>
-              </div>
-            )}
-          </div>
+              </Collapsible>
+
+              {stacked && editor}
+
+              {stacked && summary}
+            </div>
+          </section>
+          {!stacked && (
+            <div className="lb-edit-editor-slot min-w-0">
+              {state.selected === null && state.combo === null ? (
+                <div className="lb-card text-sm opacity-70">
+                  Select a key on the board to edit it.
+                </div>
+              ) : (
+                editor
+              )}
+            </div>
+          )}
         </div>
       )}
+
+      {!stacked && summary}
 
       {!showBoard && (
         <div className="card bg-base-100 border border-base-300 min-w-0">
@@ -2209,11 +2172,13 @@ export function Workbench({
 /**
  * The numbers up front, what they are of, the languages the layout is for (a chip puts the page on
  * a language's text, which the line above them names), and how much of the text the layout cannot
- * type: the characters themselves wait in the missing-keys tray under the board. It has no card of
- * its own: what draws it puts it in one, beside the board at a desk, the board's on a phone.
+ * type: the characters themselves wait in the missing-keys tray under the board. It spans the
+ * workspace at a desk, with the key's numbers beside the layout's, and is in the board's card on a phone.
  */
 function SummaryCard({
   keyMetrics,
+  keyNumbers,
+  standalone,
   shown,
   provisional,
   stale,
@@ -2233,6 +2198,9 @@ function SummaryCard({
 }: {
   /** The button of the selected key's numbers, at the right of the heading, if there is one. */
   keyMetrics: ReactNode;
+  /** The selected key’s numbers on desktop, alongside the overall metrics. */
+  keyNumbers: ReactNode;
+  standalone: boolean;
   shown: ReportDTO | null;
   provisional: boolean;
   stale: boolean;
@@ -2241,7 +2209,7 @@ function SummaryCard({
   corpusName: string;
   /** What the layout can write of each language it is for, as its list has them. */
   languages: LanguageCoverage[];
-  /** What the last edit did, and Undo and Redo, where they are not beside the board. */
+  /** What the last edit did, and Undo and Redo. */
   history: ReactNode;
   historyControls: ReactNode;
   /** Put the page on this corpus alone. */
@@ -2260,7 +2228,10 @@ function SummaryCard({
 }) {
   const others = details?.get(OTHER_DETAILS);
   return (
-    <section className="lb-edit-summary min-w-0" aria-label="Summary">
+    <section
+      className={`lb-edit-summary min-w-0 ${standalone ? 'lb-card' : ''}`}
+      aria-label="Summary"
+    >
       <Collapsible
         id="analyze.summary"
         title="Summary"
@@ -2285,98 +2256,107 @@ function SummaryCard({
           </>
         }
       >
-        <div className="flex flex-col gap-3">
-          <div>
-            <p className="font-mono text-xs opacity-60">
-              {params.universe === 'with_space' ? 'with space' : 'no space'} ·{' '}
-              {params.caseMode === 'model' ? 'shift modeled' : 'case folded'} ·{' '}
-              {params.sample.toLocaleString('en-US')} symbols of {corpusName}
-            </p>
-          </div>
+        <div className={`lb-summary-columns ${keyNumbers ? 'lb-summary-with-key' : ''}`}>
+          <div className="flex flex-col gap-3 min-w-0">
+            <div>
+              <p className="font-mono text-xs opacity-60">
+                {params.universe === 'with_space' ? 'with space' : 'no space'} ·{' '}
+                {params.caseMode === 'model' ? 'shift modeled' : 'case folded'} ·{' '}
+                {params.sample.toLocaleString('en-US')} symbols of {corpusName}
+              </p>
+            </div>
 
-          {/* A chip puts the page on its language's text. */}
-          <div className="flex items-center gap-2 min-w-0">
-            <LanguageChips coverage={languages} text={params} onText={onText} className="flex-1" />
-            {historyControls}
-          </div>
-          {history}
-
-          {stale && progress && progress.total > 0 && (
-            <progress
-              className="progress progress-primary w-full h-1"
-              value={progress.done}
-              max={progress.total}
-              aria-label="Analysis progress"
-            />
-          )}
-
-          {shown ? (
-            <>
-              {/* Over the numbers, where the ratings are missed. */}
-              <NotRated missing={lettersLacked} />
-              {details && <p className="text-xs opacity-70">Tap a number for its details.</p>}
-              <SummaryStrip
-                results={shown.results}
-                onSelect={onSelect}
-                popup={details !== null}
-                others={others ? { id: OTHER_DETAILS, count: others.length } : null}
-                ruler={ruler}
+            {/* A chip puts the page on its language's text. */}
+            <div className="flex items-center gap-2 min-w-0">
+              <LanguageChips
+                coverage={languages}
+                text={params}
+                onText={onText}
+                className="flex-1"
               />
-              {shown.score.enabled && shown.score.value !== null && (
-                <p className="text-sm">
-                  Composite score: <span className="font-mono">{shown.score.value.toFixed(1)}</span>{' '}
-                  / 100
-                </p>
-              )}
-            </>
-          ) : failed ? null : (
-            <div className="flex items-center gap-3 py-6">
-              <span className="loading loading-dots loading-md" />
-              <p className="text-sm opacity-70 flex-1">
-                Simulating {params.sample.toLocaleString('en-US')} symbols of {corpusName}…
-              </p>
+              {historyControls}
             </div>
-          )}
+            {history}
 
-          <LanguageGaps languages={gaps} />
+            {stale && progress && progress.total > 0 && (
+              <progress
+                className="progress progress-primary w-full h-1"
+                value={progress.done}
+                max={progress.total}
+                aria-label="Analysis progress"
+              />
+            )}
 
-          {shown && (
-            <div className="space-y-1 text-xs">
-              {shown.coverage.unproducible.length === 0 ? (
-                <p>
-                  <span className="badge badge-success badge-sm">
-                    every character in the text can be typed
-                  </span>
-                </p>
-              ) : (
-                <>
-                  <h3 className="font-semibold">
-                    Cannot type {shown.coverage.unproducible.length} character
-                    {shown.coverage.unproducible.length === 1 ? '' : 's'} of the text
-                  </h3>
-                  <p className="opacity-70">
-                    Each one ends the word it is in, so the numbers leave those words out. They wait
-                    in the missing-keys tray under the board, to be put on keys.
+            {shown ? (
+              <>
+                {/* Over the numbers, where the ratings are missed. */}
+                <NotRated missing={lettersLacked} />
+                {details && <p className="text-xs opacity-70">Tap a number for its details.</p>}
+                <SummaryStrip
+                  results={shown.results}
+                  onSelect={onSelect}
+                  popup={details !== null}
+                  others={others ? { id: OTHER_DETAILS, count: others.length } : null}
+                  ruler={ruler}
+                />
+                {shown.score.enabled && shown.score.value !== null && (
+                  <p className="text-sm">
+                    Composite score:{' '}
+                    <span className="font-mono">{shown.score.value.toFixed(1)}</span> / 100
                   </p>
-                </>
-              )}
-              {shown.coverage.softDropped.length > 0 && (
-                <p className="opacity-70">
-                  Punctuation skipped:{' '}
-                  {shown.coverage.softDropped.map(([sym, n], i) => (
-                    <span key={sym} className="font-mono">
-                      {i > 0 && ' '}
-                      {charLabel(sym)} ×{n.toLocaleString('en-US')}
-                    </span>
-                  ))}
+                )}
+              </>
+            ) : failed ? null : (
+              <div className="flex items-center gap-3 py-6">
+                <span className="loading loading-dots loading-md" />
+                <p className="text-sm opacity-70 flex-1">
+                  Simulating {params.sample.toLocaleString('en-US')} symbols of {corpusName}…
                 </p>
-              )}
-              <p className="font-mono opacity-60">
-                {shown.stats.keystrokes.toLocaleString('en-US')} keystrokes ·{' '}
-                {shown.stats.words.toLocaleString('en-US')} words · {Math.round(shown.elapsedMs)} ms
-              </p>
-            </div>
-          )}
+              </div>
+            )}
+
+            <LanguageGaps languages={gaps} />
+
+            {shown && (
+              <div className="space-y-1 text-xs">
+                {shown.coverage.unproducible.length === 0 ? (
+                  <p>
+                    <span className="badge badge-success badge-sm">
+                      every character in the text can be typed
+                    </span>
+                  </p>
+                ) : (
+                  <>
+                    <h3 className="font-semibold">
+                      Cannot type {shown.coverage.unproducible.length} character
+                      {shown.coverage.unproducible.length === 1 ? '' : 's'} of the text
+                    </h3>
+                    <p className="opacity-70">
+                      Each one ends the word it is in, so the numbers leave those words out. They
+                      wait in the missing-keys tray under the board, to be put on keys.
+                    </p>
+                  </>
+                )}
+                {shown.coverage.softDropped.length > 0 && (
+                  <p className="opacity-70">
+                    Punctuation skipped:{' '}
+                    {shown.coverage.softDropped.map(([sym, n], i) => (
+                      <span key={sym} className="font-mono">
+                        {i > 0 && ' '}
+                        {charLabel(sym)} ×{n.toLocaleString('en-US')}
+                      </span>
+                    ))}
+                  </p>
+                )}
+                <p className="font-mono opacity-60">
+                  {shown.stats.keystrokes.toLocaleString('en-US')} keystrokes ·{' '}
+                  {shown.stats.words.toLocaleString('en-US')} words · {Math.round(shown.elapsedMs)}{' '}
+                  ms
+                </p>
+              </div>
+            )}
+          </div>
+          {keyNumbers}
         </div>
       </Collapsible>
     </section>

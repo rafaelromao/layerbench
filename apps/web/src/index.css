@@ -702,51 +702,21 @@ button.lb-combo-apart:focus-visible {
 }
 
 /*
- * Analyze, where the layout is edited. From 1024px it is two columns: the Board card, which holds the
- * board, the legend and the selected key's numbers, over the typed word; and the side, which holds
- * Undo and Redo with what the last edit did, the editor, its tabs over the inspector for the selected
- * key, and the summary. With a key selected, the word sits below the editor, level with the bottom
- * of the Board card, and the summary spans both columns. The numbers run under both. On a narrower
- * screen it is one: the tabs, whose
- * Board tab holds how a key is picked (the Key hint) and the typed word, then the Board card, with the
- * inspector between the board and the summary. The key's numbers, and every number, are in popups
- * there (`SIDE_BY_SIDE` in `use-media-query.ts` is the same width).
+ * Analyze follows one reading order: tabs and word tools, board and inspector, then Summary.
+ * Wide desktops dock the inspector beside the board; compact desktops keep the full-width board.
+ * The summary's key numbers belong to the metrics, not the board.
  */
 .lb-edit-grid {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: 1rem;
+  align-items: start;
 }
-.lb-edit-main,
-.lb-edit-side {
-  display: contents;
-}
-.lb-edit-board {
-  order: 1;
-}
-.lb-edit-word {
-  order: 2;
-}
-/* The board itself, apart from the legend and the summary in the same card: what a control that
-   waits for a tap on the board brings into view. The page's header sticks to the top, 57px tall on
-   a phone: a board scrolled into view stops under it, as the guide's sections do. */
-.lb-board-area {
-  scroll-margin-top: 4rem;
-}
-/* On a phone the page is brought down to the editor of a key just selected, which is often taller than
-   the screen: its top, which names the key and closes it, stops under the header too. */
+.lb-board-area,
 .lb-edit-inspector {
   scroll-margin-top: 4rem;
 }
-.lb-edit-panels {
-  order: 7;
-}
-.lb-edit-results {
-  order: 8;
-}
 @media (max-width: 1023.98px) {
-  /* The tabs are one row that pans inside its own strip, so they take one line of the screen and
-     the board stays under them; the selected tab is kept in view. */
+  /* The tabs pan inside their strip on phones, keeping the board close to them. */
   .lb-panel-tabs {
     flex-wrap: nowrap;
     overflow-x: auto;
@@ -757,59 +727,25 @@ button.lb-combo-apart:focus-visible {
   }
 }
 @media (min-width: 1024px) {
-  .lb-edit-grid {
+  .lb-edit-tools {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+  .lb-summary-with-key {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: stretch;
-  }
-  .lb-edit-main,
-  .lb-edit-side {
-    display: flex;
-    flex-direction: column;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
     gap: 1rem;
-    min-width: 0;
   }
-  .lb-edit-side {
-    align-self: start;
+}
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+  /* The compact board uses its full width, with the controls beneath it. */
+  .lb-edit-board .lb-keyboard {
+    max-height: none;
   }
-  /* Keep the panels mounted when a key is selected. The middle row absorbs any extra height on
-     the left; if the editor and word are taller, the Board card stretches to meet them. */
-  .lb-edit-grid.lb-editing {
-    grid-template-areas:
-      "board change"
-      "board editor"
-      "board word"
-      "summary summary";
-    grid-template-rows: auto 1fr auto auto;
-  }
-  .lb-editing .lb-edit-main,
-  .lb-editing .lb-edit-side {
-    display: contents;
-  }
-  .lb-editing .lb-edit-board {
-    grid-area: board;
-  }
-  .lb-editing .lb-edit-change-card {
-    grid-area: change;
-  }
-  .lb-editing .lb-edit-editor-card {
-    grid-area: editor;
-    align-self: start;
-  }
-  .lb-editing .lb-edit-word {
-    grid-area: word;
-    align-self: end;
-  }
-  .lb-editing .lb-edit-summary-card {
-    grid-area: summary;
-  }
-  /* Beside the board the summary's boxes are as narrow as a phone's, so more of them fit a row and
-     the whole of it is in sight with the board. */
-  .lb-edit-side .lb-stats {
-    grid-template-columns: repeat(auto-fill, minmax(6.75rem, 1fr));
-  }
-  .lb-edit-results {
-    grid-column: 1 / -1;
+}
+@media (min-width: 1280px) {
+  .lb-edit-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
 }
 
@@ -915,7 +851,7 @@ button.lb-combo-apart:focus-visible {
 }
 
 /*
- * A selected key's numbers, in their section above the summary or in their popup: one small box per
+ * A selected key's numbers, beside the layout's metrics or in their popup: one small box per
  * number, two to a row where there is room; a box whose n-grams are open takes the whole row for
  * them.
  */

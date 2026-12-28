@@ -1,5 +1,11 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { KeyStatsBody, KeyStatsExtra, type KeyStatsProps, keyStatsLayer } from './KeyStats.js';
+import {
+  KeyStatsBody,
+  KeyStatsExtra,
+  type KeyStatsProps,
+  keyStatsIdentity,
+  keyStatsLayer,
+} from './KeyStats.js';
 
 /**
  * A key's numbers in a dialog, for a page with no room for them beside the key's editor. It opens as
@@ -34,12 +40,15 @@ function KeyStatsDialog({
       onKeyDown={(e) => e.stopPropagation()}
     >
       <div className="modal-box max-w-lg flex flex-col gap-3 max-sm:p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 id={titleId} className="font-semibold text-base">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <h2
+            id={titleId}
+            className="font-semibold text-base min-w-0 max-w-full [overflow-wrap:anywhere]"
+          >
             Key metrics
             <span className="font-normal opacity-60">
               {' · '}
-              <span className="font-mono">{props.keyId}</span> on {keyStatsLayer(props)}
+              <span className="font-mono">{keyStatsIdentity(props)}</span> on {keyStatsLayer(props)}
             </span>
           </h2>
           <KeyStatsExtra updating={props.updating} />

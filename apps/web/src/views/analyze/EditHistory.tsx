@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { charLabel } from '../edit/tray.js';
 import type { NumbersChange } from './last-change.js';
 
-/** Undo and Redo, one place for each width: beside the board at a desk, in the Summary on a phone. */
+/** Undo and Redo, in the Summary at every width. */
 export function UndoRedo({
   canUndo,
   canRedo,

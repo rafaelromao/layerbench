@@ -310,13 +310,12 @@ describe('Analyze, while editing', () => {
     });
     await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
     await user.click(screen.getByRole('button', { name: /^Key R0:/ }));
-    // In a section of their own, right above the summary, not in the key's editor.
-    const numbers = await screen.findByRole('region', { name: 'Key numbers' });
-    expect(within(numbers).getByRole('heading', { name: /^Its numbers on / })).toBeInTheDocument();
+    // In a section of their own within Summary, not in the key's editor.
+    const summary = screen.getByRole('region', { name: 'Summary' });
+    const numbers = await within(summary).findByRole('region', { name: 'Key numbers' });
     expect(
-      numbers.compareDocumentPosition(screen.getByRole('region', { name: 'Summary' })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+      within(numbers).getByRole('heading', { name: /^Numbers for .*\(R0\) on Alpha 1$/ }),
+    ).toBeInTheDocument();
     expect(within(await inspector('R0')).queryByRole('list', { name: /^Parts of / })).toBeNull();
     const parts = within(numbers).getByRole('list', { name: /^Parts of R0 on / });
     expect(within(parts).getByText('Effort')).toBeInTheDocument();

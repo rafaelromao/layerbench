@@ -156,7 +156,7 @@ test('every panel but the Board is a carousel as tall as the Combos one, its sli
   if (phone) expect(heights.Combos).toBeLessThan(heights[tall[0]]);
 });
 
-test('the Board tab holds the Key hint and A word, typed over the board on a phone, and beside and under it at a desk, with the Legend’s button in the board’s card', async ({
+test('the Board tab holds the Key hint and A word, typed over the board at every width, with the Legend’s button in the board’s card', async ({
   page,
   isMobile,
 }) => {
@@ -171,22 +171,15 @@ test('the Board tab holds the Key hint and A word, typed over the board on a pho
     [hint, word, page.locator('.lb-board-area')].map((it) => it.boundingBox()),
   );
   if (!h || !w || !area) throw new Error('the hint, the word or the board is not drawn');
-  if (isMobile) {
-    // Both are in the editor's card, above the board's, side by side and as tall as each other.
-    expect(h.y + h.height).toBeLessThanOrEqual(area.y);
-    expect(w.y + w.height).toBeLessThanOrEqual(area.y);
-    expect(Math.abs(h.y - w.y)).toBeLessThanOrEqual(1);
-    expect(Math.abs(h.height - w.height)).toBeLessThanOrEqual(1);
-  } else {
-    // The editor is beside the board, and the word, which is played on it, right under it.
-    expect(h.x).toBeGreaterThanOrEqual(area.x + area.width);
-    expect(h.y).toBeLessThan(area.y + area.height);
-    expect(w.y).toBeGreaterThanOrEqual(area.y + area.height);
-    expect(w.x + w.width).toBeLessThanOrEqual(h.x);
-  }
+  // Both are above the board, side by side and as tall as each other.
+  expect(h.y + h.height).toBeLessThanOrEqual(area.y);
+  expect(w.y + w.height).toBeLessThanOrEqual(area.y);
+  expect(Math.abs(h.y - w.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(h.height - w.height)).toBeLessThanOrEqual(1);
+  expect(h.x + h.width).toBeLessThanOrEqual(w.x);
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 
-  // The summary is in the board's card on a phone, and beside it at a desk. The legend is a button
+  // The summary is in the board's card on a phone, and below it at a desk. The legend is a button
   // in the row of the heat choice, not a section that takes a row of the card, folded or not: it
   // opens a popup.
   await expect(page.getByRole('region', { name: 'Summary', exact: true })).toBeVisible();
@@ -216,6 +209,36 @@ test('the Board tab holds the Key hint and A word, typed over the board on a pho
   expect(await overflow(page)).toBeLessThanOrEqual(0);
   await popup.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(popup).toHaveCount(0);
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
+test('a long macro key has a readable metrics heading without horizontal overflow', async ({
+  page,
+  isMobile,
+}) => {
+  await page.setViewportSize(isMobile ? { width: 320, height: 568 } : { width: 1024, height: 800 });
+  await openEdit(page);
+  await page.getByRole('button', { name: /^Key LHI:/ }).click();
+  const binding = page.getByRole('textbox', { name: 'Binding for LHI' });
+  await binding.fill('&macro The quick brown fox jumps over the lazy dog.');
+  await binding.press('Enter');
+  const summary = page.getByRole('region', { name: 'Summary' });
+  const numbers = isMobile
+    ? page.getByRole('dialog', { name: /^Key metrics/ })
+    : summary.getByRole('region', { name: 'Key numbers' });
+  if (isMobile) await summary.getByRole('button', { name: 'Key metrics' }).click();
+  const heading = numbers.getByRole('heading', { name: /The␣quick␣brown.*… \(LHI\) on Alpha 1/ });
+  await expect(heading).toBeVisible();
+  const fits = await heading.evaluate((el) => {
+    const bounds = el.getBoundingClientRect();
+    const parent = el.parentElement!.getBoundingClientRect();
+    return bounds.width <= parent.width + 1 && el.scrollWidth <= el.clientWidth + 1;
+  });
+  expect(fits).toBe(true);
+  if (isMobile) {
+    const box = numbers.locator('.modal-box');
+    expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
@@ -1153,46 +1176,68 @@ test.describe('on a phone', () => {
 test.describe('at a desk', () => {
   test.skip(({ isMobile }) => isMobile, 'desktop layout only');
 
-  test('selecting a key aligns the word with the board and gives Summary the full width', async ({
+  test('the wide desktop workspace keeps the board in place when a key is selected', async ({
     page,
   }) => {
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await openEdit(page);
     const board = page.getByRole('region', { name: 'Board', exact: true });
     const word = page.getByRole('region', { name: 'A word, typed', exact: true });
-    const editor = page.getByRole('region', { name: 'Editor', exact: true });
-    const summary = page.getByRole('region', { name: 'Summary', exact: true }).locator('../..');
+    const hint = page.getByRole('region', { name: 'Key', exact: true });
+    const tabs = page.getByRole('tablist', { name: 'Editor panels' });
+    const summary = page.getByRole('region', { name: 'Summary', exact: true });
+    const metrics = summary.getByRole('list', { name: 'Summary metrics' });
+    const numbers = summary.getByRole('region', { name: 'Key numbers' });
     const box = async (region: Locator) => {
       const bounds = await region.boundingBox();
       if (!bounds) throw new Error('panel is not drawn');
       return bounds;
     };
     const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
+    for (const width of [1600, 1280]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const [b, w, h, t, s, m] = await Promise.all(
+        [board, word, hint, tabs, summary, metrics].map(box),
+      );
+      expect(t.y + t.height).toBeLessThanOrEqual(w.y);
+      expect(h.x + h.width).toBeLessThanOrEqual(w.x);
+      expect(w.y + w.height).toBeLessThanOrEqual(b.y);
+      near(b.x, s.x);
+      expect(b.width / s.width).toBeGreaterThan(0.6);
+      expect(b.width / s.width).toBeLessThan(0.7);
+      expect(s.y).toBeGreaterThanOrEqual(b.y + b.height);
+      expect(m.width).toBeGreaterThan(s.width * 0.95);
 
-    for (const width of [1280, 1024]) {
-      await page.setViewportSize({ width, height: 800 });
+      const scroll = await page.evaluate(() => window.scrollY);
       await page.getByRole('button', { name: /^Key LHI:/ }).click();
-      await expect(page.getByRole('group', { name: 'Edit LHI' })).toBeVisible();
-      const [b, w, e, s] = await Promise.all([board, word, editor, summary].map(box));
-      near(w.x, e.x);
-      near(w.width, e.width);
-      expect(w.y).toBeGreaterThanOrEqual(e.y + e.height);
-      near(w.y + w.height, b.y + b.height);
-      near(s.x, b.x);
-      near(s.x + s.width, w.x + w.width);
-      expect(s.y).toBeGreaterThan(b.y + b.height);
+      const inspector = page.getByRole('group', { name: 'Edit LHI' });
+      await expect(inspector).toBeVisible();
+      await expect(
+        numbers.getByRole('heading', { name: 'Numbers for t / ⇧ (LHI) on Alpha 1' }),
+      ).toBeVisible();
+      const [selectedBoard, e, selectedSummary, n, selectedMetrics] = await Promise.all(
+        [board, inspector, summary, numbers, metrics].map(box),
+      );
+      expect(selectedBoard).toEqual(b);
+      expect(e.x).toBeGreaterThanOrEqual(b.x + b.width);
+      expect(e.y).toBeLessThan(b.y + b.height);
+      expect(selectedSummary.y).toBeGreaterThanOrEqual(e.y + e.height);
+      near(selectedSummary.x, s.x);
+      near(selectedSummary.width, s.width);
+      expect(n.x).toBeGreaterThanOrEqual(selectedMetrics.x + selectedMetrics.width);
+      expect(Math.abs(n.x - e.x)).toBeLessThanOrEqual(16);
+      expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
       expect(await overflow(page)).toBeLessThanOrEqual(0);
       await page.getByRole('button', { name: 'Close the key editor' }).click();
-      const [restoredBoard, restoredWord, restoredSummary] = await Promise.all(
-        [board, word, summary].map(box),
-      );
-      near(restoredWord.x, restoredBoard.x);
-      expect(restoredWord.y).toBeGreaterThan(restoredBoard.y + restoredBoard.height);
-      near(restoredSummary.x, e.x);
-      near(restoredSummary.width, e.width);
+      await expect(numbers).toHaveCount(0);
+      near((await box(metrics)).width, m.width);
+      expect(await box(board)).toEqual(b);
     }
   });
 
-  test('the selected layout stays aligned as the typed word grows or folds away', async ({
+  test('the typed word stays above the board and keeps its state as selection changes', async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -1207,7 +1252,7 @@ test.describe('at a desk', () => {
       return bounds.y + bounds.height;
     };
     const aligned = async () => {
-      expect(Math.abs((await bottom(board)) - (await bottom(word)))).toBeLessThanOrEqual(1);
+      expect(await bottom(word)).toBeLessThanOrEqual((await board.boundingBox())!.y);
       expect(await overflow(page)).toBeLessThanOrEqual(0);
     };
     await page.getByRole('button', { name: /^Key LHI:/ }).click();
@@ -1227,73 +1272,118 @@ test.describe('at a desk', () => {
     await aligned();
   });
 
-  test('the inspector docks beside the board', async ({ page }) => {
+  test('compact desktop gives the board and the inspector the available width', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1080, height: 800 });
     await openEdit(page);
-    await page.getByRole('button', { name: /^Key LHI:/ }).click();
-    const board = await page.locator('.lb-edit-board').boundingBox();
-    const inspector = await page.getByRole('group', { name: 'Edit LHI' }).boundingBox();
-    expect(board && inspector).toBeTruthy();
-    if (!board || !inspector) return;
-    expect(inspector.x).toBeGreaterThanOrEqual(board.x + board.width);
-    expect(inspector.y).toBeLessThan(board.y + board.height);
-    expect(await overflow(page)).toBeLessThanOrEqual(0);
+    const board = page.getByRole('region', { name: 'Board', exact: true });
+    const keyboard = board.getByRole('group', { name: 'Keyboard layout' });
+    const summary = page.getByRole('region', { name: 'Summary' });
+    const metrics = summary.getByRole('list', { name: 'Summary metrics' });
+    const numbers = summary.getByRole('region', { name: 'Key numbers' });
+    const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
+    for (const width of [1080, 1024, 1279]) {
+      await page.setViewportSize({ width, height: 800 });
+      const b = (await board.boundingBox())!;
+      const k = (await keyboard.boundingBox())!;
+      const s = (await summary.boundingBox())!;
+      const full = (await metrics.boundingBox())!;
+      near(b.width, s.width);
+      expect(k.width).toBeGreaterThan(b.width * 0.9);
+      // The drawing itself must occupy the SVG's width, not merely the element around it.
+      const drawnWidth = await keyboard.evaluate(
+        (svg: SVGSVGElement) => svg.viewBox.baseVal.width * (svg.getScreenCTM()?.a ?? 0),
+      );
+      expect(drawnWidth).toBeGreaterThan(k.width * 0.98);
+      expect((await board.getByLabel('Heat').boundingBox())!.y).toBeGreaterThanOrEqual(
+        k.y + k.height,
+      );
+      await page.getByRole('button', { name: /^Key LHI:/ }).click();
+      const e = (await page.getByRole('group', { name: 'Edit LHI' }).boundingBox())!;
+      const selectedSummary = (await summary.boundingBox())!;
+      const m = (await metrics.boundingBox())!;
+      const n = (await numbers.boundingBox())!;
+      near(e.x, b.x);
+      near(e.width, b.width);
+      expect(e.y).toBeGreaterThanOrEqual(b.y + b.height);
+      expect(selectedSummary.y).toBeGreaterThanOrEqual(e.y + e.height);
+      expect(n.x).toBeGreaterThanOrEqual(m.x + m.width);
+      expect(m.width).toBeLessThan(full.width);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+      await page.getByRole('button', { name: 'Close the key editor' }).click();
+      await expect(numbers).toHaveCount(0);
+      near((await metrics.boundingBox())!.width, full.width);
+    }
   });
 
-  test('the Summary and Undo are beside the board, on the first screen, and Undo stays put as a key is edited', async ({
+  test('key numbers name the selected binding, position and layer as they change', async ({
     page,
   }) => {
     await openEdit(page);
-    const undo = page.getByRole('button', { name: 'Undo', exact: true });
-    const effort = page.getByRole('list', { name: 'Summary metrics' }).getByRole('button').first();
-    await expect(undo).toBeInViewport({ ratio: 1 });
-    await expect(effort).toBeInViewport({ ratio: 1 });
-    const board = await page.locator('.lb-edit-board').boundingBox();
-    const at = await undo.boundingBox();
-    if (!board || !at) throw new Error('the board or Undo is not drawn');
-    expect(at.x).toBeGreaterThanOrEqual(board.x + board.width);
+    const numbers = page.getByRole('region', { name: 'Key numbers' });
+    const heading = numbers.getByRole('heading');
+    await page.getByRole('button', { name: /^Key LHI:/ }).click();
+    await expect(heading).toHaveAccessibleName('Numbers for t / ⇧ (LHI) on Alpha 1');
+    await page.getByRole('button', { name: /^Key R0:/ }).click();
+    await expect(heading).toContainText('(R0) on Alpha 1');
+    await page.getByRole('button', { name: 'Next layer' }).click();
+    const layerName = await page
+      .locator('[data-testid="layer-name-slot"] > :first-child')
+      .textContent();
+    expect(layerName).not.toBe('Alpha 1');
+    await expect(heading).toContainText(`R0`);
+    await expect(heading).toContainText(`on ${layerName}`);
+    await page.getByRole('button', { name: /^Key R0:/ }).press('Delete');
+    // An empty binding still identifies its position and layer rather than the previous symbol.
+    await expect(heading).toHaveAccessibleName(`Numbers for R0 on ${layerName}`);
+  });
 
-    // An edit says what it did beside it, though the key's editor has moved the Summary down.
+  test('Summary contains the only Undo and Redo controls and reports edits', async ({ page }) => {
+    await openEdit(page);
+    const summary = page.getByRole('region', { name: 'Summary' });
+    const undo = summary.getByRole('button', { name: 'Undo', exact: true });
+    const redo = summary.getByRole('button', { name: 'Redo', exact: true });
+    await expect(undo).toBeDisabled();
+    await expect(redo).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Redo', exact: true })).toHaveCount(1);
     await page.getByRole('button', { name: /^Key LHI:/ }).click();
     await page.getByRole('button', { name: /^Key LHI:/ }).press('Delete');
-    const change = page.getByRole('region', { name: 'Last change' });
-    await expect(change).toContainText(/Effort [\d.]+ .*no longer types t/, { timeout: 30_000 });
+    await expect(summary).toContainText(/Effort [\d.]+ .*no longer types t/, { timeout: 30_000 });
     await expect(undo).toBeEnabled();
-    // Enabled, the button may be a pixel wider.
-    const now = await undo.boundingBox();
-    expect(Math.abs((now?.x ?? 0) - at.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs((now?.y ?? 0) - at.y)).toBeLessThanOrEqual(1);
-    expect(await overflow(page)).toBeLessThanOrEqual(0);
-
-    // The narrowest desk has it all beside the board too, nothing cut.
+    await undo.click();
+    await expect(summary).toContainText(/now types t/, { timeout: 30_000 });
+    await expect(redo).toBeEnabled();
+    await redo.click();
+    await expect(summary).toContainText(/no longer types t/, { timeout: 30_000 });
     await page.setViewportSize({ width: 1024, height: 768 });
     expect(await overflow(page)).toBeLessThanOrEqual(0);
-    const cut = await page
-      .locator('.lb-edit-side')
-      .evaluate((el) =>
-        [...el.querySelectorAll('.lb-stat, .lb-last-change')]
-          .filter((box) => box.scrollWidth > box.clientWidth + 1)
-          .map((box) => box.textContent),
-      );
+    const cut = await summary.evaluate((el) =>
+      [...el.querySelectorAll('.lb-stat, .lb-last-change')]
+        .filter((box) => box.scrollWidth > box.clientWidth + 1)
+        .map((box) => box.textContent),
+    );
     expect(cut).toEqual([]);
   });
 
-  test('the board stays where it is beside every tab of the editor, down to the narrowest desk', async ({
-    page,
-  }) => {
+  test('the board stays available under every editor tab at desktop widths', async ({ page }) => {
     await openEdit(page);
-    const board = page.locator('.lb-board-area');
-    const editor = page.getByRole('region', { name: 'Editor', exact: true });
+    const board = page.getByRole('region', { name: 'Board', exact: true });
+    const tabs = page.getByRole('region', { name: 'Editor', exact: true });
+    const summary = page.getByRole('region', { name: 'Summary' });
     for (const width of [1440, 1024]) {
       await page.setViewportSize({ width, height: 800 });
-      const at = await board.boundingBox();
-      for (const tab of await editor.getByRole('tab').all()) {
+      const initial = (await board.boundingBox())!;
+      for (const tab of await tabs.getByRole('tab').all()) {
         await tab.click();
         const where = `${width}px ${await tab.innerText()}`;
-        const [b, e] = await Promise.all([board, editor].map((it) => it.boundingBox()));
-        if (!b || !e) throw new Error(`${where}: the board or the editor is not drawn`);
-        expect.soft(b, where).toEqual(at);
-        expect.soft(e.x, where).toBeGreaterThanOrEqual(b.x + b.width);
-        expect.soft(e.y, where).toBeLessThan(b.y + b.height);
+        const [b, e, s] = await Promise.all([board, tabs, summary].map((it) => it.boundingBox()));
+        if (!b || !e || !s) throw new Error(`${where}: panels not drawn`);
+        expect.soft(b.x, where).toBe(initial.x);
+        expect.soft(b.width, where).toBe(initial.width);
+        expect.soft(b.y, where).toBeGreaterThanOrEqual(e.y + e.height);
+        expect.soft(s.y, where).toBeGreaterThanOrEqual(b.y + b.height);
         expect.soft(await overflow(page), where).toBeLessThanOrEqual(0);
       }
     }

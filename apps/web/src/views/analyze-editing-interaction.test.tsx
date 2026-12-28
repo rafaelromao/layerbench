@@ -292,7 +292,7 @@ describe('Edit', () => {
     );
   }, 90_000);
 
-  it('keeps the board first, with Undo and Redo beside it on every tab, or beside the languages in the Summary in one column', async () => {
+  it('keeps the board first, with Undo and Redo in Summary on every tab and width', async () => {
     const { unmount } = await openMagicRomak();
     const region = screen.getByRole('region', { name: 'Board' });
     const board = within(region).getByRole('group', { name: 'Keyboard layout' });
@@ -304,7 +304,7 @@ describe('Edit', () => {
     for (const control of [layers, heat]) expect(after(board, control)).toBe(true);
     expect(after(layers, heat)).toBe(true);
     expect(layers.closest('.lb-board-tools')).toBeNull();
-    const beside = within(screen.getByRole('region', { name: 'Last change' }));
+    const beside = within(screen.getByRole('region', { name: 'Summary' }));
     expect(beside.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
     expect(beside.getByRole('button', { name: 'Redo' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Undo' })).toHaveLength(1);
@@ -314,7 +314,7 @@ describe('Edit', () => {
     expect(beside.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
     unmount();
 
-    // In one column, the same controls are in the Summary.
+    // In one column, the same controls are in the Summary beside the languages.
     setViewportWidth(412);
     await openMagicRomak();
     const summary = screen.getByRole('region', { name: 'Summary' });
