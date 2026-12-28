@@ -212,6 +212,36 @@ test('the Board tab holds the Key hint and A word, typed over the board at every
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 });
 
+test('a long macro key has a readable metrics heading without horizontal overflow', async ({
+  page,
+  isMobile,
+}) => {
+  await page.setViewportSize(isMobile ? { width: 320, height: 568 } : { width: 1024, height: 800 });
+  await openEdit(page);
+  await page.getByRole('button', { name: /^Key LHI:/ }).click();
+  const binding = page.getByRole('textbox', { name: 'Binding for LHI' });
+  await binding.fill('&macro The quick brown fox jumps over the lazy dog.');
+  await binding.press('Enter');
+  const summary = page.getByRole('region', { name: 'Summary' });
+  const numbers = isMobile
+    ? page.getByRole('dialog', { name: /^Key metrics/ })
+    : summary.getByRole('region', { name: 'Key numbers' });
+  if (isMobile) await summary.getByRole('button', { name: 'Key metrics' }).click();
+  const heading = numbers.getByRole('heading', { name: /The␣quick␣brown.*… \(LHI\) on Alpha 1/ });
+  await expect(heading).toBeVisible();
+  const fits = await heading.evaluate((el) => {
+    const bounds = el.getBoundingClientRect();
+    const parent = el.parentElement!.getBoundingClientRect();
+    return bounds.width <= parent.width + 1 && el.scrollWidth <= el.clientWidth + 1;
+  });
+  expect(fits).toBe(true);
+  if (isMobile) {
+    const box = numbers.locator('.modal-box');
+    expect(await box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+  expect(await overflow(page)).toBeLessThanOrEqual(0);
+});
+
 test("a metric's ? costs its card nothing, and explains it from the keyboard", async ({
   page,
   isMobile,

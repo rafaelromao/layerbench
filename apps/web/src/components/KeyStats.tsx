@@ -4,6 +4,7 @@ import { type KeyNumberRow, keyNumbers } from '../engine/key-numbers.js';
 import type { KeyStatsDTO, ReportDTO } from '../engine/protocol.js';
 import { HELP } from '../guide/help.js';
 import { Collapsible } from './Collapsible.js';
+import { eachGrapheme } from './fit-label.js';
 import {
   describeKeys,
   formatItem,
@@ -57,7 +58,15 @@ export function keyStatsIdentity({
   const pos = compiled.keyIndex.get(keyId);
   const binding = pos === undefined ? undefined : compiled.layers[layer]?.bindings[pos];
   const label = binding ? legendText(legend(compiled, binding)).trim() : '';
-  return label ? `${label} (${keyId})` : keyId;
+  if (!label) return keyId;
+  // A macro's legend can be a whole paragraph. Keep the binding recognizable, not the heading
+  // taller than the metrics; the position and layer are always stated in full.
+  const prefix: string[] = [];
+  for (const grapheme of eachGrapheme(label)) {
+    if (prefix.length === 24) return `${prefix.join('')}… (${keyId})`;
+    prefix.push(grapheme);
+  }
+  return `${label} (${keyId})`;
 }
 
 /** What goes beside the heading of a key's numbers: where they are explained, and their state. */
