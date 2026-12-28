@@ -3,13 +3,21 @@
 Research for the ticket [How can existing layouts gain the essential behaviours they lack?](https://github.com/rafaelromao/layerbench/issues/483)
 on the map of the training module. Done on 2026-12-28, on `develop` at `ce4facd`.
 
+**Corrected the same day**, after every author's own keymap was read. The first version said that
+Bird's author publishes letters alone and that Nordrassil's does not say where its mods are. Both
+publish a keymap, and so does Hands Down Neu's author. The decision that followed is to copy what the
+authors publish and add nothing of LayerBench's to a bundled layout, so the standard addition below was
+measured but not chosen. The work is in
+[the tracking issue](https://github.com/rafaelromao/layerbench/issues/493).
+
 ## Answer
 
 - **Shift is the widest gap.** 27 of the 35 bundled layouts have no key that gives it, so they type no
   capital. 24 type no digit, and 23 of those are one layer of letters and a few marks.
-- **Four authors do publish a Shift that LayerBench leaves out**: Cem Aksoylar's Colemak-DH, Finch,
-  T-34 and Enthium. Adding it follows the rule `AGENTS.md` already has.
-- **The other 23 can all take the same small addition**: Shift held on the two index fingers' home
+- **Seven authors do publish a Shift that LayerBench leaves out**: Cem Aksoylar's Colemak-DH, Finch,
+  T-34, Enthium, Bird, Nordrassil and Hands Down Neu. Adding it follows the rule `AGENTS.md` already
+  has. The last three publish digits and symbols too, and RSTHD's author publishes digits.
+- **The 23 with one layer can all take the same small addition**: Shift held on the two index fingers' home
   keys, Numbers on the left inner thumb, Symbols on the right inner thumb. In a trial on every
   layout, no key an author placed changed what it types.
 - **The addition is LayerBench's, not the author's**, so it does not belong in the layout's
@@ -50,12 +58,17 @@ Read in each author's own repository, at the commit linked.
 | Cem Aksoylar's Colemak-DH | [held on `t` and `n`](https://github.com/caksoylar/zmk-config/blob/83a27b5b313c63299af90b788ecbd00f531dafd9/config/includes/3x5.dtsi), the index fingers' home keys, with Alt, Gui and Ctrl further out |
 | Finch | [held on `c` and `u`](https://github.com/grassfedreeve/zmk-config-akohekohe/blob/1ede30b347d1236acefb29b73fe3a4ccf1a1dee3/config/akohekohe.keymap), the pinkies' home keys, and one-shot on the combos `r s` and `a i` |
 | T-34 | [combos `d b` and `/ l`](https://github.com/treeman/qmk_firmware/blob/0a2dc1ef4cc588accf1e7639bffd98cac3e9f47a/keyboards/ferris/keymaps/treeman/combos.def), Shift while held |
+| Bird | [on the right inner thumb](https://github.com/jcmkk3/zmk-config/blob/e9a3312f4f64932fd34e3a63e1e52294e66ce39c/config/base.keymap), in a keymap for the board LayerBench has it on, with Symbols, Numbers, and `v`, `q` and `z` on combos |
+| Nordrassil | [held on `e` and `r`](https://pastebin.com/j0pfKzBR), the middle fingers' home keys, in the keymap its README links, with symbol and number layers |
+| Hands Down Neu | [held on `t` and `a`](https://github.com/moutis/HandsDown/blob/e8f532f62cf8e0537138aad3c75703cf705703dc/layouts/hd/nu-config.h), the index fingers' home keys, in a later version whose `j`, `q` and `z` are elsewhere |
 | Enthium | [on the outer bottom pinky keys](https://github.com/sunaku/glove80-keymaps/blob/f3594ac0f04d9de478a980340abd7f6692181424/keymap.json), one-shot when tapped, which its definition leaves unset; held on the index fingers' home keys too |
 
 **On keys the board does not have:**
 
 - [RSTHD](https://github.com/xsznix/qmk_firmware/blob/51dd56fda024254859bb273a3f00854a94701389/keyboards/ergodox_ez/keymaps/rsthd/keymap.c)
-  has Shift on the outer pinky columns, and digits on a number row and a keypad layer.
+  has Shift on the outer pinky columns, and digits on a number row and on a Numpad layer held by a
+  thumb key. That layer fits the board a row lower. The home row of its Special layer is Shift and `1`
+  to `0`, in order.
 - [Uno](https://github.com/gkbd/qmk_firmware/blob/d773e256b932f0b97d40d96513d15213e7ed3425/keyboards/idobo/keymaps/gkbd_uno/keymap.c)
   has a one-shot Shift in the middle columns, and digits on a number row.
 - [Engram](https://github.com/binarybottle/engram-2021/blob/a38c12387284685108fa0fef9ddb7f882290fc88/README.md)
@@ -67,17 +80,17 @@ Read in each author's own repository, at the commit linked.
 
 - Night's author [says so](https://github.com/va1orance/valorance-website/blob/dd860f25ed8b138452032779be5dc57f78bc54bd/night/design.html):
   symbols are better placed to suit each person, and the ones drawn on Night are placeholders.
-- Nordrassil's author [uses home row mods](https://github.com/empressabyss/nordrassil/blob/ffaf352d4897e6441fd0f714ec3e5b3c4c0005f4/README.md),
-  as `t` took Shift's thumb, and does not say which key holds which.
-- The repositories of Dusk, Aptmak, Recurva, Focal and Bird give letters and marks alone.
+- The repositories of Dusk, Aptmak, APTv3 and Focal give letters and marks alone, and so do the pages of
+  Sunlight and Sturdy.
 
-The sources of Qwerty, Dvorak, the two Colemaks, Graphite, Gallium, Canary, Sturdy, APTv3, Hands Down
-Neu, Nerps, Sunlight and SNTH were not read again.
+Graphite, Gallium, Canary, Recurva and the two Colemaks are published for an ordinary keyboard, with
+Shift and the number row where Qwerty has them: keys the 34-key board lacks. Nerps and SNTH link to
+Reddit posts, which could not be opened.
 
-**Where authors put a held Shift.** Of the ten bundled layouts whose author holds Shift on a finger's
-home key or a thumb, six hold it on the index fingers: the three Hands Down, Magic Romak, Cem
-Aksoylar's and Enthium. Magic Sturdy uses the middle fingers, Finch the pinkies, Night the thumbs,
-and Nordrassil does not say. The index finger is the nearest there is to a standard.
+**Where authors put a held Shift.** Of the twelve bundled layouts whose author holds Shift on a finger's
+home key or a thumb, seven hold it on the index fingers: the four Hands Down, Magic Romak, Cem
+Aksoylar's and Enthium. Magic Sturdy and Nordrassil use the middle fingers, Finch the pinkies, and
+Night and Bird the thumbs. The index finger is the nearest there is to a standard.
 
 ## What went wrong the last time
 
@@ -148,26 +161,11 @@ A variant needs no new kind of document ([ADR 0004](../adr/0004-a-variant-is-a-d
 Importing layers from another layout, new in Analyze, brings Numbers and Symbols across today, but not
 the keys that hold them, nor Shift.
 
-## Recommendation
+## Decided
 
-1. **Add the four authors' own Shifts to their definitions.** This is a gap in the copy, not an
-   addition. It changes no number in the Library; the test that lists the layouts with home row mods
-   would name more. Engram's six second marks could follow once it has a Shift.
-2. **Offer the standard addition as a variant**, made in one action and named as LayerBench's: from
-   Analyze, and from the Train page when Learn runs out of characters.
-3. **Add Shift to the default layers**, so a new layout has it too.
-4. **Change nothing else in a bundled definition.**
+By the owner, on 2026-12-28, in [the tracking issue](https://github.com/rafaelromao/layerbench/issues/493):
 
-One limit matters for training. A person's keyboard already has its own Shift, digits and symbols, and
-the addition only guesses where. The variant has to be easy to edit, and the page should ask before it
-teaches a guessed key.
-
-## For the decision
-
-- Does the addition belong in the training module's first version, or in an effort of its own?
-- Are digits and symbols essential for everyone, or is Shift alone enough to start?
-- Is the index finger the right standard for Shift, for a typist who dislikes home row mods? A one-shot
-  Shift on an empty outer thumb is the other candidate: 20 of the 22 one-layer layouts with no Shift
-  have one, all but Bird and Uno. On a real keyboard that thumb is often Backspace or Enter, which
-  LayerBench draws as empty.
-- Where does RSTHD get its digits?
+1. Copy into each definition what its author's keymap has for keys the board has: nine layouts.
+2. Move RSTHD, Engram and Sunlight to the 42-key board, which has their outer column.
+3. Add home row mods and a one-shot Shift to the default layers, for new layouts.
+4. Add nothing of LayerBench's to a bundled layout, in its definition or as a variant.
