@@ -166,6 +166,8 @@ the keys that hold them, nor Shift.
 By the owner, on 2026-12-28, in [the tracking issue](https://github.com/rafaelromao/layerbench/issues/493):
 
 1. Copy into each definition what its author's keymap has for keys the board has: nine layouts.
-2. Move RSTHD, Engram and Sunlight to the 42-key board, which has their outer column.
+2. Move a layout to a bigger board where its author's keys need one: RSTHD and Sunlight to 42 keys, for
+   their outer column; Qwerty, Dvorak, Colemak, Colemak-DH, Graphite, Gallium, Canary, Recurva, Engram
+   and Uno to 58, for their number row too.
 3. Add home row mods and a one-shot Shift to the default layers, for new layouts.
 4. Add nothing of LayerBench's to a bundled layout, in its definition or as a variant.
