@@ -143,6 +143,12 @@ Settings as **Link**. Optional everywhere, a bundled, community or submitted lay
 not the link that carries a layout in the app, which names it or holds it after the `#`.
 _Avoid_: source, source link (in the format)
 
+**Learn**:
+The mode of the Train page that teaches a layout a few characters at a time: it starts with the
+language's most used letters and unlocks another once every one so far reaches the target speed and
+accuracy. The text waits for the right character.
+_Avoid_: lesson mode, course, guided mode
+
 **Main thumbs**:
 The two innermost thumb keys of each hand. With the default layers, the left inner one holds
 Numbers and the right inner one Symbols, and the two outer ones pressed together turn on Accents.
@@ -178,6 +184,12 @@ _Avoid_: logical key, event, keystroke record
 Everything typing a text on a layout pressed: each press, how often it came, and which presses came
 together within a word. Every number about the layout is read from it.
 _Avoid_: simulation tables, registry, typing record
+
+**Progress**:
+How fast and how accurately someone types each character of a layout, kept for that layout in this
+browser. Learn and Test both add to it. When the layout changes, a character starts over only if the way
+it is typed changed.
+_Avoid_: stats, history, score
 
 **Promote**:
 To make a custom layout of a variant, as the editor shows it, under a name asked for, which is then
@@ -247,6 +259,11 @@ Proposing a custom layout as a community layout: it goes to the maintainer for r
 Library when the maintainer accepts it.
 _Avoid_: publish, contribute, share
 
+**Test**:
+The mode of the Train page that measures typing on a layout: one run, ended by the clock or by a number
+of words, on a text chosen. The typist goes on past a mistake, and may go back to fix it.
+_Avoid_: exam, race, benchmark
+
 **Thumb alpha**:
 A letter from a to z that a thumb key types on an alpha layer.
 _Avoid_: thumb letter
@@ -254,6 +271,12 @@ _Avoid_: thumb letter
 **Thumb Alpha layout**:
 A layout like a Standard one, but with at least one thumb alpha.
 _Avoid_: thumb-letter layout
+
+**Training**:
+Learning a layout, or testing one's typing on it, on a keyboard that already runs it: on the Train
+page, in Learn or in Test. The page reads the characters the keyboard sends, never the presses behind them, and asks only for
+what the layout types.
+_Avoid_: practice, tutor, emulation
 
 **Variant**:
 A whole layout its owner keeps beside another one, its base, stored as a document of its own that
