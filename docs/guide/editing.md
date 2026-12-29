@@ -12,7 +12,7 @@ or a tablet held upright, there is one column: see [On a phone](#on-a-phone).
 Tap or click a key to select it. Its editor says what the key does and lets you change it; what the
 key adds to the numbers is in **Key Numbers**, between the board and the **Summary**, or in a popup
 on a phone, opened by
-**Key metrics** in the **Summary**'s heading. Tap or
+**Key Numbers** in the **Summary**'s heading. Tap or
 click the board between the keys to put the selection away, cancel a swap or a
 [missing key](#missing-keys) tapped, or clear an outline; the end of a drag or a swipe does not,
 though a key dropped on another puts the selection away itself.
@@ -71,7 +71,7 @@ again straight away, and the numbers say *updating…* meanwhile. A larger **Sam
 numbers, a smaller one quicker updates.
 
 The selected key's [own numbers](analyzing.md#a-keys-numbers) on the layer shown open in **Key
-Numbers**, right above the **Summary**, or, on a phone, in a popup opened by **Key metrics**.
+Numbers**, right above the **Summary**, or, on a phone, in a popup opened by **Key Numbers**.
 
 ## Choosing what a key does
 
@@ -602,7 +602,7 @@ Behaviors** draw the board too, and the other tabs the **Summary** alone. Tap a 
 **Summary** for [its details](analyzing.md#every-other-number), in a popup.
 
 Selecting a key opens its editor right under the board, above the **Summary**, and the page scrolls
-down to it. **Key metrics**, at the right of the **Summary**
+down to it. **Key Numbers**, at the right of the **Summary**
 heading, opens [the key's numbers](analyzing.md#a-keys-numbers) in a popup; a pair or trigram tapped
 there closes it and is outlined on the board. A tablet held upright has the same page. The board
 scrolls away with the page as you work through the editor, leaving it the screen; scroll back up for

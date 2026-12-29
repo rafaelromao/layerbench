@@ -231,7 +231,7 @@ test('a long macro key has a readable metrics heading without horizontal overflo
   const numbers = isMobile
     ? page.getByRole('dialog', { name: /^Key metrics/ })
     : page.getByRole('region', { name: 'Key Numbers' });
-  if (isMobile) await summary.getByRole('button', { name: 'Key metrics' }).click();
+  if (isMobile) await summary.getByRole('button', { name: 'Key Numbers' }).click();
   const heading = numbers.getByRole('heading', { name: /The␣quick␣brown.*… \(LHI\) on Alpha 1/ });
   await expect(heading).toBeVisible();
   const fits = await heading.evaluate((el) => {
@@ -586,7 +586,7 @@ test.describe('on a phone', () => {
     await page.getByRole('button', { name: /^Key LHI:/ }).tap();
     const inspector = page.getByRole('group', { name: 'Edit LHI' });
     const summary = page.getByRole('region', { name: 'Summary', exact: true });
-    const button = summary.getByRole('button', { name: 'Key metrics' });
+    const button = summary.getByRole('button', { name: 'Key Numbers' });
     const popup = page.getByRole('dialog', { name: /^Key metrics/ });
     await expect(page.getByRole('region', { name: 'Key Numbers' })).toHaveCount(0);
     // At the right end of the Summary's heading row, which it makes no taller.
@@ -595,7 +595,7 @@ test.describe('on a phone', () => {
         const toggle = el.querySelector('.lb-collapse-toggle') as Element;
         const row = toggle.closest('div') as Element;
         const metrics = [...el.querySelectorAll('button')].find(
-          (b) => b.textContent === 'Key metrics',
+          (b) => b.textContent === 'Key Numbers',
         );
         return {
           row: row.getBoundingClientRect().height,
@@ -744,7 +744,7 @@ test.describe('on a phone', () => {
       await page.getByRole('button', { name: 'Swap with…' }).tap();
       await tapKey(to);
       await tapKey('LHR');
-      await expect(summary.getByRole('button', { name: 'Key metrics' })).toBeVisible();
+      await expect(summary.getByRole('button', { name: 'Key Numbers' })).toBeVisible();
       const now = await row();
       // Read out whole, whatever of it a narrow screen has room to show.
       expect(now.text, `${width}px`).toContain('estimate after swap');
@@ -763,7 +763,7 @@ test.describe('on a phone', () => {
   }) => {
     await openEdit(page);
     await page.getByRole('button', { name: /^Key LHI:/ }).tap();
-    await page.getByRole('button', { name: 'Key metrics' }).tap();
+    await page.getByRole('button', { name: 'Key Numbers' }).tap();
     const popup = page.getByRole('dialog', { name: /^Key metrics/ });
     await popup
       .getByRole('list', { name: /^Parts of LHI on / })
@@ -786,7 +786,7 @@ test.describe('on a phone', () => {
     await page.setViewportSize({ width: 390, height: 760 });
     await openEdit(page);
     await page.getByRole('button', { name: /^Key LHI:/ }).tap();
-    await page.getByRole('button', { name: 'Key metrics' }).tap();
+    await page.getByRole('button', { name: 'Key Numbers' }).tap();
     const popup = page.getByRole('dialog', { name: /^Key metrics/ });
     await expect(popup.getByRole('button', { name: /^Every number/ })).toBeInViewport({ ratio: 1 });
   });
@@ -796,7 +796,7 @@ test.describe('on a phone', () => {
   }) => {
     await openEdit(page);
     await page.getByRole('button', { name: /^Key LHI:/ }).tap();
-    await page.getByRole('button', { name: 'Key metrics' }).tap();
+    await page.getByRole('button', { name: 'Key Numbers' }).tap();
     const popup = page.getByRole('dialog', { name: /^Key metrics/ });
     await popup.getByRole('button', { name: /^Every number/ }).tap();
     for (const width of TOUCH_WIDTHS) {

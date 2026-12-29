@@ -70,11 +70,11 @@ describe('Analyze on a phone, with a key selected', () => {
     useSession.setState({ collapsedGroups: ['analyze.keyNumbers'] });
     const user = userEvent.setup();
     await openMagicRomak();
-    expect(screen.queryByRole('button', { name: 'Key metrics' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Key Numbers' })).toBeNull();
     await user.click(svgKey('R0'));
     // With the metrics, and not among what edits the key.
-    const button = await within(summary()).findByRole('button', { name: 'Key metrics' });
-    expect(within(await inspector('R0')).queryByRole('button', { name: 'Key metrics' })).toBeNull();
+    const button = await within(summary()).findByRole('button', { name: 'Key Numbers' });
+    expect(within(await inspector('R0')).queryByRole('button', { name: 'Key Numbers' })).toBeNull();
     expect(button).toHaveAttribute('aria-haspopup', 'dialog');
     expect(screen.queryByRole('region', { name: 'Key Numbers' })).toBeNull();
     expect(screen.queryByRole('list', { name: /^Parts of / })).toBeNull();
@@ -100,7 +100,7 @@ describe('Analyze on a phone, with a key selected', () => {
     await openEdit();
     await user.click(key('Key LHM: d'));
     await user.click(within(summary()).getByRole('button', { name: 'Summary' }));
-    await user.click(within(summary()).getByRole('button', { name: 'Key metrics' }));
+    await user.click(within(summary()).getByRole('button', { name: 'Key Numbers' }));
     expect(await screen.findByRole('dialog', { name: /^Key metrics/ })).toBeInTheDocument();
   }, 60_000);
 
@@ -115,26 +115,26 @@ describe('Analyze on a phone, with a key selected', () => {
     });
     await user.click(await screen.findByRole('button', { name: /^Key LHM: d/ }));
     expect(await inspector('LHM')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Key metrics' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Key Numbers' })).toBeNull();
   }, 60_000);
 
   it('has no button for the numbers of one key while several are selected', async () => {
     const user = userEvent.setup();
     await openEdit();
     await user.click(key('Key LHM: d'));
-    expect(await screen.findByRole('button', { name: 'Key metrics' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Key Numbers' })).toBeInTheDocument();
     await user.keyboard('{Shift>}');
     await user.click(key('Key LHI: f'));
     await user.keyboard('{/Shift}');
     expect(await screen.findByRole('group', { name: 'Edit 2 keys' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Key metrics' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Key Numbers' })).toBeNull();
   }, 60_000);
 
   it('keeps the key selected when Escape is pressed in the popup', async () => {
     const user = userEvent.setup();
     await openEdit();
     await user.click(key('Key LHM: d'));
-    await user.click(await screen.findByRole('button', { name: 'Key metrics' }));
+    await user.click(await screen.findByRole('button', { name: 'Key Numbers' }));
     const popup = await screen.findByRole('dialog', { name: /^Key metrics/ });
     expect(within(popup).getByRole('button', { name: 'Close' })).toHaveFocus();
     // The browser closes the dialog, which jsdom does not; the editor under it has an Escape of its
@@ -147,7 +147,7 @@ describe('Analyze on a phone, with a key selected', () => {
     const user = userEvent.setup();
     await openMagicRomak();
     await user.click(svgKey('R0'));
-    await user.click(await screen.findByRole('button', { name: 'Key metrics' }));
+    await user.click(await screen.findByRole('button', { name: 'Key Numbers' }));
     const popup = await screen.findByRole('dialog', { name: /^Key metrics/ });
     await user.click(await within(popup).findByRole('button', { name: / board$/ }));
     const next = await screen.findByRole('dialog', { name: /pressed for/ });
@@ -158,7 +158,7 @@ describe('Analyze on a phone, with a key selected', () => {
 
   /** Tap the first n-gram of the first number that lists any, in LHM's popup. */
   async function tapNgram(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(await screen.findByRole('button', { name: 'Key metrics' }));
+    await user.click(await screen.findByRole('button', { name: 'Key Numbers' }));
     const popup = await screen.findByRole('dialog', { name: /^Key metrics/ });
     const parts = within(popup).getByRole('list', { name: /^Parts of LHM on / });
     await user.click((await within(parts).findAllByRole('button', { expanded: false }))[0]);
@@ -212,7 +212,7 @@ describe('Analyze on a phone, with a key selected', () => {
     const user = userEvent.setup();
     await openMagicRomak();
     await user.click(svgKey('R0'));
-    await user.click(await screen.findByRole('button', { name: 'Key metrics' }));
+    await user.click(await screen.findByRole('button', { name: 'Key Numbers' }));
     const popup = await screen.findByRole('dialog', { name: /^Key metrics/ });
     await user.click(within(popup).getByRole('button', { name: /^Every number/ }));
     const parts = within(popup).getByRole('list', { name: /^Parts of R0 on / });
@@ -248,7 +248,7 @@ describe('Analyze, as wide as a tablet', () => {
       await user.click(key('Key LHM: d'));
       const editor = await inspector('LHM');
       expect(card().contains(editor)).toBe(inCard);
-      expect(screen.queryAllByRole('button', { name: 'Key metrics' })).toHaveLength(inCard ? 1 : 0);
+      expect(screen.queryAllByRole('button', { name: 'Key Numbers' })).toHaveLength(inCard ? 1 : 0);
       expect(screen.queryAllByRole('region', { name: 'Key Numbers' })).toHaveLength(inCard ? 0 : 1);
     },
     60_000,
@@ -274,6 +274,6 @@ describe('Analyze at a desk, with a key selected', () => {
     expect(summary).not.toContainElement(numbers);
     expect(follows(editor, numbers)).toBe(true);
     expect(follows(numbers, summary)).toBe(true);
-    expect(screen.queryByRole('button', { name: 'Key metrics' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Key Numbers' })).toBeNull();
   }, 60_000);
 });
