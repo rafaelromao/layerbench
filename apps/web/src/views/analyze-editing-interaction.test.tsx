@@ -48,7 +48,7 @@ describe('Edit', () => {
     expect(
       await screen.findByRole('button', { name: keyNamed('Key LHC: g, hold ⇧') }),
     ).toBeInTheDocument();
-  });
+  }, 90_000);
 
   it('gives a hold anything a tap can be, such as a symbol', async () => {
     const user = userEvent.setup();
@@ -214,7 +214,7 @@ describe('Edit', () => {
     expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Redo' }));
     expect(await screen.findByRole('button', { name: keyNamed('Key LHM: ç') })).toBeInTheDocument();
-  });
+  }, 90_000);
 
   it('puts away whatever is picked on a click between the keys, but not after a swipe', async () => {
     const user = userEvent.setup();

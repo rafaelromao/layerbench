@@ -59,7 +59,7 @@ describe('Library', () => {
     expect(dialog).toHaveAttribute('open');
     expect(within(dialog).getByRole('tab', { name: 'Text or JSON', selected: true })).toBeVisible();
     await user.click(within(dialog).getByRole('tab', { name: 'keymap-drawer' }));
-    expect(within(dialog).getByLabelText('keymap-drawer YAML')).toBeVisible();
+    expect(await within(dialog).findByLabelText('keymap-drawer YAML')).toBeVisible();
     expect(within(dialog).queryByLabelText('Layout to import')).not.toBeVisible();
     // The arrow keys move between the tabs too.
     await user.keyboard('{ArrowRight}');

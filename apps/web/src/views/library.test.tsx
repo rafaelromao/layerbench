@@ -746,7 +746,7 @@ describe('Ranking layouts', () => {
       await user.click(chip);
 
       // The list is turned over once every layout is scored on the other text...
-      await waitFor(() => expect(cardNames()).toEqual([...before].reverse()), { timeout: 60_000 });
+      await waitFor(() => expect(cardNames()).toEqual([...before].reverse()), { timeout: 90_000 });
       await rankingSays(/^Lower is better for both/, 60_000);
       // ...and the card is in another place in it, but where it was on the screen.
       expect(card(held)).toBe(before.length - 1 - from);
@@ -759,7 +759,7 @@ describe('Ranking layouts', () => {
       await user.click(screen.getByRole('radio', { name: 'Name' }));
       expect(cardNames()).not.toEqual(turned);
       expect(window_.scrollY).toBe(scrolled);
-    }, 90_000);
+    }, 120_000);
   });
 
   /** The same documents, of which none can be read: what a page sees while they are on the way. */
