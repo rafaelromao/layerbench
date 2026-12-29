@@ -166,7 +166,7 @@ beforeEach(() => {
   calls = [];
   repo = {
     branches: new Map([
-      ['main', new Map([['README.md', '# LayerBench\n']])],
+      ['develop', new Map([['README.md', '# LayerBench\n']])],
       ['layerbench-data', new Map([['community/breeze.json', '{}\n']])],
     ]),
     pulls: [],
@@ -230,7 +230,7 @@ const requestOn = (branch: string) => JSON.parse(fileOn(branch, '.library/reques
 const wrote = () => calls.some((c) => c.method !== 'GET' && c.url.startsWith(REPO));
 
 describe('proposing a change to a bundled layout', () => {
-  it('opens a pull request into main from a branch of its own, with the request for CI to apply', async () => {
+  it('opens a pull request into develop from a branch of its own, with the request for CI to apply', async () => {
     const layout = doc('colemak', 'Colemak');
     const { status, answer } = await ask('propose', {
       target: { kind: 'bundled', id: 'colemak' },
@@ -246,7 +246,7 @@ describe('proposing a change to a bundled layout', () => {
     });
     expect(repo.pulls[0]).toMatchObject({
       head: 'library/you/change/colemak',
-      base: 'main',
+      base: 'develop',
       title: 'fix(library): change colemak',
     });
     expect(repo.pulls[0].body).toContain('@you');
@@ -307,7 +307,7 @@ describe('how many changes one person proposes at once', () => {
     // More open than one page lists, and a maintainer's delete, which is no proposal.
     const pull = (head: string) => ({
       head,
-      base: 'main',
+      base: 'develop',
       html_url: 'https://github.com/rafaelromao/layerbench/pull/1',
       title: 'Another',
       body: '',
@@ -318,7 +318,7 @@ describe('how many changes one person proposes at once', () => {
     for (const id of ids) {
       repo.pulls.push({
         head: `library/you/change/${id}-fork`,
-        base: 'main',
+        base: 'develop',
         html_url: 'https://github.com/rafaelromao/layerbench/pull/1',
         title: 'Not ours',
         body: '',
@@ -398,7 +398,7 @@ describe("a maintainer's change to the Library", () => {
     expect(community.status).toBe(201);
     expect(fileOn('data/you/delete/breeze', 'community/breeze.json')).toBeUndefined();
     expect(repo.pulls.map((p) => [p.base, p.title])).toEqual([
-      ['main', 'fix(library): delete colemak'],
+      ['develop', 'fix(library): delete colemak'],
       ['layerbench-data', 'fix(community): delete breeze'],
     ]);
   });
@@ -473,7 +473,7 @@ describe("a maintainer's change to the Library", () => {
         title: 'feat(library): bundle gust',
       });
       expect(repo.pulls[0].body).toMatch(/^Bundles `Gust`/);
-      // `library-edit` runs what main was when the branch was made, which may know only this word.
+      // `library-edit` runs what develop was when the branch was made, which may know only this word.
       expect(requestOn('library/you/bundle/gust')).toEqual({
         action: 'promote',
         id: 'gust',
@@ -488,7 +488,7 @@ describe("a maintainer's change to the Library", () => {
         const html_url = 'https://github.com/rafaelromao/layerbench/pull/77';
         repo.pulls.push({
           head: 'library/you/promote/gust',
-          base: 'main',
+          base: 'develop',
           html_url,
           title: 'feat(library): promote gust',
           body: '',
@@ -626,7 +626,7 @@ describe('the titles of the pull requests the server opens', () => {
     const gh = client('ghs_installation');
     for (const title of ['Library: change colemak', 'Upgrade Enthium to v15', 'feat(parser): x']) {
       await expect(
-        createPull(gh, { base: 'main', branch: 'library/you/change/colemak', title, body: '' }),
+        createPull(gh, { base: 'develop', branch: 'library/you/change/colemak', title, body: '' }),
       ).rejects.toThrow(/not a conventional one/);
     }
     expect(calls).toEqual([]);

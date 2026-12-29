@@ -1,17 +1,18 @@
 name: release-please
 
-# Release Please reads the Conventional Commits header of what is merged into main (a pull request's
-# title: CONTRIBUTING.md) and keeps one pull request open that sets the next version in the
+# Release Please reads the Conventional Commits header of what is merged into develop (a pull
+# request's title: CONTRIBUTING.md) and keeps one pull request open that sets the next version in the
 # package.json files and writes CHANGELOG.md. Merging that pull request tags the version
-# (`vX.Y.Z`) and publishes a GitHub release. Nothing here builds or deploys: the merge is a push to
-# main, which the `ci` workflow deploys as it does any other. This workflow gates Release Please on
-# release-worthy Conventional Commit titles since the latest version tag; GitHub-generated notes
-# are categorized by labels assigned from those same titles. Scanning the full unreleased history
-# also recovers a release-worthy merge if a later push replaces its queued workflow run. The config
-# is release-please-config.json, the last released version .release-please-manifest.json.
+# (`vX.Y.Z`) and publishes a GitHub release, and `promote` then moves main forward to the tag.
+# Nothing here builds or deploys: that move is a push to main, which the `ci` workflow deploys. This
+# workflow gates Release Please on release-worthy Conventional Commit titles since the latest version
+# tag; GitHub-generated notes are categorized by labels assigned from those same titles. Scanning the
+# full unreleased history also recovers a release-worthy merge if a later push replaces its queued
+# workflow run. The config is release-please-config.json, the last released version
+# .release-please-manifest.json.
 on:
   push:
-    branches: [main]
+    branches: [develop]
   workflow_dispatch:
 
 # The job token labels merged pull requests for GitHub's release-note categories. The GitHub App
@@ -32,6 +33,8 @@ jobs:
   release-please:
     if: github.repository == 'rafaelromao/layerbench'
     runs-on: ubuntu-latest
+    outputs:
+      promote: ${{ steps.promotion.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,7 +83,7 @@ jobs:
           gh label create "release-note: other" --color C2E0C6 --description "Other release change" --force
           gh label create "release-note: hidden" --color EDEDED --description "Exclude from release notes" --force
 
-          gh pr list --state merged --base main --limit 1000 --json number,title,labels,mergedAt |
+          gh pr list --state merged --base develop --limit 1000 --json number,title,labels,mergedAt |
             node .github/scripts/release-note-labels.mjs --since "$base_date" > "$RUNNER_TEMP/release-note-labels.json"
 
           while IFS= read -r update; do
@@ -99,6 +102,7 @@ jobs:
         if: ${{ steps.gate.outputs.should_release == 'true' }}
         with:
           token: ${{ steps.app.outputs.token }}
+          target-branch: develop
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           skip-github-pull-request: true
@@ -141,6 +145,65 @@ jobs:
         if: ${{ steps.pull-request-gate.outputs.should_release == 'true' }}
         with:
           token: ${{ steps.app.outputs.token }}
+          target-branch: develop
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
           skip-github-release: true
+      # Read from the branches and not from what this run published, so a release whose promotion
+      # failed or never ran is promoted by the next run, or by a manual one.
+      - name: Find a release that main does not have
+        id: promotion
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          git fetch --tags origin +refs/heads/main:refs/remotes/origin/main
+          tag="$(git tag --sort=-version:refname | head -n 1)"
+          if [ -n "$tag" ] && ! git merge-base --is-ancestor "$tag" origin/main; then
+            printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+          fi
+
+  # main is the last release, and this is the only thing that moves it: forward to the release's tag,
+  # and not to develop, which may have more by then. The push starts `ci` on main, which deploys. One
+  # made with the job token would start no workflow, and the GitHub App's key is the sign-in Worker's
+  # too, so main's ruleset lets a deploy key of its own through and nothing else (CONTRIBUTING.md →
+  # Releases). The key is a secret of the `release` environment, which only develop may use.
+  promote:
+    needs: release-please
+    if: ${{ !cancelled() && needs.release-please.outputs.promote != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Move main to the release
+        env:
+          TAG: ${{ needs.release-please.outputs.promote }}
+          DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::Give the release environment the secret RELEASE_DEPLOY_KEY first: CONTRIBUTING.md, Releases."
+            exit 1
+          fi
+          git fetch --tags origin +refs/heads/main:refs/remotes/origin/main
+          commit="$(git rev-parse --verify "refs/tags/$TAG^{commit}")"
+          if ! git merge-base --is-ancestor origin/main "$commit"; then
+            echo "::error::main has commits that $TAG does not. Bring them into develop and release again: main only moves forward."
+            exit 1
+          fi
+          # The key and GitHub's host key as site.yml writes them, gone when the step ends.
+          ssh_dir=$(mktemp -d "${RUNNER_TEMP}/release.XXXXXX")
+          trap 'rm -rf "$ssh_dir"' EXIT
+          key=${DEPLOY_KEY#"${DEPLOY_KEY%%[![:space:]]*}"}
+          key=${key%"${key##*[![:space:]]}"}
+          (umask 077 && printf '%s\n' "$key" > "$ssh_dir/key")
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$ssh_dir/known_hosts"
+          # Not forced: GitHub refuses it if main moved meanwhile.
+          GIT_SSH_COMMAND="ssh -i '$ssh_dir/key' -o StrictHostKeyChecking=yes -o CheckHostIP=no -o UserKnownHostsFile='$ssh_dir/known_hosts'" \
+            git push "git@github.com:${GITHUB_REPOSITORY}.git" "$commit:refs/heads/main"
+          echo "main is at $TAG ($commit), and ci deploys it." >> "$GITHUB_STEP_SUMMARY"
