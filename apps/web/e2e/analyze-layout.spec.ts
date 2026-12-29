@@ -1237,7 +1237,12 @@ test.describe('at a desk', () => {
       await expect(
         numbers.getByRole('heading', { name: 'Key Numbers · t / ⇧ (LHI) on Alpha 1' }),
       ).toBeVisible();
-      const [b2, e, n, s2] = await Promise.all([board, inspector, numbers, summary].map(box));
+      const [b2, e, n, s2, h2, w2] = await Promise.all(
+        [board, inspector, numbers, summary, hint, word].map(box),
+      );
+      // The Key hint ends where the board does, and the word starts where the editor's card does.
+      near(h2.x + h2.width, b2.x + b2.width);
+      near(w2.x, (await box(page.locator('.lb-edit-editor-slot'))).x);
       near(b2.x, b.x);
       near(b2.y, b.y);
       expect(b2.width).toBeLessThan(b.width * 0.7);
