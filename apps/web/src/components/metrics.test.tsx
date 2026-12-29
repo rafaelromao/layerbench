@@ -164,9 +164,9 @@ describe('a metric card’s list of words', () => {
 
   it('has them so in a rule of any id that ranks words', () => {
     const preset = getPreset('cyanophage');
-    const words = preset.rules.find((r) => r.id === 'hard_words');
-    if (!words) throw new Error('hard_words');
-    const own: Rule = { ...words, id: 'custom_1', label: 'My words' };
+    const hardWords = preset.rules.find((r) => r.id === 'hard_words');
+    if (!hardWords) throw new Error('hard_words');
+    const own: Rule = { ...hardWords, id: 'custom_1', label: 'My words' };
     card('custom_1', { ...preset, rules: [...preset.rules, own] });
     expect(rows()).toEqual(['brown4.40', 'lazy2.75', 'salad0.400']);
   });
@@ -179,7 +179,7 @@ describe('a metric card’s list of words', () => {
     expect(rows(screen.getByRole('dialog'))).toEqual(words);
   });
 
-  it('is the only list with none: the keys of Effort, an effort too, and the pairs have shares', () => {
+  it('leaves a list of keys or of pairs its percentages, Effort’s keys included', () => {
     const { unmount } = card('effort', getPreset('layouts_doc'));
     expect(rows()).toContain('z21.48%');
     for (const row of rows()) expect(row).toMatch(/\d%$/);

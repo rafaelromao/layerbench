@@ -391,8 +391,8 @@ function MetricBody({
   const hands = Object.entries(result.per_hand).sort(([a], [b]) => a.localeCompare(b));
   const breakdown = Object.entries(result.breakdown).slice(0, large ? undefined : 12);
   const maxItem = Math.max(0, ...result.items.map((i) => i.percent ?? i.count ?? 0));
-  // A word's `percent` is its effort per character. Any other list has percentages there, those of
-  // the keys Effort lists included, so what the rule reads says which, and not its unit.
+  // A word's `percent` is its effort per character; any other list's is a percentage. The rule's
+  // `source` tells them apart, and the unit does not: Effort is one too, with a list of shares.
   const ofWords = ruleOf(result, ruleSet)?.source === 'word';
   const text = large ? 'text-sm' : 'text-xs';
   // What goes before the name in the heading, apart from it.
