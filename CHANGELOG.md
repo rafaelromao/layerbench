@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.6.0 (2026-12-29)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+## What's Changed
+### Features
+* feat(layouts): support the Sofle 4x6+5 format by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/383
+* feat(editor): layout variants by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/427
+* feat(web): swap which layout Compare shows first by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/440
+* feat(editor): on a phone, put the key editor above the Summary and its metrics in a popup by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/438
+* feat(web): every metric's card explains what it shows by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/439
+* feat(rules): each rule set scores Effort its own way by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/446
+* feat(web): number details in a popup, editor beside the board, Cancel always, one rating ruler by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/454
+* feat(rules): count every key of a combo in the Layouts Doc Effort by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/459
+* feat(web): combine link and image sharing in one dialog by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/475
+* feat(editor): import selected layers from another layout in Analyze by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/476
+* feat(web): rearrange Analyze panels when a key is selected by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/478
+* feat(editor): put Key Numbers and the Summary under the board in Analyze by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/510
+### Bug Fixes
+* fix(web): show all board presets in Library filters by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/344
+* fix(web): recover layouts from legacy share addresses by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/381
+* fix(web): defer keymap import and check the production bundle in CI by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/384
+* fix(rules): make the rule-set schema the one source of its types by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/387
+* fix(worker): read sign-in request bodies through one bounded reader, and cap target ids by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/388
+* fix(rules): refuse rule sets that would misreport, and open those with problems in Rules by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/390
+* fix(worker): refuse new links at the daily limit until the next UTC day, and keep links resolving by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/391
+* fix(web): show the numbers of the family Other in Analyze and Compare by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/399
+* fix(layouts): read any glyph name the importer does not know as a picture by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/414
+* fix(web): write a name's $ sequences as written in its public page by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/416
+* fix(sync): a custom text sent to GitHub is no longer left marked as not sent by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/428
+* fix(rules): open a saved set whose composed rules were numbered alike by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/430
+* fix(web): one look for the bar's buttons, each at least a square by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/431
+* fix(web): Compare opens a variant beside its base by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/435
+* fix(web): swap Settings and New variant in the bar over Analyze by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/441
+* fix(editor): on a phone, put Key metrics by the Summary heading, not in the key editor by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/442
+* fix(editor): keep changes made while a new variant is being saved by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/447
+* fix(editor): Undo and Redo leave the key editor as it is by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/445
+* fix(web): rank the Library by the rule set chosen in Rules by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/448
+* fix(web): rank the Library on the text chosen in Corpus by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/451
+* fix(web): keep unsaved edits on the way back to Analyze, with Undo and the Summary beside the board by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/453
+* fix(web): keep the light theme white in a browser that darkens sites by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/455
+* fix(web): rate a layout by a to z alone, say why in its image, and centre the rating badges by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/457
+* fix(analysis): leave a layer a toggle left on for a character it hides by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/462
+* fix(analysis): let no key that is held down stand in for a one-shot tap by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/465
+* fix(analysis): press a key only within reach of the layer keys held by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/469
+* fix(rules): keep a removed built-in’s scoring method when restoring it by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/472
+* fix(editor): align desktop Analyze with the mobile workspace by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/480
+* fix: rename the mobile Key metrics button to Key Numbers by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/512
+
+
+**Full Changelog**: https://github.com/rafaelromao/layerbench/compare/v0.5.0...v0.6.0
+
 ## 0.5.0 (2026-12-20)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
