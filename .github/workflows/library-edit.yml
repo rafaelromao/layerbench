@@ -54,7 +54,7 @@ jobs:
       # The App writes the result to the branch, and the pull request's title: its token is asked for
       # those two and no more. A token lasts an hour.
       - if: steps.request.outputs.found == 'true'
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: app
         with:
           app-id: ${{ vars.LAYERBENCH_APP_ID }}
