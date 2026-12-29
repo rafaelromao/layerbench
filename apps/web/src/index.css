@@ -733,8 +733,13 @@ button.lb-combo-apart:focus-visible {
   }
 }
 @media (min-width: 1024px) {
+  /* The hint has the more to say, and the word one field: the hint's width is what keeps the row, and
+     so the board under it, high on the page. It ends where the board does with its inspector beside
+     it, and the word starts where the inspector does: the row is inside a card, whose padding and
+     border, 1rem and 1px, are taken off the inspector's width and added to the page's. */
   .lb-edit-tools {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 1fr) calc(max(22rem, (100% + 1rem + 2px) / 3) - 1rem - 1px);
+    column-gap: 1rem;
   }
   /* The inspector spans both rows, and changes height with what is edited in it. The second row is the
      flexible one, so what the inspector needs beyond the rest goes under the figures: it never parts

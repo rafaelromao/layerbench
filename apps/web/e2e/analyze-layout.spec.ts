@@ -177,6 +177,11 @@ test('the Board tab holds the Key hint and A word, typed over the board at every
   expect(Math.abs(h.y - w.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(h.height - w.height)).toBeLessThanOrEqual(1);
   expect(h.x + h.width).toBeLessThanOrEqual(w.x);
+  // At a desk the hint, which has the text, has the more of the row, so that the row is short.
+  if (!isMobile) {
+    expect(h.width).toBeGreaterThan(w.width * 1.8);
+    expect(h.height).toBeLessThanOrEqual(120);
+  }
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 
   // The summary is in the board's card on a phone, and below it at a desk. The legend is a button
@@ -1232,7 +1237,12 @@ test.describe('at a desk', () => {
       await expect(
         numbers.getByRole('heading', { name: 'Key Numbers · t / ⇧ (LHI) on Alpha 1' }),
       ).toBeVisible();
-      const [b2, e, n, s2] = await Promise.all([board, inspector, numbers, summary].map(box));
+      const [b2, e, n, s2, h2, w2] = await Promise.all(
+        [board, inspector, numbers, summary, hint, word].map(box),
+      );
+      // The Key hint ends where the board does, and the word starts where the editor's card does.
+      near(h2.x + h2.width, b2.x + b2.width);
+      near(w2.x, (await box(page.locator('.lb-edit-editor-slot'))).x);
       near(b2.x, b.x);
       near(b2.y, b.y);
       expect(b2.width).toBeLessThan(b.width * 0.7);
