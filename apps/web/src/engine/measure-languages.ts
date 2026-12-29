@@ -6,7 +6,7 @@ import {
   measureLayoutLanguages,
   toCanonicalJson,
 } from '@layerbench/core';
-import { formatValue } from '../components/format.js';
+import { formatValue } from './format-value.js';
 import type { AnalysisClient } from './protocol.js';
 import { libraryRanking, summarize } from './use-summaries.js';
 

@@ -511,43 +511,47 @@ function withNamedBindingsInline(input: unknown): unknown {
 
 const NOTHING = { kind: 'none' };
 const TRANSPARENT = { kind: 'trans' };
-const imported = (b: unknown) => isObject(b) && b.kind === 'raw';
+/**
+ * A key of the `raw` kind, which the format no longer has and an old document may still hold: one
+ * kept by its label alone (Escape, a layer LayerBench lacks), which the analysis never simulated.
+ */
+const isRaw = (b: unknown) => isObject(b) && b.kind === 'raw';
 
 /**
- * `b` with no imported key in it (`raw`): one alone is transparent, as a key left unset; one tapped
- * under a hold taps nothing, and the hold stays; and a hold imported drops, leaving the key its tap,
- * or transparent if that taps nothing. In a macro it is a step that does nothing, and goes.
+ * `b` with no `raw` key in it: one alone is transparent, as a key left unset; one tapped under a
+ * hold taps nothing, and the hold stays; and a `raw` hold drops, leaving the key its tap, or
+ * transparent if that taps nothing. In a macro it is a step that does nothing, and goes.
  */
-function withoutImported(b: unknown): unknown {
+function withoutRaw(b: unknown): unknown {
   if (!isObject(b)) return b;
-  if (imported(b)) return TRANSPARENT;
-  if (b.kind === 'hold_tap' && imported(b.hold)) {
-    const tap = withoutImported(b.tap);
+  if (isRaw(b)) return TRANSPARENT;
+  if (b.kind === 'hold_tap' && isRaw(b.hold)) {
+    const tap = withoutRaw(b.tap);
     return isObject(tap) && tap.kind !== 'none' ? tap : TRANSPARENT;
   }
   const out: JsonObject = { ...b };
-  if ((b.kind === 'hold_tap' || b.kind === 'lt') && imported(b.tap)) out.tap = NOTHING;
-  for (const k of ONE_BINDING) if (isObject(out[k])) out[k] = withoutImported(out[k]);
+  if ((b.kind === 'hold_tap' || b.kind === 'lt') && isRaw(b.tap)) out.tap = NOTHING;
+  for (const k of ONE_BINDING) if (isObject(out[k])) out[k] = withoutRaw(out[k]);
   for (const k of BINDING_LISTS) {
     const list = out[k];
     if (!Array.isArray(list)) continue;
-    const kept = b.kind === 'macro' ? list.filter((x) => !imported(x)) : list;
-    out[k] = kept.map(withoutImported);
+    const kept = b.kind === 'macro' ? list.filter((x) => !isRaw(x)) : list;
+    out[k] = kept.map(withoutRaw);
   }
   if (Array.isArray(out.triggers)) {
     out.triggers = out.triggers.map((t) =>
-      isObject(t) ? { ...t, binding: withoutImported(t.binding) } : t,
+      isObject(t) ? { ...t, binding: withoutRaw(t.binding) } : t,
     );
   }
   return out;
 }
 
 /**
- * A document that holds imported keys (`raw`), read without them (`withoutImported`), so it still
- * opens, and saves without them. A combo left transparent goes, as the editor makes none. Every
- * other fault is the schema's to tell.
+ * A document that holds `raw` keys, read without them (`withoutRaw`), so it still opens, and saves
+ * without them. A combo left transparent goes, as the editor makes none. Every other fault is the
+ * schema's to tell.
  */
-function withoutImportedKeys(input: unknown): unknown {
+function withoutRawKeys(input: unknown): unknown {
   if (!isObject(input)) return input;
   const { layers, combos } = input;
   let dropped = false;
@@ -559,7 +563,7 @@ function withoutImportedKeys(input: unknown): unknown {
           ? {
               ...l,
               bindings: Object.fromEntries(
-                Object.entries(l.bindings).map(([k, b]) => [k, withoutImported(b)]),
+                Object.entries(l.bindings).map(([k, b]) => [k, withoutRaw(b)]),
               ),
             }
           : l,
@@ -568,7 +572,7 @@ function withoutImportedKeys(input: unknown): unknown {
     ...(Array.isArray(combos) && {
       combos: combos.flatMap((c, i) => {
         if (!isObject(c)) return [c];
-        const binding = withoutImported(c.binding);
+        const binding = withoutRaw(c.binding);
         // Only a combo the conversion left transparent: one already so is the schema's to read.
         const left =
           isObject(c.binding) &&
@@ -636,7 +640,7 @@ function holdsMoreThan(doc: unknown, most: number): boolean {
  */
 function toRead(input: unknown): { doc: unknown } | undefined {
   if (holdsMoreThan(input, MAX_VALUES)) return undefined;
-  const doc = withoutImportedKeys(withNamedBindingsInline(input));
+  const doc = withoutRawKeys(withNamedBindingsInline(input));
   return holdsMoreThan(doc, MAX_VALUES) ? undefined : { doc };
 }
 

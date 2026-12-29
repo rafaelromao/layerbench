@@ -22,6 +22,7 @@ export const HELP = {
     topic: 'combos, the configuration and the other panels',
   },
   exporting: { page: 'importing', section: 'exporting', topic: 'exporting' },
+  shareLink: { page: 'saving', section: 'sharing-a-link', topic: 'sharing a link' },
   shareImage: { page: 'saving', section: 'sharing-an-image', topic: 'sharing an image' },
   heat: { page: 'analyzing', section: 'heat', topic: 'heat' },
   headline: { page: 'analyzing', section: 'effort-and-sfb', topic: 'Effort and SFB' },
@@ -51,6 +52,7 @@ export const HELP = {
     topic: 'the cyanophage-like ruler',
   },
   corpus: { page: 'analyzing', section: 'the-text-itself', topic: 'corpora' },
+  cardParts: { page: 'analyzing', section: 'what-a-card-shows', topic: 'what a card shows' },
   keyNumbers: { page: 'analyzing', section: 'a-keys-numbers', topic: "a key's numbers" },
   storage: { page: 'saving', topic: 'saving to GitHub' },
 } as const satisfies Record<string, HelpTopic>;

@@ -1,12 +1,14 @@
 import { Link, useLocation, useMatchRoute } from '@tanstack/react-router';
 import { type ReactNode, useCallback, useEffect, useRef } from 'react';
 import { recordRoute } from '../analytics/client.js';
+import { LANDING_URL } from '../contract/deployment.js';
 import { useEngineBusy } from '../engine/client-context.js';
+import { useDraft, useToAnalyze } from '../state/draft.js';
 import { useCarried } from '../state/selection.js';
 import { useSession } from '../state/session.js';
 import type { ThemeChoice } from '../state/theme.js';
 import { useToasts } from '../state/toasts.js';
-import { ConflictDialog } from '../storage/ConflictDialog.js';
+import { ConflictReview } from '../storage/ConflictReview.js';
 import { StorageSettings } from '../storage/StorageSettings.js';
 import { StillWorking } from './StillWorking.js';
 import { useDismiss } from './use-dismiss.js';
@@ -26,24 +28,43 @@ const ANALYZING = new Set<string>(['/library', '/analyze', '/compare']);
 
 /**
  * What a link to a view carries. A view that analyzes opens on the choices in force, so picking a
- * corpus in one is picking it in all of them; the page already open keeps its whole link, layout
- * and layer included; the others open as they are.
+ * corpus in one is picking it in all of them, and Rules and Corpus open on the rule set and the text
+ * in force; the page already open keeps its whole link, layout and layer included; the others open
+ * as they are. Analyze opens on the layout left there with unsaved edits, if there is one.
  */
 function useNavSearch(): (to: string) => true | Record<string, string | undefined> | undefined {
   const matchRoute = useMatchRoute();
   const carried = useCarried();
+  const toAnalyze = useToAnalyze();
   return (to) => {
     if (matchRoute({ to })) return true;
-    return ANALYZING.has(to) ? carried() : undefined;
+    if (to === '/analyze') return toAnalyze();
+    if (ANALYZING.has(to)) return carried();
+    const { rules, corpus } = carried();
+    if (to === '/rules' && rules !== undefined) return { rules };
+    if (to === '/corpus' && corpus !== undefined) return { id: corpus };
+    return undefined;
   };
 }
 
-/**
- * The landing page: what LayerBench is for, how far to trust it and how it compares. It is a
- * static page published on its own (`docs/site`) rather than a view of the app, so it is an
- * ordinary link.
- */
-const ABOUT = 'https://rafaelromao.github.io/layerbench/';
+/** The layout left in Analyze with edits not saved, for any other view to say so; null for none. */
+function useLeftUnsaved(): string | null {
+  const matchRoute = useMatchRoute();
+  const name = useDraft((s) => s.draft?.name ?? null);
+  return matchRoute({ to: '/analyze' }) ? null : name;
+}
+
+/** The dot that marks a layout unsaved, as beside its name on a phone, on the way back to it. */
+function UnsavedDot({ name }: { name: string }) {
+  return (
+    <span
+      className="badge badge-warning size-2.5 p-0 shrink-0"
+      title={`Unsaved changes to ${name}`}
+    >
+      <span className="sr-only"> (unsaved changes to {name})</span>
+    </span>
+  );
+}
 
 const THEMES: { value: ThemeChoice; label: string; icon: string }[] = [
   { value: 'system', label: 'Follow the system theme', icon: '◐' },
@@ -136,6 +157,7 @@ function MobileMenu() {
   const menu = useRef<HTMLDetailsElement>(null);
   const { pathname } = useLocation();
   const navSearch = useNavSearch();
+  const unsaved = useLeftUnsaved();
   const close = useCallback(() => {
     if (menu.current) menu.current.open = false;
   }, []);
@@ -145,23 +167,27 @@ function MobileMenu() {
 
   return (
     <details ref={menu} className="dropdown dropdown-end md:hidden ml-2">
-      <summary className="btn btn-ghost btn-sm">Menu</summary>
+      <summary className="btn btn-ghost btn-sm">
+        Menu
+        {unsaved !== null && <UnsavedDot name={unsaved} />}
+      </summary>
       <div className="dropdown-content fixed inset-x-3 top-12 bg-base-100 rounded-box z-30 p-2 shadow space-y-2">
         <ul className="menu w-full p-0">
           {NAV.map((item) => (
             <li key={item.to}>
               <Link
                 to={item.to}
-                search={navSearch(item.to) as never}
+                search={navSearch(item.to)}
                 onClick={close}
                 activeProps={{ className: 'menu-active' }}
               >
                 {item.label}
+                {item.to === '/analyze' && unsaved !== null && <UnsavedDot name={unsaved} />}
               </Link>
             </li>
           ))}
           <li>
-            <a href={ABOUT} onClick={close}>
+            <a href={LANDING_URL} onClick={close}>
               About
             </a>
           </li>
@@ -183,6 +209,7 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => recordRoute(pathname), [pathname]);
   const busy = useEngineBusy();
   const navSearch = useNavSearch();
+  const unsaved = useLeftUnsaved();
 
   return (
     <>
@@ -201,7 +228,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="navbar bg-base-100 border-b border-base-300 px-3 sm:px-4 min-h-12 sticky top-0 z-20">
         <Link
           to="/library"
-          search={navSearch('/library') as never}
+          search={navSearch('/library')}
           className="btn btn-ghost btn-sm text-base font-semibold"
         >
           {/* One word, as on the landing page: the button would set its two parts apart. */}
@@ -215,15 +242,16 @@ export function Shell({ children }: { children: ReactNode }) {
               <li key={item.to}>
                 <Link
                   to={item.to}
-                  search={navSearch(item.to) as never}
+                  search={navSearch(item.to)}
                   activeProps={{ className: 'menu-active' }}
                 >
                   {item.label}
+                  {item.to === '/analyze' && unsaved !== null && <UnsavedDot name={unsaved} />}
                 </Link>
               </li>
             ))}
             <li>
-              <a href={ABOUT}>About</a>
+              <a href={LANDING_URL}>About</a>
             </li>
           </ul>
         </nav>
@@ -257,7 +285,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="mx-auto max-w-[1600px] space-y-4">{children}</div>
       </main>
       <ToastRegion />
-      <ConflictDialog />
+      <ConflictReview />
     </>
   );
 }

@@ -1099,6 +1099,71 @@ describe('names every object answers to', () => {
     expect(report.combos.skipped).toEqual(['constructor: does nothing the analysis simulates']);
   });
 
+  it('reads them as glyphs as any glyph it does not know, alone and with a hold', () => {
+    const ctx = { layers: new Map<string, string | null>([['nav', 'nav']]) };
+    const readings = (glyph: string) =>
+      [
+        key({ tap: glyph }),
+        key({ tap: glyph, hold: 'sticky' }),
+        key({ hold: glyph }),
+        key({ tap: 'A', hold: glyph }),
+        key({ tap: glyph, hold: 'Nav' }),
+      ].map((k) => readLegend(k, ctx));
+    const notRead = { kind: 'binding', binding: { kind: 'trans' }, exact: false };
+    // A glyph it does not know is a picture: not read, and reported, what else the key does kept.
+    const unknown = readings('$$mdi:undo$$');
+    expect(unknown).toEqual([
+      notRead,
+      notRead,
+      notRead,
+      { kind: 'binding', binding: { kind: 'kp', symbol: 'a' }, exact: false },
+      {
+        kind: 'binding',
+        binding: { kind: 'lt', layer: 'nav', tap: { kind: 'none' } },
+        exact: false,
+      },
+    ]);
+    for (const name of names) expect(readings(`$$${name}$$`)).toEqual(unknown);
+  });
+
+  it('imports a file of them as glyphs, reporting each as a glyph it does not know', () => {
+    const glyphs = names.map((name) => `$$${name}$$`);
+    const yaml = [
+      'layers:',
+      '  base:',
+      `    - [${glyphs.join(', ')}]`,
+      '    - [{t: A, h: $$constructor$$}, {t: S, h: $$__proto__$$}, {t: $$valueOf$$, h: sticky}, $$mdi:undo$$, $$mdi:repeat$$]',
+      'combos:',
+      '  - {p: [0, 1], k: $$hasOwnProperty$$}',
+      '  - {p: [2, 3], k: {t: E, h: $$toString$$}}',
+      '',
+    ].join('\n');
+    const { layout, report } = importKeymapDrawer(readKeymapDrawer(yaml), {
+      name: 'Glyphs',
+      layers: [{ source: 'base', name: 'Base' }],
+      board: boardFromKeys(cptKeys('33333+2 2+33333'), 'Corne'),
+    });
+    expect(() => compileLayout(layout)).not.toThrow();
+    expect(safeParseLayout(toCanonicalJson(layout)).ok).toBe(true);
+    // The glyphs it knows are still read.
+    const kept = Object.values(layout.layers[0].bindings).filter((b) => b.kind !== 'trans');
+    expect(kept).toEqual([
+      { kind: 'kp', symbol: 'a' },
+      { kind: 'kp', symbol: 's' },
+      { kind: 'key_repeat' },
+    ]);
+    expect(report.layers[0]).toEqual({
+      name: 'Base',
+      keys: 10,
+      read: 1,
+      unread: [...glyphs, '$$constructor$$', '$$__proto__$$', '$$valueOf$$', '$$mdi:undo$$'],
+    });
+    expect(layout.combos?.map((c) => c.binding)).toEqual([{ kind: 'kp', symbol: 'e' }]);
+    expect(report.combos.skipped).toEqual([
+      '$$hasOwnProperty$$: does nothing the analysis simulates',
+    ]);
+  });
+
   it('takes the first layout of an info.json that has no layout by the name', () => {
     const info = { layouts: { LAYOUT_split_3x5_2: { layout: [{ x: 0, y: 0 }] } } };
     for (const name of names) expect(qmkInfoKeys(info, name).name).toBe('LAYOUT_split_3x5_2');

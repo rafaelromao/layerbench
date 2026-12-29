@@ -13,7 +13,7 @@ describe('Guide', () => {
     expect(screen.getByText(/Pick a layout\./)).toBeVisible();
 
     expect(section('Reading the numbers').open).toBe(false);
-    expect(screen.getByText(/how hard the keys are to reach, averaged/)).not.toBeVisible();
+    expect(screen.getByText(/how far the fingers move to type 100 characters/)).not.toBeVisible();
 
     const pages = within(screen.getByRole('navigation', { name: 'Guide pages' }));
     expect(pages.getByRole('link', { name: 'Start here' })).toHaveAttribute('aria-current', 'page');

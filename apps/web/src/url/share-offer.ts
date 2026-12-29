@@ -1,5 +1,5 @@
 import type { PublishedCatalog } from '@layerbench/core';
-import { encodeShareTarget, type ShareTarget } from './share-contract.js';
+import { encodeShareTarget, type ShareTarget } from '../contract/share-contract.js';
 import { decideShare, type ShareDecision } from './share-decision.js';
 import { shareLink, verifyShareTarget } from './share-link.js';
 

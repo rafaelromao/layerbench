@@ -32,6 +32,11 @@ export class DirectClient implements AnalysisClient {
     return this.core.registerCorpus(corpusId, doc);
   }
 
+  /** The engine knows each corpus by an id of its own, so the id is enough. */
+  async corpusKey(corpusId: string): Promise<string> {
+    return corpusId;
+  }
+
   async peek(request: AnalyzeRequest): Promise<ReportDTO | null> {
     return this.core.peek(request);
   }

@@ -3,9 +3,10 @@ import {
   documentMissing,
   isDocumentId,
   type Layout,
+  messageOf,
   toCanonicalJson,
 } from '@layerbench/core';
-import { MAX_LAYOUT_BYTES } from '../server/submit.js';
+import { MAX_LAYOUT_BYTES } from '../contract/sign-in.js';
 
 /**
  * What a custom layout needs before Submit sends it, each said as what to do: the checks the
@@ -37,7 +38,7 @@ export function submissionProblems(
   try {
     compileLayout(layout);
   } catch (e) {
-    problems.push(`Fix it so it compiles: ${e instanceof Error ? e.message : String(e)}`);
+    problems.push(`Fix it so it compiles: ${messageOf(e)}`);
   }
   const doc = toCanonicalJson(layout);
   if (new TextEncoder().encode(JSON.stringify(doc)).length > MAX_LAYOUT_BYTES) {

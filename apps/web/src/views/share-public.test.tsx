@@ -32,18 +32,20 @@ async function open(route: string) {
   const writeText = vi.fn(async (_text: string) => {});
   vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
   renderRoute(route, { storage: new MemoryStorage() });
-  await screen.findByRole('button', { name: 'Share link' }, { timeout: 25_000 });
+  await screen.findByRole('button', { name: 'Share' }, { timeout: 25_000 });
   return { user, writeText };
 }
 
 async function press(user: User) {
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Share link' })).toBeEnabled());
-  await user.click(screen.getByRole('button', { name: 'Share link' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Share' })).toBeEnabled());
+  await user.click(screen.getByRole('button', { name: 'Share' }));
 }
 
 async function share(route: string) {
   const { user, writeText } = await open(route);
   await press(user);
+  const copy = await screen.findByRole('button', { name: 'Copy link' });
+  if (screen.queryByLabelText('Public link')) await user.click(copy);
   return writeText;
 }
 
@@ -53,14 +55,20 @@ async function exportedSvg(): Promise<string> {
   return decodeURIComponent(src.slice(src.indexOf(',') + 1));
 }
 
-/** Close the dialog a non-public view opened, so the next press starts clean. */
+/** Close the dialog, so the next press starts clean. */
 async function closeDialog(user: User) {
   await user.click(screen.getByRole('button', { name: 'Close' }));
 }
 
 describe('Share on a public view', () => {
   it('copies the public address of an unchanged bundled layout on every default', async () => {
-    const writeText = await share('/analyze?layout=qwerty&corpus=pt-br-general');
+    const { user, writeText } = await open('/analyze?layout=qwerty&corpus=pt-br-general');
+    await user.click(screen.getByRole('button', { name: 'Share' }));
+    expect(await screen.findByLabelText('Public link')).toHaveValue(
+      'https://layerbench.github.io/layout/qwerty/',
+    );
+    expect(writeText).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Copy link' }));
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith('https://layerbench.github.io/layout/qwerty/'),
     );
@@ -68,6 +76,18 @@ describe('Share on a public view', () => {
 
   it('copies the public address of two unchanged layouts in their order', async () => {
     const writeText = await share('/compare?layout=qwerty&b=colemak&corpus=pt-br-general');
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        'https://layerbench.github.io/compare/qwerty/colemak/',
+      ),
+    );
+  }, 60_000);
+
+  it('copies the public address of two layouts, A then B, while Compare shows them swapped', async () => {
+    const { user, writeText } = await open('/compare?layout=qwerty&b=colemak&corpus=pt-br-general');
+    await user.click(screen.getByRole('button', { name: 'Swap' }));
+    await press(user);
+    await user.click(await screen.findByRole('button', { name: 'Copy link' }));
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(
         'https://layerbench.github.io/compare/qwerty/colemak/',
@@ -89,7 +109,7 @@ describe('Share on a public view', () => {
     catalog.value = null;
     const writeText = await share('/analyze?layout=qwerty&corpus=pt-br-general');
     expect(await screen.findByLabelText('Regular link')).toBeInTheDocument();
-    expect(screen.getByText(/not published yet/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Public link')).toBeNull();
     expect(writeText).not.toHaveBeenCalled();
   }, 60_000);
 
@@ -107,6 +127,7 @@ describe('Share on a public view', () => {
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(screen.queryByText('unsaved')).not.toBeInTheDocument());
     await press(user);
+    await user.click(await screen.findByRole('button', { name: 'Copy link' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(qwertyUrl));
   }, 60_000);
 
@@ -114,6 +135,7 @@ describe('Share on a public view', () => {
     const { user, writeText } = await open('/analyze?layout=qwerty&corpus=pt-br-general');
     await user.selectOptions(screen.getByLabelText('Heat'), 'sfb');
     await press(user);
+    await user.click(await screen.findByRole('button', { name: 'Copy link' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(qwertyUrl));
     expect(screen.queryByLabelText('Regular link')).not.toBeInTheDocument();
   }, 60_000);
@@ -136,45 +158,42 @@ describe('Share on a public view', () => {
 
     await showLayer(user, 'Alpha 1', 'Layers of B');
     await press(user);
+    await user.click(await screen.findByRole('button', { name: 'Copy link' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(pair));
   }, 60_000);
 
-  it('gives Share and Export the same ordered public Compare link, without sender settings', async () => {
+  it('gives Link and Image the same ordered public Compare link, without sender settings', async () => {
     const publicUrl = 'https://layerbench.github.io/compare/qwerty/colemak/';
     const { user, writeText } = await open(
       '/compare?layout=qwerty&b=colemak&corpus=pt-br-general&sample=10000&heat=sfb&rules=cyanophage',
     );
 
     await press(user);
+    await user.click(await screen.findByRole('button', { name: 'Copy link' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(publicUrl));
 
-    const exportButton = screen.getByRole('button', { name: 'Export image' });
-    await waitFor(() => expect(exportButton).toBeEnabled(), { timeout: 25_000 });
-    await user.click(exportButton);
-    await user.click(await screen.findByRole('checkbox', { name: 'Print the link to this view' }));
+    await user.click(screen.getByRole('tab', { name: 'Image' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Include link' }));
     const svg = await exportedSvg();
     expect(svg).toContain(publicUrl);
     expect(svg).not.toMatch(/corpus=|sample=|heat=|rules=/);
   }, 60_000);
 
-  it('gives Share and Export the same portable link for the selected non-first layer', async () => {
+  it('gives Link and Image the same portable link for the selected non-first layer', async () => {
     const { user } = await open(
       '/analyze?layout=magic-romak&layer=1&corpus=pt-br-general&sample=10000&heat=effort&rules=cyanophage',
     );
 
     await press(user);
-    expect(await screen.findByText(/layer other than the first/i)).toBeInTheDocument();
+    await screen.findByLabelText('Regular link');
     const regularLink = new URL((screen.getByLabelText('Regular link') as HTMLInputElement).value);
     expect(regularLink.searchParams.get('layout')).toBe('magic-romak');
     expect(regularLink.searchParams.get('layer')).toBe('1');
     for (const setting of ['corpus', 'sample', 'heat', 'rules'])
       expect(regularLink.searchParams.has(setting)).toBe(false);
-    await closeDialog(user);
 
-    const exportButton = screen.getByRole('button', { name: 'Export image' });
-    await waitFor(() => expect(exportButton).toBeEnabled(), { timeout: 25_000 });
-    await user.click(exportButton);
-    await user.click(await screen.findByRole('checkbox', { name: 'Print the link to this view' }));
+    await user.click(screen.getByRole('tab', { name: 'Image' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Include link' }));
     const svg = await exportedSvg();
     expect(svg).toContain(regularLink.href.replaceAll('&', '&amp;'));
     expect(svg).not.toMatch(/corpus=|sample=|heat=|rules=/);

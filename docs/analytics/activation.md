@@ -45,7 +45,8 @@ From the repo root with dependencies installed, Node 22.13+ and Brave:
 
 ```sh
 node --test worker/analytics/config.test.mjs
-pnpm --filter @layerbench/web test src/analytics src/server/aggregate.worker src/server/ingestion.worker src/server/dashboard.worker src/server/dashboard-page src/guide/landing.test.ts src/import/policy.test.ts
+pnpm --filter @layerbench/web test src/analytics src/contract src/guide/landing.test.ts src/import/policy.test.ts
+pnpm --filter @layerbench/worker test server/aggregate.worker server/ingestion.worker server/dashboard.worker server/dashboard-page server/budget
 VITE_ANALYTICS_ENABLED=true VITE_ANALYTICS_ORIGIN=https://layerbench-analytics-staging.rafaelromao.workers.dev VITE_AUTH_ORIGIN=https://layerbench-auth.rafaelromao.workers.dev pnpm --filter @layerbench/web build
 # Omit VITE_WEB_ANALYTICS_TOKEN to exercise a build without the beacon, as forks do.
 BRAVE=/usr/bin/brave node apps/web/scripts/analytics-smoke.mjs

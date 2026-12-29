@@ -12,8 +12,8 @@ export const HEAT_LABELS: Record<HeatMode, string> = {
 };
 
 /**
- * Heat modes backed by a rule, each key drawn by its part of the rule's number: Effort is a key's
- * cost times its presses, travel the distance its finger moved to press it.
+ * Heat modes backed by a rule, each key drawn by its part of the rule's number: Effort is the
+ * work of pressing it, travel the distance its finger moved to press it.
  */
 const HEAT_RULE_ID: Partial<Record<HeatMode, string>> = {
   sfb: 'sfb',

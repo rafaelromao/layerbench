@@ -5,6 +5,7 @@ import {
   StorageConflictError,
 } from '@layerbench/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { seedVariant } from '../test/variants.js';
 import {
   deletedFile,
   documentFile,
@@ -70,6 +71,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.resetModules();
 });
 
 describe('gists as storage', () => {
@@ -325,6 +328,21 @@ describe('gists as storage', () => {
     const files = create?.body?.files as Record<string, { content: string }>;
     expect(JSON.parse(files[documentFile('proposals', 'colemak')].content)).toEqual(proposal);
     expect(ids.get('proposals')).toBe('proposed');
+  });
+
+  it('keeps variants in a gist of their own, listed with the layouts they are of', async () => {
+    const ids = memoryIds();
+    responder = (call) =>
+      call.method === 'POST' ? json(201, { id: 'varied', files: {} }) : json(200, []);
+    await seedVariant(new GistAdapter(access, ids), 'v', { base: 'qwerty', name: 'Looser' });
+    const create = calls.find((c) => c.method === 'POST');
+    expect(create?.body?.description).toBe('LayerBench: layout variants');
+    const files = create?.body?.files as Record<string, { content: string }>;
+    expect(JSON.parse(files[indexFile('variants')].content)).toMatchObject([
+      { id: 'v', name: 'Looser', base: 'qwerty' },
+    ]);
+    expect(ids.get('variants')).toBe('varied');
+    expect(ids.get('layouts')).toBeUndefined();
   });
 
   it('writes a document and its index together in one edit', async () => {
@@ -595,5 +613,55 @@ describe('gists as storage', () => {
       expect(call.url).not.toContain('secret-token');
       expect(JSON.stringify(call.body)).not.toContain('secret-token');
     }
+  });
+});
+
+describe('the gists of a site other than production', () => {
+  /** The module as staging's build has it. */
+  async function onStaging() {
+    vi.stubEnv('VITE_PUBLIC_ORIGIN', 'https://staging.example.com');
+    vi.resetModules();
+    return import('./gist.js');
+  }
+
+  it('are not found by production, nor production’s by it, in the same account', async () => {
+    const staging = await onStaging();
+    responder = () =>
+      json(200, [
+        { id: 'theirs', files: { [indexFile('layouts')]: {} } },
+        { id: 'staged', files: { [staging.indexFile('layouts')]: {} } },
+      ]);
+    const found = async (Adapter: typeof GistAdapter) => {
+      const ids = memoryIds();
+      await new Adapter(access, ids).list('layouts').catch(() => {});
+      return ids.get('layouts');
+    };
+
+    expect(await found(GistAdapter)).toBe('theirs');
+    expect(await found(staging.GistAdapter)).toBe('staged');
+  });
+
+  it('are started apart, though the account has production’s', async () => {
+    const staging = await onStaging();
+    responder = (call) =>
+      call.method === 'POST'
+        ? json(201, { id: 'staged', files: {} })
+        : json(200, [{ id: 'g1', files: { [indexFile('layouts')]: {} } }]);
+
+    await new staging.GistAdapter(access, memoryIds()).put('layouts', 'mine', { name: 'Mine' });
+
+    expect(calls.some((call) => call.url.includes('/gists/g1'))).toBe(false);
+    const create = calls.find((call) => call.method === 'POST');
+    expect(create?.body?.description).toBe('LayerBench staging: saved layouts');
+    expect(Object.keys(create?.body?.files as object).sort()).toEqual([
+      'staging.layouts.index.json',
+      'staging.layouts.mine.json',
+    ]);
+  });
+
+  it('leaves the names production’s documents are already under', () => {
+    expect(indexFile('layouts')).toBe('layouts.index.json');
+    expect(documentFile('layouts', 'mine')).toBe('layouts.mine.json');
+    expect(deletedFile('layouts')).toBe('layouts.deleted.index.json');
   });
 });

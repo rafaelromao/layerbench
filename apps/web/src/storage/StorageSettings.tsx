@@ -20,8 +20,8 @@ function Where({ login }: { login: string }) {
       >
         gists in your account
       </a>
-      , one for layouts, one for rule sets and one for corpora. Secret gists are unlisted, not
-      private: anyone with a gist's address can read it.
+      , one for layouts, one for their variants, one for rule sets and one for corpora. Secret gists
+      are unlisted, not private: anyone with a gist's address can read it.
     </p>
   );
 }

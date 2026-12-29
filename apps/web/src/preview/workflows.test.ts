@@ -8,6 +8,8 @@ const read = (name: string) =>
 describe('publication workflows', () => {
   const site = read('site.yml');
   const ci = read('ci.yml');
+  // The push of the site, by where it goes: the remote and the branch.
+  const PUSH = 'layerbench.github.io.git HEAD:main';
 
   it('publishes on a release, an accepted community change and by hand, through one path', () => {
     expect(site).toMatch(/workflow_call:/);
@@ -18,15 +20,18 @@ describe('publication workflows', () => {
     expect(read('../../data-branch/.github/workflows/community-index.yml')).toMatch(
       /^name: community index$/m,
     );
-    // ci.yml no longer pushes the site itself: it calls the shared path.
+    // ci.yml no longer pushes the site itself: it calls the shared path, which does, once.
     expect(ci).toMatch(/uses: \.\/\.github\/workflows\/site\.yml/);
-    expect(ci).not.toMatch(/git push origin HEAD:main/);
+    expect(ci).not.toMatch(/\bgit\b[^\n]*\bpush\b|HEAD:main/);
+    expect(site.split(PUSH)).toHaveLength(2);
   });
 
   it('serializes publications, never cancels a running one, and never lets a run write with the job token', () => {
     expect(site).toMatch(/concurrency:\s+group: site-publish\s+cancel-in-progress: false/);
     expect(site).toMatch(/^permissions:\n {2}contents: read$/m);
-    expect(site).not.toMatch(/contents: write/);
+    // The job token's `permissions`, in either job; the App's token is asked for `contents` by
+    // `permission-contents`, which is not the job token's.
+    expect(site).not.toMatch(/(?<!permission-)contents: write/);
     expect(site).toMatch(/environment:\s+name: app/);
   });
 
@@ -35,9 +40,7 @@ describe('publication workflows', () => {
     expect(site.indexOf('run: pnpm --filter @layerbench/web run catalog')).toBeLessThan(
       site.indexOf('publish-assets.mjs'),
     );
-    expect(site.indexOf('publish-assets.mjs')).toBeLessThan(
-      site.indexOf('git push origin HEAD:main'),
-    );
+    expect(site.indexOf('publish-assets.mjs')).toBeLessThan(site.indexOf(PUSH));
     expect(site).toMatch(/runs-on: ubuntu-latest/);
     expect(site).not.toMatch(/self-hosted|larger|ubuntu-latest-/);
   });
@@ -54,8 +57,7 @@ describe('publication workflows', () => {
     const cleanup = site.slice(site.indexOf('community-cleanup:'));
     expect(cleanup).toMatch(/ref: \$\{\{ needs\.publish\.outputs\.app \}\}/);
     expect(cleanup).not.toMatch(/ref: \$\{\{ inputs\.sha \|\| 'main' \}\}/);
-    expect(site.indexOf('community-cleanup:')).toBeGreaterThan(
-      site.indexOf('git push origin HEAD:main'),
-    );
+    expect(site.indexOf(PUSH)).toBeGreaterThan(-1);
+    expect(site.indexOf('community-cleanup:')).toBeGreaterThan(site.indexOf(PUSH));
   });
 });

@@ -4,6 +4,7 @@ import { structureHash } from '../analysis/hash.js';
 import { analysisRun, DEFAULT_SETTINGS, loadText } from '../analysis/settings.js';
 import { nodeCorpusLoader } from '../corpus/node-loader.js';
 import { normalizeText } from '../corpus/normalize.js';
+import { oneShotThumb } from '../fixtures/boards.js';
 import { FIXTURE_EN, FIXTURE_PT } from '../fixtures/index.js';
 import { corporaRoot } from '../golden/paths.js';
 import { compileLayout } from '../layout/compile.js';
@@ -12,7 +13,7 @@ import type { Binding, Layout } from '../layout/types.js';
 import { BUNDLED_LAYOUTS, bundledLayout, CLASSIC_LAYOUTS } from '../layouts/index.js';
 import { SHAPES } from '../presses/press-log.js';
 import { simulate } from '../sim/resolver.js';
-import { classifyBand, humanBand } from './bands.js';
+import { classifyBand, humanBand, RATINGS, ratingOf } from './bands.js';
 import {
   BANDS,
   CYANOPHAGE_BANDS,
@@ -173,6 +174,31 @@ describe('rules engine', () => {
     expect(classifyBand(null, BANDS.sfb).quality).toBe('neutral');
   });
 
+  it('rates every number on one ruler of five, whatever its own has and which end is good', () => {
+    /** The rating of each step of a ruler with `n`, in the order of its bounds. */
+    const steps = (n: number, direction: 'lower_is_better' | 'higher_is_better') =>
+      Array.from({ length: n }, (_, i) =>
+        ratingOf(
+          classifyBand(i, { direction, bounds: Array.from({ length: n - 1 }, (_, b) => b) }),
+        ),
+      );
+    const nine = ['great', 'great', 'good', 'good', 'fair', 'weak', 'weak', 'poor', 'poor'];
+    expect(steps(9, 'lower_is_better')).toEqual(nine);
+    expect(steps(9, 'higher_is_better')).toEqual([...nine].reverse());
+    expect(steps(5, 'lower_is_better')).toEqual([...RATINGS]);
+    expect(steps(3, 'lower_is_better')).toEqual(['great', 'fair', 'poor']);
+    for (let n = 2; n <= 12; n++) {
+      const rated = steps(n, 'lower_is_better').map((r) => RATINGS.indexOf(r!));
+      expect([rated[0], rated.at(-1)], `${n} steps`).toEqual([0, RATINGS.length - 1]);
+      expect(rated, `${n} steps`).toEqual([...rated].sort((a, b) => a - b));
+    }
+    // The same name of a step is another rating on another ruler: the rating is what compares.
+    expect(ratingOf(classifyBand(40.0, BANDS.alt))).toBe('good');
+    expect(ratingOf(classifyBand(1.2, BANDS.sfb))).toBe('weak');
+    expect(ratingOf(classifyBand(null, BANDS.sfb))).toBeNull();
+    expect(ratingOf(classifyBand(1, null))).toBeNull();
+  });
+
   it('bands hand balance as the Doc counts it: even to 52-48, leans to 55-45, heavy past it', () => {
     // The Doc's splits are shares per hand; the rule's value is their difference (ch. 13.4). It
     // prints whole percents and files a split under the one it prints, so 52-48 is even and 53-47
@@ -299,9 +325,9 @@ describe('rules engine', () => {
         );
       }
     }
-    // SFB, on his ramp, and his scissors, which count other pairs than the Doc's, have rulers of
-    // the set's own: every other rule's is the Doc set's.
-    expect(Object.keys(CYANOPHAGE_BANDS).sort()).toEqual(['fsb', 'sfb']);
+    // SFB, on his ramp, his scissors, which count other pairs than the Doc's, and his Effort have
+    // rulers of the set's own: every other rule's is the Doc set's.
+    expect(Object.keys(CYANOPHAGE_BANDS).sort()).toEqual(['effort', 'fsb', 'sfb']);
     for (const rule of cyanophage().rules) {
       if (rule.id in CYANOPHAGE_BANDS) {
         expect(rule.bands, rule.id).toEqual(CYANOPHAGE_BANDS[rule.id]);
@@ -356,7 +382,7 @@ describe('rules engine', () => {
     expect(classifyBand(5, BANDS.lsb).label).toBe('very_high');
   });
 
-  it('bands Effort on all nine steps, min to max, lower being better', () => {
+  it('bands the cyanophage-like Effort on all nine steps, min to max, lower being better', () => {
     // Min up to 400 and max above 900, and between them the progression of the Doc's SFB bounds
     // (0.525 · 0.625 · 0.735 · 0.875 · 1.075 · 1.375, then 1.825 · 2.485 carried on), at the same
     // relative places: its steps, 0.10 · 0.11 · 0.14 · 0.20 · 0.30 · 0.45 · 0.66, each larger than the
@@ -364,19 +390,27 @@ describe('rules engine', () => {
     const docSfb = [0.525, 0.625, 0.735, 0.875, 1.075, 1.375, 1.825, 2.485];
     const at = (sfb: number) =>
       400 + ((sfb - docSfb[0]) * 500) / (docSfb[docSfb.length - 1] - docSfb[0]);
-    expect(BANDS.effort.bounds).toEqual(docSfb.map((sfb) => Math.round(at(sfb))));
-    expect(BANDS.effort.bounds.slice(1).map((b, i) => b - BANDS.effort.bounds[i])).toEqual([
-      26, 28, 35, 51, 77, 115, 168,
-    ]);
-    expect(classifyBand(353, BANDS.effort)).toMatchObject({ label: 'min', quality: 'good' });
-    expect(classifyBand(400, BANDS.effort).label).toBe('min');
-    expect(classifyBand(401, BANDS.effort).label).toBe('very_low');
-    expect(classifyBand(630, BANDS.effort)).toMatchObject({ label: 'high', quality: 'bad' });
-    expect(classifyBand(900, BANDS.effort).label).toBe('very_high');
-    expect(classifyBand(901, BANDS.effort).label).toBe('max');
-    expect(classifyBand(1237, BANDS.effort)).toMatchObject({ label: 'max', quality: 'bad' });
-    // Every preset scores Effort with the catalog's rule, so every one carries its bands, and the
-    // names and colours of every step are the same in both: cyanophage's Effort has no ruler of his.
+    expect(CYANOPHAGE_BANDS.effort.bounds).toEqual(docSfb.map((sfb) => Math.round(at(sfb))));
+    expect(
+      CYANOPHAGE_BANDS.effort.bounds.slice(1).map((b, i) => b - CYANOPHAGE_BANDS.effort.bounds[i]),
+    ).toEqual([26, 28, 35, 51, 77, 115, 168]);
+    expect(classifyBand(353, CYANOPHAGE_BANDS.effort)).toMatchObject({
+      label: 'min',
+      quality: 'good',
+    });
+    expect(classifyBand(400, CYANOPHAGE_BANDS.effort).label).toBe('min');
+    expect(classifyBand(401, CYANOPHAGE_BANDS.effort).label).toBe('very_low');
+    expect(classifyBand(630, CYANOPHAGE_BANDS.effort)).toMatchObject({
+      label: 'high',
+      quality: 'bad',
+    });
+    expect(classifyBand(900, CYANOPHAGE_BANDS.effort).label).toBe('very_high');
+    expect(classifyBand(901, CYANOPHAGE_BANDS.effort).label).toBe('max');
+    expect(classifyBand(1237, CYANOPHAGE_BANDS.effort)).toMatchObject({
+      label: 'max',
+      quality: 'bad',
+    });
+    // Cyanophage's Effort has no ruler of his.
     const effortSteps = [
       [400, 'min', 'good'],
       [426, 'very_low', 'good'],
@@ -388,17 +422,20 @@ describe('rules engine', () => {
       [900, 'very_high', 'bad'],
       [901, 'max', 'bad'],
     ] as const;
-    expect(BANDS.effort.bounds).toEqual([400, 426, 454, 489, 540, 617, 732, 900]);
-    for (const preset of [layoutsDoc(), cyanophage()]) {
-      const bands = preset.rules.find((r) => r.id === 'effort')?.bands;
-      expect(bands, preset.id).toEqual(BANDS.effort);
-      for (const [value, label, quality] of effortSteps) {
-        expect(classifyBand(value, bands), `${preset.id} Effort ${value}`).toMatchObject({
-          label,
-          quality,
-        });
-      }
+    expect(CYANOPHAGE_BANDS.effort.bounds).toEqual([400, 426, 454, 489, 540, 617, 732, 900]);
+    const bands = cyanophage().rules.find((r) => r.id === 'effort')?.bands;
+    expect(bands).toEqual(CYANOPHAGE_BANDS.effort);
+    for (const [value, label, quality] of effortSteps) {
+      expect(classifyBand(value, bands), `Effort ${value}`).toMatchObject({ label, quality });
     }
+  });
+
+  it('bands the Layouts Doc Effort the same way, from 71 to 106', () => {
+    const docSfb = [0.525, 0.625, 0.735, 0.875, 1.075, 1.375, 1.825, 2.485];
+    const at = (sfb: number) =>
+      71 + ((sfb - docSfb[0]) * 35) / (docSfb[docSfb.length - 1] - docSfb[0]);
+    expect(BANDS.effort.bounds).toEqual(docSfb.map((sfb) => Math.round(at(sfb))));
+    expect(layoutsDoc().rules.find((r) => r.id === 'effort')?.bands).toEqual(BANDS.effort);
     expect(qwerty.results.find((r) => r.id === 'effort')?.band.label).toBe('max');
   });
 
@@ -597,7 +634,7 @@ describe('rules engine', () => {
   });
 
   it('leaves a trigram with a thumb press out of rolls, alternation and what they are a share of', () => {
-    const piano = compileLayout(bundledLayout('ben-vallack-piano')!);
+    const oneShot = compileLayout(oneShotThumb());
     const ids = ['alternation', 'rolls', 'roll_in'];
     const asFingers: RuleSet = {
       ...layoutsDoc(),
@@ -610,15 +647,15 @@ describe('rules engine', () => {
       ],
     };
     const typed = (word: string) => {
-      const tables = simulate(piano, normalizeText(word, OPTS), OPTS).tables;
+      const tables = simulate(oneShot, normalizeText(word, OPTS), OPTS).tables;
       const ruleSet: RuleSet = {
         ...layoutsDoc(),
         rules: catalogRules().filter((r) => ids.includes(r.id)),
       };
       return {
         trigrams: tables.presses.ngrams('no_space', 'trigram').total,
-        values: evaluate(tables, piano, ruleSet).results.map((r) => r.value),
-        asFingers: evaluate(tables, piano, asFingers).results[0].value,
+        values: evaluate(tables, oneShot, ruleSet).results.map((r) => r.value),
+        asFingers: evaluate(tables, oneShot, asFingers).results[0].value,
       };
     };
     // s, e, t: left, right, left.
@@ -638,10 +675,10 @@ describe('rules engine', () => {
   });
 
   it('counts the finger keys alone in hand balance, not a thumb’s presses', () => {
-    const piano = compileLayout(bundledLayout('ben-vallack-piano')!);
-    const tables = simulate(piano, normalizeText('ev', OPTS), OPTS).tables;
+    const oneShot = compileLayout(oneShotThumb());
+    const tables = simulate(oneShot, normalizeText('ev', OPTS), OPTS).tables;
     for (const preset of [layoutsDoc(), cyanophage()]) {
-      const { results } = evaluate(tables, piano, preset);
+      const { results } = evaluate(tables, oneShot, preset);
       const fingers = results.find((r) => r.id === 'hand_balance')!;
       const all = results.find((r) => r.id === 'total_hand_balance')!;
       // e on the right hand, v on the left, and the right thumb's tap between them.
@@ -724,9 +761,10 @@ describe('rules engine', () => {
       const result = evaluate(tables, qwerty, usage).results.find((r) => r.id === id);
       expect(result?.value, `${id} on ${word}`).toBe(100);
     }
+  });
 
-    // A one-shot tap is a thumb's press too.
-    const piano = compileLayout(bundledLayout('ben-vallack-piano')!);
+  it('leaves a one-shot tap out of home row: it is a thumb’s press too', () => {
+    const oneShot = compileLayout(oneShotThumb());
     const ruleSet: RuleSet = {
       ...layoutsDoc(),
       rules: catalogRules().filter((r) => r.id === 'home_row'),
@@ -734,9 +772,9 @@ describe('rules engine', () => {
     // `ex` is e on the home row, the right thumb's tap onto Alpha 2, and x on the home row there:
     // three presses, two of them a finger's, both on the home row. Counting the tap would read
     // two thirds.
-    const tables = simulate(piano, normalizeText('ex', OPTS), OPTS).tables;
+    const tables = simulate(oneShot, normalizeText('ex', OPTS), OPTS).tables;
     expect(tables.presses.ngrams('no_space', 'unigram').total).toBe(3);
-    expect(evaluate(tables, piano, ruleSet).results[0].value).toBe(100);
+    expect(evaluate(tables, oneShot, ruleSet).results[0].value).toBe(100);
   });
 
   it('divides a rule that names the n-grams it counts over by those alone', () => {

@@ -1,14 +1,11 @@
 // Standalone operator view. The private CLI ships the same HTML and script as offline assets.
-export const template = String.raw`<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<meta name="robots" content="noindex, nofollow">
-<title>LayerBench Analytics</title>
-<style nonce="NONCE">
-:root {
+// Each part is a String.raw template, as the page was before it was split: the script's regular
+// expressions and strings keep their backslashes as written. A part moved out of String.raw, or
+// reformatted, changes the page. dashboard-page.test.ts checks that the page is these parts
+// in the shell below, and that the script parses.
+
+// biome-ignore lint/complexity/noUselessStringRaw: a backslash added later must stay as written.
+export const style = String.raw`:root {
   color-scheme: light dark;
   --bg: light-dark(oklch(97.6% .005 260),oklch(18% .012 260));
   --panel: light-dark(oklch(99.9% .001 260),oklch(23% .014 260));
@@ -169,10 +166,10 @@ footer{padding:20px 0;max-width:75ch}
   .stat small{font-size:11px}
   .stat .spark{display:none}
 }
-</style>
-</head>
-<body>
-<div id="mobile" class="row"><button id="open" class="plain" type="button" aria-label="Open navigation" data-icon="menu"></button><strong>LayerBench Analytics</strong></div>
+`;
+
+// biome-ignore lint/complexity/noUselessStringRaw: a backslash added later must stay as written.
+export const markup = String.raw`<div id="mobile" class="row"><button id="open" class="plain" type="button" aria-label="Open navigation" data-icon="menu"></button><strong>LayerBench Analytics</strong></div>
 <aside id="side">
   <div class="brand">
     <svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="var(--blue)"/>
@@ -228,8 +225,9 @@ footer{padding:20px 0;max-width:75ch}
   <div id="reports"></div>
   <footer>Event estimates count accepted events, not visitors. Optional events come from people who opted in. Page views and countries are Cloudflare Web Analytics estimates. Missing days are unknown, not zero.</footer>
 </main>
-<script type="application/json" id="snapshot">"SNAPSHOT"</script>
-<script nonce="NONCE">(() => {
+`;
+
+export const script = String.raw`(() => {
   const $ = (id) => document.getElementById(id);
   const snapshot = JSON.parse($('snapshot').textContent);
   const offline = !!snapshot.metadata;
@@ -1572,7 +1570,23 @@ footer{padding:20px 0;max-width:75ch}
   });
   render();
 })();
-</script>
+`;
+
+// biome-ignore lint/complexity/noUselessStringRaw: a backslash added later must stay as written.
+export const template = String.raw`<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>LayerBench Analytics</title>
+<style nonce="NONCE">
+${style}</style>
+</head>
+<body>
+${markup}<script type="application/json" id="snapshot">"SNAPSHOT"</script>
+<script nonce="NONCE">${script}</script>
 </body>
 </html>
 `;

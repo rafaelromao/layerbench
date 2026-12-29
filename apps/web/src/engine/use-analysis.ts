@@ -1,3 +1,4 @@
+import { messageOf } from '@layerbench/core';
 import { useEffect, useRef, useState } from 'react';
 import { useAnalysisClient } from './client-context.js';
 import type { AnalyzeRequest, Progress, ReportDTO } from './protocol.js';
@@ -71,7 +72,7 @@ export function useAnalysis(request: AnalyzeRequest | null): AnalysisState & {
           answered: null,
           loading: false,
           progress: null,
-          error: e instanceof Error ? e.message : String(e),
+          error: messageOf(e),
         });
       }
     })();

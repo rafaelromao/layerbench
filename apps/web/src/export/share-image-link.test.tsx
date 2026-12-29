@@ -8,7 +8,7 @@ import { sharePublication } from '../sharing/publication.js';
 import { ShortLinkControl } from '../sharing/ShortLinkControl.js';
 import { encodeInlineSnapshot } from '../url/inline.js';
 import { captureShareOffer, type ShareOffer } from '../url/share-offer.js';
-import { type ShareImage, ShareImageDialog } from './ShareImageDialog.js';
+import { type ShareImage, ShareImagePanel } from './ShareImagePanel.js';
 import * as card from './share-card.js';
 
 vi.mock('./share-card.js', async (importOriginal) => {
@@ -36,6 +36,7 @@ const base: ShareImage = {
       layers: [{ name: 'Base', heat: { 0: 1 }, share: 0.9 }],
       layerTotal: 1,
       summary: [],
+      lacks: [],
       unsaved: false,
       combos: true,
     },
@@ -59,8 +60,8 @@ let editedOffer: ShareOffer;
 const SHORT = `${location.origin}/?share=Ab3dE9`;
 
 const frozen = (offer: ShareOffer): Promise<FrozenLink> => Promise.resolve({ offer });
-const open = (link: Promise<FrozenLink> | undefined) =>
-  render(<ShareImageDialog image={{ ...base, link }} onClose={() => {}} />);
+const open = async (link: Promise<FrozenLink> | undefined) =>
+  render(<ShareImagePanel image={base} link={await link} onClose={() => {}} />);
 /** The text of the card in the preview. */
 async function previewSvg(): Promise<string> {
   const img = await screen.findByRole('img', { name: /Preview of the image/ });
@@ -77,6 +78,7 @@ let fetcher: MockInstance<typeof fetch>;
 const requests = () => fetcher.mock.calls.filter(([url]) => String(url).includes('/api/share'));
 /** Consent is explicit: tick it, then press the button, as a person would. */
 async function createShort(user: ReturnType<typeof userEvent.setup>) {
+  render(<ShortLinkControl target={editedOffer.path} />);
   await user.click(await screen.findByRole('checkbox', { name: /agree to publish/i }));
   await user.click(screen.getByRole('button', { name: 'Create short link' }));
 }
@@ -114,7 +116,7 @@ afterEach(() => {
 
 describe('the link on an exported image', () => {
   it('prints no address and publishes nothing when the preview opens', async () => {
-    open(frozen(editedOffer));
+    await open(frozen(editedOffer));
     const svg = await previewSvg();
     expect(svg).not.toContain('layerbench.example');
     expect(requests()).toHaveLength(0);
@@ -123,16 +125,18 @@ describe('the link on an exported image', () => {
 
   it('publishes only with consent and a press, then prints the whole address preview and PNG share', async () => {
     const user = userEvent.setup();
-    open(frozen(editedOffer));
+    await open(frozen(editedOffer));
+    render(<ShortLinkControl target={editedOffer.path} />);
     const press = await screen.findByRole('button', { name: 'Create short link' });
     // The consent is the Share dialog's own: nothing is sent before it is given.
     expect(press).toBeDisabled();
     await user.click(screen.getByRole('checkbox', { name: /agree to publish/i }));
     await user.click(press);
+    await user.click(await screen.findByLabelText('Include link'));
     await waitFor(() => expect(lastLink()).toBe(SHORT));
     expect(requests()).toHaveLength(1);
     expect(await previewSvg()).toContain(SHORT);
-    expect(screen.getByRole('checkbox', { name: 'Print the link to this view' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Include link' })).toBeChecked();
     // The PNG offered is the one of the card that shows the link.
     await waitFor(() => {
       const rendered = vi.mocked(card.renderPng).mock.calls.at(-1)?.[0];
@@ -140,18 +144,18 @@ describe('the link on an exported image', () => {
     });
   });
 
-  it('discloses what publishing means before it is done', async () => {
-    open(frozen(editedOffer));
-    expect(await screen.findByText(/not for private information/)).toBeInTheDocument();
-    expect(screen.getByText(/Nothing is published unless you create it here/)).toBeInTheDocument();
+  it('directs publication to Link and offers no second consent control', async () => {
+    await open(frozen(editedOffer));
+    expect(await screen.findByText(/create a short link on the Link tab/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create short link' })).toBeNull();
   });
 
   it('reuses the short link Share made for the exact target, with no second request', async () => {
     await sharePublication.publish(editedOffer.path);
     expect(requests()).toHaveLength(1);
     const user = userEvent.setup();
-    open(frozen(editedOffer));
-    const box = await screen.findByRole('checkbox', { name: 'Print the link to this view' });
+    await open(frozen(editedOffer));
+    const box = await screen.findByRole('checkbox', { name: 'Include link' });
     expect(screen.queryByRole('button', { name: 'Create short link' })).toBeNull();
     // Printed only when chosen.
     expect(await previewSvg()).not.toContain(SHORT);
@@ -162,19 +166,19 @@ describe('the link on an exported image', () => {
 
   it('leaves the short link it made for Share to show, with no second request', async () => {
     const user = userEvent.setup();
-    open(frozen(editedOffer));
+    await open(frozen(editedOffer));
     await createShort(user);
+    await user.click(await screen.findByLabelText('Include link'));
     await waitFor(() => expect(lastLink()).toBe(SHORT));
-    // Share, asked for the same target, has the link already.
-    render(<ShortLinkControl target={editedOffer.path} />);
+
     expect(await screen.findByLabelText('Short link to copy')).toHaveValue(SHORT);
     expect(requests()).toHaveLength(1);
   });
 
   it('prints a static public address with no sign-in or publication', async () => {
     auth.useGitHubSession.setState({ status: 'signed-out' });
-    open(frozen(publicOffer));
-    await userEvent.click(await screen.findByRole('checkbox', { name: /Print the link/ }));
+    await open(frozen(publicOffer));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Include link/ }));
     await waitFor(async () => expect(await previewSvg()).toContain(PUBLIC_URL));
     expect(requests()).toHaveLength(0);
     expect(screen.queryByRole('button', { name: /Sign in/ })).toBeNull();
@@ -182,15 +186,15 @@ describe('the link on an exported image', () => {
 
   it('prefers the public address to a short link already made for the same view', async () => {
     await sharePublication.publish(publicOffer.path);
-    open(frozen(publicOffer));
-    await userEvent.click(await screen.findByRole('checkbox', { name: /Print the link/ }));
+    await open(frozen(publicOffer));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Include link/ }));
     await waitFor(() => expect(lastLink()).toBe(PUBLIC_URL));
   });
 
   it('falls back to the regular link where no public page is ready, signed out, publishing nothing', async () => {
     auth.useGitHubSession.setState({ status: 'signed-out' });
-    open(frozen(layerOffer));
-    await userEvent.click(await screen.findByRole('checkbox', { name: /Print the link/ }));
+    await open(frozen(layerOffer));
+    await userEvent.click(await screen.findByRole('checkbox', { name: /Include link/ }));
     await waitFor(() => expect(lastLink()).toBe(layerOffer.link));
     expect(layerOffer.link).toContain('layer=1');
     // The card is SVG text, where an ampersand is written out.
@@ -201,7 +205,8 @@ describe('the link on an exported image', () => {
 
   it('asks a signed-out user to sign in, and still exports without a link', async () => {
     auth.useGitHubSession.setState({ status: 'signed-out' });
-    open(frozen(editedOffer));
+    await open(frozen(editedOffer));
+    render(<ShortLinkControl target={editedOffer.path} />);
     expect(await screen.findByRole('button', { name: 'Sign in with GitHub' })).toBeInTheDocument();
     expect(await previewSvg()).not.toContain('layerbench.example');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Download PNG' })).toBeEnabled());
@@ -209,7 +214,7 @@ describe('the link on an exported image', () => {
   });
 
   it('says why a view with no link cannot have one (a custom corpus), and exports without', async () => {
-    open(
+    await open(
       freezeLink(async () => {
         throw new Error('A custom text cannot be shared.');
       }),
@@ -221,7 +226,7 @@ describe('the link on an exported image', () => {
   });
 
   it('says the view changed where its link was not for the layouts shown, and exports without', async () => {
-    open(freezeLink(async () => null));
+    await open(freezeLink(async () => null));
     expect(await screen.findByText(/view changed while the image was prepared/)).toBeVisible();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Download PNG' })).toBeEnabled());
   });
@@ -231,7 +236,7 @@ describe('the link on an exported image', () => {
       async () => new Response('{}', { status: 429, headers: { 'X-Quota': 'account' } }),
     );
     const user = userEvent.setup();
-    open(frozen(editedOffer));
+    await open(frozen(editedOffer));
     await createShort(user);
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(await previewSvg()).not.toContain('layerbench.example');
@@ -241,7 +246,8 @@ describe('the link on an exported image', () => {
 
   it('says short links are unavailable when sharing is off, and the image still exports', async () => {
     vi.stubEnv('VITE_SNAPSHOT_SHARING_ENABLED', 'false');
-    open(frozen(editedOffer));
+    await open(frozen(editedOffer));
+    render(<ShortLinkControl target={editedOffer.path} />);
     expect(await screen.findByText(/Short links are unavailable/)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Download PNG' })).toBeEnabled());
   });
@@ -250,17 +256,17 @@ describe('the link on an exported image', () => {
     const make = vi.fn(async () => layerOffer);
     const link = freezeLink(make);
     const user = userEvent.setup();
-    open(link);
-    await user.click(await screen.findByRole('checkbox', { name: /Print the link/ }));
+    await open(link);
+    await user.click(await screen.findByRole('checkbox', { name: /Include link/ }));
     await waitFor(() => expect(lastLink()).toBe(layerOffer.link));
-    await user.click(screen.getByRole('checkbox', { name: /Print the link/ }));
+    await user.click(screen.getByRole('checkbox', { name: /Include link/ }));
     await waitFor(() => expect(lastLink()).toBeNull());
     expect(make).toHaveBeenCalledTimes(1);
     expect(requests()).toHaveLength(0);
   });
 
   it('has no link controls without a link', async () => {
-    open(undefined);
+    await open(undefined);
     await previewSvg();
     expect(screen.queryByText('Link on the image')).toBeNull();
   });

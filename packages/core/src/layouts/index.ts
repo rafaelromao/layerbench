@@ -2,13 +2,13 @@ import { declaredLanguages } from '../lang/profiles.js';
 import type { Layout } from '../layout/types.js';
 import { BUNDLED_IDS } from './bundled-ids.js';
 import { CLASSIC_DEFS, type ClassicDef, classicLayout } from './classic.js';
-import { DOCUMENT_LAYOUTS } from './documents.js';
+import { DOCUMENT_LAYOUTS } from './document-layouts.js';
 import { SMALL_DEFS } from './small.js';
 import { withHomeRowMods } from './templates.js';
 
 export { BUNDLED_IDS, DEFAULT_LAYOUT_ID } from './bundled-ids.js';
 export { CLASSIC_DEFS, CLASSIC_LAYOUTS, classicLayout } from './classic.js';
-export { DOCUMENT_LAYOUTS, documentLayout, documentMissing } from './documents.js';
+export { DOCUMENT_LAYOUTS, documentLayout, documentMissing } from './document-layouts.js';
 export { keptInLibrary } from './library-edit/request.js';
 export { SMALL_DEFS } from './small.js';
 export {

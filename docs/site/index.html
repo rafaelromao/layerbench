@@ -23,8 +23,8 @@
       property="og:image"
       content="https://rafaelromao.github.io/layerbench/assets/img/analyze-board-light.png"
     />
-    <meta property="og:image:width" content="980" />
-    <meta property="og:image:height" content="577" />
+    <meta property="og:image:width" content="897" />
+    <meta property="og:image:height" content="535" />
     <meta
       property="og:image:alt"
       content="The Analyze view's board for Magic Romak: a navigator for its layers, Alpha 1 shown, each key shaded by how often it is pressed."
@@ -69,8 +69,8 @@
                 <source srcset="assets/img/analyze-board-dark.png" media="(prefers-color-scheme: dark)" />
                 <img
                   src="assets/img/analyze-board-light.png"
-                  width="653"
-                  height="385"
+                  width="598"
+                  height="357"
                   alt="The Analyze view's board for Magic Romak: a navigator for its layers, Alpha 1 shown, each key shaded by how often it is pressed."
                   fetchpriority="high"
                 />
@@ -92,8 +92,8 @@
                   <source srcset="assets/img/trace-1-dark.png" media="(prefers-color-scheme: dark)" />
                   <img
                     src="assets/img/trace-1-light.png"
-                    width="653"
-                    height="389"
+                    width="598"
+                    height="361"
                     alt="Press 1: the right hand's home-row middle key, a, lit on Alpha 1."
                     loading="lazy"
                     decoding="async"
@@ -108,8 +108,8 @@
                   <source srcset="assets/img/trace-2-dark.png" media="(prefers-color-scheme: dark)" />
                   <img
                     src="assets/img/trace-2-light.png"
-                    width="653"
-                    height="389"
+                    width="598"
+                    height="361"
                     alt="Press 2: the right inner thumb lit, opening Alpha 2 for the next key."
                     loading="lazy"
                     decoding="async"
@@ -126,8 +126,8 @@
                   <source srcset="assets/img/trace-3-dark.png" media="(prefers-color-scheme: dark)" />
                   <img
                     src="assets/img/trace-3-light.png"
-                    width="653"
-                    height="389"
+                    width="598"
+                    height="361"
                     alt="Press 3: ç lit on Alpha 2."
                     loading="lazy"
                     decoding="async"
@@ -144,8 +144,8 @@
                   <source srcset="assets/img/trace-4-dark.png" media="(prefers-color-scheme: dark)" />
                   <img
                     src="assets/img/trace-4-light.png"
-                    width="653"
-                    height="389"
+                    width="598"
+                    height="361"
                     alt="Press 4: ão, one key, lit on the Ç extension layer."
                     loading="lazy"
                     decoding="async"
@@ -181,8 +181,8 @@
               <source srcset="assets/img/analyze-summary-dark.png" media="(prefers-color-scheme: dark)" />
               <img
                 src="assets/img/analyze-summary-light.png"
-                width="630"
-                height="409"
+                width="574"
+                height="378"
                 alt="Magic Romak summary showing Effort, same-finger bigrams, Hand Δ and Total Δ."
                 loading="lazy"
               />
@@ -319,9 +319,9 @@
               <div class="feature-text">
                 <h3>Rank layouts on the same text</h3>
                 <p>Choose news in six languages, mix two texts or paste your own. Rank by Effort
-                  or same-finger bigrams (SFB). Turn off adaptive keys, Repeat, typing combos
-                  or multi-letter macros to see how the order changes. Each card shows how much
-                  of the text the layout skips.</p>
+                  or same-finger bigrams (SFB). Change the rule set, or turn off adaptive keys, Repeat,
+                  typing combos or multi-letter macros, and the layouts are ranked again. Each card
+                  shows how much of the text the layout skips.</p>
               </div>
               <figure class="shot">
                 <picture>
@@ -329,8 +329,8 @@
                   <img
                     src="assets/img/library-light.png"
                     width="841"
-                    height="492"
-                    alt="Two Library cards, Magic Romak and Ben Vallack Piano, each with its category, its Effort and SFB."
+                    height="479"
+                    alt="Two Library cards, RSTHD and Finch, each with its category, its Effort and SFB."
                     loading="lazy"
                     decoding="async"
                   />
@@ -353,7 +353,7 @@
                   <img
                     src="assets/img/compare-light.png"
                     width="1256"
-                    height="1113"
+                    height="1179"
                     alt="Compare: Magic Romak and Graphite side by side, both typed without multi-letter macros."
                     loading="lazy"
                     decoding="async"
@@ -377,8 +377,8 @@
                   <source srcset="assets/img/edit-dark.png" media="(prefers-color-scheme: dark)" />
                   <img
                     src="assets/img/edit-light.png"
-                    width="1239"
-                    height="735"
+                    width="1222"
+                    height="841"
                     alt="Analyze with a key selected: what the key does in words, tiles to make it something else, keys from the layout to reuse, and a field with its ZMK binding."
                     loading="lazy"
                     decoding="async"
@@ -415,8 +415,8 @@
               <div class="feature-text">
                 <h3>On a phone too</h3>
                 <p>
-                  Analyze, its editor and the Library fit a phone. The editor keeps the board in sight
-                  while a key is changed, and its controls are sized for a finger.
+                  Analyze, its editor and the Library fit a phone. Tap a key and the page scrolls to its
+                  editor, under the board, with controls sized for a finger.
                 </p>
               </div>
               <figure class="shot phone-shot">
@@ -426,7 +426,7 @@
                     src="assets/img/phone-light.png"
                     width="412"
                     height="839"
-                    alt="The editor on a phone: the board, with a key's inspector below it."
+                    alt="The editor on a phone: what the key does in words, tiles to make it something else, and what it does tapped and held."
                     loading="lazy"
                     decoding="async"
                   />
@@ -502,7 +502,7 @@
               <p><a href="#privacy">Privacy and analytics</a> says what is counted and how to turn optional analytics off.</p>
               <p class="evidence">
                 In the source: <code>apps/web/vite.config.ts</code>,
-                <code>apps/web/src/server/github-auth.test.ts</code>,
+                <code>worker/server/github-auth.test.ts</code>,
                 <code>apps/web/src/storage/github-api.ts</code>,
                 <code>apps/web/src/storage/github.test.ts</code>,
                 <code>apps/web/src/import/keymap-url.ts</code>,
@@ -551,16 +551,19 @@
                 included, not per key press, so layer taps and holds can't thin either number out.
               </li>
               <li>
-                A thumb press costs 1 in Effort, where cyanophage's grid leaves thumbs free: a
-                one-shot tap or a thumb held for a layer is a press like any other, not free. Rolls,
-                alternation and redirects are read on the fingers' presses, as the Keyboard Layouts
+                Effort counts every press, thumbs and layer keys included: a one-shot tap or a thumb
+                held for a layer is a press like any other, not free. A combo counts every key pressed
+                in it. Rolls, alternation and
+                redirects are read on the fingers' presses, as the Keyboard Layouts
                 Doc gives them: three presses with a thumb or a space among them are left out,
                 neither good typing nor bad. Total Hand Balance counts each combo once, split equally
-                if both hands take part. The space bar costs nothing in Effort.
+                if both hands take part.
               </li>
               <li>
-                Effort is a heuristic: a cost for each key position, one model of how hard each is to
-                reach, not a measure of comfort. Two Efforts compare when they were counted on the same
+                Effort is how far the fingers move to type 100 characters, in key widths, scissors
+                and stretches included, a slow finger's moves counting for more. It is a model of the
+                work, not a measure of comfort. Under the cyanophage-like rules it is cyanophage's cost
+                for each key instead. Two Efforts compare when they were counted on the same
                 text, rules and settings, as every layout in the Library is.
                 <a href="/guide/analyzing#effort-and-sfb">More on Effort</a>.
               </li>
@@ -1006,10 +1009,12 @@
             Metric definitions follow the
             <a href="https://docs.google.com/document/d/1W0jhfqJI2ueJ2FNseR4YAFpNfsUM-_FlREHbpNGmC2o"
               >Keyboard Layouts Doc</a
-            >, 3rd edition. Effort uses the per-key costs and scale of
-            <a href="https://cyanophage.github.io/playground.html">cyanophage's playground</a>, with
-            thumb presses charged, and the cyanophage-like rules reproduce selected conventions of the
-            playground for comparable numbers. LayerBench is developed independently and is not
+            >, 3rd edition. Effort is made of the Doc's distances, weighed by the finger speeds of
+            <a href="https://github.com/semilin/genkey">Genkey</a>. The cyanophage-like rules use the
+            per-key costs and scale of
+            <a href="https://cyanophage.github.io/playground.html">cyanophage's playground</a> as
+            theirs, with thumb presses charged, and reproduce selected conventions of the playground
+            for comparable numbers. LayerBench is developed independently and is not
             affiliated with or endorsed by cyanophage:
             <a href="/guide/metrics#implementation-and-attribution">what it takes from each source</a>.
             Keymaps come and go as

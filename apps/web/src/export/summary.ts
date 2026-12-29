@@ -1,10 +1,10 @@
-import { humanBand, type RuleResult } from '@layerbench/core';
-import { formatValue, shortLabel } from '../components/format.js';
+import { type Rating, type RuleResult, ratingOf } from '@layerbench/core';
+import { formatValue, RATING_NAMES, shortLabel } from '../components/format.js';
 import { SUMMARY_IDS } from '../components/Metrics.js';
 
 /**
  * One number of the Summary the page shows under a board, as the image gives it: what it is called
- * there, its value written as there, and how its band rates it, in words and in one of four ways.
+ * there, its value written as there, and how good it is, in the word of its badge.
  */
 export interface SummaryCell {
   id: string;
@@ -12,9 +12,9 @@ export interface SummaryCell {
   label: string;
   /** The value as the page writes it: `6.55`, `0.84%`. */
   value: string;
-  /** The band's name, `very good`, or empty for a rule that has none. */
+  /** The word of its badge, `Good`, or empty for a number that has none. */
   band: string;
-  quality: RuleResult['band']['quality'];
+  rating: Rating | null;
 }
 
 /**
@@ -30,13 +30,14 @@ export function summaryCells(
   return ids.flatMap((id) => {
     const r = byId.get(id);
     if (!r) return [];
+    const rating = ratingOf(r.band);
     return [
       {
         id,
         label: shortLabel(id, r.label),
         value: formatValue(r.value, r.unit),
-        band: humanBand(r.band.label),
-        quality: r.band.quality,
+        band: rating ? RATING_NAMES[rating] : '',
+        rating,
       },
     ];
   });

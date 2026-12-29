@@ -33,9 +33,14 @@ export interface CompareRow {
 
 /**
  * Pair up two reports metric by metric. Direction is a property of the metric, so it is read from
- * the metric alone, never from whether a rule carries a band.
+ * the metric alone, never from whether a rule carries a band. With `rated` false, one of the layouts
+ * not being rated, no row says which is better: its numbers leave out words the other's have.
  */
-export function compareRows(aResults: RuleResult[], bResults: RuleResult[]): CompareRow[] {
+export function compareRows(
+  aResults: RuleResult[],
+  bResults: RuleResult[],
+  rated = true,
+): CompareRow[] {
   const byId = new Map(bResults.map((r) => [r.id, r]));
   const rows: CompareRow[] = [];
 
@@ -45,7 +50,7 @@ export function compareRows(aResults: RuleResult[], bResults: RuleResult[]): Com
     const delta = typeof b?.value === 'number' ? b.value - a.value : null;
 
     let winner: Winner = 'tie';
-    if (delta !== null && Math.abs(delta) >= 1e-9) {
+    if (rated && delta !== null && Math.abs(delta) >= 1e-9) {
       const bIsBetter = HIGHER_IS_BETTER.has(a.id) ? delta > 0 : delta < 0;
       winner = bIsBetter ? 'b' : 'a';
     }

@@ -1,4 +1,4 @@
-import type { Predicate, Rule } from '@layerbench/core';
+import type { Predicate, Rule, RuleSet, RuleSetFault } from '@layerbench/core';
 
 /**
  * A predicate written back out as text. The rule table shows this so a reader can see what a rule
@@ -37,4 +37,37 @@ export function describeSource(rule: Rule): string {
   if (source === 'run') return `run by ${rule.run?.by ?? 'hand'}`;
   if (source === 'travel') return `travel ${rule.travel_mode ?? 'continuous'}`;
   return source;
+}
+
+/** A path in a document, as its faults name it: `bands.bounds[1]`. */
+function pathText(path: readonly (string | number)[]): string {
+  return path.map((k, i) => (typeof k === 'number' ? `[${k}]` : i > 0 ? `.${k}` : k)).join('');
+}
+
+/** A problem of a rule set: the rule it is in, if one, and where and what it is, in words. */
+export interface Problem {
+  /** The rule's place in the set, or null for a problem of the set as a whole. */
+  rule: number | null;
+  /** The field it is in, in the rule when it is in one: `bands.bounds[1]`. */
+  field: string;
+  /** Where it is and what is wrong, for the list of the set's problems. */
+  text: string;
+}
+
+/** The problems of a set as an editor lists them: each fault, named by its rule and field. */
+export function describeFaults(ruleSet: RuleSet, faults: readonly RuleSetFault[]): Problem[] {
+  return faults.map(({ path, message }) => {
+    const [top, index, ...rest] = path;
+    const rule = top === 'rules' && typeof index === 'number' ? ruleSet.rules[index] : undefined;
+    if (!rule) {
+      const field = pathText(path);
+      return { rule: null, field, text: field ? `${field}: ${message}` : message };
+    }
+    const field = pathText(rest);
+    return {
+      rule: index as number,
+      field,
+      text: `${rule.label ?? rule.id}${field ? `, ${field}` : ''}: ${message}`,
+    };
+  });
 }

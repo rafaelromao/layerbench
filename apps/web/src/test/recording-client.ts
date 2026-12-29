@@ -40,6 +40,10 @@ export class RecordingClient implements AnalysisClient {
     return this.engine.registerCorpus(corpusId, doc);
   }
 
+  corpusKey(corpusId: string): Promise<string> {
+    return this.engine.corpusKey(corpusId);
+  }
+
   async peek(request: AnalyzeRequest): Promise<ReportDTO | null> {
     return this.answer ? this.engine.peek(request) : null;
   }

@@ -9,6 +9,13 @@ import { expect, type Page, test } from '@playwright/test';
  * server does not (`E2E_PREVIEW=1`), lets it be shown and saved.
  */
 
+// These bundled layouts need no live community catalog.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/layerbench-data/community/index.json', (route) =>
+    route.fulfill({ json: { layouts: [] } }),
+  );
+});
+
 const ANALYZE = '/analyze?layout=magic-romak&corpus=en-general&sample=10000&heat=usage';
 const COMPARE = '/compare?layout=qwerty&b=graphite&corpus=en-general&sample=10000&heat=usage';
 
@@ -38,12 +45,12 @@ async function previewSvg(page: Page): Promise<string> {
 
 /** Open the dialog once the button is on, wait for the PNG, and save it. */
 async function exportImage(page: Page): Promise<{ png: Buffer; name: string }> {
-  const open = page.getByRole('button', { name: 'Export image' });
+  const open = page.getByRole('button', { name: 'Share' });
   await expect(open).toBeEnabled({ timeout: 60_000 });
-  // The word that is seen is "Export"; the name is "Export image".
-  await expect(open).toHaveText('Export');
+  await expect(page.getByRole('button', { name: 'Export image' })).toHaveCount(0);
   await open.click();
-  const dialog = page.getByRole('dialog', { name: 'Export image' });
+  await page.getByRole('tab', { name: 'Image', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Share' });
   const download = dialog.getByRole('button', { name: 'Download PNG' });
   await expect(download).toBeEnabled({ timeout: 30_000 });
   const [saved] = await Promise.all([page.waitForEvent('download'), download.click()]);
@@ -118,7 +125,7 @@ test('Analyze: All layers draws every layer of the layout, one under another', a
   const found = problems(page);
   await page.goto(ANALYZE);
   const first = await exportImage(page);
-  const dialog = page.getByRole('dialog', { name: 'Export image' });
+  const dialog = page.getByRole('dialog', { name: 'Share' });
   expect(first.name).toBe('layerbench-magic-romak.png');
 
   await dialog.getByLabel('All layers').check();
@@ -156,7 +163,7 @@ test('Compare: All layers draws the two layouts side by side, not one over the o
   await page.goto('/compare?layout=magic-romak&b=romak&corpus=en-general&sample=10000&heat=usage');
   const first = await exportImage(page);
   expect(first.name).toBe('layerbench-magic-romak-vs-romak.png');
-  const dialog = page.getByRole('dialog', { name: 'Export image' });
+  const dialog = page.getByRole('dialog', { name: 'Share' });
 
   await dialog.getByLabel('All layers').check();
   const download = dialog.getByRole('button', { name: 'Download PNG' });
@@ -207,10 +214,11 @@ test('Analyze: an edit that is not saved is credited to the name given, in the i
   await rename.press('Tab');
   await expect(page.getByTitle('Unsaved changes', { exact: true })).toBeVisible();
 
-  const open = page.getByRole('button', { name: 'Export image' });
+  const open = page.getByRole('button', { name: 'Share' });
   await expect(open).toBeEnabled({ timeout: 60_000 });
   await open.click();
-  const dialog = page.getByRole('dialog', { name: 'Export image' });
+  await page.getByRole('tab', { name: 'Image', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Share' });
   await dialog.getByLabel('Unsaved edits by').fill('@someone');
   await expect(dialog.getByRole('button', { name: 'Download PNG' })).toBeEnabled({
     timeout: 30_000,
@@ -265,10 +273,11 @@ test('Compare: an edit sent from Analyze is credited to the name given, and only
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
   await page.waitForURL(/\/compare/);
 
-  const open = page.getByRole('button', { name: 'Export image' });
+  const open = page.getByRole('button', { name: 'Share' });
   await expect(open).toBeEnabled({ timeout: 60_000 });
   await open.click();
-  const dialog = page.getByRole('dialog', { name: 'Export image' });
+  await page.getByRole('tab', { name: 'Image', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Share' });
   await dialog.getByLabel('Unsaved edits by').fill('@someone');
   await expect(dialog.getByRole('button', { name: 'Download PNG' })).toBeEnabled({
     timeout: 30_000,
@@ -285,10 +294,11 @@ test('Compare: an edit sent from Analyze is credited to the name given, and only
 test('the dialog fits the screen, at a phone’s width as at a desk’s', async ({ page }) => {
   test.slow();
   await page.goto(ANALYZE);
-  const open = page.getByRole('button', { name: 'Export image' });
+  const open = page.getByRole('button', { name: 'Share' });
   await expect(open).toBeEnabled({ timeout: 60_000 });
   await open.click();
-  const dialog = page.getByRole('dialog', { name: 'Export image' });
+  await page.getByRole('tab', { name: 'Image', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Share' });
   const download = dialog.getByRole('button', { name: 'Download PNG' });
   await expect(download).toBeEnabled({ timeout: 30_000 });
 
@@ -303,9 +313,7 @@ test('the dialog fits the screen, at a phone’s width as at a desk’s', async 
   await expect(download).toBeInViewport();
 });
 
-test('the dialog shows its status in the title’s row and keeps its buttons in one row, inside it', async ({
-  page,
-}) => {
+test('the dialog keeps its status and action row inside the screen', async ({ page }) => {
   test.slow();
   // A PNG is made in a blink for a small card: slow the last step so the status stays long enough
   // to be measured, at a phone's width as at a desk's.
@@ -316,10 +324,11 @@ test('the dialog shows its status in the title’s row and keeps its buttons in 
     };
   });
   await page.goto(ANALYZE);
-  const open = page.getByRole('button', { name: 'Export image' });
+  const open = page.getByRole('button', { name: 'Share' });
   await expect(open).toBeEnabled({ timeout: 60_000 });
   await open.click();
-  const dialog = page.getByRole('dialog', { name: 'Export image' });
+  await page.getByRole('tab', { name: 'Image', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Share' });
   const status = dialog.getByText('Preparing…');
   await expect(status).toBeVisible();
 
@@ -333,9 +342,8 @@ test('the dialog shows its status in the title’s row and keeps its buttons in 
     return at;
   };
   const shown = await rect('the status', status);
-  // In the title's row, which is not the buttons': the status makes no row of its own.
-  const title = await rect('the title', dialog.getByRole('heading', { name: 'Export image' }));
-  expect(Math.abs(shown.y + shown.height / 2 - (title.y + title.height / 2))).toBeLessThan(12);
+  const title = await rect('the title', dialog.getByRole('heading', { name: 'Share' }));
+  expect(shown.y).toBeGreaterThan(title.y);
 
   // The buttons are in the one row they have always been in, in the order they have always had.
   const rows: number[] = [];
@@ -354,4 +362,30 @@ test('the dialog shows its status in the title’s row and keeps its buttons in 
     .locator('.modal-box')
     .evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
+});
+
+test('Share supports keyboard switching, keeps image options and restores focus', async ({
+  page,
+}) => {
+  await page.goto(ANALYZE);
+  const trigger = page.getByRole('button', { name: 'Share', exact: true });
+  await trigger.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Share' });
+  const link = dialog.getByRole('tab', { name: 'Link' });
+  const image = dialog.getByRole('tab', { name: 'Image' });
+  await expect(link).toBeFocused();
+  await expect(dialog.getByRole('link')).toHaveAttribute('href', /#sharing-a-link$/);
+  await link.press('ArrowRight');
+  await expect(image).toBeFocused();
+  await expect(dialog.getByRole('link')).toHaveAttribute('href', /#sharing-an-image$/);
+  await dialog.getByLabel('All layers').check();
+  await image.press('ArrowLeft');
+  await expect(link).toBeFocused();
+  await link.press('End');
+  await expect(dialog.getByLabel('All layers')).toBeChecked();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.press('Enter');
+  await expect(link).toHaveAttribute('aria-selected', 'true');
 });

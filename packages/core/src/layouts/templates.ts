@@ -29,9 +29,9 @@ import { cyanophageKeyEffort } from '../rules/effort.js';
  * carry. What changes from layout to layout is one thing: a layout that types its vowels with the
  * left hand gets Accents mirrored, so its accented vowels are under the hand its consonants are not.
  *
- * Every symbol is its own `kp`, never the `shifted` half of a pair: producer enumeration moves any
- * output needing a modifier into `excludedByCase` in fold mode, which is the default, so a shifted
- * pair would make the symbol unreachable in an ordinary analysis.
+ * Every symbol is its own `kp`, never the `shifted` half of a pair. That is the authored policy of
+ * these layers, not a limit of the analysis: in fold mode, the default, a symbol that needs Shift
+ * is still typed, and the press of its Shift counted.
  */
 
 const kp = (symbol: string): Binding => ({ kind: 'kp', symbol });

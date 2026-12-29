@@ -1,4 +1,5 @@
-import { layerTapsByKey, type Report } from '@layerbench/core';
+import type { Report } from '@layerbench/core/analysis';
+import { layerTapsByKey } from '@layerbench/core/presses';
 import type { CoverageDTO, ReportDTO, StatsDTO } from './protocol.js';
 
 /** Sorted descending by count, so the coverage strip can show the worst offenders first. */

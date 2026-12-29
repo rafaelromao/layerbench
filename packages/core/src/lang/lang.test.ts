@@ -12,10 +12,12 @@ import {
 } from './coverage.js';
 import {
   declaredLanguages,
+  languageGaps,
   languageKeep,
   languageProfile,
   languageSoft,
   languagesToJudge,
+  lettersMissing,
 } from './profiles.js';
 
 /**
@@ -57,6 +59,35 @@ describe('language profiles', () => {
     expect(languagesToJudge('pt+en', ['es'])).toEqual(['pt', 'en', 'es']);
     expect(languagesToJudge(undefined, ['fr'])).toEqual(['fr']);
     expect(languagesToJudge('pt', ['pt-BR'])).toEqual(['pt']);
+  });
+
+  it('needs a to z of a text, and none of the letters its language has past them', () => {
+    const plain = producibleSymbols(plainQwerty());
+    expect(lettersMissing('en', plain, ['ü', '—', 'ı'])).toEqual([]);
+    expect(lettersMissing('pt', plain, ['ã', 'ç'])).toEqual([]);
+    expect(lettersMissing('en+de', plain, ['ä', 'ß'])).toEqual([]);
+    // Lost by an edit, before the text is typed again.
+    const less = new Set([...plain].filter((c) => c !== 'f'));
+    expect(lettersMissing('en', less, [])).toEqual(['f']);
+    expect(lettersMissing('pt', less, [])).toEqual(['f']);
+  });
+
+  it('has a letter it types only in some places, and one whose capital it does not type', () => {
+    // A layout with no Shift leaves the capitals out of a text that has them, and types the letters.
+    const plain = plainQwerty();
+    const text = normalizeText('The Fox', { caseMode: 'model' });
+    const { coverage } = simulate(plain, text, { caseMode: 'model', crossWord: 'reset' });
+    const untyped = [...coverage.unproducible.keys()];
+    expect(untyped).toEqual(expect.arrayContaining(['T', 'F']));
+    expect(lettersMissing('en', producibleSymbols(plain), untyped)).toEqual([]);
+    // One whose only `q` is in `qu` leaves out the word that has it alone.
+    expect(lettersMissing('en', producibleSymbols(plain), ['q'])).toEqual([]);
+  });
+
+  it('goes by what was left out of a text of no known language, a to z alone', () => {
+    const none = new Set<string>();
+    expect(lettersMissing(undefined, none, [])).toEqual([]);
+    expect(lettersMissing('code', none, ['q', 'ñ', '{'])).toEqual(['q']);
   });
 
   it('contributes each component language of a mixed corpus', () => {
@@ -136,6 +167,30 @@ describe('layout coverage', () => {
 
   it('has nothing to say about a language it does not know', () => {
     expect(layoutLanguageCoverage(magic, 'klingon')).toBeUndefined();
+  });
+});
+
+describe('languages a layout cannot write', () => {
+  const plain = new Set('abcdefghijklmnopqrstuvwxyz');
+  const gaps = (text: string | undefined, own?: string[], types = plain) => {
+    const { fromText, languages } = languageGaps(types, text, own);
+    return { fromText, tags: languages.map((c) => c.tag) };
+  };
+
+  it('is each of the text’s, before any the layout says it is for', () => {
+    expect(gaps('pt+es', ['de'])).toEqual({ fromText: true, tags: ['pt', 'es'] });
+    expect(gaps('en+pt')).toEqual({ fromText: true, tags: ['pt'] });
+  });
+
+  it('is else the first that fails of its own', () => {
+    expect(gaps('en', ['en', 'es', 'de'])).toEqual({ fromText: false, tags: ['es'] });
+    expect(gaps(undefined, ['de'])).toEqual({ fromText: false, tags: ['de'] });
+  });
+
+  it('is none where it writes them all, or no language of either is known', () => {
+    expect(gaps('en', ['en'])).toEqual({ fromText: false, tags: [] });
+    expect(gaps('code', ['xx'])).toEqual({ fromText: false, tags: [] });
+    expect(gaps('de', [], new Set([...plain, ...'äöüß'])).tags).toEqual([]);
   });
 });
 

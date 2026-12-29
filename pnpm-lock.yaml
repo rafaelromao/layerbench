@@ -85,9 +85,6 @@ importers:
       jsdom:
         specifier: ^30.0.1
         version: 30.0.1
-      miniflare:
-        specifier: 4.20260730.0
-        version: 4.20260730.0
       sharp:
         specifier: 0.35.5
         version: 0.35.5(@types/node@26.4.1)
@@ -107,6 +104,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: 5.1.0
         version: 5.1.0(vitest@5.1.0)
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
 
   packages/corpora:
     dependencies:
@@ -117,6 +117,24 @@ importers:
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
+
+  worker:
+    devDependencies:
+      '@layerbench/core':
+        specifier: workspace:*
+        version: link:../packages/core
+      '@vitest/coverage-v8':
+        specifier: 5.1.0
+        version: 5.1.0(vitest@5.1.0)
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      jsdom:
+        specifier: ^30.0.1
+        version: 30.0.1
+      miniflare:
+        specifier: 4.20260730.0
+        version: 4.20260730.0
 
 packages:
 

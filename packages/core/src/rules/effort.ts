@@ -67,7 +67,8 @@ export function keyEffort(
 }
 
 /**
- * What each key of a chord costs past the costliest, as a share of its own effort. Neither the
+ * What each key of a chord costs past the costliest, as a share of its own effort, where a key has a
+ * cost by its place: the work of the fingers (`finger-work.ts`) counts each in full. Neither the
  * Layouts Doc nor the analyzers it draws on (Genkey, Oxeylyzer, keysolve) say how a combo counts:
  * they do not model one. The Keystroke-Level Model counts every key of a chord, which is the sum;
  * keys pressed together overlap in time, which is the costliest alone. A half is between them, as

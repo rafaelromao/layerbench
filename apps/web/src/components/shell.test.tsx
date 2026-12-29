@@ -2,9 +2,10 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useGitHubSession } from '../auth/github-session.js';
+import { useSelection } from '../state/selection.js';
 import { toast, useToasts } from '../state/toasts.js';
 import { IndexedDbAdapter } from '../storage/indexeddb.js';
-import { LIBRARY, openSettings, renderRoute, testClient } from '../test/render.js';
+import { LIBRARY, openSettings, rankingSays, renderRoute, testClient } from '../test/render.js';
 
 let counter = 0;
 
@@ -79,6 +80,115 @@ describe('where the site opens', () => {
     await waitFor(() => expect(currentPath()).toBe('/library'));
     expect(currentSearch()).toContain('corpus=pt-br-general');
     expect(currentSearch()).toContain('off=repeat');
+  }, 60_000);
+
+  it('ranks the Library by the rule set chosen in Rules, and opens Rules on the one in force', async () => {
+    const user = userEvent.setup();
+    const { currentPath, currentSearch } = renderRoute(LIBRARY, { storage: freshStorage() });
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    const go = async (view: string) => {
+      await user.click(within(nav).getByRole('link', { name: view }));
+      await waitFor(() => expect(currentPath()).toBe(`/${view.toLowerCase()}`));
+    };
+    /** The order the cards are in once all are scored, under the rules the page names. */
+    const ranked = async (rules: string) => {
+      await rankingSays(new RegExp(`^Lower is better for both\\. Ranked on .*, ${rules}`), 60_000);
+      return screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    };
+    const byDoc = await ranked('Layouts Doc');
+
+    await go('Rules');
+    expect(await screen.findByLabelText('Rule set')).toHaveValue('layouts_doc');
+    await user.selectOptions(screen.getByLabelText('Rule set'), 'cyanophage');
+    await waitFor(() => expect(currentSearch()).toContain('rules=cyanophage'));
+    await go('Library');
+    const byCyanophage = await ranked('cyanophage-like');
+    expect(byCyanophage).not.toEqual(byDoc);
+    // The other choices are kept.
+    expect(currentSearch()).toContain('sample=1000');
+
+    // Rules opens on the set in force, and choosing the first one again puts its order back.
+    await go('Rules');
+    expect(await screen.findByLabelText('Rule set')).toHaveValue('cyanophage');
+    await user.selectOptions(screen.getByLabelText('Rule set'), 'layouts_doc');
+    await waitFor(() => expect(currentSearch()).not.toContain('cyanophage'));
+    await go('Library');
+    expect(await ranked('Layouts Doc')).toEqual(byDoc);
+  }, 180_000);
+
+  it('ranks the Library on the text chosen in Corpus, and opens Corpus on the one in force', async () => {
+    const user = userEvent.setup();
+    const { currentPath, currentSearch } = renderRoute(`${LIBRARY}&rules=cyanophage`, {
+      storage: freshStorage(),
+    });
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    const go = async (view: string) => {
+      await user.click(within(nav).getByRole('link', { name: view }));
+      await waitFor(() => expect(currentPath()).toBe(`/${view.toLowerCase()}`));
+    };
+    await rankingSays(/^Lower is better for both\. Ranked on .* symbols of English/, 60_000);
+
+    await go('Corpus');
+    expect(await screen.findByRole('button', { name: /^English/ })).toHaveClass('menu-active');
+    await user.click(screen.getByRole('button', { name: /^Português/ }));
+    await waitFor(() => expect(currentSearch()).toContain('id=pt-br-general'));
+    await go('Library');
+    await rankingSays(
+      /^Lower is better for both\. Ranked on .* symbols of Português .*cyanophage-like/,
+      60_000,
+    );
+    // The other choices are kept.
+    expect(currentSearch()).toContain('sample=1000');
+
+    await go('Corpus');
+    expect(await screen.findByRole('button', { name: /^Português/ })).toHaveClass('menu-active');
+    await go('Analyze');
+    expect(currentSearch()).toContain('corpus=pt-br-general');
+    await go('Compare');
+    expect(currentSearch()).toContain('corpus=pt-br-general');
+  }, 180_000);
+
+  it('keeps a text mixed in until another is chosen in Corpus, which is used alone', async () => {
+    const user = userEvent.setup();
+    const { currentPath, currentSearch } = renderRoute(
+      '/library?sample=1000&corpus=en-general&corpus2=pt-br-general&mix=30',
+      { storage: freshStorage() },
+    );
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
+    const go = async (view: string) => {
+      await user.click(within(nav).getByRole('link', { name: view }));
+      await waitFor(() => expect(currentPath()).toBe(`/${view.toLowerCase()}`));
+    };
+
+    await go('Corpus');
+    expect(currentSearch()).toContain('id=en-general');
+    await go('Library');
+    expect(currentSearch()).toContain('corpus2=pt-br-general');
+    expect(currentSearch()).toContain('mix=30');
+
+    await go('Corpus');
+    await user.click(await screen.findByRole('button', { name: /^Deutsch/ }));
+    await waitFor(() => expect(currentSearch()).toContain('id=de-general'));
+    await go('Library');
+    expect(currentSearch()).toContain('corpus=de-general');
+    expect(currentSearch()).not.toContain('corpus2=');
+    expect(currentSearch()).not.toContain('mix=');
+  }, 60_000);
+
+  it('puts no text in force on a visit straight to Corpus that names none', async () => {
+    useSelection.setState({ search: null });
+    const user = userEvent.setup();
+    const { currentPath, currentSearch } = renderRoute('/corpus', { storage: freshStorage() });
+    expect(await screen.findByRole('button', { name: /^English/ })).toHaveClass('menu-active');
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(nav).getByRole('link', { name: 'Analyze' })).toHaveAttribute('href', '/analyze');
+
+    // One a link names is in force, as in any view.
+    await user.click(screen.getByRole('button', { name: /^Español/ }));
+    await waitFor(() => expect(currentSearch()).toContain('id=es-general'));
+    await user.click(within(nav).getByRole('link', { name: 'Analyze' }));
+    await waitFor(() => expect(currentPath()).toBe('/analyze'));
+    expect(currentSearch()).toContain('corpus=es-general');
   }, 60_000);
 });
 

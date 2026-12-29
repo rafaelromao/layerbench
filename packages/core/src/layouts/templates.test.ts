@@ -1,5 +1,12 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { eighteenKeys, HOME_ROW_MODS } from '../fixtures/boards.js';
+import {
+  adaptiveWithoutDefault,
+  eighteenKeys,
+  HOME_ROW_MODS,
+  oneShotThumb,
+} from '../fixtures/boards.js';
 import { GEOMETRY_PRESET_IDS, getGeometryPreset } from '../geometry/presets.js';
 import { layoutLanguageCoverage, producibleSymbols } from '../lang/coverage.js';
 import { LANGUAGE_PROFILES } from '../lang/profiles.js';
@@ -15,6 +22,7 @@ import {
   accentsComboKeys,
   CORE_SPLIT_PAIRS,
   DEFAULT_LAYER_ID_LIST,
+  DEFAULT_LAYER_IDS,
   defaultAccentMacros,
   defaultDeadKeys,
   defaultLayerSymbols,
@@ -659,6 +667,12 @@ const LACKS: Record<string, Record<string, string[][]>> = {
   'ben-vallack-piano': ACCENTLESS,
 };
 
+/**
+ * The digits, the default layers' symbols and German's letters: what a layout's layers may leave
+ * out.
+ */
+const EVERY_DEFAULT = [...new Set([...'0123456789', ...defaultLayerSymbols(), ...'ßäöü'])];
+
 /** The ids of the layouts written in code. */
 const WRITTEN = [...BEFORE.keys()].filter((id): id is string => id !== undefined);
 
@@ -734,7 +748,7 @@ describe("every bundled layout is its author's design, with what its layers leav
       const compiled = compileLayout(layout);
       const producible = producibleSymbols(compiled);
       const original = layout.id ? BEFORE.get(layout.id) : undefined;
-      const everyDefault = [...new Set([...'0123456789', ...defaultLayerSymbols(), ...'ßäöü'])];
+      const everyDefault = EVERY_DEFAULT;
       const missing = () => everyDefault.filter((c) => !producible.has(c)).sort();
       const types = TYPES[layout.id ?? ''];
       const lacks = (tag: string) =>
@@ -814,6 +828,158 @@ describe("every bundled layout is its author's design, with what its layers leav
       });
     });
   }
+});
+
+/**
+ * The guide's page on editing, whose table says what each layout with its author's layers cannot
+ * type.
+ */
+const GUIDE = fileURLToPath(new URL('../../../../docs/guide/editing.md', import.meta.url));
+
+/** The cells of a Markdown table row: a `\|` is a pipe inside a cell. */
+function cells(row: string): string[] {
+  return row
+    .trim()
+    .replace(/^\||\|$/g, '')
+    .split(/(?<!\\)\|/)
+    .map((c) => c.trim().replaceAll('\\|', '|'));
+}
+
+/**
+ * The characters a cell lists: each bare one, each code span's (`` ` `` is the backtick), and a
+ * range of two code spans (`0`-`9`) whole.
+ */
+function listed(cell: string): string[] {
+  const out: string[] = [];
+  for (const m of cell.matchAll(/`` (.+?) ``|`([^`]+)`-`([^`]+)`|`([^`]+)`|(\S)/gu)) {
+    if (m[2] !== undefined) {
+      const [from, to] = [m[2].codePointAt(0) ?? 0, m[3].codePointAt(0) ?? 0];
+      for (let c = from; c <= to; c++) out.push(String.fromCodePoint(c));
+    } else out.push(m[1] ?? m[4] ?? m[5]);
+  }
+  return out;
+}
+
+/**
+ * A row of the guide's table: the layouts it names, as written, and what it says they cannot type.
+ */
+interface GuideRow {
+  names: string;
+  cannot: string[];
+}
+
+/** The rows of the table under "Layouts with their authors' layers", read by its columns' names. */
+function guideRows(doc: string): GuideRow[] {
+  const lines = doc.split('\n');
+  const section = lines.indexOf("#### Layouts with their authors' layers");
+  const header = lines.findIndex((l, i) => section >= 0 && i > section && l.startsWith('|'));
+  if (header < 0) return [];
+  const head = cells(lines[header]);
+  const [name, cannot] = [head.indexOf('Layout'), head.indexOf('Cannot type')];
+  const rows: GuideRow[] = [];
+  for (let i = header + 2; i < lines.length && lines[i].startsWith('|'); i++) {
+    const c = cells(lines[i]);
+    rows.push({ names: c[name] ?? '', cannot: listed(c[cannot] ?? '') });
+  }
+  return rows;
+}
+
+const untyped = new WeakMap<Layout, string[]>();
+
+/** What a layout cannot type of the digits, the default layers' symbols and German's letters. */
+function untypedDefaults(layout: Layout): string[] {
+  const known = untyped.get(layout);
+  if (known) return known;
+  const producible = producibleSymbols(compileLayout(layout));
+  const found = EVERY_DEFAULT.filter((c) => !producible.has(c)).sort();
+  untyped.set(layout, found);
+  return found;
+}
+
+/**
+ * The layouts of `layouts` a row names: "Hands Down Gold, Promethium, Vibranium" is three, the
+ * later ones by the first one's leading words. A name none of them has is left out.
+ */
+function rowLayouts(names: string, layouts: readonly Layout[]): Layout[] {
+  const parts = names.split(', ');
+  const lead = parts[0].split(' ').slice(0, -1).join(' ');
+  const called = (name: string) => layouts.find((l) => l.name === name);
+  return parts.flatMap((p, i) => called(p) ?? (i > 0 ? called(`${lead} ${p}`) : undefined) ?? []);
+}
+
+/**
+ * What is wrong with the guide's table, given the layouts written in code: a row naming one with no
+ * layer past its base, or saying another than what the engine finds one cannot type; and one with
+ * layers past its base that no row names. Rows are read by name against these alone: a change from
+ * the app makes a layout a document, which may be renamed and is its file's to describe, so a name
+ * no layout written in code has is left alone, as `UNTYPED` leaves a document.
+ */
+function guideProblems(rows: readonly GuideRow[], written: readonly Layout[]): string[] {
+  const problems: string[] = [];
+  const named = new Set<Layout>();
+  for (const row of rows) {
+    for (const layout of rowLayouts(row.names, written)) {
+      named.add(layout);
+      if (layout.layers.length < 2) {
+        problems.push(`${layout.name} is named, and has no layer past its base`);
+        continue;
+      }
+      const said = [...new Set(row.cannot)].sort().join(' ');
+      const found = untypedDefaults(layout).join(' ');
+      if (said !== found) {
+        problems.push(`${layout.name}: the guide says it cannot type ${said}, the engine ${found}`);
+      }
+    }
+  }
+  for (const layout of written) {
+    if (layout.layers.length > 1 && !named.has(layout)) {
+      problems.push(`${layout.name} has layers past its base, and no row`);
+    }
+  }
+  return problems;
+}
+
+describe("the guide's table of the layouts with their authors' layers", () => {
+  const rows = guideRows(readFileSync(GUIDE, 'utf8'));
+  const written = BUNDLED_LAYOUTS.filter((l) => WRITTEN.includes(l.id ?? ''));
+
+  it('says what the engine finds each cannot type, and names each that has layers', () => {
+    expect(guideProblems(rows, written)).toEqual([]);
+  });
+
+  it('still does when a change has made any one a document, under another name or not', () => {
+    for (const changed of written) {
+      const others = written.filter((l) => l !== changed);
+      expect(guideProblems(rows, others), changed.id).toEqual([]);
+    }
+  });
+
+  it('says what is wrong, as the test names it', () => {
+    // Fixtures, so that a change to a bundled layout leaves this as it is.
+    const pairA: Layout = { ...oneShotThumb(), id: 'pair-a', name: 'Pair A' };
+    const pairB: Layout = { ...oneShotThumb(), id: 'pair-b', name: 'Pair B' };
+    const flat: Layout = { ...adaptiveWithoutDefault(), id: 'flat', name: 'Flat' };
+    // What each stands in for: a layout with layers past its base, and one with none.
+    expect(pairA.layers.length).toBeGreaterThan(1);
+    expect(flat.layers).toHaveLength(1);
+    const layouts = [pairA, pairB, flat];
+    const right: GuideRow = { names: 'Pair A, B', cannot: untypedDefaults(pairA) };
+    expect(guideProblems([right], layouts)).toEqual([]);
+    expect(guideProblems([], layouts)).toEqual([
+      'Pair A has layers past its base, and no row',
+      'Pair B has layers past its base, and no row',
+    ]);
+    expect(guideProblems([right, { names: 'Flat', cannot: [] }], layouts)).toEqual([
+      'Flat is named, and has no layer past its base',
+    ]);
+    const short = { names: 'Pair A, B', cannot: right.cannot.slice(1) };
+    expect(guideProblems([short], layouts).map((p) => p.split(':')[0])).toEqual([
+      'Pair A',
+      'Pair B',
+    ]);
+    // A name no layout written in code has is a document's, perhaps renamed: left alone.
+    expect(guideProblems([right, { names: 'Nowhere', cannot: [] }], layouts)).toEqual([]);
+  });
 });
 
 describe('layouts whose sources define no layer that types: their letters, thumbs and marks alone', () => {
@@ -1104,15 +1270,52 @@ function symbolKeys(layers: readonly { id: string; bindings: Record<string, Bind
   return out;
 }
 
-/** Whether two finger keys of one hand are neighbours, in a row or in a column. */
-function sideBySide(geometry: ReturnType<typeof getGeometryPreset>, a: string, b: string) {
+/** The default layers' symbols but their letters: each is typed by a `kp` of its own. */
+const OWN_KP = new Set(defaultLayerSymbols().filter((c) => !/\p{L}/u.test(c)));
+
+/**
+ * Where a layer types a symbol other than by its own `kp`: a macro or a Unicode key that types one
+ * of `OWN_KP`, or the Shift half of another key, a `shifted` (a key's, or a dead key's), a
+ * `shiftedSymbol` (a Unicode key's) or a mod morph; anywhere in a binding, its tap and hold
+ * included. Each as its layer, key and what it carries.
+ */
+function notOwnKp(layers: readonly { id: string; bindings: Record<string, Binding> }[]) {
+  const out: string[] = [];
+  const walk = (at: string, value: unknown) => {
+    if (typeof value !== 'object' || value === null) return;
+    const b = value as { kind?: unknown; symbols?: unknown; symbol?: unknown };
+    const types = b.kind === 'macro' ? b.symbols : b.kind === 'unicode' ? b.symbol : undefined;
+    if (typeof types === 'string' && OWN_KP.has(types)) out.push(`${at} ${b.kind} ${types}`);
+    for (const [field, inner] of Object.entries(value)) {
+      if (field === 'shifted' || field === 'shiftedSymbol') out.push(`${at} ${field} ${inner}`);
+      else if (field === 'kind' && inner === 'mod_morph') out.push(`${at} mod_morph`);
+      else walk(at, inner);
+    }
+  };
+  for (const l of layers)
+    for (const [key, b] of Object.entries(l.bindings)) walk(`${l.id} ${key}`, b);
+  return out;
+}
+
+/**
+ * Whether two finger keys of one hand are neighbours: in a row, or, unless `inRow`, in a column.
+ */
+function sideBySide(
+  geometry: ReturnType<typeof getGeometryPreset>,
+  a: string,
+  b: string,
+  inRow = false,
+) {
   const ka = geometry.keys.find((k) => k.id === a);
   const kb = geometry.keys.find((k) => k.id === b);
   if (!ka || !kb || ka.thumb || kb.thumb || ka.hand !== kb.hand) return false;
+  if (inRow && ka.row !== kb.row) return false;
   return Math.abs(ka.col - kb.col) + Math.abs(ka.row - kb.row) === 1;
 }
 
-/** Each pair's halves: on one layer, side by side, else what is wrong. */
+/**
+ * Each pair's halves: on one layer, side by side, else what is wrong. Extras puts a pair in a row.
+ */
 function pairsApart(
   geometry: ReturnType<typeof getGeometryPreset>,
   layers: readonly { id: string; bindings: Record<string, Binding> }[],
@@ -1121,7 +1324,11 @@ function pairsApart(
   const apart: string[] = [];
   for (const [a, b] of SYMBOL_PAIRS) {
     const together = (at.get(a) ?? []).some((x) =>
-      (at.get(b) ?? []).some((y) => x.layer === y.layer && sideBySide(geometry, x.key, y.key)),
+      (at.get(b) ?? []).some(
+        (y) =>
+          x.layer === y.layer &&
+          sideBySide(geometry, x.key, y.key, x.layer === DEFAULT_LAYER_IDS.extras),
+      ),
     );
     if (!together) apart.push(`${a}${b}`);
   }
@@ -1162,6 +1369,9 @@ describe('symbol pairs share a layer, side by side', () => {
       expect(pairsApart(geometry, layers)).toEqual([]);
       const twice = [...symbolKeys(layers)].filter(([, at]) => at.length > 1).map(([s]) => s);
       expect(twice).toEqual([]);
+      // Each its own `kp`: no macro's or Unicode key's, none the Shift half of another (AGENTS.md,
+      // Default layers).
+      expect(notOwnKp(layers)).toEqual([]);
       for (const l of layers)
         expect([l.id, Object.keys(l.bindings).filter((id) => id !== '*').length <= 34]).toEqual([
           l.id,

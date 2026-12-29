@@ -86,6 +86,37 @@ describe('the rule set a reference names', () => {
     });
   });
 
+  it('says a set that cannot be read will not open, rather than reading it for ever', async () => {
+    // Read from its JSON and handed over as stored: putting it would stringify it, which recurses
+    // on Node 22 and would give out before the read under test.
+    const depth = 100_000;
+    const nestedDoc = JSON.parse(
+      `{"name":"Deep","rules":[{"id":"r","where":${'{"all":['.repeat(depth)}{"same_hand":true}${']}'.repeat(depth)}}]}`,
+    );
+    const storage = new MemoryStorage();
+    storage.get = async () => ({ doc: nestedDoc, meta: { sha: 'abc' } });
+    const deep = track('custom:deep', storage);
+    await waitFor(() => expect(deep.result.current.status).toBe('failed'));
+    expect(deep.result.current).toMatchObject({
+      error: expect.stringMatching(/^rule set deep cannot be read: .*nested too deeply/),
+    });
+
+    // Nor one whose reading throws for any other reason.
+    const odd = new MemoryStorage();
+    const doc = Object.defineProperty({}, 'rules', {
+      enumerable: true,
+      get: () => {
+        throw new Error('no rules here');
+      },
+    });
+    odd.get = async () => ({ doc, meta: { sha: 'abc' } });
+    const thrown = track('custom:odd', odd);
+    await waitFor(() => expect(thrown.result.current.status).toBe('failed'));
+    expect(thrown.result.current).toMatchObject({
+      error: 'rule set odd cannot be read: no rules here',
+    });
+  });
+
   it('is not taken from the browser copy alone while sign-in is not known, as it may be behind', async () => {
     const id = `kept-${Date.now()}`;
     await new IndexedDbAdapter().put('rulesets', id, { ...getPreset('cyanophage'), name: 'Kept' });
@@ -130,6 +161,33 @@ describe('the rule set a reference names', () => {
     await waitFor(() => expect(read).toBe(1));
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(result.current.status === 'read' && result.current.ruleSet).toBe(first);
+  });
+
+  it('says which rules it gave ids of their own, until they are saved with them', async () => {
+    const rules = [{ id: 'custom_1' }, { id: 'custom_1' }];
+    let adapter: StorageAdapter = new MemoryStorage();
+    await adapter.put('rulesets', 'twice', { name: 'Twice', rules });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <StorageProvider adapter={adapter}>{children}</StorageProvider>
+    );
+    const { result, rerender } = renderHook(() => useRuleSet('custom:twice'), { wrapper });
+    await waitFor(() => expect(result.current.status).toBe('read'));
+    const first = result.current.status === 'read' ? result.current : null;
+    expect(first?.ruleSet.rules.map((r) => r.id)).toEqual(['custom_1', 'custom_2']);
+    expect(first?.renumbered).toEqual([{ from: 'custom_1', to: 'custom_2' }]);
+
+    // The same set, saved since with the ids it was given: nothing to analyze again, nor to tell.
+    const swapped = new MemoryStorage();
+    await swapped.put('rulesets', 'twice', {
+      name: 'Twice',
+      rules: [{ id: 'custom_1' }, { id: 'custom_2' }],
+    });
+    adapter = swapped;
+    rerender();
+    expect(result.current.status).toBe('reading');
+    await waitFor(() => expect(result.current.status).toBe('read'));
+    expect(result.current.status === 'read' && result.current.ruleSet).toBe(first?.ruleSet);
+    expect(result.current).not.toHaveProperty('renumbered');
   });
 
   it('is still being read when storage changes, until the storage now in use answers', async () => {

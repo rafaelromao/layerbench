@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeText } from '../corpus/normalize.js';
+import { oneShotThumb } from '../fixtures/boards.js';
 import type { CompiledLayout } from '../layout/compile.js';
 import { compileLayout } from '../layout/compile.js';
 import { bundledLayout, tapOf } from '../layouts/index.js';
-import { simulate } from '../sim/resolver.js';
-import { catalogRule } from './catalog.js';
+import { explain, simulate } from '../sim/resolver.js';
+import { cyanophageEffortRules } from './catalog.js';
 import {
   CHORD_EXTRA_SHARE,
   CYANOPHAGE_EFFORT_GRID,
@@ -19,11 +20,14 @@ import type { Globals, RuleSet } from './types.js';
 
 const OPTS = { caseMode: 'fold', crossWord: 'reset' } as const;
 const qwerty = compileLayout(bundledLayout('qwerty')!);
-const piano = compileLayout(bundledLayout('ben-vallack-piano')!);
+const oneShot = compileLayout(oneShotThumb());
+
+/** The cyanophage-like set's Effort: a cost per key. The Layouts Doc set's is in finger-work.test.ts. */
+const EFFORT = cyanophageEffortRules().find((r) => r.id === 'effort')!;
 
 function effortOf(text: string, globals: Partial<Globals> = {}, layout = qwerty): number {
   const sim = simulate(layout, normalizeText(text, { ...OPTS, textClass: 'letters+digits' }), OPTS);
-  const ruleSet: RuleSet = { globals, rules: [catalogRule('effort')!] };
+  const ruleSet: RuleSet = { globals, rules: [EFFORT] };
   return evaluate(sim.tables, layout, ruleSet).results[0].value as number;
 }
 
@@ -42,7 +46,7 @@ function keyFor(symbol: string): string {
   return id;
 }
 
-describe('effort', () => {
+describe('the cyanophage-like Effort', () => {
   it('reads cyanophage’s grid by position, for both hands', () => {
     const effort = defaultEffort(qwerty);
     // Top, home and bottom rows of the left hand, pinky to inner column.
@@ -74,11 +78,13 @@ describe('effort', () => {
     }
   });
 
-  it('charges the thumb tapped for a layer: Piano types v with its one-shot, then the key', () => {
-    const effort = defaultEffort(piano);
+  it('charges the thumb tapped for a layer: v is a one-shot on a thumb, then the key', () => {
+    const effort = defaultEffort(oneShot);
     expect(effort.R1).toBe(THUMB_EFFORT);
     // One character, two presses: R1 taps Alpha 2, LTR types v there.
-    expect(effortOf('v', {}, piano)).toBeCloseTo(577 * (effort.R1 + effort.LTR), 6);
+    const steps = explain(oneShot, 'v', OPTS).steps.filter((s) => s.kind !== 'hold_release');
+    expect(steps.map((s) => s.key)).toEqual(['R1', 'LTR']);
+    expect(effortOf('v', {}, oneShot)).toBeCloseTo(577 * (effort.R1 + effort.LTR), 6);
   });
 
   it('never charges a space, though a thumb types it', () => {
@@ -136,7 +142,7 @@ describe('what a chord costs', () => {
 
     it("credits each key with its share, so the keys' parts add up to the value", () => {
       const sim = simulate(layout, normalizeText('y', OPTS), OPTS);
-      const ruleSet: RuleSet = { globals: {}, rules: [catalogRule('effort')!] };
+      const ruleSet: RuleSet = { globals: {}, rules: [EFFORT] };
       const r = evaluate(sim.tables, layout, ruleSet).results[0];
       const perKey = r.per_key ?? {};
       const part = (id: string) => perKey[layout.keys.findIndex((k) => k.id === id)] ?? 0;

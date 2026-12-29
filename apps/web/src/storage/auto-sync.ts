@@ -1,14 +1,9 @@
-import { COLLECTIONS, type StorageAdapter } from '@layerbench/core';
+import { COLLECTIONS, messageOf, type StorageAdapter } from '@layerbench/core';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { toast } from '../state/toasts.js';
-import {
-  CompositeStorage,
-  type Conflict,
-  type CopiedUp,
-  CopyUpError,
-  type Removed,
-} from './composite.js';
+import { CopyUpError } from './composite.js';
+import { type Conflict, type CopiedUp, type Removed, type Syncing, syncOf } from './syncing.js';
 import { type Missing, type Unsynced, unsynced } from './unsynced.js';
 
 /** Where sending this browser's documents to the gists stands. */
@@ -154,8 +149,6 @@ export async function whileSending<T>(work: () => Promise<T>): Promise<T | null>
   }
 }
 
-const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
 /** What a copy of everything did, in a sentence. */
 function copyMessage({ copied, current, conflicts, taken, failed }: CopiedUp): string {
   const parts = [`Copied ${documents(copied)} to GitHub`];
@@ -274,7 +267,7 @@ export function dropMissing(keys: readonly string[], marks: Unsynced = unsynced)
  * the account has it. Whether it left the list.
  */
 export async function sendMissing(
-  storage: CompositeStorage,
+  storage: Syncing,
   document: Missing,
   marks: Unsynced = unsynced,
 ): Promise<boolean> {
@@ -314,12 +307,14 @@ export async function sendMissing(
 
 /**
  * Delete a document the account lacks from this browser, as the status offers once the user has
- * confirmed: nothing of the account is touched. The documents deleted, as `collection/id`; null when
- * it was saved since it was listed, so that nothing was.
+ * confirmed, and, for a layout, `variants`, the ones of it the account lacks too, by id: nothing of
+ * the account is touched. The documents deleted, as `collection/id`; null when it was saved since it
+ * was listed, so that nothing was. A variant saved since, or that could not be deleted, stays listed.
  */
 export async function deleteMissing(
-  storage: CompositeStorage,
+  storage: Syncing,
   document: Missing,
+  variants: readonly string[] = [],
   marks: Unsynced = unsynced,
 ): Promise<string[] | null> {
   // A layout's proposal goes with it, as when the Library deletes it: no layout saved there later
@@ -329,7 +324,11 @@ export async function deleteMissing(
     document.id,
     document.collection === 'layouts' ? ['proposals'] : [],
   );
-  if (gone !== null) dropMissing(gone, marks);
+  if (gone === null) return null;
+  for (const id of variants) {
+    gone.push(...((await storage.deleteHere('variants', id).catch(() => null)) ?? []));
+  }
+  dropMissing(gone, marks);
   return gone;
 }
 
@@ -350,7 +349,7 @@ export async function deleteMissing(
  * (secret gists are unlisted, not private) not to be done to a stranger's account unasked.
  */
 export function startAutoSync(
-  storage: CompositeStorage,
+  storage: Syncing,
   marks: Unsynced = unsynced,
   timing: {
     settleMs?: number;
@@ -472,7 +471,7 @@ export function startAutoSync(
         noteResult(mergedWithShown(e.result));
         announceRemoved(e.result.removed);
       }
-      useSync.setState({ phase: 'failed', error: e instanceof Error ? e.message : String(e) });
+      useSync.setState({ phase: 'failed', error: messageOf(e) });
       later('retry', retryMs[Math.min(failures, retryMs.length) - 1]);
     } finally {
       running = false;
@@ -671,12 +670,9 @@ export function AutoSync({
   login?: string | null;
   onRemoved?: (removed: Removed[]) => void;
 }): null {
-  useEffect(
-    () =>
-      storage instanceof CompositeStorage
-        ? startAutoSync(storage, unsynced, {}, login, onRemoved)
-        : undefined,
-    [storage, login, onRemoved],
-  );
+  useEffect(() => {
+    const sync = syncOf(storage);
+    return sync ? startAutoSync(sync, unsynced, {}, login, onRemoved) : undefined;
+  }, [storage, login, onRemoved]);
   return null;
 }

@@ -15,7 +15,9 @@ export const FINGERS: readonly Finger[] = [
   'RP',
 ];
 
-export type FingerName = 'pinky' | 'ring' | 'middle' | 'index' | 'thumb';
+export const FINGER_NAMES = ['pinky', 'ring', 'middle', 'index', 'thumb'] as const;
+
+export type FingerName = (typeof FINGER_NAMES)[number];
 
 /** Rank from the outside of the hand inwards: pinky 0, ring 1, middle 2, index 3, thumb 4. */
 export const FINGER_RANK: Record<Finger, number> = {

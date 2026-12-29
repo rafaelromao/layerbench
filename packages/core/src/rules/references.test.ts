@@ -142,9 +142,13 @@ const UNDER: Record<string, Record<string, Cited>> = {
       ['glossary', 'a share of the trigrams the fingers type'],
     ],
     effort: [
-      ['playground', 'cyanophage-like divisor'],
       ['keyboard_svg.js', 'per-key grid'],
       ['glossary', 'a thumb press costs 1'],
+      ['playground', 'cyanophage-like divisor'],
+    ],
+    hard_words: [
+      ['glossary', 'per-key effort'],
+      ['keyboard_svg.js', '"Hard Words" — the name only'],
     ],
   },
 };
@@ -222,8 +226,8 @@ describe('rule references', () => {
 
   it('cites the cyanophage-like set under exactly the rules it changes', () => {
     const changed = changedBy(getPreset('cyanophage'));
-    // The pair rules over keystrokes, its own LSB, scissors and redirects, and Effort's divisor.
-    expect(changed).toHaveLength(17);
+    // The pair rules over keystrokes, its own LSB, scissors and redirects, Effort and Hard words.
+    expect(changed).toHaveLength(18);
     expect(Object.keys(PRESET_REFERENCES.cyanophage.rules).sort()).toEqual([...changed].sort());
   });
 
@@ -360,7 +364,10 @@ describe('rule references', () => {
     for (const set of [{ id: undefined, rules: catalogRules() }, ...PRESET_IDS.map(getPreset)]) {
       for (const r of set.rules) {
         const cites = ruleReferences(r.id, set.id).some((ref) => ref.locator?.includes('weigh 1'));
-        expect(cites, `${set.id ?? 'catalog'}: ${r.id}`).toBe(Boolean(r.weight));
+        // Effort weighs the scissors it counts, as FSB and HSB do; Hard words cites Effort.
+        const weighs =
+          r.weight || (r.source === 'travel' && r.params?.spreads?.some((p) => p.weight));
+        expect(cites, `${set.id ?? 'catalog'}: ${r.id}`).toBe(Boolean(weighs));
       }
     }
     // Where it counts by its own definition, the Doc is cited for the concept the two share and
@@ -408,11 +415,11 @@ describe('rule references', () => {
   });
 
   it('cites the playground only for the name of a rule it defines another way', () => {
-    // The playground ranks its Hard Words by pairwise costs; LayerBench's by its per-key grid.
+    // The playground ranks its Hard Words by pairwise costs; LayerBench's by each word's Effort.
     const hard = ruleReferences('hard_words');
     expect(cited(hard)).toEqual([
       ['keyboard_svg.js', expect.stringContaining('"Hard Words" — the name only')],
-      ['glossary', expect.stringContaining('per-key effort')],
+      ['glossary', expect.stringContaining('typed from rest')],
     ]);
   });
 
@@ -549,16 +556,12 @@ describe('the sources of a rule as a set has it', () => {
   });
 
   it('follows the globals a rule reads', () => {
-    // Without the characters the layout cannot type, Effort counts as the catalog's, and a pair
-    // over keystrokes as no preset's.
+    // Without the characters the layout cannot type, his Effort and a pair over keystrokes count as
+    // no preset's.
     const set = copyOf('cyanophage', (s) => {
       s.globals.untyped_in_keystrokes = false;
     });
-    expect(citeRule(rule(set, 'effort'), set)).toEqual({
-      refs: ruleReferences('effort', 'layouts_doc'),
-      follows: 'layouts_doc',
-      edited: false,
-    });
+    expect(citeRule(rule(set, 'effort'), set).edited).toBe(true);
     expect(citeRule(rule(set, 'sfb'), set).edited).toBe(true);
     expect(citeRule(rule(set, 'lsb'), set).edited).toBe(true);
     // A rule that reads neither, a trigram's share of trigrams, is cited as before.

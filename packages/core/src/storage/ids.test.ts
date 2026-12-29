@@ -192,6 +192,19 @@ describe('an index row', () => {
     });
   });
 
+  it('summarises a variant as its layout, with the layout it is a variant of', () => {
+    const layout = { id: 'variant:v', name: 'X', author: 'me', layers: [{}] };
+    expect(indexSummary('variants', 'v', { base: 'qwerty', layout })).toMatchObject({
+      id: 'v',
+      name: 'X',
+      author: 'me',
+      layers: 1,
+      base: 'qwerty',
+    });
+    // One that is no variant still has a row, so it can be seen and deleted.
+    expect(indexSummary('variants', 'v', { note: 'x' })).toMatchObject({ id: 'v', name: 'v' });
+  });
+
   it('summarises a rule set and a text, and skips what is missing', () => {
     expect(
       indexSummary('rulesets', 'r', { name: 'R', description: 'd', rules: [1] }),

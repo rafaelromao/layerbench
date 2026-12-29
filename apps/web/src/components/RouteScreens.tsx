@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { safeErrorMessage } from '../auth/github-session.js';
+import { REPOSITORY_URL } from '../contract/deployment.js';
 import { Shell } from './Shell.js';
 
 export function NotFoundScreen() {
@@ -97,7 +98,7 @@ export function RouteErrorScreen({ error }: { error: unknown }) {
           </Link>
           <a
             className="btn btn-outline"
-            href="https://github.com/rafaelromao/layerbench/issues/new"
+            href={`${REPOSITORY_URL}/issues/new`}
             target="_blank"
             rel="noreferrer"
           >

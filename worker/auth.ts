@@ -3,7 +3,7 @@
  * Worker on a separate origin. The web dev server also uses the sign-in handler.
  * `wrangler.jsonc` beside this file says how it is deployed.
  */
-import { handleAuth } from '../apps/web/src/server/github-auth.js';
+import { handleAuth } from './server/github-auth.js';
 import { handleSharing, type SharingEnv, sweepSharing } from './sharing.js';
 
 export default {

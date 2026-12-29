@@ -44,8 +44,11 @@ describe("the built page's content security policy", () => {
   });
 
   it('lets it ask nowhere else but its own origin, the GitHub API, that host and the sign-in server', () => {
-    // The token and the session are in the page; this list is what keeps injected code from
-    // sending them anywhere else. Widening it is a decision, and must change this test with it.
+    // The token and the session are in the page. What keeps them from being sent elsewhere is,
+    // first, that the page runs no code but its own and, with Web Analytics on, Cloudflare's script
+    // (see the comment on `contentSecurityPolicy`). This list is a second line: the addresses
+    // scripts may connect to, here with no analytics. Widening it is a decision, and must change
+    // this test with it.
     expect(sources('connect-src')).toEqual(["'self'", 'https://api.github.com', RAW_ORIGIN, AUTH]);
     expect(contentSecurityPolicy('')).not.toMatch(/connect-src[^;]*(\*|https:(?!\/\/))/);
   });

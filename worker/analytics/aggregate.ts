@@ -1,4 +1,4 @@
-import { parseEvent, siteAllows, THROTTLE_MARKER } from '../../apps/web/src/analytics/events.js';
+import { parseEvent, siteAllows, THROTTLE_MARKER } from '../../apps/web/src/contract/events.js';
 import { BUNDLED_IDS } from '../../packages/core/src/layouts/bundled-ids.js';
 
 interface Statement {

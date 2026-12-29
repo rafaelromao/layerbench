@@ -271,6 +271,24 @@ export function translateKeycode(
   return { symbol: base[shifted ? 1 : 0] };
 }
 
+/** All the modifier combinations that affect host translation, in pairs without and with AltGr. */
+export function keycodeOutputs(locale: HostLocale, code: string) {
+  const plain = translateKeycode(locale, code);
+  const shift = translateKeycode(locale, code, ['LSHIFT']);
+  const alt = translateKeycode(locale, code, ['RALT']);
+  const altShift = translateKeycode(locale, code, ['RALT', 'LSHIFT']);
+  return plain && shift && alt && altShift ? ([plain, shift, alt, altShift] as const) : null;
+}
+
+export function sameOutput(a: HostResult, b: HostResult): boolean {
+  return a.symbol === b.symbol && a.deadKey === b.deadKey;
+}
+
+export function outputName(output: HostResult): string {
+  if (output.deadKey) return `dead key ${output.deadKey}`;
+  return output.symbol === ' ' ? 'a space' : output.symbol;
+}
+
 /** Each letter a dead key composes with, and what the two make: `[base, composed]`. */
 export function deadKeyCompositions(deadKey: string): [string, string][] {
   return Object.entries(COMPOSE[deadKey] ?? {});

@@ -1,14 +1,14 @@
 import {
   analyze,
   cyanophage,
-  humanBand,
   layoutsDoc,
   normalizeText,
   type RuleResult,
   type RuleSet,
+  ratingOf,
 } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
-import { formatValue } from '../components/format.js';
+import { formatValue, RATING_NAMES } from '../components/format.js';
 import { SUMMARY_IDS } from '../components/Metrics.js';
 import { qwertyAsWritten } from '../test/qwerty.js';
 import { summaryCells } from './summary.js';
@@ -26,15 +26,20 @@ function result(
     label,
     value,
     unit,
-    band: { index: 1, label: 'good', quality: 'good', ...band },
+    band: { index: 1, label: 'low', quality: 'good', goodness: 0.75, ...band },
   } as RuleResult;
 }
 
 describe('the Summary of a report', () => {
   const results = [
-    result('sfb', 0.84, 'percent', { label: 'very_good' }, 'Same-finger bigrams'),
-    result('effort', 6.5, 'effort', { label: 'good', quality: 'ok' }, 'Effort'),
-    result('rolls', 41.234, 'percent', { label: null as unknown as string, quality: 'neutral' }),
+    result('sfb', 0.84, 'percent', { goodness: 1 }, 'Same-finger bigrams'),
+    result('effort', 6.5, 'effort', { goodness: 0.5 }, 'Effort'),
+    result('rolls', 41.234, 'percent', {
+      index: null,
+      label: null,
+      quality: 'neutral',
+      goodness: undefined,
+    }),
     result('finger_travel', 3, 'distance'),
   ];
 
@@ -47,12 +52,12 @@ describe('the Summary of a report', () => {
     expect(summaryCells(results).map((c) => c.value)).toEqual(['6.50', '0.84%', '41.23%']);
   });
 
-  it('says the band in words, and how it rates the number', () => {
+  it('says how good a number is, in the word of its badge', () => {
     const [effort, sfb, rolls] = summaryCells(results);
-    expect(effort).toMatchObject({ band: 'good', quality: 'ok' });
-    expect(sfb).toMatchObject({ band: 'very good', quality: 'good' });
-    // A rule with no band has no word, and is neutral.
-    expect(rolls).toMatchObject({ band: '', quality: 'neutral' });
+    expect(effort).toMatchObject({ band: 'Fair', rating: 'fair' });
+    expect(sfb).toMatchObject({ band: 'Great', rating: 'great' });
+    // A rule with no band rates nothing.
+    expect(rolls).toMatchObject({ band: '', rating: null });
   });
 
   it('leaves out a metric the rule set does not have, and one the Summary does not list', () => {
@@ -95,12 +100,12 @@ describe('Onehand in the Summary', () => {
       id: 'onehand',
       label: 'Onehand',
       value: formatValue(onehand.value, onehand.unit),
-      band: humanBand(onehand.band.label),
-      quality: onehand.band.quality,
+      band: RATING_NAMES[ratingOf(onehand.band)!],
+      rating: ratingOf(onehand.band),
     });
     expect(onehand.band.label).not.toBeNull();
     expect(cells.map((c) => c.id)).not.toContain('onehand_in');
-    // The directional rolls, HSB and Layer taps carry their rulers' names too.
+    // The directional rolls, HSB and Layer taps carry their ratings too.
     const rollsIndex = cells.findIndex((c) => c.id === 'rolls');
     expect(cells.map((c) => c.id).slice(rollsIndex, rollsIndex + 3)).toEqual([
       'rolls',

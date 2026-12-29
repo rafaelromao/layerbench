@@ -67,8 +67,9 @@ Anything else is drawn as a board of its own.
 
 The **4×6 + 5** preset fits the [Sofle](https://josefadamcik.github.io/SofleKeyboard/).
 Each half has four rows of six keys and five thumb keys. All 58 switches are editable.
-Encoder controls are separate. The number row sits one row above the letters. For Effort,
-each number key uses the cost of the key below it because the reference grid covers three rows.
+Encoder controls are separate. The number row sits one row above the letters. In the
+Layouts Doc rules' Effort a number key costs the way to it, as any key does. In the cyanophage-like
+rules' it has the cost of the key below it, because the reference grid covers three rows.
 
 Other shapes fit up to three rows of six columns and six thumb keys per hand.
 The import reports how many keys it leaves out.

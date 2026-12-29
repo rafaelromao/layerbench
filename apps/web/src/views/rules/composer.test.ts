@@ -1,13 +1,20 @@
 import {
+  analysisRun,
+  analyze,
   bundledLayout,
   catalogRules,
   compileLayout,
+  customCorpus,
+  DEFAULT_SETTINGS,
   evaluate,
   getPreset,
   normalizeText,
+  type RuleSet,
+  readSavedRuleSet,
   simulate,
 } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
+import { qwertyAsWritten } from '../../test/qwerty.js';
 import {
   buildRule,
   COMPOSER_AGGREGATES,
@@ -91,9 +98,28 @@ describe('composing a rule', () => {
     expect(rule.label).toBe(rule.id);
   });
 
+  it('generates an id none of the set’s rules has', () => {
+    expect(buildRule({ ...composer, id: '' }, ['sfb']).id).toBe('custom_1');
+    // A set saved with composed rules has their ids, which a new one does not take again.
+    expect(buildRule({ ...composer, id: '' }, ['custom_1', 'custom_3']).id).toBe('custom_2');
+  });
+
   it('expands the weighted skip range', () => {
     expect(buildRule({ ...composer, skip: '1-3' }).ngram?.skip).toEqual([1, 2, 3]);
     expect(buildRule({ ...composer, skip: '2' }).ngram?.skip).toBe(2);
+  });
+
+  it('writes how high each finger prefers to be, as the scissors that come with the app do', () => {
+    const rule = buildRule(composer);
+    // The thumb is left to the engine, and the order is how the set's JSON shows it.
+    expect(JSON.stringify(rule.params)).toBe(
+      '{"finger_height_preference":{"middle":3,"ring":2,"pinky":1,"index":0}}',
+    );
+    const scissor = getPreset('layouts_doc').rules.find((r) => r.id === 'fsb');
+    expect(JSON.stringify(scissor?.params)).toBe(JSON.stringify(rule.params));
+    expect(rule.params?.finger_height_preference).not.toBe(
+      buildRule(composer).params?.finger_height_preference,
+    );
   });
 
   it('produces a rule the engine can actually evaluate', () => {
@@ -120,29 +146,90 @@ describe('composing a rule', () => {
 
 describe('rule set editing', () => {
   const start = () => initialRulesState(getPreset('layouts_doc'), 'layouts_doc');
+  /** Where a rule of the Layouts Doc set is in it: what an edit names. */
+  const at = (id: string) => start().ruleSet.rules.findIndex((r) => r.id === id);
 
   it('disables and re-enables a rule', () => {
-    let state = rulesReducer(start(), { type: 'toggleRule', id: 'sfb' });
+    let state = rulesReducer(start(), { type: 'toggleRule', index: at('sfb') });
     expect(state.ruleSet.rules.find((r) => r.id === 'sfb')?.enabled).toBe(false);
     expect(state.dirty).toBe(true);
-    state = rulesReducer(state, { type: 'toggleRule', id: 'sfb' });
+    state = rulesReducer(state, { type: 'toggleRule', index: at('sfb') });
     expect(state.ruleSet.rules.find((r) => r.id === 'sfb')?.enabled).toBe(true);
   });
 
   it('removes a rule and offers it back', () => {
-    const state = rulesReducer(start(), { type: 'removeRule', id: 'sfb' });
+    const state = rulesReducer(start(), { type: 'removeRule', index: at('sfb') });
     expect(state.ruleSet.rules.some((r) => r.id === 'sfb')).toBe(false);
-    expect(removedBuiltIns(state.ruleSet).map((r) => r.id)).toEqual(['sfb']);
+    expect(removedBuiltIns(state).map((r) => r.id)).toEqual(['sfb']);
 
     const restored = rulesReducer(state, { type: 'restoreRule', id: 'sfb' });
     expect(restored.ruleSet.rules.some((r) => r.id === 'sfb')).toBe(true);
-    expect(removedBuiltIns(restored.ruleSet)).toEqual([]);
+    expect(removedBuiltIns(restored)).toEqual([]);
   });
 
+  describe.each(['cyanophage', 'layouts_doc'])('restoring a rule from %s', (ref) => {
+    it.each(['effort', 'hard_words'])('keeps the definition and result of %s', (id) => {
+      const preset = getPreset(ref);
+      const index = preset.rules.findIndex((rule) => rule.id === id);
+      const state = initialRulesState(preset, ref);
+      const removed = rulesReducer(state, { type: 'removeRule', index });
+      const restored = rulesReducer(removed, { type: 'restoreRule', id });
+      expect(restored.ruleSet.rules.find((rule) => rule.id === id)).toEqual(preset.rules[index]);
+
+      const text = customCorpus('quick brown fingers type words '.repeat(4));
+      function score(rules: RuleSet) {
+        const { stream, options } = analysisRun(
+          { ...DEFAULT_SETTINGS, corpus: text.id, rules },
+          text,
+        );
+        return analyze(qwertyAsWritten(), stream, options).results.find((r) => r.id === id)?.value;
+      }
+      const saved = readSavedRuleSet({ ...restored.ruleSet, id: 'mine', name: 'Mine' });
+      if (!saved.ok) throw new Error(saved.error);
+      const original = score(preset);
+      expect(original).toBeGreaterThan(0);
+      expect(score(saved.ruleSet)).toBe(original);
+    });
+  });
+
+  it('puts edited built-ins back independently and only once', () => {
+    const preset = getPreset('cyanophage');
+    let state = initialRulesState({ ...preset, id: 'mine' }, 'custom:mine');
+    const index = (id: string) => state.ruleSet.rules.findIndex((r) => r.id === id);
+    state = rulesReducer(state, { type: 'setBounds', index: index('effort'), value: '300, 500' });
+    state = rulesReducer(state, { type: 'toggleRule', index: index('sfb') });
+    const edited = state.ruleSet.rules;
+    for (const id of ['effort', 'sfb']) {
+      state = rulesReducer(state, { type: 'removeRule', index: index(id) });
+    }
+    for (const id of ['effort', 'sfb', 'effort']) {
+      state = rulesReducer(state, { type: 'restoreRule', id });
+      expect(state.ruleSet.rules.filter((r) => r.id === id)).toEqual([
+        edited.find((r) => r.id === id),
+      ]);
+    }
+  });
+
+  it.each(['load', 'importJson'] as const)(
+    'offers the catalog when a different set lacks a rule (%s)',
+    (type) => {
+      const preset = getPreset('cyanophage');
+      const index = preset.rules.findIndex((r) => r.id === 'effort');
+      const removed = rulesReducer(initialRulesState(preset, 'cyanophage'), {
+        type: 'removeRule',
+        index,
+      });
+      const ruleSet = { ...getPreset('layouts_doc'), id: 'other', rules: [] };
+      const other = rulesReducer(removed, { type, ruleSet, ref: 'custom:other' });
+      const restored = rulesReducer(other, { type: 'restoreRule', id: 'effort' });
+      expect(restored.ruleSet.rules).toEqual([catalogRules().find((r) => r.id === 'effort')]);
+    },
+  );
+
   it('edits bands, and an empty list drops them entirely', () => {
-    let state = rulesReducer(start(), { type: 'setBounds', id: 'sfb', value: '1, 2, 3' });
+    let state = rulesReducer(start(), { type: 'setBounds', index: at('sfb'), value: '1, 2, 3' });
     expect(state.ruleSet.rules.find((r) => r.id === 'sfb')?.bands?.bounds).toEqual([1, 2, 3]);
-    state = rulesReducer(state, { type: 'setBounds', id: 'sfb', value: '' });
+    state = rulesReducer(state, { type: 'setBounds', index: at('sfb'), value: '' });
     expect(state.ruleSet.rules.find((r) => r.id === 'sfb')?.bands).toBeUndefined();
   });
 
@@ -151,14 +238,14 @@ describe('rule set editing', () => {
       s.ruleSet.rules.find((r) => r.id === id)?.bands;
     // SFB has no names of its own, the nine by position, whatever bounds it is given.
     const setSfb = (value: string) =>
-      rulesReducer(start(), { type: 'setBounds', id: 'sfb', value });
+      rulesReducer(start(), { type: 'setBounds', index: at('sfb'), value });
     expect(bandsOf('sfb', start())?.labels).toBeUndefined();
     expect(bandsOf('sfb', setSfb('0.5, 0.6, 0.7'))?.labels).toBeUndefined();
     // Hand balance has its own: the Doc's three categories, kept while they reach every category,
     // so its two bounds moved, or one fewer, keep the list of three names, and a third bound makes
     // a fourth category, which the list has no name for.
     const setHand = (value: string) =>
-      rulesReducer(start(), { type: 'setBounds', id: 'hand_balance', value });
+      rulesReducer(start(), { type: 'setBounds', index: at('hand_balance'), value });
     const hand = ['even', 'leans', 'heavy'];
     expect(bandsOf('hand_balance', start())?.labels).toEqual(hand);
     expect(bandsOf('hand_balance', setHand('3, 6'))?.labels).toEqual(hand);
@@ -183,6 +270,12 @@ describe('rule set editing', () => {
     expect(coerceGlobal('universe', 'with_space')).toEqual({ universe: 'with_space' });
   });
 
+  it('reads a number that will not parse as the global has it by default', () => {
+    expect(coerceGlobal('lsb_adjacent_u', '')).toEqual({ lsb_adjacent_u: 2 });
+    expect(coerceGlobal('lsb_semi_adjacent_u', '')).toEqual({ lsb_semi_adjacent_u: 3.5 });
+    expect(coerceGlobal('top_items', 'many')).toEqual({ top_items: 12 });
+  });
+
   it('turns the composite score on and off', () => {
     const state = rulesReducer(start(), { type: 'toggleScore' });
     expect(state.ruleSet.score_enabled).toBe(true);
@@ -197,6 +290,112 @@ describe('rule set editing', () => {
     expect(state.notice).toBe('Rule mine added');
     // The form resets, ready for the next one.
     expect(state.composer).toEqual(NEW_COMPOSER);
+  });
+
+  it('does not add a rule whose id the set has, and says which rule has it', () => {
+    const composed = { ...NEW_COMPOSER, id: 'sfb', label: 'Mine' };
+    const state = rulesReducer({ ...start(), composer: composed }, { type: 'composerAddRule' });
+    expect(state.ruleSet).toEqual(start().ruleSet);
+    expect(state.composerError).toBe(
+      'Not added: the set has a rule sfb already (Same finger bigrams). Give this one another id.',
+    );
+    expect(state.notice).toBeNull();
+    expect(state.dirty).toBe(false);
+    // The form keeps what was entered, and a new id clears the message.
+    expect(state.composer).toEqual(composed);
+    const renamed = rulesReducer(state, { type: 'composerChange', patch: { id: 'mine' } });
+    expect(renamed.composerError).toBeNull();
+    expect(rulesReducer(renamed, { type: 'composerAddRule' }).ruleSet.rules.at(-1)?.id).toBe(
+      'mine',
+    );
+  });
+
+  it('compares the id as it is written into the rule', () => {
+    const added = rulesReducer(
+      { ...start(), composer: { ...NEW_COMPOSER, id: 'my rule' } },
+      { type: 'composerAddRule' },
+    );
+    expect(added.ruleSet.rules.at(-1)?.id).toBe('my-rule');
+    const again = rulesReducer(
+      { ...added, composer: { ...NEW_COMPOSER, id: 'My Rule' } },
+      { type: 'composerAddRule' },
+    );
+    expect(again.ruleSet.rules).toHaveLength(added.ruleSet.rules.length);
+    expect(again.composerError).toMatch(/^Not added: the set has a rule my-rule already/);
+    // A set loaded starts with no message.
+    const loaded = rulesReducer(again, { type: 'load', ruleSet: start().ruleSet, ref: 'x' });
+    expect(loaded.composerError).toBeNull();
+  });
+
+  it('gives a composed rule with no id one the set does not have', () => {
+    const custom = rulesReducer(start(), { type: 'composerAddRule' });
+    expect(custom.ruleSet.rules.at(-1)?.id).toBe('custom_1');
+    const next = rulesReducer(custom, { type: 'composerAddRule' });
+    expect(next.ruleSet.rules.at(-1)?.id).toBe('custom_2');
+    expect(next.composerError).toBeNull();
+  });
+
+  it('says which rules of a saved set were given an id, until each is removed or the set saved', () => {
+    const [a, b] = [
+      { from: 'custom_1', to: 'custom_2' },
+      { from: 'custom_1', to: 'custom_3', label: 'Mine' },
+    ];
+    const ruleSet = {
+      globals: {},
+      rules: ['custom_1', 'custom_2', 'custom_3'].map((id) => ({ id })),
+    };
+    const loaded = rulesReducer(start(), {
+      type: 'load',
+      ruleSet,
+      ref: 'custom:x',
+      renumbered: [a, b],
+    });
+    expect(start().renumbered).toEqual([]);
+    expect(loaded.renumbered).toEqual([a, b]);
+    expect(loaded.dirty).toBe(false);
+
+    const removed = rulesReducer(loaded, { type: 'removeRule', index: 1 });
+    expect(removed.renumbered).toEqual([b]);
+    // One composed later takes the id left free: it was never another rule's.
+    const composed = rulesReducer(removed, { type: 'composerAddRule' });
+    expect(composed.ruleSet.rules.map((r) => r.id)).toContain('custom_2');
+    expect(composed.renumbered).toEqual([b]);
+    // Another rule, turned off or removed, changes none of it.
+    expect(rulesReducer(loaded, { type: 'removeRule', index: 0 }).renumbered).toEqual([a, b]);
+    expect(rulesReducer(loaded, { type: 'toggleRule', index: 1 }).renumbered).toEqual([a, b]);
+
+    expect(rulesReducer(loaded, { type: 'saved', ref: 'custom:x' }).renumbered).toEqual([]);
+    const other = getPreset('cyanophage');
+    expect(rulesReducer(loaded, { type: 'importJson', ruleSet: other }).renumbered).toEqual([]);
+    expect(
+      rulesReducer(loaded, { type: 'load', ruleSet: other, ref: 'cyanophage' }).renumbered,
+    ).toEqual([]);
+  });
+
+  it('changes and removes a rule by its place, so either of two of one id goes alone', () => {
+    const preset = getPreset('layouts_doc');
+    const sfb = at('sfb');
+    const twice = initialRulesState(
+      { ...preset, rules: [...preset.rules, { ...preset.rules[sfb], label: 'SFB again' }] },
+      'custom:twice',
+    );
+    const again = twice.ruleSet.rules.length - 1;
+    const off = rulesReducer(twice, { type: 'toggleRule', index: again });
+    expect(off.ruleSet.rules[again].enabled).toBe(false);
+    expect(off.ruleSet.rules[sfb].enabled).not.toBe(false);
+    const bounded = rulesReducer(twice, { type: 'setBounds', index: again, value: '1, 2' });
+    expect(bounded.ruleSet.rules[again].bands?.bounds).toEqual([1, 2]);
+    expect(bounded.ruleSet.rules[sfb].bands).toEqual(preset.rules[sfb].bands);
+    const weighed = rulesReducer(twice, { type: 'setWeight', index: again, value: '3' });
+    expect(weighed.ruleSet.rules[again].score).toEqual({ weight: 3 });
+    expect(weighed.ruleSet.rules[sfb].score).toEqual(preset.rules[sfb].score);
+    const removed = rulesReducer(twice, { type: 'removeRule', index: again });
+    expect(removed.ruleSet.rules).toEqual(preset.rules);
+  });
+
+  it('takes bounds as typed, even ones that do not ascend, for the page to name', () => {
+    const state = rulesReducer(start(), { type: 'setBounds', index: at('sfb'), value: '5, 3, 1' });
+    expect(state.ruleSet.rules[at('sfb')].bands?.bounds).toEqual([5, 3, 1]);
   });
 
   it('parses band bounds from a loose list', () => {

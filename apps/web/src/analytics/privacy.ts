@@ -1,3 +1,5 @@
+import { APP_ORIGIN } from '../contract/deployment.js';
+
 /** A preference, not a tracking identifier. Never include it in a telemetry payload. */
 export const ANALYTICS_PREFERENCE = 'layerbench:analytics:app';
 // Shared disclosure revision, never a visitor identifier.
@@ -60,7 +62,7 @@ export function analyticsConfigured(): boolean {
   return (
     import.meta.env.PROD &&
     import.meta.env.VITE_ANALYTICS_ENABLED === 'true' &&
-    window.location.origin === 'https://layerbench.github.io' &&
+    window.location.origin === APP_ORIGIN &&
     window.top === window.self
   );
 }

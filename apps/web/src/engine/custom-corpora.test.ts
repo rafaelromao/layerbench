@@ -125,6 +125,8 @@ describe('custom texts', () => {
     const { engine, storage, client } = setup();
     await save(engine, storage, 'my-notes', FOX);
     const before = await client.analyze(onQwerty('custom:my-notes'));
+    const key = await client.corpusKey('custom:my-notes');
+    expect(await client.corpusKey('en-general')).toBe('en-general');
 
     // As the Corpus view does after saving: the engine is given the new text by the same name.
     const built = await engine.buildCustomCorpus(JUGS, 'My notes', 'en');
@@ -136,6 +138,7 @@ describe('custom texts', () => {
     expect(after.results).not.toEqual(before.results);
     expect(after.results).toEqual((await engine.analyze(onQwerty(built.id))).results);
     expect((await client.loadCorpus('custom:my-notes')).words).toBe(built.words);
+    expect(await client.corpusKey('custom:my-notes')).not.toBe(key);
   });
 
   it('say so when one is not here, and are looked for again next time', async () => {

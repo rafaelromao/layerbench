@@ -15,8 +15,8 @@ import {
 } from '@layerbench/core';
 import { type IDBPDatabase, openDB } from 'idb';
 
-/** 2: the proposals collection's store. */
-const DB_VERSION = 2;
+/** 2: the proposals collection's store. 3: the variants'. */
+const DB_VERSION = 3;
 const INDEX_STORE = 'indexes';
 
 interface StoredDoc {

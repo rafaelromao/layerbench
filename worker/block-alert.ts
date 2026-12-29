@@ -1,8 +1,11 @@
+import { REPOSITORY_URL } from '../apps/web/src/contract/deployment.js';
+
 /**
- * One email to the owner when sharing trips its hard block (README → Hard block). Everything
- * here is optional configuration: with no binding, destination or sender the Worker does
- * nothing, and a send that fails is dropped. The message carries only the reason, the time and
- * a link to the unblock steps: no payloads, account IDs, tokens, IPs or reader identities.
+ * One email to the owner when sharing trips its hard block (README → Hard block), and one a UTC
+ * day when creation reaches the day's limit (README → Daily creation limit). Everything here is
+ * optional configuration: with no binding, destination or sender the Worker does nothing, and a
+ * send that fails is dropped. The message carries only the reason, the time and a link to the
+ * runbook: no payloads, account IDs, tokens, IPs or reader identities.
  */
 export interface BlockAlertEnv {
   /** A `send_email` binding. */
@@ -15,11 +18,24 @@ export interface BlockAlertEnv {
   BLOCK_ALERT_FROM?: string;
 }
 
-export const unblockSteps =
-  'https://github.com/rafaelromao/layerbench/blob/main/worker/README.md#hard-block';
+const runbook = `${REPOSITORY_URL}/blob/main/worker/README.md`;
+export const unblockSteps = `${runbook}#hard-block`;
+export const dailyLimitSteps = `${runbook}#daily-creation-limit`;
 
-export function blockAlertMessage(reason: string, blockedAt: number) {
-  const when = new Date(blockedAt * 1000).toISOString();
+export function blockAlertMessage(reason: string, at: number) {
+  const when = new Date(at * 1000).toISOString();
+  if (reason === 'daily-limit')
+    return {
+      subject: 'LayerBench snapshot sharing reached its daily limit',
+      text: [
+        'Snapshot sharing reached its limit of new links for the UTC day. It refuses new links until 00:00 UTC and keeps opening the links that exist.',
+        '',
+        `Reason: ${reason}`,
+        `Reached at: ${when}`,
+        '',
+        `To find the accounts behind it, follow the steps in ${dailyLimitSteps}`,
+      ].join('\n'),
+    };
   return {
     subject: `LayerBench snapshot sharing blocked: ${reason}`,
     text: [
@@ -37,13 +53,13 @@ export function blockAlertMessage(reason: string, blockedAt: number) {
 export async function sendBlockAlert(
   env: BlockAlertEnv,
   reason: string,
-  blockedAt: number,
+  at: number,
 ): Promise<void> {
   const { BLOCK_ALERT: binding, BLOCK_ALERT_TO: to, BLOCK_ALERT_FROM: from } = env;
   if (!binding || !to || !from) return;
   try {
-    await binding.send({ to, from, ...blockAlertMessage(reason, blockedAt) });
+    await binding.send({ to, from, ...blockAlertMessage(reason, at) });
   } catch {
-    // The block stands whether or not the owner was told.
+    // The answer and any block stand whether or not the owner was told.
   }
 }

@@ -10,7 +10,7 @@ import { bundledLayout } from '../layouts/index.js';
 import { sfbWhere } from './catalog.js';
 import { defaultEffort } from './effort.js';
 import { keyPart } from './parts.js';
-import { allPresets, layoutsDoc } from './presets.js';
+import { allPresets, cyanophage, layoutsDoc } from './presets.js';
 import type { RuleResult, RuleSet } from './types.js';
 
 const stream = normalizeText(FIXTURE_MIXED, { caseMode: 'fold' });
@@ -91,10 +91,10 @@ describe("each key's part of a number", () => {
     expect(expectPartsAddUp(report.results)).toBe(6);
   });
 
-  it('credits Effort by cost: a key that costs nothing has no part, however often pressed', () => {
+  it('credits the cyanophage-like Effort by cost: a key that costs nothing has no part, however often pressed', () => {
     const layout = bundledLayout('qwerty') as Layout;
     const compiled = compileLayout(layout);
-    const report = analyze(compiled, stream, { maxSymbols: 20_000 });
+    const report = analyze(compiled, stream, { maxSymbols: 20_000, ruleSet: cyanophage() });
     const effort = report.results.find((r) => r.id === 'effort') as RuleResult;
     const grid = defaultEffort(compiled);
     const f = compiled.keyIndex.get('LHI') as number; // home index: free

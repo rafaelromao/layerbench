@@ -1,5 +1,9 @@
 import type { JsonObject, StorageAdapter } from '@layerbench/core';
 import type { SubmitOutcome } from '../auth/github-session.js';
+import { sourceRef } from '../community/ref.js';
+import { REPOSITORY, REPOSITORY_URL } from '../contract/deployment.js';
+import { customRef } from '../custom/ref.js';
+import { moveVariants } from '../variants/variants.js';
 
 /**
  * A change someone proposed to a bundled or community layout. Its layout is saved like any custom
@@ -19,14 +23,21 @@ export interface Proposal {
   url: string | null;
 }
 
-const PULL = /^https:\/\/github\.com\/rafaelromao\/layerbench\/pull\/(\d+)$/;
+const GITHUB = `https://api.github.com/repos/${REPOSITORY}`;
+const PULLS = `${REPOSITORY_URL}/pull/`;
+
+/** The number of a pull request of the repository, from its address on github.com, or null. */
+function pullNumber(url: string): string | null {
+  const number = url.startsWith(PULLS) ? url.slice(PULLS.length) : '';
+  return /^\d+$/.test(number) ? number : null;
+}
 
 /** A stored document read as a proposal; anything else is none. */
 export function readProposal(doc: unknown): Proposal | null {
   if (!doc || typeof doc !== 'object') return null;
   const { name, target, url } = doc as Record<string, unknown>;
   if (typeof name !== 'string') return null;
-  if (url !== null && (typeof url !== 'string' || !PULL.test(url))) return null;
+  if (url !== null && (typeof url !== 'string' || pullNumber(url) === null)) return null;
   if (!target || typeof target !== 'object') return null;
   const { kind, id } = target as Record<string, unknown>;
   if ((kind !== 'bundled' && kind !== 'community') || typeof id !== 'string') return null;
@@ -35,8 +46,8 @@ export function readProposal(doc: unknown): Proposal | null {
 
 /** Where GitHub's API answers for the pull request, or null for one not in the repository. */
 export function pullApi(url: string): string | null {
-  const m = PULL.exec(url);
-  return m ? `https://api.github.com/repos/rafaelromao/layerbench/pulls/${m[1]}` : null;
+  const number = pullNumber(url);
+  return number === null ? null : `${GITHUB}/pulls/${number}`;
 }
 
 /** The proposal kept beside the custom layout `id`. */
@@ -84,7 +95,6 @@ export function buildCommit(): string {
   return (import.meta.env.VITE_BUILD_COMMIT ?? '').trim().toLowerCase();
 }
 
-const GITHUB = 'https://api.github.com/repos/rafaelromao/layerbench';
 const SHA = /^[0-9a-f]{40}$/;
 
 /**
@@ -168,6 +178,12 @@ export async function settleProposals(
     if (!proposal.url) continue;
     const now = await state(proposal.url, proposal.target.kind);
     if (now === 'merged') {
+      // The copy's variants are its owner's still: they become the Library's layout's, and while one
+      // cannot, the copy stays, as one does whose change is not in this app yet.
+      if (!(await moveVariants(storage, customRef(entry.id), sourceRef(proposal.target)))) {
+        landing.push(entry.id);
+        continue;
+      }
       await storage.delete('layouts', entry.id);
       await storage.delete('proposals', entry.id);
       accepted.push(proposal.name);

@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { type Layout, type PublishedCatalog, toCanonicalJson } from '@layerbench/core';
 import type { CommunityRead } from '../community/community.js';
+import { isCommunityRef } from '../community/ref.js';
+import { COMMUNITY_PREFIX } from '../contract/share-contract.js';
 import {
   byline,
   COMPARE_ART_A,
@@ -107,8 +109,8 @@ export async function buildCatalog(input: CatalogInput): Promise<Catalog> {
   // removed finds nothing, as `publicAliases` drops an alias whose target is gone.
   const before = input.previous?.manifest;
   const wasCommunity = (before?.layouts ?? [])
-    .filter((id) => id.startsWith('community:'))
-    .map((id) => id.slice('community:'.length));
+    .filter(isCommunityRef)
+    .map((id) => id.slice(COMMUNITY_PREFIX.length));
   const aliases = publicAliases(entries, [...(input.moved ?? []), ...wasCommunity], {
     ...before?.aliases,
     ...input.aliases,

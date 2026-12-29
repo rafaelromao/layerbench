@@ -367,7 +367,7 @@ const STURDY_COMBOS: ComboDef[] = [
   chord('semicolon', 'RBM RBR', kp(';'), ['base']),
 ];
 
-// ---------------------------------------------------------------- Enthium
+// Enthium is a document, `documents/enthium.json`, with its author's Numbers and Symbols.
 
 // ---------------------------------------------------------------- Hands Down
 
@@ -761,7 +761,8 @@ export const SMALL_DEFS: ClassicDef[] = [
    * author's keymap (`KEYMAP`): the home block mods and the dead-key combos with them. What
    * keymap-drawer has no field for is added here: the adaptive keys (`h`/`v` and the alt repeat), a
    * sentence space and a sentence morph on the thumbs, caps word on the shift key, the accents as
-   * macros that tag the press, `qu`, the holds of `?`, `!` and `º`, and the keymap's combo timeout.
+   * macros that tag the press, `qu`, and the keymap's combo timeout. So is `ª` held on `º`, which
+   * the file draws and the importer does not read (`HELD_SYMBOLS`).
    *
    * The firmware needs extra layers for these — pre-shifted copies of the alphas for caps word and
    * shifted Alpha 2, and a one-shot layer armed by every accent macro so the repeat key can offer
@@ -770,7 +771,7 @@ export const SMALL_DEFS: ClassicDef[] = [
    * word is the `caps_word` behaviour, on the shift key in a mod morph, so shift pressed while shift
    * is on starts it, as in its keymap, and shifted Alpha 2 is simply shift state. The alt-repeat
    * follow-ups match on the tag the accent macro leaves behind. What is left is the layers you can
-   * see: its keymap's own Numbers and Symbols.
+   * see, its keymap's own: Alpha 1, Alpha 2, the Ç extension, Numbers and Symbols.
    */
   {
     id: 'magic-romak',
@@ -886,9 +887,9 @@ export const SMALL_DEFS: ClassicDef[] = [
     special: COMMON,
     layers: [{ id: 'sym', name: 'Symbols', byKey: RSTHD_SYMBOLS }],
     // His Special layer is held on the lower key of the inner column of each hand's thumb cluster.
-    // Here that is the inner thumb of each hand, e and space, each still typing what it types. On
-    // the engine's Effort every choice of thumbs ties; the left outer thumb alone would share a
-    // finger with e, a same-finger pair before each symbol, so the inner thumbs have the lowest SFB.
+    // Here that is the inner thumb of each hand, e and space, each still typing what it types: the
+    // thumbs rest there, and the left outer thumb alone would share a finger with e, a same-finger
+    // pair before each symbol, so the inner thumbs have the lowest SFB.
     holds: { L0: 'sym', R0: 'sym' },
     description:
       "RSTHD: e on the left thumb, from its author's ErgoDox firmware, and its Special layer of symbols held on the inner thumbs; the outer columns' = and ' do not fit thirty-four keys.",

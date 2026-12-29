@@ -3,6 +3,7 @@ import { useToasts } from '../state/toasts.js';
 import {
   authorizeUrl,
   getToken,
+  gistIds,
   gitHubAccess,
   initGitHubSession,
   maintainLibrary,
@@ -847,5 +848,26 @@ describe('submitting a layout', () => {
     await signedIn();
     localStorage.removeItem(SESSION);
     expect(await submitLayout({})).toEqual({ kind: 'signed-out' });
+  });
+});
+
+describe('the gists remembered for an account', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('are where production’s browsers already have them, and not staging’s', async () => {
+    localStorage.setItem('layerbench:gists:you', JSON.stringify({ layouts: 'theirs' }));
+    vi.stubEnv('VITE_PUBLIC_ORIGIN', 'https://staging.example.com');
+    vi.resetModules();
+    const staging = await import('./github-session.js');
+
+    expect(gistIds('you').get('layouts')).toBe('theirs');
+    expect(staging.gistIds('you').get('layouts')).toBeUndefined();
+
+    staging.gistIds('you').set('layouts', 'staged');
+    expect(staging.gistIds('you').get('layouts')).toBe('staged');
+    expect(gistIds('you').get('layouts')).toBe('theirs');
   });
 });

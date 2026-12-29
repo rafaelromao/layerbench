@@ -4,11 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useGitHubSession } from '../auth/github-session.js';
 import { useToasts } from '../state/toasts.js';
+import { fakeSync, syncingStorage } from '../test/fake-sync.js';
 import { MemoryStorage } from '../test/memory-storage.js';
 import { startAutoSync, useSync } from './auto-sync.js';
 import { CompositeStorage } from './composite.js';
 import { SyncNote } from './SyncNote.js';
-import { unsynced } from './unsynced.js';
+import type { Syncing } from './syncing.js';
+import { type Missing, unsynced } from './unsynced.js';
 import { StorageProvider } from './use-storage.js';
 
 /** Looking at every document, as it is when the account is signed in and none has been looked at. */
@@ -301,5 +303,129 @@ describe('the status that says the account lacks documents', () => {
       expect(await remote.get('rulesets', 'two')).not.toBeNull();
     });
     await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+  });
+});
+
+/**
+ * The list over a storage of the test's own, nothing else running: signed in, the documents listed
+ * as the account lacking them, no gists to look at and no look to wait for.
+ */
+describe('the list of documents the account lacks, over the sync a storage says it has', () => {
+  const mine: Missing = { collection: 'layouts', id: 'mine', name: 'Mine', sent: false };
+  const other: Missing = { collection: 'rulesets', id: 'other', name: 'Other', sent: false };
+
+  function listed(storage: StorageAdapter, documents: Missing[]) {
+    useGitHubSession.setState({ status: 'signed-in', login: 'me' });
+    useSync.setState({ missing: documents });
+    render(
+      <StorageProvider adapter={storage}>
+        <SyncNote />
+      </StorageProvider>,
+    );
+  }
+
+  async function confirmDelete(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await user.click(screen.getByRole('button', { name: `Delete ${name} from this browser` }));
+    await user.click(screen.getByRole('button', { name: `Delete ${name} for good` }));
+  }
+
+  it('starts nothing else while a delete is out, and the row goes once it is done', async () => {
+    const user = userEvent.setup();
+    let finish: (gone: string[]) => void = () => {};
+    const deleteHere = vi.fn<Syncing['deleteHere']>(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const copyOne = vi.fn<Syncing['copyOne']>(async () => 'absent');
+    listed(syncingStorage(fakeSync({ deleteHere, copyOne })), [mine, other]);
+    await confirmDelete(user, 'Mine');
+    expect(deleteHere).toHaveBeenCalledWith('layouts', 'mine', ['proposals']);
+
+    // Another row's Send does nothing while the delete is out.
+    await user.click(screen.getByRole('button', { name: 'Send Other to your GitHub account' }));
+    expect(copyOne).not.toHaveBeenCalled();
+    expect(within(list()).getAllByRole('listitem')).toHaveLength(2);
+
+    finish(['layouts/mine']);
+    await waitFor(() => expect(texts()).toContain('Deleted Mine from this browser'));
+    await waitFor(() => expect(within(list()).getAllByRole('listitem')).toHaveLength(1));
+    expect(within(list()).getByRole('listitem')).toHaveTextContent('Other');
+    expect(useSync.getState().missing).toEqual([other]);
+  });
+
+  it('deletes a layout with those of its variants the account lacks too, saying how many', async () => {
+    const user = userEvent.setup();
+    const deleteHere = vi.fn<Syncing['deleteHere']>(async (collection, id) => [
+      `${collection}/${id}`,
+    ]);
+    const variant = (id: string, name: string, base: string): Missing => ({
+      collection: 'variants',
+      id,
+      name,
+      base,
+      sent: false,
+    });
+    listed(syncingStorage(fakeSync({ deleteHere })), [
+      mine,
+      variant('v', 'Looser', 'custom:mine'),
+      variant('x', 'Of another', 'custom:other'),
+    ]);
+    const rows = () => within(list()).getAllByRole('listitem');
+    expect(rows()[1]).toHaveTextContent('Looser · variant');
+    await user.click(screen.getByRole('button', { name: 'Delete Mine from this browser' }));
+    expect(rows()[0]).toHaveTextContent(
+      'Delete Mine and its 1 variant listed here from this browser?',
+    );
+    await user.click(screen.getByRole('button', { name: 'Delete Mine for good' }));
+
+    await waitFor(() =>
+      expect(texts()).toContain('Deleted Mine and its 1 variant from this browser'),
+    );
+    expect(deleteHere.mock.calls).toEqual([
+      ['layouts', 'mine', ['proposals']],
+      ['variants', 'v'],
+    ]);
+    expect(useSync.getState().missing?.map((m) => m.id)).toEqual(['x']);
+  });
+
+  it('says why a delete failed, and keeps the row as it was', async () => {
+    const user = userEvent.setup();
+    const deleteHere = vi.fn<Syncing['deleteHere']>(async () => {
+      throw new Error('The browser refused to write');
+    });
+    listed(syncingStorage(fakeSync({ deleteHere })), [mine]);
+    await confirmDelete(user, 'Mine');
+
+    await waitFor(() =>
+      expect(texts()).toContain('Could not delete Mine: The browser refused to write'),
+    );
+    expect(deleteHere).toHaveBeenCalledWith('layouts', 'mine', ['proposals']);
+    expect(useSync.getState().missing).toEqual([mine]);
+    expect(within(list()).getByRole('listitem')).toHaveTextContent('Mine · layout');
+    // Back to asking nothing, and no longer busy.
+    const again = await screen.findByRole('button', { name: 'Delete Mine from this browser' });
+    await waitFor(() => expect(again).toHaveFocus());
+    expect(again).toHaveAttribute('aria-disabled', 'false');
+  });
+
+  it('deletes and sends nothing over a store that does not sync', async () => {
+    const user = userEvent.setup();
+    const storage = new MemoryStorage();
+    await storage.put('layouts', 'mine', { name: 'Mine' });
+    const calls = watched(storage);
+    listed(storage, [mine]);
+    await confirmDelete(user, 'Mine');
+
+    const again = await screen.findByRole('button', { name: 'Delete Mine from this browser' });
+    expect(again).toHaveAttribute('aria-disabled', 'false');
+    await user.click(screen.getByRole('button', { name: 'Send Mine to your GitHub account' }));
+    expect(
+      screen.getByRole('button', { name: 'Send Mine to your GitHub account' }),
+    ).toHaveAttribute('aria-disabled', 'false');
+    for (const call of calls) expect(call).not.toHaveBeenCalled();
+    expect(texts()).toEqual([]);
+    expect(useSync.getState().missing).toEqual([mine]);
   });
 });

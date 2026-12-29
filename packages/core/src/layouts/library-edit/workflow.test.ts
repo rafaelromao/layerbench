@@ -70,7 +70,7 @@ describe('the library-edit workflow', () => {
     const root = JSON.parse(read('package.json')).scripts as Record<string, string>;
     const core = JSON.parse(read('packages/core/package.json')).scripts as Record<string, string>;
     expect(root['library-retitle']).toBe('pnpm --filter @layerbench/core run library-retitle');
-    expect(core['library-retitle']).toContain('retitle-write.test.ts');
+    expect(core['library-retitle']).toContain('scripts/library-retitle.ts');
   });
 });
 

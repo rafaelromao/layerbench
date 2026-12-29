@@ -1,6 +1,11 @@
-import { type AuthEnv, sharingAccount } from '../apps/web/src/server/github-auth.js';
-import { MAX_STORED_TARGET_CHARS, parseShareTarget } from '../apps/web/src/url/share-contract.js';
+import {
+  MAX_STORED_TARGET_CHARS,
+  parseShareTarget,
+} from '../apps/web/src/contract/share-contract.js';
 import { type BlockAlertEnv, sendBlockAlert } from './block-alert.js';
+import type { RateLimit } from './rate-limit.js';
+import { type AuthEnv, sharingAccount } from './server/github-auth.js';
+import { readBody } from './server/request-body.js';
 import {
   createSnapshot,
   expireSnapshots,
@@ -17,10 +22,6 @@ export interface SharingEnv extends AuthEnv, BlockAlertEnv {
   SHARE_CREATE_IP?: RateLimit;
 }
 
-interface RateLimit {
-  limit(options: { key: string }): Promise<{ success: boolean }>;
-}
-
 const maxBodyBytes = MAX_STORED_TARGET_CHARS + 3 * 1024;
 const idempotencyKey = /^\d{13}\.[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const dayMs = 86_400_000;
@@ -31,32 +32,17 @@ function freshKey(key: string): boolean {
   return age <= 2 * dayMs && age >= -300_000;
 }
 
+/** The creation a request carries, or null for anything else: a body over the limit, unread. */
 async function readCreation(request: Request): Promise<Record<string, unknown> | null> {
   if (
-    request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !==
-      'application/json' ||
-    Number(request.headers.get('Content-Length')) > maxBodyBytes ||
-    !request.body
+    request.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json'
   )
     return null;
 
-  const reader = request.body.getReader();
-  const buffer = new Uint8Array(maxBodyBytes);
-  let size = 0;
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (size + value.byteLength > maxBodyBytes) {
-        await reader.cancel();
-        return null;
-      }
-      buffer.set(value, size);
-      size += value.byteLength;
-    }
-    const parsed: unknown = JSON.parse(
-      new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, size)),
-    );
+    const bytes = await readBody(request, maxBodyBytes);
+    if (!bytes) return null;
+    const parsed: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
     const body = parsed as Record<string, unknown>;
     if (Object.keys(body).some((key) => !['session', 'target', 'idempotencyKey'].includes(key)))
@@ -64,8 +50,6 @@ async function readCreation(request: Request): Promise<Record<string, unknown> |
     return body;
   } catch {
     return null;
-  } finally {
-    reader.releaseLock();
   }
 }
 
@@ -124,13 +108,14 @@ export async function handleSharing(
     });
   }
 
-  // Only the request that records the block reaches this callback.
-  const onBlock = (reason: string, blockedAt: number) => {
+  // Only the request that records a block, or the creation that reaches the day's limit, reaches
+  // this callback. The monitor's line is one fixed text for both (README → Daily creation limit).
+  const onAlert = (reason: string, at: number) => {
     if (env.BLOCK_ALERT_MONITOR === 'true') {
       console.warn('layerbench.snapshot.blocked');
       return;
     }
-    const sent = sendBlockAlert(env, reason, blockedAt);
+    const sent = sendBlockAlert(env, reason, at);
     ctx?.waitUntil(sent);
   };
   // Cloudflare supplies this header at ingress. It is used only in an ephemeral edge limiter.
@@ -148,7 +133,7 @@ export async function handleSharing(
       if (!account) return reply({ error: 'sign-in-required' }, 401);
       if (typeof body.target !== 'string' || !validTarget(body.target))
         return reply({ error: 'invalid-target' }, 400);
-      const result = await createSnapshot(db, account, body.idempotencyKey, body.target, onBlock);
+      const result = await createSnapshot(db, account, body.idempotencyKey, body.target, onAlert);
       switch (result.status) {
         case 'created':
         case 'replay':
@@ -156,6 +141,7 @@ export async function handleSharing(
         case 'key-conflict':
           return reply({ error: result.status }, 409);
         case 'account-quota':
+        case 'daily-limit':
           return reply({ error: result.status }, 429);
         case 'blocked':
         case 'unavailable':
@@ -169,7 +155,7 @@ export async function handleSharing(
       !(await SHARE_LOOKUP_SITE.limit({ key: 'lookup' })).success
     )
       return reply({ error: 'rate-limited' }, 429);
-    const opened = await openSnapshot(db, id, onBlock);
+    const opened = await openSnapshot(db, id, onAlert);
     if ('target' in opened) return reply(opened, 200);
     return reply(opened, opened.error === 'not-found' ? 404 : 503);
   } catch (error) {

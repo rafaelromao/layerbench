@@ -5,10 +5,12 @@
 The title of a pull request into `main` is a Conventional Commits header, `type(scope): description`
 (`!` before the colon for a breaking change), with a type and a scope from the lists in
 [CONTRIBUTING.md](CONTRIBUTING.md#pull-request-titles); the `pr-title` check fails any other, and
-`main`'s ruleset (`.github/rulesets/main.json`) merges nothing until it passes, by a squash only,
-under the title alone. Release Please reads the next version and the changelog from it. Name the pull request that way when
-you open it, with a scope from the list, none if none fits. The pull requests the sign-in server
-opens have their titles written by `libraryPull` (`packages/core/src/convention/library-title.ts`):
+`main`'s ruleset (`.github/rulesets/main.json`) merges nothing until it passes, with CI's build and
+tests, by a squash only, and a setting of the repository ([CONTRIBUTING.md](CONTRIBUTING.md#merging))
+makes the squash take the title alone. Release Please reads the next version and the changelog from
+it. Name the pull request that way when you open it, with a scope from the list, none if none fits.
+The pull requests the sign-in server opens have their titles written by `libraryPull`
+(`packages/core/src/convention/library-title.ts`):
 no dialog takes one, and `createPull` refuses a title the rule does not accept. A new part of the
 code gets its scope in `PULL_SCOPES` (`pr-title.ts`) and in CONTRIBUTING.md, in the same pull
 request.
@@ -29,15 +31,18 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   Numbers and Symbols are both held: both inner thumbs, in either order, Symbols' left inner thumb
   holding Numbers there too. Each layer spans at most 34 keys.
 - **A bundled layout is its author's design.** Its definition (`ClassicDef`, in `classic.ts` and
-  `small.ts`) writes what its source (its `link`, its author's keymap or firmware) publishes, but
+  `small.ts`, or, for a layout added or changed from the app, a document in `documents/`, listed
+  in `documents.ts`: see below) writes what its source (its `link`, its author's keymap or
+  firmware) publishes, but
   for Romak, whose Numbers and Symbols come from its author's Magic Romak keymap (below): the
   letters and marks of the base layer, the thumbs (a space key on the outer left thumb where the
   source leaves them to a space bar), the combos, and the layers the author's keymap defines past
   the letters. Romak, Magic Romak, Magic Sturdy, Enthium, Hands Down Gold, Promethium and
   Vibranium, RSTHD, T-34, Finch, Cem Aksoylar's Colemak-DH and Ben Vallack Piano define layers: they
   get no default layer and no Accents combo. Numbers and Symbols are written in `layers` by the ids
-  `num` and `sym`, the keys that hold them in `holds`, and the author's combos for symbols, digits
-  and accents in `combos`; `drawn` in `small.ts` lays a layer out as the author draws it. Copy only
+  `num` and `sym`, the keys that hold them in `holds` (a document holds them on those keys' own
+  bindings), and the author's combos for symbols, digits and accents in `combos`; `drawn` in
+  `small.ts` lays a layer out as the author draws it. Copy only
   what the keymap types, on the keys the board has: what the author's design lacks, the layout
   cannot type, left for an edit in the app, and `templates.test.ts` pins it (`UNTYPED` for a layout
   with Numbers or Symbols, `TYPES` for one with neither, and by language `LACKS`) for a layout
@@ -54,13 +59,15 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   (`hasDefaultLayers` in `templates.ts`): Hands Down's three are Special by the `z` and `q` on their
   Symbols, a second alpha layer, and their `œu` combo, a macro, and Enthium by the letters on its
   Numbers and its Symbols' macro. Every other layout is its letters and marks alone, as its source
-  has them on 34 keys: Bird's source defines no layer; Uno's keymap has its digits on a number row
+  has them, on the board LayerBench has it on: Bird's source defines no layer; Uno's keymap has its
+  digits on a number row
   and a layer of function keys, which type nothing the analysis counts; Hands Down Neu's author's
   firmware carries the layers of another set of letters; Nordrassil's author publishes the rest of
   the keymap outside its repository. RSTHD's Symbols is its keymap's Special layer; its number row
   and keypad layer are past what is copied. The guide lists them all
   ([docs/guide/editing.md](docs/guide/editing.md#layouts-with-their-authors-layers)).
-  No code singles a layout out: each uses `ClassicDef` fields any layout may use.
+  No code singles a layout out: each uses `ClassicDef` fields any layout may use, or is a document,
+  as LayerBench saves any layout.
   - Romak models its author's write-up (rafaelromao.github.io/romak, `docs/index.md`) plus Magic
     Romak's Numbers and Symbols (the owner's decision, 2026-11-10), with `ClassicDef` fields other
     layouts use too: `rows`, `thumbs`, `special`, `layers`, `base`, `holds`, `combos` and
@@ -115,8 +122,10 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   when a language has none.
 - **The 24-key core is Magic Romak's keymap** (github.com/rafaelromao/keyboards, `numbers_layer` and
   `symbols_layer`). Numbers is a keypad on the right, with the brackets and the arithmetic beside
-  them on the left; brackets on Numbers stay on the left hand. Every board gets the same core, so
-  the muscle memory carries over, but for a pair half that leaves its key (see Pairs).
+  them on the left; brackets on Numbers stay on the left hand. Every board with a bottom row gets
+  the same core, so the muscle memory carries over, but for a pair half that leaves its key (see
+  Pairs); a board with no bottom row, as the 18-key preset, has tables of its own
+  (`NUMBERS_NO_BOTTOM`, `SYMBOLS_NO_BOTTOM`).
 - **Every default-layer symbol is its own `kp`**, on one key, never the `shifted` half of another:
   this is the authored layout policy, not a simulator limitation. Fold mode keeps modifier-dependent
   producers of distinct lowercase characters and symbols, and counts their physical modifier
@@ -124,8 +133,8 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
 - **Thumbs.** A layout's thumbs are its author's, a space key on the outer left thumb where its
   author leaves them to a space bar. Where its keymap holds a layer on a thumb, the thumb holds it
   (`ClassicDef.holds`), and keeps typing what it types: RSTHD holds its Symbols on its inner thumbs, e
-  and space, which rank the same on Effort as any other choice and best on SFB, the left outer
-  thumb sharing a finger with `e`. On a new layout the inner thumbs hold Numbers and Symbols, and
+  and space, where its thumbs rest and which has the lowest SFB, the left outer thumb sharing a
+  finger with `e`. On a new layout the inner thumbs hold Numbers and Symbols, and
   Accents is the combo `accentsCombo`; on a row-stagger board, its one space bar (L0 and R0
   together) holds Numbers. Ben Vallack Piano taps a one-shot Shift where its keymap has Repeat, and it is its `keys.shift`; Night holds
   Shift on its outer thumbs, as its author draws them. A thumb that holds and taps nothing is still

@@ -11,6 +11,7 @@ import {
   type KdDocument,
   type Layout,
   letterWeights,
+  messageOf,
   orthoKeys,
   type PhysicalKey,
   presetsWithKeys,
@@ -29,8 +30,6 @@ interface LayerChoice {
   name: string;
   on: boolean;
 }
-
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 const COLUMNAR_PRESETS = GEOMETRY_PRESET_IDS.filter(
   (id) => getGeometryPreset(id).family === 'columnar',
@@ -67,7 +66,7 @@ function resolveBoard(
     const pick = preset || presetsWithKeys(positions)[0] || '';
     return { board: pick ? boardFromPreset(pick, positions) : null, choose: true, error: null };
   } catch (e) {
-    return { board: null, choose: true, error: message(e) };
+    return { board: null, choose: true, error: messageOf(e) };
   }
 }
 
@@ -117,7 +116,7 @@ export function KeymapDrawerImport({ onImport }: { onImport: (layout: Layout) =>
         setShown(0);
       } catch (e) {
         setDoc(null);
-        setError(message(e));
+        setError(messageOf(e));
       }
     }, 300);
     return () => clearTimeout(timer);
@@ -166,7 +165,7 @@ export function KeymapDrawerImport({ onImport }: { onImport: (layout: Layout) =>
       // Stopped by what the reader entered, Cancel, a newer request or leaving the Library:
       // nothing to say.
       if (controller.signal.aborted) return;
-      setAddressError(message(e));
+      setAddressError(messageOf(e));
     } finally {
       if (request.current === controller) {
         request.current = null;
@@ -211,7 +210,7 @@ export function KeymapDrawerImport({ onImport }: { onImport: (layout: Layout) =>
       compileLayout(layout);
       return null;
     } catch (e) {
-      return message(e);
+      return messageOf(e);
     }
   }, [doc, resolved, result, choices, name]);
 
@@ -390,7 +389,7 @@ export function KeymapDrawerImport({ onImport }: { onImport: (layout: Layout) =>
                       setInfo(qmkInfoKeys(JSON.parse(await file.text()), layoutName));
                       setInfoError(null);
                     } catch (err) {
-                      setInfoError(message(err));
+                      setInfoError(messageOf(err));
                     }
                   }}
                 />

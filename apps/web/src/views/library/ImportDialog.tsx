@@ -4,6 +4,7 @@ import {
   GEOMETRY_PRESET_IDS,
   importTextLayout,
   type Layout,
+  messageOf,
   safeParseLayout,
 } from '@layerbench/core';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
@@ -56,7 +57,7 @@ function buildPreview(
       },
     };
   } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return { ok: false, error: messageOf(e) };
   }
 }
 

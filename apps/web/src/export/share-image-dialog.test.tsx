@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGitHubSession } from '../auth/github-session.js';
 import { useToasts } from '../state/toasts.js';
-import { type ShareBoard, type ShareImage, ShareImageDialog } from './ShareImageDialog.js';
+import { type ShareBoard, type ShareImage, ShareImagePanel } from './ShareImagePanel.js';
 import * as card from './share-card.js';
 import type { SummaryCell } from './summary.js';
 
@@ -29,8 +29,8 @@ const compiled = compileLayout(qwerty);
 
 /** The two numbers a layout is judged by, as the page's Summary starts. */
 const SUMMARY: SummaryCell[] = [
-  { id: 'effort', label: 'Effort', value: '6.55', band: 'good', quality: 'good' },
-  { id: 'sfb', label: 'SFB', value: '0.84%', band: 'very good', quality: 'good' },
+  { id: 'effort', label: 'Effort', value: '6.55', band: 'Good', rating: 'good' },
+  { id: 'sfb', label: 'SFB', value: '0.84%', band: 'Great', rating: 'great' },
 ];
 
 function board(over: Partial<ShareBoard> = {}): ShareBoard {
@@ -42,6 +42,7 @@ function board(over: Partial<ShareBoard> = {}): ShareBoard {
     layers: [{ name: 'Base', heat: { 0: 1, 1: 0.25 }, share: 0.9 }],
     layerTotal: 1,
     summary: SUMMARY,
+    lacks: [],
     unsaved: false,
     combos: true,
     ...over,
@@ -84,7 +85,7 @@ afterEach(() => useGitHubSession.setState({ login: null }));
 
 describe('the image to share', () => {
   it('previews the card: the layout, its credits, the heat, the settings and whose tool it is', async () => {
-    render(<ShareImageDialog image={image()} onClose={() => {}} />);
+    render(<ShareImagePanel image={image()} onClose={() => {}} />);
     const svg = await previewSvg();
     for (const part of [
       'Qwerty',
@@ -99,23 +100,36 @@ describe('the image to share', () => {
     }
   });
 
-  it('shows the Summary under the board: each number with its value and its band', async () => {
-    render(<ShareImageDialog image={image()} onClose={() => {}} />);
+  it('shows the Summary under the board: each number with its value and its rating', async () => {
+    render(<ShareImagePanel image={image()} onClose={() => {}} />);
     const svg = await previewSvg();
-    for (const part of ['Effort', '6.55', 'SFB', '0.84%', 'very good']) expect(svg).toContain(part);
+    for (const part of ['Effort', '6.55', 'SFB', '0.84%', 'Great']) expect(svg).toContain(part);
     // Under the board, after the layer's caption.
     expect(svg.indexOf('6.55')).toBeGreaterThan(svg.indexOf('% of presses'));
   });
 
   it('says the headline numbers to a screen reader, which a picture does not say', async () => {
-    render(<ShareImageDialog image={image()} onClose={() => {}} />);
+    render(<ShareImagePanel image={image()} onClose={() => {}} />);
     await previewSvg();
     const alt = screen.getByRole('img', { name: /Preview of the image/ }).getAttribute('alt');
-    expect(alt).toContain('Effort 6.55 good, SFB 0.84% very good');
+    expect(alt).toContain('Effort 6.55 Good, SFB 0.84% Great');
+  });
+
+  it('says over the numbers that a layout is not rated, and why', async () => {
+    const unrated = SUMMARY.map((c) => ({ ...c, band: '', rating: null }));
+    const lacks = ['f', 'q'];
+    render(
+      <ShareImagePanel image={image([board({ summary: unrated, lacks })])} onClose={() => {}} />,
+    );
+    const svg = await previewSvg();
+    expect(svg).toContain('Not rated: this layout cannot type f q, and words left out make');
+    expect(svg.indexOf('Not rated')).toBeLessThan(svg.indexOf('6.55'));
+    const alt = screen.getByRole('img', { name: /Preview of the image/ }).getAttribute('alt');
+    expect(alt).toContain('Effort 6.55, SFB 0.84%, not rated for lack of f q');
   });
 
   it('has no Summary to show for a layout with none', async () => {
-    render(<ShareImageDialog image={image([board({ summary: [] })])} onClose={() => {}} />);
+    render(<ShareImagePanel image={image([board({ summary: [] })])} onClose={() => {}} />);
     const svg = await previewSvg();
     expect(svg).not.toContain('6.55');
     const alt = screen.getByRole('img', { name: /Preview of the image/ }).getAttribute('alt');
@@ -123,7 +137,7 @@ describe('the image to share', () => {
   });
 
   it('draws the board as the page does, from its first layer', async () => {
-    render(<ShareImageDialog image={image()} onClose={() => {}} />);
+    render(<ShareImagePanel image={image()} onClose={() => {}} />);
     const svg = await previewSvg();
     // The keys of Qwerty's first layer, each a cap with a legend, not a placeholder.
     expect(svg).toContain('>q<');
@@ -133,13 +147,8 @@ describe('the image to share', () => {
     expect(svg).not.toContain('<title');
   });
 
-  it('opens as a modal dialog, named Export image', async () => {
-    render(<ShareImageDialog image={image()} onClose={() => {}} />);
-    expect(await screen.findByRole('dialog', { name: 'Export image' })).toBeInTheDocument();
-  });
-
   it('leaves the buttons until the PNG is made, then offers it', async () => {
-    render(<ShareImageDialog image={image()} onClose={() => {}} />);
+    render(<ShareImagePanel image={image()} onClose={() => {}} />);
     expect(download()).toBeDisabled();
     await waitFor(() => expect(download()).toBeEnabled());
     expect(screen.getByRole('button', { name: 'Copy image' })).toBeEnabled();
@@ -147,7 +156,7 @@ describe('the image to share', () => {
 
   it('downloads the PNG under a name made of the layout’s', async () => {
     const user = userEvent.setup();
-    render(<ShareImageDialog image={image()} onClose={() => {}} />);
+    render(<ShareImagePanel image={image()} onClose={() => {}} />);
     await waitFor(() => expect(download()).toBeEnabled());
     await user.click(download());
     expect(card.downloadBlob).toHaveBeenCalledTimes(1);
@@ -159,7 +168,7 @@ describe('the image to share', () => {
   it('names both layouts in the file of a comparison', async () => {
     const user = userEvent.setup();
     const two = image([board({ tag: 'A' }), board({ tag: 'B', layout: { name: 'Colemak DH' } })]);
-    render(<ShareImageDialog image={two} onClose={() => {}} />);
+    render(<ShareImagePanel image={two} onClose={() => {}} />);
     await waitFor(() => expect(download()).toBeEnabled());
     await user.click(download());
     expect(vi.mocked(card.downloadBlob).mock.calls[0]?.[1]).toBe(
@@ -172,7 +181,7 @@ describe('the image to share', () => {
 
   it('copies the image, and says so', async () => {
     const user = userEvent.setup();
-    render(<ShareImageDialog image={image()} onClose={() => {}} />);
+    render(<ShareImagePanel image={image()} onClose={() => {}} />);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Copy image' })).toBeEnabled());
     await user.click(screen.getByRole('button', { name: 'Copy image' }));
     expect(card.copyImage).toHaveBeenCalledTimes(1);
@@ -186,7 +195,7 @@ describe('the image to share', () => {
   it('says when the browser would not copy it, and points to the download', async () => {
     vi.mocked(card.copyImage).mockRejectedValueOnce(new Error('denied'));
     const user = userEvent.setup();
-    render(<ShareImageDialog image={image()} onClose={() => {}} />);
+    render(<ShareImagePanel image={image()} onClose={() => {}} />);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Copy image' })).toBeEnabled());
     await user.click(screen.getByRole('button', { name: 'Copy image' }));
     await waitFor(() =>
@@ -198,7 +207,7 @@ describe('the image to share', () => {
 
   it('has no Copy where the browser cannot put an image on the clipboard', async () => {
     vi.mocked(card.canCopyImage).mockReturnValue(false);
-    render(<ShareImageDialog image={image()} onClose={() => {}} />);
+    render(<ShareImagePanel image={image()} onClose={() => {}} />);
     await waitFor(() => expect(download()).toBeEnabled());
     expect(screen.queryByRole('button', { name: 'Copy image' })).toBeNull();
   });
@@ -206,20 +215,20 @@ describe('the image to share', () => {
   it('closes, and tells the page', async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
-    render(<ShareImageDialog image={image()} onClose={onClose} />);
+    render(<ShareImagePanel image={image()} onClose={onClose} />);
     await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('says why when the image could not be made, and offers nothing to save', async () => {
     vi.mocked(card.renderPng).mockRejectedValueOnce(new Error('The browser could not draw it.'));
-    render(<ShareImageDialog image={image()} onClose={() => {}} />);
+    render(<ShareImagePanel image={image()} onClose={() => {}} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('The browser could not draw it.');
     expect(download()).toBeDisabled();
   });
 
   it('says what it shows to a screen reader: the credits, the layer and what the colours measure', async () => {
-    render(<ShareImageDialog image={image([board({ unsaved: true })])} onClose={() => {}} />);
+    render(<ShareImagePanel image={image([board({ unsaved: true })])} onClose={() => {}} />);
     await typeEditorName();
     const alt = (await screen.findByRole('img', { name: /Preview of the image/ })).getAttribute(
       'alt',
@@ -235,7 +244,7 @@ describe('the image to share', () => {
     vi.mocked(card.inlineBoard).mockImplementationOnce(() => {
       throw new Error('The board could not be drawn.');
     });
-    render(<ShareImageDialog image={image()} onClose={() => {}} />);
+    render(<ShareImagePanel image={image()} onClose={() => {}} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('The board could not be drawn.');
     expect(download()).toBeDisabled();
     expect(screen.queryByRole('img', { name: /Preview of the image/ })).toBeNull();
@@ -245,14 +254,14 @@ describe('the image to share', () => {
     vi.mocked(card.composeCard).mockImplementationOnce(() => {
       throw new Error('The card could not be made.');
     });
-    render(<ShareImageDialog image={image()} onClose={() => {}} />);
+    render(<ShareImagePanel image={image()} onClose={() => {}} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('The card could not be made.');
     expect(download()).toBeDisabled();
   });
 
   it('makes one PNG for a name typed, not one for each letter', async () => {
     const user = userEvent.setup();
-    render(<ShareImageDialog image={image([board({ unsaved: true })])} onClose={() => {}} />);
+    render(<ShareImagePanel image={image([board({ unsaved: true })])} onClose={() => {}} />);
     await waitFor(() => expect(download()).toBeEnabled());
     vi.mocked(card.renderPng).mockClear();
     await user.type(screen.getByLabelText('Unsaved edits by'), 'Bia');
@@ -272,7 +281,7 @@ describe('names as long as a link can carry', () => {
     });
     const started = performance.now();
     render(
-      <ShareImageDialog
+      <ShareImagePanel
         image={image([
           board({
             compiled: longLayers,
@@ -314,28 +323,21 @@ describe('all layers', () => {
   const option = () => screen.getByRole('checkbox', { name: 'All layers' });
 
   it('is not offered for a layout of one layer, which has no others to draw', () => {
-    render(<ShareImageDialog image={image()} onClose={() => {}} />);
+    render(<ShareImagePanel image={image()} onClose={() => {}} />);
     expect(screen.queryByRole('checkbox', { name: 'All layers' })).toBeNull();
   });
 
   it('is offered where a layout has more than one, and starts off: the first layer alone', async () => {
-    render(<ShareImageDialog image={image([several()])} onClose={() => {}} />);
+    render(<ShareImagePanel image={image([several()])} onClose={() => {}} />);
     expect(option()).not.toBeChecked();
     const svg = await previewSvg();
     expect(svg).toContain(`${romak.layers[0]?.name} · 90% of presses`);
     expect(svg).not.toContain('2 / ');
-    // Off, the hint says what is drawn and what ticking would draw, not that it is drawn already.
-    expect(
-      screen.getByText(
-        /^Only the first layer is drawn\. Tick to draw every layer, one under another \(5 layers\)/,
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/^The first layer/)).toBeInTheDocument();
   });
 
   it('draws every layer, in order, once it is ticked', async () => {
     const user = userEvent.setup();
-    render(<ShareImageDialog image={image([several()])} onClose={() => {}} />);
+    render(<ShareImagePanel image={image([several()])} onClose={() => {}} />);
     await previewSvg();
     await user.click(option());
     await waitFor(async () => expect(await previewSvg()).toContain('5 / 5'));
@@ -343,29 +345,24 @@ describe('all layers', () => {
     romak.layers.forEach((layer, i) => {
       expect(svg).toContain(`${i + 1} / ${romak.layers.length} · ${layer.name}`);
     });
-    expect(screen.getByText(/^Every layer, with its heat/)).toBeInTheDocument();
-    // On, the hint says what is drawn; the sentence that says what ticking would do is gone.
-    expect(
-      screen.getByText(/^Every layer is drawn, one under another \(5 layers\)/),
-    ).toBeInTheDocument();
     expect(screen.queryByText(/Only the first layer is drawn/)).toBeNull();
     expect(screen.queryByText(/Tick to draw/)).toBeNull();
   });
 
-  it('says again what is drawn, and what ticking would draw, once it is unticked', async () => {
+  it('returns to the first layer once unticked', async () => {
     const user = userEvent.setup();
-    render(<ShareImageDialog image={image([several()])} onClose={() => {}} />);
+    render(<ShareImagePanel image={image([several()])} onClose={() => {}} />);
     await previewSvg();
     await user.click(option());
-    expect(screen.getByText(/^Every layer is drawn/)).toBeInTheDocument();
+    expect(option()).toBeChecked();
     await user.click(option());
-    expect(screen.getByText(/^Only the first layer is drawn\. Tick to draw/)).toBeInTheDocument();
+    expect(option()).not.toBeChecked();
     expect(screen.queryByText(/^Every layer is drawn/)).toBeNull();
   });
 
   it('says every layer to a screen reader, by name', async () => {
     const user = userEvent.setup();
-    render(<ShareImageDialog image={image([several()])} onClose={() => {}} />);
+    render(<ShareImagePanel image={image([several()])} onClose={() => {}} />);
     await previewSvg();
     await user.click(option());
     await waitFor(() => {
@@ -376,7 +373,7 @@ describe('all layers', () => {
 
   it('names the file for it, so a download of every layer is not taken for the first', async () => {
     const user = userEvent.setup();
-    render(<ShareImageDialog image={image([several()])} onClose={() => {}} />);
+    render(<ShareImagePanel image={image([several()])} onClose={() => {}} />);
     await waitFor(() => expect(download()).toBeEnabled());
     await user.click(download());
     expect(vi.mocked(card.downloadBlob).mock.calls.at(-1)?.[1]).toBe('layerbench-magic-romak.png');
@@ -393,7 +390,7 @@ describe('all layers', () => {
 
   it('goes back to the first layer once it is unticked', async () => {
     const user = userEvent.setup();
-    render(<ShareImageDialog image={image([several()])} onClose={() => {}} />);
+    render(<ShareImagePanel image={image([several()])} onClose={() => {}} />);
     await previewSvg();
     await user.click(option());
     await waitFor(async () => expect(await previewSvg()).toContain('5 / 5'));
@@ -404,7 +401,7 @@ describe('all layers', () => {
 
   it('is never an error to change it: the card follows the choice it was drawn for', async () => {
     const user = userEvent.setup();
-    render(<ShareImageDialog image={image([several()])} onClose={() => {}} />);
+    render(<ShareImagePanel image={image([several()])} onClose={() => {}} />);
     await previewSvg();
     for (let i = 0; i < 4; i++) await user.click(option());
     await waitFor(() => expect(download()).toBeEnabled());
@@ -418,7 +415,7 @@ describe('all layers', () => {
       name: `L${i + 1}`,
     }));
     render(
-      <ShareImageDialog
+      <ShareImagePanel
         image={image([several({ layers: thirtyTwo, layerTotal: 40 })])}
         onClose={() => {}}
       />,
@@ -437,12 +434,7 @@ describe('all layers', () => {
       several({ tag: 'A' }),
       several({ tag: 'B', layout: { name: 'Magic Romak 2', author: 'Rafael' } }),
     ]);
-    render(<ShareImageDialog image={two} onClose={() => {}} />);
-    expect(
-      screen.getByText(
-        /^Only the first layer of each layout is drawn\. Tick to draw each layout’s layers, side by side \(A has 5 layers, B has 5 layers\)/,
-      ),
-    ).toBeInTheDocument();
+    render(<ShareImagePanel image={two} onClose={() => {}} />);
     // Stacked, as it was, until the option is ticked: the card is one column wide.
     const stacked = await screen.findByRole('img', { name: /Preview of the image/ });
     expect(stacked).toHaveAttribute('width', String(card.CARD_WIDTH));
@@ -457,12 +449,6 @@ describe('all layers', () => {
     );
     const svg = await previewSvg();
     expect(svg).toContain('5 / 5');
-    expect(screen.getByText(/^Every layer of each layout, side by side/)).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        /^Each layout’s layers are drawn, side by side \(A has 5 layers, B has 5 layers\)/,
-      ),
-    ).toBeInTheDocument();
     expect(screen.queryByText(/Tick to draw/)).toBeNull();
     expect(screen.getByRole('img', { name: /Preview of the image/ }).getAttribute('alt')).toContain(
       'The layouts are side by side.',
@@ -489,12 +475,7 @@ describe('all layers', () => {
   it('heads a layout’s one layer as its neighbour’s, beside it, where the other has several', async () => {
     const user = userEvent.setup();
     const two = image([several({ tag: 'A' }), board({ tag: 'B', layout: { name: 'Qwerty' } })]);
-    render(<ShareImageDialog image={two} onClose={() => {}} />);
-    expect(
-      screen.getByText(
-        /Tick to draw each layout’s layers, side by side \(A has 5 layers, B has 1 layer\)/,
-      ),
-    ).toBeInTheDocument();
+    render(<ShareImagePanel image={two} onClose={() => {}} />);
     await user.click(option());
     await waitFor(async () => expect(await previewSvg()).toContain('5 / 5'));
     const svg = await previewSvg();
@@ -505,19 +486,18 @@ describe('all layers', () => {
 
   it('draws one layout’s layers one under another: there is nothing beside it', async () => {
     const user = userEvent.setup();
-    render(<ShareImageDialog image={image([several()])} onClose={() => {}} />);
+    render(<ShareImagePanel image={image([several()])} onClose={() => {}} />);
     await user.click(option());
     await waitFor(async () => expect(await previewSvg()).toContain('5 / 5'));
     expect(screen.getByRole('img', { name: /Preview of the image/ })).toHaveAttribute(
       'width',
       String(card.CARD_WIDTH),
     );
-    expect(screen.getByText(/^Every layer, with its heat/)).toBeInTheDocument();
   });
 
   it('scrolls the preview when every layer is drawn, and shows one layer whole', async () => {
     const user = userEvent.setup();
-    render(<ShareImageDialog image={image([several()])} onClose={() => {}} />);
+    render(<ShareImagePanel image={image([several()])} onClose={() => {}} />);
     await previewSvg();
     expect(screen.queryByRole('region', { name: 'Preview of every layer' })).toBeNull();
     await user.click(option());
@@ -528,7 +508,7 @@ describe('all layers', () => {
 
   it('adds no border to the preview, as the card draws its own', async () => {
     const user = userEvent.setup();
-    render(<ShareImageDialog image={image([several()])} onClose={() => {}} />);
+    render(<ShareImagePanel image={image([several()])} onClose={() => {}} />);
     const picture = () => screen.getByRole('img', { name: /Preview of the image/ });
     await previewSvg();
     expect(picture().className).not.toMatch(/\bborder\b/);
@@ -546,7 +526,7 @@ describe('the combos on the image', () => {
 
   it('draws the combos that type on the first layer when the page does, and not when it does not', async () => {
     const withCombos = render(
-      <ShareImageDialog
+      <ShareImagePanel
         image={image([board({ compiled: romak, typed: romak, combos: true })])}
         onClose={() => {}}
       />,
@@ -554,7 +534,7 @@ describe('the combos on the image', () => {
     const drawn = rects(await previewSvg());
     withCombos.unmount();
     render(
-      <ShareImageDialog
+      <ShareImagePanel
         image={image([board({ compiled: romak, typed: romak, combos: false })])}
         onClose={() => {}}
       />,
@@ -567,14 +547,14 @@ describe('who made the unsaved edits', () => {
   const unsaved = () => image([board({ unsaved: true })]);
 
   it('asks for no one, and says nothing of edits, for a version that is saved', async () => {
-    render(<ShareImageDialog image={image()} onClose={() => {}} />);
+    render(<ShareImagePanel image={image()} onClose={() => {}} />);
     const svg = await previewSvg();
     expect(screen.queryByLabelText('Unsaved edits by')).toBeNull();
     expect(svg).not.toMatch(/Unsaved edits|unsaved/);
   });
 
   it('asks who made them for a version that is not, and credits the author beside them', async () => {
-    render(<ShareImageDialog image={unsaved()} onClose={() => {}} />);
+    render(<ShareImagePanel image={unsaved()} onClose={() => {}} />);
     const svg = await previewSvg();
     expect(screen.getByLabelText('Unsaved edits by')).toHaveValue('');
     expect(svg).toContain('by Ana');
@@ -584,7 +564,7 @@ describe('who made the unsaved edits', () => {
 
   it('starts from whoever is signed in', async () => {
     useGitHubSession.setState({ login: 'bia' });
-    render(<ShareImageDialog image={unsaved()} onClose={() => {}} />);
+    render(<ShareImagePanel image={unsaved()} onClose={() => {}} />);
     expect(screen.getByLabelText('Unsaved edits by')).toHaveValue('@bia');
     expect(await previewSvg()).toContain('Unsaved edits by @bia');
   });
@@ -592,7 +572,7 @@ describe('who made the unsaved edits', () => {
   it('follows what is typed, and keeps it for the next image', async () => {
     const user = userEvent.setup();
     useGitHubSession.setState({ login: 'bia' });
-    const first = render(<ShareImageDialog image={unsaved()} onClose={() => {}} />);
+    const first = render(<ShareImagePanel image={unsaved()} onClose={() => {}} />);
     const field = screen.getByLabelText('Unsaved edits by');
     await user.clear(field);
     await user.type(field, 'Caio');
@@ -600,14 +580,14 @@ describe('who made the unsaved edits', () => {
     first.unmount();
 
     // A name typed wins over the login the next time, signed in or not.
-    render(<ShareImageDialog image={unsaved()} onClose={() => {}} />);
+    render(<ShareImagePanel image={unsaved()} onClose={() => {}} />);
     expect(screen.getByLabelText('Unsaved edits by')).toHaveValue('Caio');
   });
 
   it('names no one when the field is emptied, and keeps that choice too', async () => {
     const user = userEvent.setup();
     useGitHubSession.setState({ login: 'bia' });
-    const first = render(<ShareImageDialog image={unsaved()} onClose={() => {}} />);
+    const first = render(<ShareImagePanel image={unsaved()} onClose={() => {}} />);
     await user.clear(screen.getByLabelText('Unsaved edits by'));
     await waitFor(async () => {
       const svg = await previewSvg();
@@ -615,13 +595,13 @@ describe('who made the unsaved edits', () => {
       expect(svg).not.toContain('Unsaved edits by');
     });
     first.unmount();
-    render(<ShareImageDialog image={unsaved()} onClose={() => {}} />);
+    render(<ShareImagePanel image={unsaved()} onClose={() => {}} />);
     expect(screen.getByLabelText('Unsaved edits by')).toHaveValue('');
   });
 
   it('holds the name to a line of the card', async () => {
     const user = userEvent.setup();
-    render(<ShareImageDialog image={unsaved()} onClose={() => {}} />);
+    render(<ShareImagePanel image={unsaved()} onClose={() => {}} />);
     const field = screen.getByLabelText('Unsaved edits by');
     await user.type(field, 'x'.repeat(80));
     expect((field as HTMLInputElement).value).toHaveLength(40);
@@ -632,17 +612,17 @@ describe('who made the unsaved edits', () => {
       board({ tag: 'A' }),
       board({ tag: 'B', unsaved: true, layout: { name: 'Colemak DH' } }),
     ]);
-    render(<ShareImageDialog image={two} onClose={() => {}} />);
-    expect(screen.getByText(/Layout B has changes that are not saved/)).toBeInTheDocument();
+    render(<ShareImagePanel image={two} onClose={() => {}} />);
+    expect(screen.getByText(/Layout B only/)).toBeInTheDocument();
   });
 
-  it('says so of both when both are unsaved, and of the one when one is shown', () => {
+  it('omits the side hint when every layout has edits', () => {
     const both = image([board({ tag: 'A', unsaved: true }), board({ tag: 'B', unsaved: true })]);
-    const first = render(<ShareImageDialog image={both} onClose={() => {}} />);
-    expect(screen.getByText(/These layouts have changes that are not saved/)).toBeInTheDocument();
+    const first = render(<ShareImagePanel image={both} onClose={() => {}} />);
+    expect(screen.queryByText(/Layout [AB] only/)).toBeNull();
     first.unmount();
-    render(<ShareImageDialog image={unsaved()} onClose={() => {}} />);
-    expect(screen.getByText(/This layout has changes that are not saved/)).toBeInTheDocument();
+    render(<ShareImagePanel image={unsaved()} onClose={() => {}} />);
+    expect(screen.queryByText(/Layout [AB] only/)).toBeNull();
   });
 
   it('marks only the layout that is unsaved, when two are compared', async () => {
@@ -650,7 +630,7 @@ describe('who made the unsaved edits', () => {
       board({ tag: 'A', unsaved: true }),
       board({ tag: 'B', layout: { name: 'Colemak DH', author: 'Dan' } }),
     ]);
-    render(<ShareImageDialog image={two} onClose={() => {}} />);
+    render(<ShareImagePanel image={two} onClose={() => {}} />);
     const svg = await previewSvg();
     expect(svg.match(/Unsaved edits/g)).toHaveLength(1);
     expect(svg).toContain('by Dan');

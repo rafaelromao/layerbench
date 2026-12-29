@@ -15,8 +15,8 @@ measured with the engine; the data is in [code-groups.json](code-groups.json).
   10 digits as a share of the symbols and digits together.
 - **Distance.** Jensen-Shannon divergence (**JSD**, in bits) between two symbol profiles: 0 for the
   same, 1 for nothing in common.
-- **Effect on a layout.** The Effort of the 35 bundled layouts on each text, as the
-  Analyze page computes it: the `layouts_doc` rules, 100,000 symbols, no space, letters, numbers and
+- **Effect on a layout.** The Effort of the 35 bundled layouts on each text, by cyanophage's cost for
+  each key, over the characters a layout types: 100,000 symbols, no space, letters, numbers and
   symbols counted. **ρ** is the Spearman correlation of two texts' Effort rankings of the layouts,
   with capitals kept (Shift pressed, as the corpora are meant to be read) and, in the last column of
   each table, folded to lower case (the analysis's default).
@@ -163,8 +163,8 @@ layouts as one does.
 Caveats: a group of two or three projects (JSON, SQL, LaTeX, YAML) is an estimate of a language,
 and the JSON test suite is data written for tests. YAML at 170 kB and LaTeX at 203 kB are under the
 300 kB the others have, because the projects have no more lines left after the filters. The samples
-are 300 kB where the corpora are a megabyte. The ranking is of the bundled layouts' Effort under the
-`layouts_doc` rules; SFB and the other rules are not ranked.
+are 300 kB where the corpora are a megabyte. The ranking is of the bundled layouts' Effort by key costs;
+the Layouts Doc rules' Effort, SFB and the other rules are not ranked.
 
 ## Reproducing
 
@@ -174,5 +174,5 @@ pnpm corpora:research         # writes docs/research/code-groups.json
 ```
 
 `pnpm corpora:research` measures the three corpora (`packages/corpora/raw/*.txt`), English news and
-each group and language, with `BUNDLED_LAYOUTS` and the `layouts_doc` rules, so a change to the
-layouts' Effort changes every ρ in the tables.
+each group and language, with `BUNDLED_LAYOUTS` and the Effort of key costs, so a change to the
+layouts changes every ρ in the tables.

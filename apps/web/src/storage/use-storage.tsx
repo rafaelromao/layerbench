@@ -12,9 +12,10 @@ import {
 import { gistIds, gitHubAccess, retrySignIn, useGitHubSession } from '../auth/github-session.js';
 import { toast } from '../state/toasts.js';
 import { AutoSync } from './auto-sync.js';
-import { CompositeStorage, type CopiedUp, type Removed } from './composite.js';
+import { CompositeStorage } from './composite.js';
 import { GistAdapter } from './gist.js';
 import { IndexedDbAdapter } from './indexeddb.js';
+import { type CopiedUp, type Removed, syncOf } from './syncing.js';
 
 const StorageContext = createContext<StorageAdapter | null>(null);
 /**
@@ -117,14 +118,11 @@ export function useRefreshCollections(): (collections: readonly Collection[]) =>
 /** Copy up, where storage reaches GitHub; null where it is this browser's alone. */
 export function useCopyUp(): (() => Promise<CopiedUp>) | null {
   const storage = useStorage();
-  return useMemo(
-    () =>
-      storage instanceof CompositeStorage && storage.reachesRemote
-        ? // Everything this browser holds, not only what it knows to be unsent: what the user asks for.
-          () => storage.copyUp({ everything: true })
-        : null,
-    [storage],
-  );
+  return useMemo(() => {
+    const sync = syncOf(storage);
+    // Everything this browser holds, not only what it knows to be unsent: what the user asks for.
+    return sync?.reachesRemote ? () => sync.copyUp({ everything: true }) : null;
+  }, [storage]);
 }
 
 export function useStorage(): StorageAdapter {
@@ -241,8 +239,7 @@ class Listing {
       const list = await storage.list(this.collection);
       if (ask !== this.asked) return;
       // GitHub not reached, the browser's copy alone is no more the whole list than before sign-in.
-      const whole =
-        settled && !(storage instanceof CompositeStorage && !storage.listedWhole(this.collection));
+      const whole = settled && (syncOf(storage)?.listedWhole(this.collection) ?? true);
       if (whole) keepIndex(this.collection, list);
       next = whole
         ? { entries: list, available: true, complete: true }

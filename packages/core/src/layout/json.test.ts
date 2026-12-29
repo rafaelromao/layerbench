@@ -757,9 +757,9 @@ describe('a document that names bindings of its own', () => {
   });
 });
 
-describe('a document with imported keys', () => {
+describe('a document with `raw` keys', () => {
   const kp = (symbol: string) => ({ kind: 'kp', symbol });
-  const imported = (label: string) => ({ kind: 'raw', label });
+  const raw = (label: string) => ({ kind: 'raw', label });
   const holding = (tap: unknown, hold: unknown) => ({ kind: 'hold_tap', tap, hold });
   // FUN, MEDIA and MACROS held on Numbers and Symbols, as Magic Breeze has them.
   const layer = (id: string, bindings: Record<string, unknown>) => ({ id, bindings });
@@ -771,38 +771,38 @@ describe('a document with imported keys', () => {
     layers: [
       layer('base', {
         LHM: kp('e'),
-        L1: imported('Esc'),
-        R1: holding(imported('Esc'), { kind: 'mo', layer: 'num' }),
-        R0: { kind: 'lt', layer: 'sym', tap: imported('⏎') },
+        L1: raw('Esc'),
+        R1: holding(raw('Esc'), { kind: 'mo', layer: 'num' }),
+        R0: { kind: 'lt', layer: 'sym', tap: raw('⏎') },
       }),
       layer('magic', { LHM: kp('a') }),
       layer('nav', { LHM: kp('b') }),
       layer('acc', { LHM: kp('é') }),
       layer('num', {
-        LHP: holding(kp('1'), imported('FUN')),
-        R1: holding(imported('Tab'), imported('MEDIA')),
-        LHI: holding({ kind: 'none' }, imported('FUN')),
-        LTI: { kind: 'macro', steps: [kp('a'), imported('F1'), kp('b')] },
+        LHP: holding(kp('1'), raw('FUN')),
+        R1: holding(raw('Tab'), raw('MEDIA')),
+        LHI: holding({ kind: 'none' }, raw('FUN')),
+        LTI: { kind: 'macro', steps: [kp('a'), raw('F1'), kp('b')] },
       }),
       layer('sym', {
-        RHP: holding(kp(')'), imported('MACROS')),
-        RHR: { kind: 'sentence_morph', default: kp('.'), pending: imported('Esc') },
+        RHP: holding(kp(')'), raw('MACROS')),
+        RHR: { kind: 'sentence_morph', default: kp('.'), pending: raw('Esc') },
       }),
     ],
     combos: [
-      { id: 'esc', keys: ['LTM', 'LTI'], binding: imported('Esc') },
-      { id: 'tab', keys: ['LBM', 'LBI'], binding: holding(imported('Tab'), imported('MEDIA')) },
+      { id: 'esc', keys: ['LTM', 'LTI'], binding: raw('Esc') },
+      { id: 'tab', keys: ['LBM', 'LBI'], binding: holding(raw('Tab'), raw('MEDIA')) },
       {
         id: 'sym',
         keys: ['RTM', 'RTI'],
-        binding: holding(imported('Esc'), { kind: 'mo', layer: 'sym' }),
+        binding: holding(raw('Esc'), { kind: 'mo', layer: 'sym' }),
       },
       { id: 'q', keys: ['RBM', 'RBI'], binding: kp('q') },
       { keys: ['LBM', 'LBR'], binding: kp('z') },
     ],
   };
 
-  it('opens with each imported key made transparent, a tap of nothing or dropped', () => {
+  it('opens with each `raw` key made transparent, a tap of nothing or dropped', () => {
     const parsed = safeParseLayout(old);
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;

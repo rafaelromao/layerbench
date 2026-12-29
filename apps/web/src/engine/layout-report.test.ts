@@ -85,7 +85,7 @@ describe.skipIf(!FILE)('layout report (LAYOUT_REPORT_FILE)', () => {
       }
       const texts = textsFor(layout, corpora);
       // It opens on what the Library ranks on, so the numbers there are the ones below.
-      const ranking = parseParams({ corpus: texts[0].id }, texts[0].id);
+      const ranking = parseParams({ corpus: texts[0].id });
       const link = `${APP}/analyze?${new URLSearchParams(
         selectionSearch(ranking) as Record<string, string>,
       )}#${new URLSearchParams({ layout: inlineRef(await encodeInline(layout)) })}`;

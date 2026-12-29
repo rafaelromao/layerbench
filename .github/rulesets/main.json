@@ -26,7 +26,13 @@
     {
       "type": "required_status_checks",
       "parameters": {
-        "required_status_checks": [{ "context": "title", "integration_id": 15368 }],
+        "required_status_checks": [
+          { "context": "title", "integration_id": 15368 },
+          { "context": "build", "integration_id": 15368 },
+          { "context": "test (@layerbench/core)", "integration_id": 15368 },
+          { "context": "test (@layerbench/web)", "integration_id": 15368 },
+          { "context": "test (@layerbench/worker)", "integration_id": 15368 }
+        ],
         "strict_required_status_checks_policy": false,
         "do_not_enforce_on_create": false
       }

@@ -11,7 +11,14 @@ import {
   sameHand,
   sameKey,
 } from './attrs.js';
-import type { Globals, NumCond, Predicate, PredicateLeaf, Rule } from './types.js';
+import {
+  type Globals,
+  HEIGHT_PREFERENCE,
+  type NumCond,
+  type Predicate,
+  type PredicateLeaf,
+  type Rule,
+} from './types.js';
 
 export interface PredicateContext {
   globals: Globals;
@@ -23,13 +30,8 @@ export interface PredicateContext {
 export type Ngram = Attrs[];
 export type CompiledPredicate = (ngram: Ngram) => boolean;
 
-const DEFAULT_HEIGHT: Record<FingerName, number> = {
-  middle: 3,
-  ring: 2,
-  pinky: 1,
-  index: 0,
-  thumb: -1,
-};
+/** What a rule's own table is read over: the standard one, with the thumb, which it lacks, last. */
+const DEFAULT_HEIGHT: Record<FingerName, number> = { ...HEIGHT_PREFERENCE, thumb: -1 };
 
 /** `"$global.name"` resolves against the rule set's globals; anything else is a literal. */
 function resolve(v: unknown, ctx: PredicateContext): unknown {
@@ -146,7 +148,7 @@ function leaf(
   switch (name) {
     // single-key attributes: every selected key must satisfy, unless the name says `any_`
     case 'hand':
-      return keys.every((k) => k.hand === value);
+      return keys.every((k) => inSet(k.hand, value));
     case 'finger':
       return keys.every((k) => inSet(k.finger, value));
     case 'includes_finger':

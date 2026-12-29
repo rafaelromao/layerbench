@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ShareOffer } from '../url/share-offer.js';
-import { chooseLink, freezeLink, MAX_REGULAR_LINK_CHARS } from './link-choice.js';
+import { chooseLink, freezeLink, MAX_REGULAR_LINK_CHARS, reasonOf } from './link-choice.js';
 
 const SITE = 'https://layerbench.example/';
 
@@ -98,5 +98,13 @@ describe('freezing the link of an image', () => {
         throw new Error('Wait for both layouts to finish loading before sharing.');
       }),
     ).toEqual({ reason: 'Wait for both layouts to finish loading before sharing.' });
+  });
+
+  it('says only that it cannot be shared where what was thrown is no error', () => {
+    expect(reasonOf(new Error('This layout cannot be shared.'))).toBe(
+      'This layout cannot be shared.',
+    );
+    expect(reasonOf('offline')).toBe('This view cannot be shared.');
+    expect(reasonOf(undefined)).toBe('This view cannot be shared.');
   });
 });

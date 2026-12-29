@@ -35,9 +35,9 @@ const palette: Palette = {
   border: '#ccc',
   text: '#000',
   warning: '#f80',
-  good: '#0a0',
-  ok: '#fa0',
-  bad: '#c00',
+  high: '#0a0',
+  mid: '#fa0',
+  low: '#c00',
   heat: ['#eee', '#ccc', '#999', '#666', '#000'],
 };
 
@@ -76,7 +76,8 @@ const READERS: Record<string, (text: string) => unknown> = {
             { svg: board(), name: t, share: t },
           ],
           omitted: 3,
-          summary: [{ id: 'x', label: t, value: t, band: t, quality: 'good' }],
+          summary: [{ id: 'x', label: t, value: t, band: t, rating: 'good' }],
+          lacks: [t],
         },
       ],
       heat: t,
@@ -96,7 +97,8 @@ const READERS: Record<string, (text: string) => unknown> = {
         { svg: board(), name: t, share: t },
       ],
       omitted: 3,
-      summary: [{ id: 'x', label: t, value: t, band: t, quality: 'good' as const }],
+      summary: [{ id: 'x', label: t, value: t, band: t, rating: 'good' as const }],
+      lacks: [t],
     });
     return composeCard({
       boards: [hostile('A'), hostile('B')],

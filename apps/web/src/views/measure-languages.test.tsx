@@ -30,9 +30,9 @@ const language = (settings: HTMLElement, name: string) =>
 describe('Measure languages, in the Settings of the editor', () => {
   it('adds the languages a bundled layout performs well in, and Undo takes them back', async () => {
     const user = userEvent.setup();
-    await openOn('/analyze?layout=snth&corpus=en-general&sample=20000');
+    await openOn('/analyze?layout=colemak-dh&corpus=en-general&sample=20000');
     const settings = await openSettings();
-    // SNTH's author states none, so it is for English; take that away to have it measured.
+    // Colemak-DH's author states none, so it is for English; take that away to have it measured.
     expect(language(settings, 'English')).toBeChecked();
     await user.click(language(settings, 'English'));
     expect(language(settings, 'English')).not.toBeChecked();
@@ -114,13 +114,13 @@ describe('Measure languages, in the Settings of the editor', () => {
   it('works on a custom layout, and keeps the languages it had', async () => {
     const storage = freshStorage();
     const layout = {
-      ...(bundledLayout('snth') as Layout),
-      id: 'my-snth',
-      name: 'My snth',
+      ...(bundledLayout('colemak-dh') as Layout),
+      id: 'my-colemak',
+      name: 'My colemak',
       languages: ['xx'],
     };
-    await storage.put('layouts', 'my-snth', toCanonicalJson(layout), { message: 'seed' });
-    await openOn('/analyze?layout=custom%3Amy-snth&corpus=en-general&sample=20000', storage);
+    await storage.put('layouts', 'my-colemak', toCanonicalJson(layout), { message: 'seed' });
+    await openOn('/analyze?layout=custom%3Amy-colemak&corpus=en-general&sample=20000', storage);
     const settings = await openSettings();
 
     expect(await measure(settings)).toHaveTextContent('Added English.');
@@ -129,7 +129,7 @@ describe('Measure languages, in the Settings of the editor', () => {
     // A tag the editor has no profile for stays.
     await userEvent.click(within(bar()).getByRole('button', { name: 'Save' }));
     await waitFor(async () =>
-      expect((await storage.get('layouts', 'my-snth'))?.doc.languages).toEqual(['en', 'xx']),
+      expect((await storage.get('layouts', 'my-colemak'))?.doc.languages).toEqual(['en', 'xx']),
     );
   }, 120_000);
 
@@ -141,7 +141,7 @@ describe('Measure languages, in the Settings of the editor', () => {
       if (request.settings.sample === 100_000) throw new Error('The corpus could not be read');
       return analyze(request, opts);
     };
-    renderRoute('/analyze?layout=snth&corpus=en-general&sample=20000', { client });
+    renderRoute('/analyze?layout=colemak-dh&corpus=en-general&sample=20000', { client });
     await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
     const settings = await openSettings();
     const user = userEvent.setup();

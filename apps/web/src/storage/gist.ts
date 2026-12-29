@@ -14,14 +14,19 @@ import {
   StorageConflictError,
   type StorageMeta,
 } from '@layerbench/core';
-import { API, type GitHubAccess, gitHubFetch } from './github-api.js';
+import { API, type GitHubAccess, gitHubFetch, OTHER_SITE } from './github-api.js';
 import { sha1Hex } from './indexeddb.js';
 
+/** Staging's gists are named apart: neither site finds, reads or writes the other's. */
+const APP = OTHER_SITE ? 'LayerBench staging' : 'LayerBench';
+const PREFIX = OTHER_SITE ? 'staging.' : '';
+
 const DESCRIPTIONS: Record<Collection, string> = {
-  layouts: 'LayerBench: saved layouts',
-  rulesets: 'LayerBench: saved rule sets',
-  corpora: 'LayerBench: saved corpora',
-  proposals: 'LayerBench: proposed changes',
+  layouts: `${APP}: saved layouts`,
+  variants: `${APP}: layout variants`,
+  rulesets: `${APP}: saved rule sets`,
+  corpora: `${APP}: saved corpora`,
+  proposals: `${APP}: proposed changes`,
 };
 
 /**
@@ -29,13 +34,14 @@ const DESCRIPTIONS: Record<Collection, string> = {
  * `index` is not an id, so a document's file cannot be mistaken for the index or for another
  * collection's file. The index file is also how the gist is recognised among the user's others.
  */
-export const indexFile = (collection: Collection) => `${collection}.index.json`;
-export const documentFile = (collection: Collection, id: string) => `${collection}.${id}.json`;
+export const indexFile = (collection: Collection) => `${PREFIX}${collection}.index.json`;
+export const documentFile = (collection: Collection, id: string) =>
+  `${PREFIX}${collection}.${id}.json`;
 /**
  * What was deleted from the collection, so that another browser holding a copy deletes it too. Its
  * name has a dot that no id can have, so it is not mistaken for a document's file either.
  */
-export const deletedFile = (collection: Collection) => `${collection}.deleted.index.json`;
+export const deletedFile = (collection: Collection) => `${PREFIX}${collection}.deleted.index.json`;
 
 /**
  * The most deletions kept, the latest: a browser that has not synced for longer than these last keeps

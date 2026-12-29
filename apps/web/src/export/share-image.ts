@@ -2,7 +2,7 @@ import type { CompiledLayout, Layout } from '@layerbench/core';
 import { effectiveHeat, HEAT_LABELS, heatMap, layerShare } from '../engine/heat.js';
 import type { ReportDTO } from '../engine/protocol.js';
 import type { HeatMode } from '../url/params.js';
-import type { ShareBoard, ShareImage } from './ShareImageDialog.js';
+import type { ShareBoard, ShareImage } from './ShareImagePanel.js';
 import { summaryCells } from './summary.js';
 
 /** One layout as Analyze or Compare has it open, with the numbers its heat is drawn from. */
@@ -14,6 +14,8 @@ export interface SharedLayout {
   typed: CompiledLayout;
   /** The report whose heat and Summary are drawn: the layout's own, on the settings shown. */
   report: ReportDTO;
+  /** The letters it lacks for which the report is not rated (`useRated`); none for a rated one. */
+  lacks: readonly string[];
   /** What is shown has changes that are saved nowhere (`unsavedVersion` in Compare). */
   unsaved: boolean;
   /** Whether the combos that type are drawn; Compare draws them always. */
@@ -61,7 +63,7 @@ export function compareImage(
 }
 
 function board(
-  { layout, compiled, typed, report, unsaved, combos }: SharedLayout,
+  { layout, compiled, typed, report, lacks, unsaved, combos }: SharedLayout,
   tag: string | null,
   mode: HeatMode,
   top: number | undefined,
@@ -82,6 +84,7 @@ function board(
     layers,
     layerTotal: compiled.layers.length,
     summary: summaryCells(report.results),
+    lacks,
     unsaved,
     combos,
   };

@@ -1,12 +1,10 @@
 import { BUNDLED_LAYOUTS, type IndexEntry } from '@layerbench/core';
-import { useEffect } from 'react';
+import { Fragment, type ReactNode, useEffect } from 'react';
 import { readCommunityOnce, useCommunity } from '../community/community.js';
 import { communityRef } from '../community/ref.js';
 import { customRef } from '../custom/ref.js';
-
-const byName = (a: { name: string; id?: string }, b: { name: string; id?: string }) =>
-  a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }) ||
-  (a.id ?? '').localeCompare(b.id ?? '');
+import { byName, useGroupedVariants, variantLabel } from '../variants/base.js';
+import { variantRef } from '../variants/ref.js';
 
 /** The bundled layouts in the order a picker lists them: by name. */
 const BUNDLED_BY_NAME = [...BUNDLED_LAYOUTS].sort((a, b) =>
@@ -15,15 +13,18 @@ const BUNDLED_BY_NAME = [...BUNDLED_LAYOUTS].sort((a, b) =>
 
 /**
  * The options of a layout picker: the bundled layouts, the community ones, then the custom ones,
- * each group by name, and the layout the link names when it is neither (one carried inline, or not
- * stored).
+ * each group by name, with the variants of each right after it; those of a layout that is not listed,
+ * in a group of their own; and the layout the link names when it is none of these (one carried
+ * inline, or not stored).
  */
 export function LayoutOptions({
   custom,
+  variants,
   current,
   currentName,
 }: {
   custom: IndexEntry[];
+  variants: IndexEntry[];
   /** The value the picker holds. */
   current: string;
   /** What to call it when no option is it. */
@@ -34,42 +35,60 @@ export function LayoutOptions({
   useEffect(() => {
     readCommunityOnce();
   }, []);
+  const { of, alone } = useGroupedVariants(variants, custom);
   const listed =
     BUNDLED_LAYOUTS.some((l) => l.id === current) ||
     community.some((l) => communityRef(l.id as string) === current) ||
-    custom.some((e) => customRef(e.id) === current);
+    custom.some((e) => customRef(e.id) === current) ||
+    variants.some((v) => variantRef(v.id) === current);
   const communitySorted = [...community].sort(byName);
   const customSorted = [...custom].sort(byName);
+  const options = (list: IndexEntry[], base: string | null): ReactNode =>
+    list.map((v) => (
+      <option key={v.id} value={variantRef(v.id)}>
+        {variantLabel(v, base, list)}
+      </option>
+    ));
+  /** A layout's option, called `label` where its name alone would not tell it, and its variants'. */
+  const withVariants = (ref: string, name: string, label = name): ReactNode => (
+    <Fragment key={ref}>
+      <option value={ref}>{label}</option>
+      {options(of.get(ref) ?? [], name)}
+    </Fragment>
+  );
   return (
     <>
       <optgroup label="Bundled">
-        {BUNDLED_BY_NAME.map((l) => (
-          <option key={l.id} value={l.id}>
-            {l.name}
-          </option>
-        ))}
+        {BUNDLED_BY_NAME.map((l) => withVariants(l.id as string, l.name))}
       </optgroup>
       {communitySorted.length > 0 && (
         <optgroup label="Community">
-          {communitySorted.map((l) => (
-            <option key={l.id} value={communityRef(l.id as string)}>
-              {/* Two community layouts can share a name too. */}
-              {community.filter((o) => o.name === l.name).length > 1
+          {/* Two community layouts can share a name too. */}
+          {communitySorted.map((l) =>
+            withVariants(
+              communityRef(l.id as string),
+              l.name,
+              community.filter((o) => o.name === l.name).length > 1
                 ? `${l.name} (${l.id})`
-                : l.name}
-            </option>
-          ))}
+                : l.name,
+            ),
+          )}
         </optgroup>
       )}
       {customSorted.length > 0 && (
         <optgroup label="Custom">
-          {customSorted.map((e) => (
-            <option key={e.id} value={customRef(e.id)}>
-              {/* Two custom layouts can share a name; their ids tell them apart. */}
-              {custom.filter((o) => o.name === e.name).length > 1 ? `${e.name} (${e.id})` : e.name}
-            </option>
-          ))}
+          {/* Two custom layouts can share a name; their ids tell them apart. */}
+          {customSorted.map((e) =>
+            withVariants(
+              customRef(e.id),
+              e.name,
+              custom.filter((o) => o.name === e.name).length > 1 ? `${e.name} (${e.id})` : e.name,
+            ),
+          )}
         </optgroup>
+      )}
+      {alone.length > 0 && (
+        <optgroup label="Variants of layouts not listed">{options(alone, null)}</optgroup>
       )}
       {!listed && <option value={current}>{currentName}</option>}
     </>

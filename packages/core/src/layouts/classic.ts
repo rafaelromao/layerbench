@@ -118,7 +118,10 @@ function keyFor(bindings: Record<string, Binding>, token: string, layout: string
   return ids[0];
 }
 
-/** Layouts of one layer, as their authors' sources draw them on a 34-key board. */
+/**
+ * Layouts of one layer, as their authors' sources draw them, each on the board LayerBench has it
+ * on: the 34-key one unless its `geometry` names another.
+ */
 export const CLASSIC_DEFS: ClassicDef[] = [
   {
     id: 'qwerty',

@@ -164,6 +164,11 @@ export interface AnalysisClient {
   /** Take a custom corpus, saved as `doc`, to be known by `corpusId`. */
   registerCorpus(corpusId: string, doc: Record<string, unknown>): Promise<CorpusManifest>;
   /**
+   * What tells a corpus from any other: its id, and for a custom text its contents too, as one saved
+   * again under the same name is another text.
+   */
+  corpusKey(corpusId: string): Promise<string>;
+  /**
    * Returns null rather than typing the corpus. A layout already typed under other rules, or with
    * space counted differently, is only re-scored, which takes milliseconds.
    */

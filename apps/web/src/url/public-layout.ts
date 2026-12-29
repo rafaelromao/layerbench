@@ -29,6 +29,6 @@ export async function resolvePublicRef(ref: PublicRef): Promise<PublicResolution
   return {
     ok: false,
     reason: status === 'failed' || status === 'partial' ? 'unavailable' : 'not-found',
-    name: `community:${ref.id}`,
+    name: communityRef(ref.id),
   };
 }

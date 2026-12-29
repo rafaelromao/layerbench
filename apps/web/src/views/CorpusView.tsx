@@ -1,12 +1,13 @@
-import { type CorpusManifest, slug } from '@layerbench/core';
+import { type CorpusManifest, messageOf, slug } from '@layerbench/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { HelpLink } from '../components/HelpLink.js';
 import { customRef } from '../custom/ref.js';
 import { useAnalysisClient } from '../engine/client-context.js';
 import type { CorpusFactsDTO } from '../engine/protocol.js';
 import { HELP } from '../guide/help.js';
-import { useCarried } from '../state/selection.js';
+import { useToAnalyze } from '../state/draft.js';
+import { useRememberCorpus } from '../state/selection.js';
 import { toast } from '../state/toasts.js';
 import { useStorage } from '../storage/use-storage.js';
 import type { RawSearch } from '../url/params.js';
@@ -69,7 +70,7 @@ function CorpusList({
           <button
             type="button"
             className={c.id === selectedId ? 'menu-active' : ''}
-            onClick={() => navigate({ to: '/corpus', search: { id: c.id } as never })}
+            onClick={() => navigate({ to: '/corpus', search: { id: c.id } })}
           >
             <span className="flex flex-col items-start">
               <span className="text-sm">{c.name}</span>
@@ -86,9 +87,11 @@ function CorpusList({
 
 export function CorpusView() {
   const search = useSearch({ strict: false }) as RawSearch;
+  const navigate = useNavigate();
+  useRememberCorpus(search.id);
   // Analyzing with a corpus keeps the rules and the rest of the choices in force, and that corpus
   // alone: a second one mixed in before is left out.
-  const carried = useCarried();
+  const toAnalyze = useToAnalyze();
   const client = useAnalysisClient();
   const storage = useStorage();
 
@@ -102,6 +105,16 @@ export function CorpusView() {
   const [customLanguage, setCustomLanguage] = useState('custom');
   const [custom, setCustom] = useState<CorpusManifest | null>(null);
   const [customFacts, setCustomFacts] = useState<CorpusFactsDTO | null>(null);
+  /** Counts the texts saved here, as one saved over is read again though the link names the same. */
+  const [saves, setSaves] = useState(0);
+  /** Whether this page is still open, as a save can outlast it. */
+  const open = useRef(false);
+  useEffect(() => {
+    open.current = true;
+    return () => {
+      open.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     client
@@ -122,6 +135,7 @@ export function CorpusView() {
   const bundled = ordered.texts.filter((c) => !isTransient(c));
   const customTexts = ordered.custom;
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a save reads the text again
   useEffect(() => {
     let cancelled = false;
     if (!selectedId) return;
@@ -133,7 +147,7 @@ export function CorpusView() {
         if (!cancelled) setDetails(m);
       })
       .catch((e) => {
-        if (!cancelled) setMissing(e instanceof Error ? e.message : String(e));
+        if (!cancelled) setMissing(messageOf(e));
       });
     client
       .corpusFacts(selectedId)
@@ -146,7 +160,7 @@ export function CorpusView() {
     return () => {
       cancelled = true;
     };
-  }, [client, selectedId]);
+  }, [client, selectedId, saves]);
 
   const build = useCallback(
     async (text: string) => {
@@ -192,10 +206,14 @@ export function CorpusView() {
       await client.registerCorpus(customRef(id), doc);
       toast.info(`Saved corpus ${id}`);
       setCorpora(await client.listCorpora());
+      setSaves((n) => n + 1);
+      if (open.current) {
+        navigate({ to: '/corpus', search: { id: customRef(id) }, resetScroll: false });
+      }
     } catch (e) {
-      toast.error(`Save failed: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error(`Save failed: ${messageOf(e)}`);
     }
-  }, [custom, client, storage]);
+  }, [custom, client, storage, navigate]);
 
   return (
     <div className="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
@@ -213,7 +231,7 @@ export function CorpusView() {
         )}
         {selectedId && (
           <AnalyzeDestination
-            search={carried({ corpus: selectedId, corpus2: undefined, mix: undefined })}
+            search={toAnalyze({ corpus: selectedId, corpus2: undefined, mix: undefined })}
             className="btn btn-primary btn-sm w-full"
           >
             Analyze with this corpus
@@ -349,7 +367,7 @@ export function CorpusView() {
                       Save to library
                     </button>
                     <AnalyzeDestination
-                      search={carried({ corpus: custom.id, corpus2: undefined, mix: undefined })}
+                      search={toAnalyze({ corpus: custom.id, corpus2: undefined, mix: undefined })}
                       className="btn btn-sm btn-ghost"
                     >
                       Analyze with it

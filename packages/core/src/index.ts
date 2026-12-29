@@ -1,5 +1,3 @@
-export const VERSION = '0.2.0';
-
 export * from './analysis/index.js';
 export * from './convention/public-path.js';
 export * from './corpus/index.js';

@@ -4,16 +4,19 @@ import { customId } from '../custom/ref.js';
 import { toast } from '../state/toasts.js';
 import { addressTooLong } from '../url/address-budget.js';
 import { DEFAULT_PARAMS, parseParams, type RawSearch, toSearch } from '../url/params.js';
+import {
+  type AnalyzeWrite,
+  fallbackForWrite,
+  LAYOUT_TOO_LARGE_MESSAGE,
+  LOCAL_ONLY_TOO_LONG_MESSAGE,
+  nextAnalyzeSearch,
+  OPEN_TOO_LONG_MESSAGE,
+  RESTORE_TOO_LONG_MESSAGE,
+  tell,
+} from './analyze-search.js';
 import type { DraftUpdate, LinkPort } from './session.js';
 
 type Navigate = ReturnType<typeof useNavigate>;
-
-const LOCAL_ONLY_TOO_LONG_MESSAGE =
-  'This layout is open on this device only because the shared URL would be too long. Shorten the layout description, then share again.';
-const LAYOUT_TOO_LARGE_MESSAGE =
-  'The layout snapshot exceeds the 2 MB limit. Shorten the layout description, then share again.';
-const DRAFT_TOO_LONG_MESSAGE =
-  'The draft URL would be too long. Your edit is still in the editor; shorten the layout description.';
 
 /**
  * The link port over the app's router, on Analyze. What the session writes replaces the reference
@@ -23,7 +26,8 @@ const DRAFT_TOO_LONG_MESSAGE =
 export class RouterLink implements LinkPort {
   private readonly listeners = new Set<(ref: string) => void>();
   private navigation = 0;
-  private localFallback: { localRef: string } | null = null;
+  /** The layout stored that this link falls back to when a draft does not fit in the address. */
+  private localFallback: string | null = null;
   private observedHref: string | null = null;
   /** What this link's own writes put in the address, until the router reports each landing. */
   private ownWrites: { fingerprint: string }[] = [];
@@ -33,6 +37,9 @@ export class RouterLink implements LinkPort {
     private ref: string,
     private search: RawSearch,
     private readonly navigate: (opts: Parameters<Navigate>[0]) => unknown,
+    /** Whether the address cannot take a search: by default, the Analyze address's own budget. */
+    private readonly budget: (search: RawSearch) => boolean = (search) =>
+      addressTooLong('analyze', search, window.location.origin),
   ) {}
 
   current(): string {
@@ -50,12 +57,12 @@ export class RouterLink implements LinkPort {
         const needsFallback = snapshot.tooLarge || this.tooLong(inline);
         const next = needsFallback && localRef ? destination(localRef) : inline;
         if ((needsFallback && !localRef) || this.tooLong(next)) {
-          toast.error('Restoring this layout would make the URL too long.');
+          toast.error(RESTORE_TOO_LONG_MESSAGE);
           return previous;
         }
         accepted = true;
         this.ref = parseParams(next).layoutRef;
-        if (needsFallback && localRef) this.localFallback = { localRef };
+        if (needsFallback && localRef) this.localFallback = localRef;
         return this.written(next);
       }) as never,
       replace: true,
@@ -76,7 +83,7 @@ export class RouterLink implements LinkPort {
       this.reportRefusal();
       return false;
     }
-    this.localFallback = { localRef };
+    this.localFallback = localRef;
     this.ref = useLocal ? localRef : snapshot.ref;
     if (useLocal)
       toast.error(snapshot.tooLarge ? LAYOUT_TOO_LARGE_MESSAGE : LOCAL_ONLY_TOO_LONG_MESSAGE);
@@ -90,13 +97,11 @@ export class RouterLink implements LinkPort {
   }
 
   private tooLong(search: RawSearch): boolean {
-    return addressTooLong('analyze', search, window.location.origin);
+    return this.budget(search);
   }
 
   private reportRefusal(): void {
-    toast.error(
-      'This layout would make the analysis URL too long. Choose a smaller layout; Analyze is unchanged.',
-    );
+    toast.error(OPEN_TOO_LONG_MESSAGE);
   }
 
   canOpen(ref: string): boolean {
@@ -142,7 +147,7 @@ export class RouterLink implements LinkPort {
         if (!next) return previous;
         accepted = parseParams(next).layoutRef;
         this.ref = accepted;
-        this.localFallback = { localRef: to };
+        this.localFallback = to;
         return this.written(next);
       }) as never,
       replace: true,
@@ -170,133 +175,26 @@ export class RouterLink implements LinkPort {
     draft?: DraftUpdate,
     localDraft?: () => string,
   ): void {
+    const request: AnalyzeWrite = { ref, how, savedRef, tooLarge, draft, localDraft };
     this.ref = ref;
-    if (this.localFallback && savedRef !== undefined) {
-      this.localFallback = { localRef: savedRef };
-    }
-    if (this.localFallback && (how === 'open' || customId(ref) !== null)) {
-      this.localFallback = customId(ref) !== null ? { localRef: ref } : null;
-    }
+    this.localFallback = fallbackForWrite(this.localFallback, request);
     this.go({
       to: '/analyze',
-      // Written onto whatever the link holds by then, so settings changed meanwhile stay. A layout
-      // picked starts on its first layer.
+      // Written onto whatever the link holds by then, so settings changed meanwhile stay.
       search: ((prev: RawSearch) => {
-        if (how === 'edit' && (ref.startsWith('inline:') || ref.startsWith('local-draft:'))) {
-          const selection = draft?.selection;
-          const previousLayer = parseParams(prev).layer;
-          const paired = selection?.current() ?? false;
-          const draftLayer = paired ? undefined : draft?.resolveLayer?.(previousLayer);
-          const previousLayout = typeof prev.layout === 'string' ? prev.layout : null;
-          const localRef =
-            this.localFallback?.localRef ??
-            (previousLayout !== null && customId(previousLayout) !== null ? previousLayout : null);
-          let candidate: RawSearch = { ...prev, layout: ref };
-          if ((tooLarge || this.tooLong(candidate)) && localDraft) {
-            const local = localDraft();
-            candidate = { ...candidate, layout: local };
-            this.ref = local;
-            tooLarge = false;
-          }
-          if (
-            selection &&
-            !paired &&
-            draftLayer === undefined &&
-            previousLayer >= selection.count
-          ) {
-            this.ref = parseParams(prev).layoutRef;
-            return prev;
-          }
-          if (selection && paired) {
-            const selected: RawSearch = { ...candidate, layer: String(selection.layer) };
-            if (selection.layer === DEFAULT_PARAMS.layer) delete selected.layer;
-            let acceptedLayer = previousLayer;
-            if (!tooLarge && !this.tooLong(selected)) {
-              candidate = selected;
-              acceptedLayer = selection.layer;
-            } else if (!tooLarge) {
-              toast.error(
-                'This layer change would make the URL too long. Choose a smaller layout.',
-              );
-            }
-            queueMicrotask(() => selection.settled(acceptedLayer));
-            if (
-              acceptedLayer !== selection.layer &&
-              (tooLarge || previousLayer >= selection.count || this.tooLong(candidate))
-            ) {
-              this.ref = parseParams(prev).layoutRef;
-              if (tooLarge) toast.error(LAYOUT_TOO_LARGE_MESSAGE);
-              return prev;
-            }
-          }
-          if (draftLayer !== undefined && draftLayer !== previousLayer) {
-            const selected: RawSearch = { ...candidate, layer: String(draftLayer) };
-            if (draftLayer === DEFAULT_PARAMS.layer) delete selected.layer;
-            if (tooLarge || this.tooLong(selected)) {
-              this.ref = parseParams(prev).layoutRef;
-              toast.error(tooLarge ? LAYOUT_TOO_LARGE_MESSAGE : DRAFT_TOO_LONG_MESSAGE);
-              return prev;
-            }
-            candidate = selected;
-          }
-          const tooLong = this.tooLong(candidate);
-          if (tooLong || tooLarge) {
-            const fallback = savedRef ?? localRef;
-            if (fallback !== null) {
-              const kept = this.keepLocalOnly(prev, candidate, fallback, tooLarge);
-              return kept === prev ? kept : this.written(kept);
-            }
-            this.ref = parseParams(prev).layoutRef;
-            toast.error(tooLarge ? LAYOUT_TOO_LARGE_MESSAGE : DRAFT_TOO_LONG_MESSAGE);
-            return prev;
-          } else if (localRef !== null) {
-            this.localFallback = { localRef };
-          }
-          if (draft) queueMicrotask(() => draft.published());
-          return this.written(candidate);
-        }
-        if (how === 'edit') {
-          const candidate = { ...prev, layout: ref };
-          if (!this.tooLong(candidate)) return this.written(candidate);
-          this.ref = parseParams(prev).layoutRef;
-          toast.error(DRAFT_TOO_LONG_MESSAGE);
-          return prev;
-        }
-        return this.written(this.openSearch(prev, ref));
+        const next = nextAnalyzeSearch(
+          prev,
+          { ...request, fallback: this.localFallback },
+          (search) => this.tooLong(search),
+        );
+        this.ref = next.ref;
+        this.localFallback = next.fallback;
+        tell(next, draft, (message) => toast.error(message));
+        return next.search === prev ? prev : this.written(next.search);
       }) as never,
       replace: true,
       resetScroll: false,
     });
-  }
-
-  private keepLocalOnly(
-    previous: RawSearch,
-    search: RawSearch,
-    localRef: string,
-    tooLarge: boolean,
-  ): RawSearch {
-    const localOnly: RawSearch = { ...search, layout: localRef };
-    // A draft's layer index belongs to its own layer order. Keep the previous selection only
-    // when the URL already named this saved layout; otherwise reopen it on its base layer.
-    if (previous.layout === localRef && previous.layer !== undefined) {
-      localOnly.layer = previous.layer;
-    } else {
-      delete localOnly.layer;
-    }
-    if (addressTooLong('analyze', localOnly, window.location.origin)) {
-      this.ref = parseParams(previous).layoutRef;
-      toast.error(
-        [
-          'Even the saved layout reference would make the analysis URL too long.',
-          'Shorten the layout description, then try again.',
-        ].join(' '),
-      );
-      return previous;
-    }
-    this.localFallback = { localRef };
-    this.ref = localRef;
-    toast.error(tooLarge ? LAYOUT_TOO_LARGE_MESSAGE : LOCAL_ONLY_TOO_LONG_MESSAGE);
-    return localOnly;
   }
 
   /** Note a search this link is about to put in the address, so its landing is known for its own. */

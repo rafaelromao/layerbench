@@ -16,7 +16,7 @@ export function Collapsible({
 }: {
   /** Stable across visits: what the folded state is kept under. */
   id: string;
-  title: string;
+  title: ReactNode;
   /** Beside the heading, visible folded or not: a "?", a status. */
   extra?: ReactNode;
   className?: string;
@@ -33,21 +33,21 @@ export function Collapsible({
   return (
     <div className={`min-w-0 ${className}`}>
       <div className="flex flex-wrap items-center gap-2 min-w-0">
-        <h2 className="m-0 font-semibold text-sm">
+        <h2 className="m-0 font-semibold text-sm min-w-0 max-w-full">
           <button
             type="button"
-            className="lb-collapse-toggle inline-flex items-center gap-1 cursor-pointer"
+            className="lb-collapse-toggle inline-flex items-center gap-1 cursor-pointer max-w-full text-left"
             aria-expanded={!collapsed}
             aria-controls={bodyId}
             onClick={() => toggle(id, defaultCollapsed)}
           >
             <span
               aria-hidden="true"
-              className={`inline-block text-xs opacity-60 transition-transform ${collapsed ? '-rotate-90' : ''}`}
+              className={`inline-block text-xs opacity-60 shrink-0 transition-transform ${collapsed ? '-rotate-90' : ''}`}
             >
               ▾
             </span>
-            {title}
+            <span className="min-w-0 [overflow-wrap:anywhere]">{title}</span>
           </button>
         </h2>
         {extra}

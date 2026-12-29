@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { toCanonicalJson } from '../layout/json.js';
 import { BUNDLED_IDS } from './bundled-ids.js';
 import { classicLayout } from './classic.js';
-import { DOCUMENT_LAYOUTS, documentLayout, documentMissing } from './documents.js';
+import { DOCUMENT_LAYOUTS, documentLayout, documentMissing } from './document-layouts.js';
 import { BUNDLED_LAYOUTS } from './index.js';
 
 const DOCUMENTS = fileURLToPath(new URL('./documents/', import.meta.url));

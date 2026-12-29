@@ -73,6 +73,23 @@ export const CONVENTION_HINT =
   `the type is one of ${list(PULL_TYPES)}, and the scope, which is optional, one of ${list(PULL_SCOPES)}. ` +
   'The rule is in CONTRIBUTING.md.';
 
+/**
+ * What the title check (`pnpm pr-title`) says of `title`: null when it follows the convention, or
+ * when there is none to check, else the title, what is wrong with it one line each, what a title
+ * reads like, and where to fix it.
+ */
+export function pullTitleFailure(title: string | undefined): string | null {
+  if (title === undefined) return null;
+  const problems = pullTitleProblems(title);
+  if (problems.length === 0) return null;
+  return [
+    `The pull request's title is not a conventional one: ${JSON.stringify(title)}`,
+    ...problems.map((p) => `  - ${p}`),
+    CONVENTION_HINT,
+    'Edit the title on GitHub: this check runs again when it changes.',
+  ].join('\n');
+}
+
 /** What is wrong with `title`, one line each; none when it follows the convention. */
 export function pullTitleProblems(title: string): string[] {
   if (RELEASE_TITLE.test(title)) return [];
