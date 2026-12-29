@@ -446,7 +446,7 @@ text opens on English news, in every view.
 
 Select a key and **Key Numbers** opens under the board, above the **Summary**, headed by the
 key’s binding, position and layer: what the key adds to the analysis there. On a phone, or a tablet held upright, it is a
-popup instead, which **Key metrics**, at the right of the **Summary** heading, opens. Either has:
+popup instead, which **Key Numbers**, at the right of the **Summary** heading, opens. Either has:
 
 - its share of the presses, the one its tooltip on the board gives (see [Heat](#heat)), and how many
   were made to reach a layer;
