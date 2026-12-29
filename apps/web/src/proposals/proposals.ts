@@ -81,8 +81,8 @@ export async function proposalOf(storage: StorageAdapter, id: string): Promise<P
 /**
  * What a proposal's pull request is now; `unknown` when GitHub could not say. `landing` is merged,
  * but the app that is open was built before the merge: the Library's bundled layouts are the app's
- * own, so the change reaches them with the deploy that follows the merge, a quarter of an hour later
- * (the tests of a push to main run first), and reaches this page when it is loaded again.
+ * own, so the change reaches them with the next release, whose commit has the merge in its history,
+ * and reaches this page when it is loaded again.
  */
 export type PullState = 'open' | 'merged' | 'landing' | 'closed' | 'unknown';
 

@@ -5,9 +5,10 @@ name: pages
 # a repository variable APP_ORIGIN with the app's address, https://layerbench.github.io, which the
 # page's links into the app are rewritten to.
 on:
+  # A push to main is a release, with everything merged since the last one. No path filter: GitHub
+  # looks at the first 300 files a push changes and no further, and a release may change more.
   push:
     branches: [main]
-    paths: ['docs/site/**', 'worker/analytics/landing.mjs', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:

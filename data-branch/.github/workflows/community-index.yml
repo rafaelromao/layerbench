@@ -13,8 +13,10 @@ on:
 # No manual run: GitHub offers one only for a workflow on the default branch, and this one lives
 # here. The push that sets the branch up adds `community/index.json`, so it runs then.
 
+# `actions` is to start the site's workflow, below.
 permissions:
   contents: write
+  actions: write
 
 # One at a time, each on the branch as it is when it starts.
 concurrency:
@@ -49,3 +51,11 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Community: list the layouts'
           git push origin HEAD:layerbench-data
+      # The site carries a page and a card for each community layout, so it is built again, with the
+      # app of main, the last release. Asked for on main, as only main may publish, and by name, as a
+      # workflow that waits for this one would run on the default branch, which is develop. Starting a
+      # workflow is the one thing this token may do that starts a run.
+      - name: Publish the site with the layouts as they are now
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref main

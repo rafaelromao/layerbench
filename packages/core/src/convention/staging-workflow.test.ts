@@ -36,10 +36,11 @@ describe('the staging workflow', () => {
     expect(STAGING).toMatch(/run: \|\n\s+"\$WRANGLER"/);
   });
 
-  it('starts by hand only, one run at a time, each left to finish', () => {
-    expect(STAGING).toMatch(/^on:\n {2}workflow_dispatch:\n {4}inputs:\n {6}ref:\n/m);
-    expect(STAGING.match(/^ {2}[a-z_]+:$/gm)?.[0]).toBe('  workflow_dispatch:');
-    for (const event of ['push', 'pull_request', 'pull_request_target', 'workflow_run', 'schedule'])
+  it('starts for a push to develop and by hand, one run at a time, each left to finish', () => {
+    expect(STAGING).toMatch(
+      /^on:\n {2}push:\n {4}branches: \[develop\]\n {2}workflow_dispatch:\n {4}inputs:\n {6}ref:\n/m,
+    );
+    for (const event of ['pull_request', 'pull_request_target', 'workflow_run', 'schedule'])
       expect(STAGING).not.toMatch(new RegExp(`^ {2}${event}:`, 'm'));
     expect(STAGING).toMatch(/^concurrency:\n {2}group: staging\n {2}cancel-in-progress: false$/m);
     expect(STAGING).toMatch(/^permissions:\n {2}contents: read$/m);
@@ -61,7 +62,9 @@ describe('the staging workflow', () => {
   it('never writes the revision asked for into a script', () => {
     const uses = STAGING.split('\n').filter((line) => /\binputs\.ref\b/.test(line));
     expect(uses.length).toBeGreaterThan(0);
-    for (const line of uses) expect(line).toMatch(/^\s+(?:ref|REF): \$\{\{ inputs\.ref \}\}$/);
+    // A push has none, and stages what was pushed.
+    for (const line of uses)
+      expect(line).toMatch(/^\s+(?:ref|REF): \$\{\{ inputs\.ref \|\| github\.sha \}\}$/);
   });
 });
 
@@ -83,7 +86,7 @@ describe('the staging build', () => {
     );
   });
 
-  it("can neither read nor write main's cache, which production's build restores", () => {
+  it("can neither read nor write a cache, as production's build restores the default branch's", () => {
     // GitHub gives the jobs a cache token that opens nothing, so this holds whatever the revision
     // runs. A job's own value would override it.
     expect(STAGING).toMatch(/^cache-mode: none$/m);
@@ -107,9 +110,9 @@ describe('the staging build', () => {
     ])
       expect(build).toContain(setting);
     expect(build).not.toMatch(/ANALYTICS|vars\./);
-    // The names come from main, not from the revision.
-    expect(build).toContain('node main/worker/staging.mjs names');
-    expect(build).toMatch(/ref: main\n {10}path: main\n/);
+    // The names come from develop, not from the revision.
+    expect(build).toContain('node develop/worker/staging.mjs names');
+    expect(build).toMatch(/ref: \$\{\{ github\.sha \}\}\n {10}path: develop\n/);
   });
 
   it("says when the revision is too old to know staging's address", () => {
@@ -121,13 +124,16 @@ describe('the staging deployment', () => {
   const steps = stepsOf(deploy);
   const holders = steps.filter((step) => /\bsecrets\b/.test(step));
 
-  it("runs main's scripts in the staging environment, from main alone", () => {
+  it("runs develop's scripts in the staging environment, from develop alone", () => {
     expect(deploy).toMatch(/^ {4}environment:\n {6}name: staging$/m);
-    // Its address is main's word too, not the build's.
+    // Its address is develop's word too, not the build's.
     expect(deploy).toContain(`url: ${expression('steps.names.outputs.site')}`);
     expect(deploy).toContain('needs: build');
-    expect(deploy).toMatch(/uses: actions\/checkout@.*\n {8}with:\n {10}ref: main\n/);
-    expect(STAGING).toContain('refs/heads/main');
+    // The run's own commit, which is develop's as no other branch passes the build's first step.
+    expect(deploy).toMatch(
+      /uses: actions\/checkout@.*\n {8}with:\n {10}ref: \$\{\{ github\.sha \}\}\n/,
+    );
+    expect(stepsOf(build)[0]).toMatch(/^if: github\.ref != 'refs\/heads\/develop'\n[\s\S]*exit 1/);
   });
 
   it('stops, saying what is missing, before it does anything without its credentials', () => {
@@ -147,7 +153,7 @@ describe('the staging deployment', () => {
     }
   });
 
-  it("installs Wrangler alone, by main's lockfile, before any step has the token", () => {
+  it("installs Wrangler alone, by develop's lockfile, before any step has the token", () => {
     const install = 'pnpm install --dir worker/wrangler --frozen-lockfile --ignore-scripts';
     expect(deploy.match(/pnpm install.*/g)).toEqual([install]);
     const installed = steps.findIndex((step) => step.includes(install));
@@ -158,8 +164,8 @@ describe('the staging deployment', () => {
     // Both jobs run that copy, by its path: `dlx` would resolve its dependencies anew.
     const copy = 'worker/wrangler/node_modules/.bin/wrangler';
     expect(deploy).toContain(`WRANGLER: ${expression('github.workspace')}/${copy}`);
-    expect(build).toContain(`WRANGLER: ${expression('github.workspace')}/main/${copy}`);
-    expect(build).toContain(install.replace('--dir ', '--dir main/'));
+    expect(build).toContain(`WRANGLER: ${expression('github.workspace')}/develop/${copy}`);
+    expect(build).toContain(install.replace('--dir ', '--dir develop/'));
     expect(STAGING).not.toMatch(/\bdlx\b|wrangler@/);
   });
 

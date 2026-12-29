@@ -118,7 +118,7 @@ layout can also join with no deploy, as a community layout, by **Submit** in the
    where it comes from: the author's firmware, keymap or page. Save it, and copy its LayerBench JSON
    from the editor's **Export** panel. Signed in, it is also in your "LayerBench: saved layouts"
    gist.
-2. On a branch made from main, add it as `packages/core/src/layouts/documents/<id>.json`, named by
+2. On a branch made from develop, add it as `packages/core/src/layouts/documents/<id>.json`, named by
    its `"id"`, as copied.
 3. In `packages/core/src/layouts/documents.ts`, import the file and add it to `DOCUMENTS` under its
    id.
@@ -138,7 +138,7 @@ layout can also join with no deploy, as a community layout, by **Submit** in the
    on the texts of its languages, placed among the bundled layouts as the Library ranks them.
 
 A change to a bundled layout can be proposed from the app too: **Save** on one offers **Propose
-change**, and the sign-in Worker opens, as the GitHub App, a pull request into main from
+change**, and the sign-in Worker opens, as the GitHub App, a pull request into develop from
 `library/<login>/change/<id>` that carries the layout in `.library/request.json`. The
 `library-edit` workflow applies it on that branch (`pnpm library-edit`; a layout written in code
 becomes a document, `packages/core/src/layouts/library-edit/`), runs `pnpm languages` and
@@ -187,7 +187,7 @@ the Library lists the last ones at once while it reads them again. They are rank
 their keys give them, flagged *community*, and named in links as `community:<id>`; saving one makes
 a copy.
 
-`data-branch/` on main is the branch's starting tree: the workflow, an empty index and a README.
+`data-branch/` on develop is the branch's starting tree: the workflow, an empty index and a README.
 To give the branch that tree, as a new commit on top of what it holds, so nothing in its history is
 lost and the push is not forced:
 
@@ -196,7 +196,7 @@ git fetch origin layerbench-data
 git push origin "$(git commit-tree "$(git rev-parse HEAD:data-branch)" -p origin/layerbench-data -m 'Community: start the community layouts')":refs/heads/layerbench-data
 ```
 
-Run it from a checkout of main. A change to `data-branch/` is put on the branch by a pull request
+Run it from a checkout of develop. A change to `data-branch/` is put on the branch by a pull request
 into it.
 
 ## Bundled corpora
@@ -242,9 +242,9 @@ pnpm dev          # http://localhost:4011
 ### Checks
 
 CI runs `pnpm check`, `pnpm typecheck` and `pnpm build` in one job, and each package's tests in a
-job of its own beside it: the tests on a pull request, `test:coverage` on a push to main. A pull
-request into `develop`, and the release pull request, also run the end-to-end checks, `e2e` (see
-below).
+job of its own beside it: the tests on a pull request, `test:coverage` on the release pull request and
+on a push to main. A pull request into `develop`, the release's included, also runs the end-to-end
+checks, `e2e` (see below).
 Locally, `pnpm test` runs the workspace test scripts in parallel: the core engine, web app and Worker
 suites run side by side (the corpora package has no tests). Each Vitest pool is capped at three
 workers; the Worker's suite takes seconds, so for most of the run the command uses six test workers
@@ -265,7 +265,7 @@ and `coverage/` is git ignored.
 
 A pull request's title is checked too, by the `pr-title` workflow: a Conventional Commits header
 with a type and a scope from the lists in [CONTRIBUTING.md](CONTRIBUTING.md#pull-request-titles),
-and a pull request into `main` merges only once it and CI's build and tests have passed, by a squash
+and a pull request into `develop` merges only once it and CI's build and tests have passed, by a squash
 ([CONTRIBUTING.md](CONTRIBUTING.md#merging)).
 `PR_TITLE='fix(library): change enthium' pnpm pr-title` runs the same check on a title here, and fails without one.
 
@@ -285,8 +285,8 @@ other groups of languages against them (`docs/research/code-corpora.md`).
 Analyze, where layouts are edited (nothing wider than the screen, targets a finger can hit, the
 board in sight while a key is edited), Compare with its **Swap** and the swipe that does the same, the
 Library and the storage dialog on a phone, and that a link to an unsaved layout opens from after the
-`#`. CI runs it, with `e2e:chunks` below, on a pull request into `develop` and on the release pull
-request (CONTRIBUTING.md → Releases); run it yourself on a change it checks that goes elsewhere.
+`#`. CI runs it, with `e2e:chunks` below, on a pull request into `develop`, the release's included
+(CONTRIBUTING.md → Releases); run it yourself on a change it checks that goes elsewhere.
 Playwright's Chromium is downloaded once:
 
 ```bash
@@ -349,6 +349,7 @@ community layouts are read from and Import fetches a keymap-drawer file from by 
 
 ### Publishing the app
 
+`main` is the last release, and publishing one moves it (CONTRIBUTING.md → Releases).
 `.github/workflows/ci.yml` builds every push to main and, once the checks pass, pushes the build to
 `layerbench/layerbench.github.io`, whose Pages site serves its `main` branch. Pages publishes only
 the repository a workflow runs in, hence the push. Each deploy keeps the bundles of the one before:
@@ -375,12 +376,13 @@ Set up once:
 
 ### Staging
 
-One copy of the app and its Worker, on Cloudflare, to try a branch on real hosting before it reaches
-`main`: `https://layerbench-staging.rafaelromao.workers.dev`. It has whatever was deployed to it
-last, and nothing of production waits for it.
+One copy of the app and its Worker, on Cloudflare, to try what is merged on real hosting before it is
+released: `https://layerbench-staging.rafaelromao.workers.dev`. Every merge into `develop` is deployed
+to it, and any other revision on request. It has whatever was deployed to it last, so the next merge
+replaces a branch being tried, and nothing of production waits for it.
 
-To deploy, open [Actions → staging](https://github.com/rafaelromao/layerbench/actions/workflows/staging.yml),
-**Run workflow** from `main`, and give the branch, tag or full commit in **ref**; or:
+To deploy another revision, open [Actions → staging](https://github.com/rafaelromao/layerbench/actions/workflows/staging.yml),
+**Run workflow** from `develop`, and give the branch, tag or full commit in **ref**; or:
 
 ```bash
 gh workflow run staging.yml -f ref=my-branch
@@ -407,15 +409,15 @@ change the version in the `package.json` there, run
 
 `worker/staging.mjs` makes the configuration from production's `worker/wrangler.jsonc`, and refuses a
 setting it has no rule for, so production's never gains one that staging shares unseen. It is read
-from `main`, whatever is deployed: a branch's own changes to `wrangler.jsonc` or `staging.mjs` are not
-on staging until they are merged. Staging uses the same Cloudflare account as production, and so the
+from `develop`, whatever is deployed: a branch's own changes to `wrangler.jsonc` or `staging.mjs` are
+not on staging until they are merged. Staging uses the same Cloudflare account as production, and so the
 same daily quotas ([worker/README.md](worker/README.md#workers-free-release-gate)).
 
 **Set up once:**
 
 1. In Cloudflare, create an API token for this account alone, with write access ("Edit") to
    **Workers Scripts** and **D1**. The first run needs both, to create the Workers and the database.
-2. In this repository, **Settings** → **Environments**, create `staging`, limited to the `main`
+2. In this repository, **Settings** → **Environments**, create `staging`, limited to the `develop`
    branch, with the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 3. Run the workflow. The first run creates the database, both Workers and the key sessions are sealed
    with.
@@ -472,10 +474,10 @@ included.
 `.github/workflows/release-please.yml` keeps a release pull request open: the next version, set in
 the `package.json` files, and `CHANGELOG.md`, from the titles of the pull requests merged since the
 last release ([CONTRIBUTING.md](CONTRIBUTING.md#releases) has what counts). Merging it tags
-`vX.Y.Z` and publishes a GitHub release; it deploys nothing of its own, the merge being a push to
-main like any other. It opens the pull request as the GitHub App, with the variable
-`LAYERBENCH_APP_ID` and the secret `LAYERBENCH_APP_PRIVATE_KEY` that `ci` and `library-edit` use, so
-its checks run; the App needs to write the repository's contents and pull requests.
+`vX.Y.Z`, publishes a GitHub release and moves `main` to the tag, which deploys the app. It opens the
+pull request as the GitHub App, with the variable `LAYERBENCH_APP_ID` and the secret
+`LAYERBENCH_APP_PRIVATE_KEY` that `site` and `library-edit` use, so its checks run; the App needs to
+write the repository's contents and pull requests.
 
 ### Setting up sign-in
 
@@ -601,12 +603,12 @@ authors and the base layer, no metrics, and no individual link. The homepage, in
   nowhere is dropped, never pointed at another layout.
 - **Publication.** `.github/workflows/site.yml` is the only workflow that pushes the site. ci.yml
   calls it with a pushed commit once its checks pass; the `community index` workflow on
-  `layerbench-data` finishing, and a manual run, call it with main. One run at a time (`site-publish`,
-  never cancelled), each building the whole site from the app and the community data it checked out,
+  `layerbench-data` starts it on main when it has listed the layouts, and so may a person. One run at
+  a time (`site-publish`, never cancelled), each building the whole site from the app and the community data it checked out,
   skipping a build older than what the site has (`app` in the manifest) and one it already has. The
   catalog is written, checked against its budget and served as Pages serves it (`verifyServed`)
   before anything is pushed; a failed run leaves the site as it was, and the next one starts from it.
-  The `app` environment must allow `main`, which is the ref both triggers run on. The site's
+  The `app` environment must allow `main`, which is the ref every publication runs on. The site's
   repository is read with the job token and keeps no credential (`persist-credentials: false`), and
   the deploy key (`APP_DEPLOY_KEY`) is given to the last step alone, the push, after every step that
   runs code. A step that pushes with a key or a
