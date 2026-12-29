@@ -1,6 +1,6 @@
 {
   "name": "@layerbench/worker",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "The Cloudflare Workers: sign-in with GitHub and short links, and the analytics collector, aggregation and dashboard",
   "license": "MIT",
   "private": true,

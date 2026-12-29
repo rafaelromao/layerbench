@@ -1,5 +1,5 @@
 /**
- * The title of a pull request into `main`: a Conventional Commits header
+ * The title of a pull request into `develop`: a Conventional Commits header
  * (https://www.conventionalcommits.org/en/v1.0.0/), `type(scope)!: description`, with a type and a
  * scope from the lists here. A squash merge makes the title its commit's header and a merge commit
  * carries it in its body, and Release Please reads the next version and the changelog from it
@@ -55,11 +55,12 @@ export type PullScope = (typeof PULL_SCOPES)[number];
 export const MAX_TITLE_LENGTH = 100;
 
 /**
- * Release Please's own pull request. It finds the one it merged by this exact title, so it is
- * accepted as it is and never edited (`release-please-config.json` keeps the default pattern).
+ * Release Please's own pull request, named after the branch it releases from. It finds the one it
+ * merged by this exact title, so it is accepted as it is and never edited
+ * (`release-please-config.json` keeps the default pattern).
  */
 const RELEASE_TITLE =
-  /^chore\(main\): release(?: @?[\w./-]+)? v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+  /^chore\(develop\): release(?: @?[\w./-]+)? v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 
 // Read loosely, so each part that is wrong is named rather than the whole title refused.
 const HEADER =

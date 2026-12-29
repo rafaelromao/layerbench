@@ -111,7 +111,7 @@ describe('the first public release notes', () => {
       },
       {
         number: 149,
-        title: 'chore(main): release 0.3.0',
+        title: 'chore(develop): release 0.3.0',
         body: '',
         mergedAt: '2026-11-09T18:00:00Z',
         labels: [],
@@ -180,7 +180,7 @@ describe('the first public release notes', () => {
     expect(
       shouldRunReleasePlease([
         'feat(web): add a capability',
-        'chore(main): release 0.3.0',
+        'chore(develop): release 0.3.0',
         'docs(guide): explain a capability',
       ]),
     ).toBe('true');
@@ -200,7 +200,7 @@ describe('the first public release notes', () => {
       'perf(web): reduce work',
       'revert: feat(web): add a capability',
       'docs(guide)!: remove an old contract',
-      'chore(main): release 0.3.0',
+      'chore(develop): release 0.3.0',
     ]) {
       expect(shouldRunReleasePlease([title]), title).toBe('true');
     }
