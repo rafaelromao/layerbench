@@ -168,8 +168,8 @@ describe('settling the proposals whose pull requests are done', () => {
   });
 
   it('keeps a merged one, copy and all, while the app open has not got its change yet', async () => {
-    // The Library's layouts are the app's own, so the change reaches them with the next deploy, a
-    // quarter of an hour after the merge: until then the copy is all the owner has of it.
+    // The Library's layouts are the app's own, so the change reaches them with the next release:
+    // until then the copy is all the owner has of it.
     const storage = await withTwo();
     const outcome = await settleProposals(storage, async (url) =>
       url.endsWith('/100') ? 'landing' : 'closed',

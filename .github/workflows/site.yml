@@ -3,9 +3,10 @@ name: site
 # The one way the site at https://layerbench.github.io is published: the built app and the catalog of
 # social previews and public pages, together, as one coherent tree. It runs
 #   - for a push to main, called by ci.yml once its checks pass, with that commit;
-#   - when the community index workflow on `layerbench-data` finishes: an accepted, changed or
-#     removed community layout, with no release of the app, builds main again with the data as it is;
-#   - by hand, to publish again.
+#   - when the community index workflow on `layerbench-data` has listed the layouts and starts it on
+#     main: an accepted, changed or removed community layout, with no release of the app, builds main
+#     again with the data as it is;
+#   - by hand, to publish again, from main.
 # Every run builds the whole site and replaces it, so no run can leave a part of another's work:
 # the app and the catalog it carries are from one build, and the community data from one checkout.
 on:
@@ -15,10 +16,6 @@ on:
         description: The commit of main to build.
         type: string
         required: true
-  workflow_run:
-    workflows: ['community index']
-    types: [completed]
-    branches: [layerbench-data]
   workflow_dispatch:
     inputs:
       force_republish:
@@ -32,10 +29,7 @@ permissions:
 
 jobs:
   publish:
-    # A failed index run published nothing new.
-    if: >-
-      github.repository == 'rafaelromao/layerbench' &&
-      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    if: github.repository == 'rafaelromao/layerbench'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     # The revision this run built, for the cleanup: not whatever main is by then.
@@ -45,8 +39,8 @@ jobs:
     # each other, and each starts from the site as the last left it. GitHub keeps one waiting run
     # in a group and replaces it with a newer one, which is harmless here: every run builds main and
     # the community data as they are when it starts, so the newest carries what the replaced would
-    # have. Only main may use
-    # the `app` environment, which holds the deploy key.
+    # have. Only main may use the `app` environment, which holds the deploy key, so a run of another
+    # branch publishes nothing.
     concurrency:
       group: site-publish
       cancel-in-progress: false

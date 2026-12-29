@@ -6,7 +6,7 @@ import { MAX_TITLE_LENGTH, type PullType, pullTitleProblems } from './pr-title.j
  * The titles of the pull requests the sign-in server opens as the GitHub App, and the commits it
  * makes on their branches. No dialog takes a title: the server writes it, from the action and the
  * layout's id, so every title follows the convention (`pr-title.ts`) and a person who retitles one
- * on GitHub meets the same check as anyone. A merge into `main` puts the title in its history, and
+ * on GitHub meets the same check as anyone. A merge into `develop` puts the title in its history, and
  * Release Please reads it there, so what the Library adds is a feature and what it changes or takes
  * out is a fix.
  *
