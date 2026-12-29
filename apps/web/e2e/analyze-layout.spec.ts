@@ -177,6 +177,11 @@ test('the Board tab holds the Key hint and A word, typed over the board at every
   expect(Math.abs(h.y - w.y)).toBeLessThanOrEqual(1);
   expect(Math.abs(h.height - w.height)).toBeLessThanOrEqual(1);
   expect(h.x + h.width).toBeLessThanOrEqual(w.x);
+  // At a desk the hint, which has the text, has the more of the row, so that the row is short.
+  if (!isMobile) {
+    expect(h.width).toBeGreaterThan(w.width * 1.8);
+    expect(h.height).toBeLessThanOrEqual(120);
+  }
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 
   // The summary is in the board's card on a phone, and below it at a desk. The legend is a button

@@ -733,8 +733,10 @@ button.lb-combo-apart:focus-visible {
   }
 }
 @media (min-width: 1024px) {
+  /* The hint has the more to say, and the word one field: the hint's width is what keeps the row, and
+     so the board under it, high on the page. */
   .lb-edit-tools {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
   /* The inspector spans both rows, and changes height with what is edited in it. The second row is the
      flexible one, so what the inspector needs beyond the rest goes under the figures: it never parts
