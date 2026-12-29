@@ -85,7 +85,14 @@ export function KeyStats(props: KeyStatsProps) {
   return (
     <Collapsible
       id="analyze.keyNumbers"
-      title={`Numbers for ${keyStatsIdentity(props)} on ${keyStatsLayer(props)}`}
+      title={
+        <>
+          Key Numbers{' '}
+          <span className="font-normal opacity-60">
+            · <span className="font-mono">{keyStatsIdentity(props)}</span> on {keyStatsLayer(props)}
+          </span>
+        </>
+      }
       extra={<KeyStatsExtra updating={props.updating} />}
     >
       <KeyStatsBody {...props} />

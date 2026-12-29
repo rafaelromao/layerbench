@@ -16,7 +16,7 @@ export function Collapsible({
 }: {
   /** Stable across visits: what the folded state is kept under. */
   id: string;
-  title: string;
+  title: ReactNode;
   /** Beside the heading, visible folded or not: a "?", a status. */
   extra?: ReactNode;
   className?: string;

@@ -530,7 +530,7 @@ describe('Analyze', () => {
 
       const busiest = shown().reduce((a, b) => (b.share > a.share ? b : a));
       await user.click(screen.getByRole('button', { name: new RegExp(`^Key ${busiest.id}: `) }));
-      const numbers = await screen.findByRole('region', { name: 'Key numbers' });
+      const numbers = await screen.findByRole('region', { name: 'Key Numbers' });
       expect(numbers.querySelector('.lb-key-stats p')?.textContent).toContain(
         `${busiest.share.toFixed(2)}% of the presses`,
       );

@@ -715,7 +715,7 @@ describe('Edit', () => {
     // In the key's numbers, the same.
     await user.click(key('Key LHM: d'));
     await user.click(within(await inspector('LHM')).getByRole('button', { name: 'Swap with…' }));
-    const numbers = await screen.findByRole('region', { name: 'Key numbers' });
+    const numbers = await screen.findByRole('region', { name: 'Key Numbers' });
     fireEvent.keyDown(numbers, { key: 'Escape' });
     expect(screen.queryByText(/is armed/)).toBeNull();
     expect(await inspector('LHM')).toBeInTheDocument();

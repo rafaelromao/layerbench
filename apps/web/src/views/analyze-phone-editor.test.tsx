@@ -76,7 +76,7 @@ describe('Analyze on a phone, with a key selected', () => {
     const button = await within(summary()).findByRole('button', { name: 'Key metrics' });
     expect(within(await inspector('R0')).queryByRole('button', { name: 'Key metrics' })).toBeNull();
     expect(button).toHaveAttribute('aria-haspopup', 'dialog');
-    expect(screen.queryByRole('region', { name: 'Key numbers' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Key Numbers' })).toBeNull();
     expect(screen.queryByRole('list', { name: /^Parts of / })).toBeNull();
 
     await user.click(button);
@@ -249,25 +249,31 @@ describe('Analyze, as wide as a tablet', () => {
       const editor = await inspector('LHM');
       expect(card().contains(editor)).toBe(inCard);
       expect(screen.queryAllByRole('button', { name: 'Key metrics' })).toHaveLength(inCard ? 1 : 0);
-      expect(screen.queryAllByRole('region', { name: 'Key numbers' })).toHaveLength(inCard ? 0 : 1);
+      expect(screen.queryAllByRole('region', { name: 'Key Numbers' })).toHaveLength(inCard ? 0 : 1);
     },
     60_000,
   );
 });
 
 describe('Analyze at a desk, with a key selected', () => {
-  it("keeps the editor outside the board's card and the key's numbers in Summary", async () => {
+  it("has the editor, the key's numbers and the Summary after the board, each in a card of its own", async () => {
     const user = userEvent.setup();
     await openEdit();
+    const summary = screen.getByRole('region', { name: 'Summary' });
+    // With nothing selected, nothing stands in for the editor: the board and the Summary are all.
+    const grid = card().parentElement as HTMLElement;
+    expect(grid).toContainElement(summary);
+    expect(grid.children).toHaveLength(2);
+    expect(within(grid).queryByText(/to edit it/)).toBeNull();
     await user.click(key('Key LHM: d'));
     const editor = await inspector('LHM');
     expect(card()).not.toContainElement(editor);
-    const numbers = await screen.findByRole('region', { name: 'Key numbers' });
+    const numbers = await screen.findByRole('region', { name: 'Key Numbers' });
     expect(follows(boardArea(), numbers)).toBe(true);
     expect(card()).not.toContainElement(numbers);
-    expect(screen.getByRole('region', { name: 'Summary' })).toContainElement(numbers);
-    // The Summary follows the board and editor.
-    expect(follows(editor, screen.getByRole('region', { name: 'Summary' }))).toBe(true);
+    expect(summary).not.toContainElement(numbers);
+    expect(follows(editor, numbers)).toBe(true);
+    expect(follows(numbers, summary)).toBe(true);
     expect(screen.queryByRole('button', { name: 'Key metrics' })).toBeNull();
   }, 60_000);
 });

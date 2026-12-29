@@ -310,11 +310,10 @@ describe('Analyze, while editing', () => {
     });
     await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
     await user.click(screen.getByRole('button', { name: /^Key R0:/ }));
-    // In a section of their own within Summary, not in the key's editor.
-    const summary = screen.getByRole('region', { name: 'Summary' });
-    const numbers = await within(summary).findByRole('region', { name: 'Key numbers' });
+    // In a section of their own, not in the key's editor.
+    const numbers = await screen.findByRole('region', { name: 'Key Numbers' });
     expect(
-      within(numbers).getByRole('heading', { name: /^Numbers for .*\(R0\) on Alpha 1$/ }),
+      within(numbers).getByRole('heading', { name: /^Key Numbers · .*\(R0\) on Alpha 1$/ }),
     ).toBeInTheDocument();
     expect(within(await inspector('R0')).queryByRole('list', { name: /^Parts of / })).toBeNull();
     const parts = within(numbers).getByRole('list', { name: /^Parts of R0 on / });
@@ -326,7 +325,7 @@ describe('Analyze, while editing', () => {
     // Escape in them closes the key, as in its editor, and with nothing selected they are gone.
     await user.click(within(numbers).getByRole('button', { name: /^Every number/ }));
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('region', { name: 'Key numbers' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Key Numbers' })).toBeNull());
     expect(screen.getByRole('button', { name: /^Key R0:/ })).toHaveFocus();
   }, 60_000);
 
@@ -350,7 +349,7 @@ describe('Analyze, while editing', () => {
         return label.endsWith(`: ${letter}`) || label.includes(`: ${letter}, hold `);
       });
     await user.click(first as HTMLElement);
-    const editor = await screen.findByRole('region', { name: 'Key numbers' });
+    const editor = await screen.findByRole('region', { name: 'Key Numbers' });
 
     // Open the key's parts until one lists that pair, which opens the same popup.
     const parts = await within(editor).findByRole('list', { name: /^Parts of / });

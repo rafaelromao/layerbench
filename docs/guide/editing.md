@@ -4,13 +4,14 @@ A layout is edited where it is analyzed, in **Analyze**. The editor's tabs, **Bo
 **Combos**, **Special Behaviors**, **Typing paths**, **Configuration** and **Export**, hold everything
 there is to edit. The key hint and **A word, typed** are above the board. The board shows one layer
 at a time, with the layer navigator under it, and a **Legend** button at the right of its **Board**
-heading opens the list of numbered keys in a popup. At a wide desk the selected key's editor is
-beside the board; at a compact desk the board is full width and the editor opens below it. The
-**Summary** spans the page beneath both, and the rest of the numbers are below it. On a phone,
+heading opens the list of numbered keys in a popup. At a desk the board has the page's width until
+something is selected; the selected key's editor then opens beside it. The **Summary** is under the
+board, as wide as it, and the rest of the numbers are below. On a phone,
 or a tablet held upright, there is one column: see [On a phone](#on-a-phone).
 
 Tap or click a key to select it. Its editor says what the key does and lets you change it; what the
-key adds to the numbers is on the right of **Summary**, or in a popup on a phone, opened by
+key adds to the numbers is in **Key Numbers**, between the board and the **Summary**, or in a popup
+on a phone, opened by
 **Key metrics** in the **Summary**'s heading. Tap or
 click the board between the keys to put the selection away, cancel a swap or a
 [missing key](#missing-keys) tapped, or clear an outline; the end of a drag or a swipe does not,
@@ -69,9 +70,8 @@ typed, marked *estimate after swap* until the layout is typed again; any other c
 again straight away, and the numbers say *updating…* meanwhile. A larger **Sample** gives steadier
 numbers, a smaller one quicker updates.
 
-The selected key's [own numbers](analyzing.md#a-keys-numbers) on the layer shown open in the
-board's card on the **Board** tab, right above the summary, or, on a phone, in a popup opened by
-**Key metrics**.
+The selected key's [own numbers](analyzing.md#a-keys-numbers) on the layer shown open in **Key
+Numbers**, right above the **Summary**, or, on a phone, in a popup opened by **Key metrics**.
 
 ## Choosing what a key does
 
