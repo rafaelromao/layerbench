@@ -99,7 +99,7 @@ describe('Same-finger bigrams through a typing combo', () => {
     // T's own numbers, open the whole way through, list the pairs of the combo it is part of.
     const off = await shows(LETTERS);
     await user.click(screen.getByRole('button', { name: /^Key LHI:/ }));
-    const numbers = await screen.findByRole('region', { name: 'Key numbers' });
+    const numbers = await screen.findByRole('region', { name: 'Key Numbers' });
     // The row opens once the worker has sent the key's lists.
     const row = await waitFor(() => {
       const button = within(numbers).getByText('SFB').closest('button');

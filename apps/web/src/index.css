@@ -702,14 +702,20 @@ button.lb-combo-apart:focus-visible {
 }
 
 /*
- * Analyze follows one reading order: tabs and word tools, board and inspector, then Summary.
- * Wide desktops dock the inspector beside the board; compact desktops keep the full-width board.
- * The summary's key numbers belong to the metrics, not the board.
+ * Analyze follows one reading order: tabs and word tools, board and inspector, then the figures: the
+ * selected key's numbers, if one is, and the Summary. With nothing selected there is no inspector,
+ * and the board and the Summary have the page's width; with something selected, a desktop docks the
+ * inspector beside them.
  */
 .lb-edit-grid {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   align-items: start;
+}
+.lb-edit-figures {
+  display: grid;
+  gap: 1rem;
 }
 .lb-board-area,
 .lb-edit-inspector {
@@ -730,22 +736,24 @@ button.lb-combo-apart:focus-visible {
   .lb-edit-tools {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
-  .lb-summary-with-key {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-    align-items: start;
-    gap: 1rem;
+  /* The inspector spans both rows, and changes height with what is edited in it. The second row is the
+     flexible one, so what the inspector needs beyond the rest goes under the figures: it never parts
+     them from the board. */
+  .lb-edit-grid-editing {
+    grid-template-columns: minmax(0, 2fr) minmax(22rem, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .lb-edit-grid-editing > .lb-edit-editor-slot {
+    grid-area: 1 / 2 / span 2;
+  }
+  .lb-edit-grid-editing > .lb-edit-figures {
+    grid-area: 2 / 1;
   }
 }
 @media (min-width: 1024px) and (max-width: 1279.98px) {
-  /* The compact board uses its full width, with the controls beneath it. */
+  /* The compact board is as tall as its width makes it, with the controls beneath it. */
   .lb-edit-board .lb-keyboard {
     max-height: none;
-  }
-}
-@media (min-width: 1280px) {
-  .lb-edit-grid {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
 }
 
@@ -851,7 +859,7 @@ button.lb-combo-apart:focus-visible {
 }
 
 /*
- * A selected key's numbers, beside the layout's metrics or in their popup: one small box per
+ * A selected key's numbers, in their card under the board or in their popup: one small box per
  * number, two to a row where there is room; a box whose n-grams are open takes the whole row for
  * them.
  */

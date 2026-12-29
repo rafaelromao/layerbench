@@ -225,7 +225,7 @@ test('a long macro key has a readable metrics heading without horizontal overflo
   const summary = page.getByRole('region', { name: 'Summary' });
   const numbers = isMobile
     ? page.getByRole('dialog', { name: /^Key metrics/ })
-    : summary.getByRole('region', { name: 'Key numbers' });
+    : page.getByRole('region', { name: 'Key Numbers' });
   if (isMobile) await summary.getByRole('button', { name: 'Key metrics' }).click();
   const heading = numbers.getByRole('heading', { name: /The␣quick␣brown.*… \(LHI\) on Alpha 1/ });
   await expect(heading).toBeVisible();
@@ -583,7 +583,7 @@ test.describe('on a phone', () => {
     const summary = page.getByRole('region', { name: 'Summary', exact: true });
     const button = summary.getByRole('button', { name: 'Key metrics' });
     const popup = page.getByRole('dialog', { name: /^Key metrics/ });
-    await expect(page.getByRole('region', { name: 'Key numbers' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Key Numbers' })).toHaveCount(0);
     // At the right end of the Summary's heading row, which it makes no taller.
     const places = () =>
       summary.evaluate((el) => {
@@ -1176,66 +1176,126 @@ test.describe('on a phone', () => {
 test.describe('at a desk', () => {
   test.skip(({ isMobile }) => isMobile, 'desktop layout only');
 
-  test('the wide desktop workspace keeps the board in place when a key is selected', async ({
+  test('the board and the Summary have the page’s width until a key is selected, and then make room for its editor', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1600, height: 1000 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openEdit(page);
     const board = page.getByRole('region', { name: 'Board', exact: true });
+    const keyboard = board.getByRole('group', { name: 'Keyboard layout' });
     const word = page.getByRole('region', { name: 'A word, typed', exact: true });
     const hint = page.getByRole('region', { name: 'Key', exact: true });
+    const editorCard = page.getByRole('region', { name: 'Editor', exact: true });
     const tabs = page.getByRole('tablist', { name: 'Editor panels' });
     const summary = page.getByRole('region', { name: 'Summary', exact: true });
-    const metrics = summary.getByRole('list', { name: 'Summary metrics' });
-    const numbers = summary.getByRole('region', { name: 'Key numbers' });
+    const numbers = page.getByRole('region', { name: 'Key Numbers' });
+    const inspector = page.getByRole('group', { name: 'Edit LHI' });
     const box = async (region: Locator) => {
       const bounds = await region.boundingBox();
       if (!bounds) throw new Error('panel is not drawn');
       return bounds;
     };
     const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
-    for (const width of [1600, 1280]) {
+    // How far one panel starts below another's end: the gap of the page's cards, and nothing else.
+    const under = (above: { y: number; height: number }, below: { y: number }) => {
+      expect(below.y).toBeGreaterThanOrEqual(above.y + above.height);
+      expect(below.y - above.y - above.height).toBeLessThanOrEqual(20);
+    };
+    // Wide desktops, then compact ones: the same places in both.
+    for (const width of [1600, 1280, 1279, 1080, 1024]) {
       await page.setViewportSize({ width, height: 1000 });
       await page.evaluate(() => window.scrollTo(0, 0));
-      const [b, w, h, t, s, m] = await Promise.all(
-        [board, word, hint, tabs, summary, metrics].map(box),
+      const [c, b, w, h, t, s] = await Promise.all(
+        [editorCard, board, word, hint, tabs, summary].map(box),
       );
       expect(t.y + t.height).toBeLessThanOrEqual(w.y);
       expect(h.x + h.width).toBeLessThanOrEqual(w.x);
-      expect(w.y + w.height).toBeLessThanOrEqual(b.y);
-      near(b.x, s.x);
-      expect(b.width / s.width).toBeGreaterThan(0.6);
-      expect(b.width / s.width).toBeLessThan(0.7);
-      expect(s.y).toBeGreaterThanOrEqual(b.y + b.height);
-      expect(m.width).toBeGreaterThan(s.width * 0.95);
+      under(c, b);
+      near(b.x, c.x);
+      near(b.width, c.width);
+      near(s.x, b.x);
+      near(s.width, b.width);
+      under(b, s);
+      if (width < 1280) {
+        // The drawing itself must occupy the SVG's width, not merely the element around it.
+        const k = await box(keyboard);
+        const drawn = await keyboard.evaluate(
+          (svg: SVGSVGElement) => svg.viewBox.baseVal.width * (svg.getScreenCTM()?.a ?? 0),
+        );
+        expect(k.width).toBeGreaterThan(b.width * 0.9);
+        expect(drawn).toBeGreaterThan(k.width * 0.98);
+      }
 
-      const scroll = await page.evaluate(() => window.scrollY);
       await page.getByRole('button', { name: /^Key LHI:/ }).click();
-      const inspector = page.getByRole('group', { name: 'Edit LHI' });
       await expect(inspector).toBeVisible();
       await expect(
-        numbers.getByRole('heading', { name: 'Numbers for t / ⇧ (LHI) on Alpha 1' }),
+        numbers.getByRole('heading', { name: 'Key Numbers · t / ⇧ (LHI) on Alpha 1' }),
       ).toBeVisible();
-      const [selectedBoard, e, selectedSummary, n, selectedMetrics] = await Promise.all(
-        [board, inspector, summary, numbers, metrics].map(box),
-      );
-      expect(selectedBoard).toEqual(b);
-      expect(e.x).toBeGreaterThanOrEqual(b.x + b.width);
-      expect(e.y).toBeLessThan(b.y + b.height);
-      expect(selectedSummary.y).toBeGreaterThanOrEqual(e.y + e.height);
-      near(selectedSummary.x, s.x);
-      near(selectedSummary.width, s.width);
-      expect(n.x).toBeGreaterThanOrEqual(selectedMetrics.x + selectedMetrics.width);
-      expect(Math.abs(n.x - e.x)).toBeLessThanOrEqual(16);
-      expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
+      const [b2, e, n, s2] = await Promise.all([board, inspector, numbers, summary].map(box));
+      near(b2.x, b.x);
+      near(b2.y, b.y);
+      expect(b2.width).toBeLessThan(b.width * 0.7);
+      expect(b2.width).toBeGreaterThan(b.width * 0.6);
+      // The editor starts level with the board, and ends where the page does.
+      expect(e.x).toBeGreaterThanOrEqual(b2.x + b2.width);
+      expect(e.y - b2.y).toBeLessThanOrEqual(20);
+      expect(e.x + e.width).toBeLessThanOrEqual(b.x + b.width + 1);
+      // The key's numbers, then the Summary, right under the board and as wide as it.
+      for (const figures of [n, s2]) {
+        near(figures.x, b2.x);
+        near(figures.width, b2.width);
+      }
+      under(b2, n);
+      under(n, s2);
       expect(await overflow(page)).toBeLessThanOrEqual(0);
+
       await page.getByRole('button', { name: 'Close the key editor' }).click();
       await expect(numbers).toHaveCount(0);
-      near((await box(metrics)).width, m.width);
       expect(await box(board)).toEqual(b);
+      near((await box(summary)).width, s.width);
     }
   });
+
+  for (const width of [1440, 1080]) {
+    test(`an editor that grows past the panels beside it moves none of them, at ${width}px`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.setViewportSize({ width, height: 800 });
+      await openEdit(page);
+      await page.getByRole('button', { name: /^Key LHI:/ }).click();
+      const inspector = page.getByRole('group', { name: 'Edit LHI' });
+      const regions = [
+        page.getByRole('region', { name: 'Board', exact: true }),
+        page.getByRole('region', { name: 'Key Numbers' }),
+        page.getByRole('region', { name: 'Summary', exact: true }),
+      ];
+      const tops = () =>
+        Promise.all(
+          regions.map((it) => it.evaluate((el) => el.getBoundingClientRect().y + scrollY)),
+        );
+      const height = () => inspector.evaluate((el) => el.getBoundingClientRect().height);
+      await inspector.getByRole('button', { name: 'Adaptive', exact: true }).click();
+      await expect(inspector.getByRole('button', { name: 'Add branch' })).toBeVisible();
+      await expect(page.getByText('updating…')).toHaveCount(0, { timeout: 30_000 });
+      const before = await tops();
+      const short = await height();
+      // Branches with nothing in them yet change nothing the layout types, so only the editor grows.
+      for (let i = 0; i < 12; i++)
+        await inspector.getByRole('button', { name: 'Add branch' }).click();
+      expect(await height()).toBeGreaterThan(short + 800);
+      await expect(page.getByText('updating…')).toHaveCount(0, { timeout: 30_000 });
+      expect(await tops()).toEqual(before);
+      // What comes after them all, the page's other numbers, waits for the taller of the two columns.
+      const rest = await page
+        .locator('.lb-edit-results')
+        .evaluate((el) => el.getBoundingClientRect().y);
+      const end = await inspector.evaluate((el) => el.getBoundingClientRect().bottom);
+      expect(rest).toBeGreaterThanOrEqual(end);
+      expect(await overflow(page)).toBeLessThanOrEqual(0);
+    });
+  }
 
   test('the typed word stays above the board and keeps its state as selection changes', async ({
     page,
@@ -1272,59 +1332,14 @@ test.describe('at a desk', () => {
     await aligned();
   });
 
-  test('compact desktop gives the board and the inspector the available width', async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1080, height: 800 });
-    await openEdit(page);
-    const board = page.getByRole('region', { name: 'Board', exact: true });
-    const keyboard = board.getByRole('group', { name: 'Keyboard layout' });
-    const summary = page.getByRole('region', { name: 'Summary' });
-    const metrics = summary.getByRole('list', { name: 'Summary metrics' });
-    const numbers = summary.getByRole('region', { name: 'Key numbers' });
-    const near = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThanOrEqual(1);
-    for (const width of [1080, 1024, 1279]) {
-      await page.setViewportSize({ width, height: 800 });
-      const b = (await board.boundingBox())!;
-      const k = (await keyboard.boundingBox())!;
-      const s = (await summary.boundingBox())!;
-      const full = (await metrics.boundingBox())!;
-      near(b.width, s.width);
-      expect(k.width).toBeGreaterThan(b.width * 0.9);
-      // The drawing itself must occupy the SVG's width, not merely the element around it.
-      const drawnWidth = await keyboard.evaluate(
-        (svg: SVGSVGElement) => svg.viewBox.baseVal.width * (svg.getScreenCTM()?.a ?? 0),
-      );
-      expect(drawnWidth).toBeGreaterThan(k.width * 0.98);
-      expect((await board.getByLabel('Heat').boundingBox())!.y).toBeGreaterThanOrEqual(
-        k.y + k.height,
-      );
-      await page.getByRole('button', { name: /^Key LHI:/ }).click();
-      const e = (await page.getByRole('group', { name: 'Edit LHI' }).boundingBox())!;
-      const selectedSummary = (await summary.boundingBox())!;
-      const m = (await metrics.boundingBox())!;
-      const n = (await numbers.boundingBox())!;
-      near(e.x, b.x);
-      near(e.width, b.width);
-      expect(e.y).toBeGreaterThanOrEqual(b.y + b.height);
-      expect(selectedSummary.y).toBeGreaterThanOrEqual(e.y + e.height);
-      expect(n.x).toBeGreaterThanOrEqual(m.x + m.width);
-      expect(m.width).toBeLessThan(full.width);
-      expect(await overflow(page)).toBeLessThanOrEqual(0);
-      await page.getByRole('button', { name: 'Close the key editor' }).click();
-      await expect(numbers).toHaveCount(0);
-      near((await metrics.boundingBox())!.width, full.width);
-    }
-  });
-
   test('key numbers name the selected binding, position and layer as they change', async ({
     page,
   }) => {
     await openEdit(page);
-    const numbers = page.getByRole('region', { name: 'Key numbers' });
+    const numbers = page.getByRole('region', { name: 'Key Numbers' });
     const heading = numbers.getByRole('heading');
     await page.getByRole('button', { name: /^Key LHI:/ }).click();
-    await expect(heading).toHaveAccessibleName('Numbers for t / ⇧ (LHI) on Alpha 1');
+    await expect(heading).toHaveAccessibleName('Key Numbers · t / ⇧ (LHI) on Alpha 1');
     await page.getByRole('button', { name: /^Key R0:/ }).click();
     await expect(heading).toContainText('(R0) on Alpha 1');
     await page.getByRole('button', { name: 'Next layer' }).click();
@@ -1336,7 +1351,7 @@ test.describe('at a desk', () => {
     await expect(heading).toContainText(`on ${layerName}`);
     await page.getByRole('button', { name: /^Key R0:/ }).press('Delete');
     // An empty binding still identifies its position and layer rather than the previous symbol.
-    await expect(heading).toHaveAccessibleName(`Numbers for R0 on ${layerName}`);
+    await expect(heading).toHaveAccessibleName(`Key Numbers · R0 on ${layerName}`);
   });
 
   test('Summary contains the only Undo and Redo controls and reports edits', async ({ page }) => {
