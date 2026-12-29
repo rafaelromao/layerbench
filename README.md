@@ -400,6 +400,7 @@ change the version in the `package.json` there, run
 | App and catalog | Worker `layerbench-staging`, static files; search engines are told not to list it |
 | Sign-in and sharing | Worker `layerbench-staging-auth` |
 | Short links | D1 database `layerbench-staging-shares`, with the revision's migrations |
+| Saved documents | gists of staging's own, "LayerBench staging: …", which production does not read |
 | Community layouts | the accepted ones, read from `layerbench-data` as production reads them |
 | Submit and Library changes | not set up: they would open pull requests here |
 | Analytics, block alert | off |
@@ -431,8 +432,9 @@ same daily quotas ([worker/README.md](worker/README.md#workers-free-release-gate
 account permission, and installed nowhere. Production's App can write this repository's contents, so
 signing in through it on staging would hand a branch's code a token that can push. Give the `staging`
 environment the App's client ID as the variable `STAGING_CLIENT_ID` and a client secret as the secret
-`STAGING_CLIENT_SECRET`, and deploy again. Documents are kept in the gists of whoever signs in, the
-same ones production reads: use a test account.
+`STAGING_CLIENT_SECRET`, and deploy again. Documents are kept in the account of whoever signs in, in
+gists of staging's own. The revision deployed names them (`apps/web/src/storage/gist.ts`), so one from
+before staging had its own reads and writes production's: use a test account for those.
 
 **To start its database afresh**, for instance after a branch whose migration was dropped, delete it
 and deploy again. **To remove staging**, delete the two Workers as well, then the token:

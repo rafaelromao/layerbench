@@ -5,7 +5,7 @@ import { base64url } from '../contract/base64url.js';
 import type { SessionAnswer, SubmitAnswer } from '../contract/sign-in.js';
 import { toast } from '../state/toasts.js';
 import type { GistIds } from '../storage/gist.js';
-import { type GitHubAccess, timeoutSignal } from '../storage/github-api.js';
+import { type GitHubAccess, OTHER_SITE, timeoutSignal } from '../storage/github-api.js';
 import { isOAuthCallback } from '../url/snapshot-code.js';
 
 /**
@@ -83,7 +83,11 @@ const ENDED = 'layerbench:sign-in-ended';
  * what was remembered is forgotten.
  */
 const targetKey = (login: string) => `layerbench:storage-target:${login}`;
-const gistKey = (login: string) => `layerbench:gists:${login}`;
+/**
+ * Another site's under a key of its own: staging kept production's gists before it had its own, and a
+ * browser that remembers those would go on writing to them.
+ */
+const gistKey = (login: string) => `layerbench:gists:${OTHER_SITE ? 'staging:' : ''}${login}`;
 
 function readJson<T>(key: string): T | null {
   try {
