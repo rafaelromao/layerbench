@@ -13,12 +13,15 @@ describe('publication workflows', () => {
 
   it('publishes on a release, an accepted community change and by hand, through one path', () => {
     expect(site).toMatch(/workflow_call:/);
-    expect(site).toMatch(
-      /workflow_run:\s+workflows: \['community index'\]\s+types: \[completed\]\s+branches: \[layerbench-data\]/,
-    );
     expect(site).toMatch(/workflow_dispatch:/);
-    expect(read('../../data-branch/.github/workflows/community-index.yml')).toMatch(
-      /^name: community index$/m,
+    // The index workflow starts it on main once it has listed the layouts. A `workflow_run` would
+    // run on the default branch, develop, which may not publish.
+    expect(site).not.toMatch(/workflow_run/);
+    const index = read('../../data-branch/.github/workflows/community-index.yml');
+    expect(index).toMatch(/^ {2}actions: write$/m);
+    const publish = 'gh workflow run site.yml --repo "$GITHUB_REPOSITORY" --ref main';
+    expect(index.indexOf(publish)).toBeGreaterThan(
+      index.indexOf('git push origin HEAD:layerbench-data'),
     );
     // ci.yml no longer pushes the site itself: it calls the shared path, which does, once.
     expect(ci).toMatch(/uses: \.\/\.github\/workflows\/site\.yml/);

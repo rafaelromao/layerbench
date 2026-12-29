@@ -1,5 +1,5 @@
 // The staging environment's names, and its Wrangler configurations, made from production's
-// (`wrangler.jsonc`) so the two do not drift. The `staging` workflow runs it from `main`, whatever
+// (`wrangler.jsonc`) so the two do not drift. The `staging` workflow runs it from `develop`, whatever
 // revision it deploys; README → Staging. No network and no credential here.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
