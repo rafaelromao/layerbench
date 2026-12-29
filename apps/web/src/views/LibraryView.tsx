@@ -860,7 +860,7 @@ export function LibraryView() {
     };
   }, [proposals.entries, storage]);
   // A merged change leaves its copy once the app has it, which is when this page is loaded after
-  // the deploy that follows the merge: until then the copy stays, and is told as merged.
+  // the release that has the merge: until then the copy stays, and is told as merged.
   const landing = useSettleProposals(storage, useSettled(), () => {
     custom.refresh();
     variants.refresh();

@@ -18,9 +18,9 @@ describe('pullTitleProblems', () => {
     'revert: feat(editor): macro steps',
     'ci(ci): run the title check on edits',
     // Release Please's own pull request, by the default pattern and its tag's prefix.
-    'chore(main): release 0.3.0',
-    'chore(main): release v1.0.0-rc.1',
-    'chore(main): release layerbench 0.3.0',
+    'chore(develop): release 0.3.0',
+    'chore(develop): release v1.0.0-rc.1',
+    'chore(develop): release layerbench 0.3.0',
   ])('accepts %s', (title) => {
     expect(pullTitleProblems(title)).toEqual([]);
   });
@@ -55,7 +55,7 @@ describe('pullTitleProblems', () => {
     [`feat: ${'x'.repeat(MAX_TITLE_LENGTH)}`, /characters long; at most 100/],
     [`feat: ${'🙂'.repeat(MAX_TITLE_LENGTH)}`, /characters long; at most 100/],
     ['Merge pull request #1 from a/b', /does not start with/],
-    ['chore(main): release soon', /does not start with|not a scope/],
+    ['chore(develop): release soon', /does not start with|not a scope/],
   ])('refuses %j, and says why', (title, why) => {
     const problems = pullTitleProblems(title);
     expect(problems.length).toBeGreaterThan(0);
@@ -98,7 +98,7 @@ describe('pullTitleProblems', () => {
 describe('pullTitleFailure', () => {
   it('says nothing of a title that follows the convention, nor when there is no title to check', () => {
     expect(pullTitleFailure('fix(library): change enthium')).toBeNull();
-    expect(pullTitleFailure('chore(main): release 0.3.0')).toBeNull();
+    expect(pullTitleFailure('chore(develop): release 0.3.0')).toBeNull();
     expect(pullTitleFailure(undefined)).toBeNull();
   });
 

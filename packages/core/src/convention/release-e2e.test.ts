@@ -17,11 +17,12 @@ function job(name: string): string {
 describe('the end-to-end checks in CI', () => {
   const e2e = job('e2e');
 
-  it('run on each pull request into develop and on the one Release Please keeps open alone', () => {
-    // Its branch is `release-please--branches--main…`; the GitHub App opens it, so its checks run.
+  it('run on each pull request into develop, the one Release Please keeps open included', () => {
     expect(e2e).toContain(
-      "\n    if: github.event_name == 'pull_request' && (github.base_ref == 'develop' || startsWith(github.head_ref, 'release-please--'))\n",
+      "\n    if: github.event_name == 'pull_request' && github.base_ref == 'develop'\n",
     );
+    const release = readFileSync(`${ROOT}.github/workflows/release-please.yml`, 'utf8');
+    expect(release.match(/^ {10}target-branch: develop$/gm)).toHaveLength(2);
   });
 
   it('run both suites, the dev server one and the production build one, on Chromium', () => {
@@ -52,5 +53,14 @@ describe('the end-to-end checks in CI', () => {
   it('write nothing with the job token, as the rest of the workflow', () => {
     expect(e2e).toContain('persist-credentials: false');
     expect(e2e).not.toContain('secrets.');
+  });
+});
+
+describe('the coverage gate in CI', () => {
+  it('is checked on the release pull request, and not first on main, once it is released', () => {
+    // Release Please names its branch `release-please--branches--develop…`.
+    expect(job('test')).toContain(
+      `SCRIPT: ${expression("(github.event_name == 'push' || startsWith(github.head_ref, 'release-please--')) && 'test:coverage' || 'test'")}`,
+    );
   });
 });
