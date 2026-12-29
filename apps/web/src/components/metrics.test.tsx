@@ -4,6 +4,7 @@ import {
   normalizeText,
   type Rule,
   type RuleResult,
+  type RuleSet,
   ratingOf,
 } from '@layerbench/core';
 import { render, screen, within } from '@testing-library/react';
@@ -135,6 +136,57 @@ describe('a metric card’s items', () => {
   it('is the label alone where nothing describes the keys', () => {
     render(<MetricCard result={result} />);
     expect(screen.getByRole('button', { name: '⟳␣' })).toHaveAttribute('title', '⟳␣');
+  });
+});
+
+describe('a metric card’s list of words', () => {
+  /** Three words, each typed twice, as Hard words leaves out one typed once. */
+  const TEXT = 'brown lazy salad brown lazy salad';
+
+  /** The card of a rule of `ruleSet`, over what Qwerty types of the text. */
+  const card = (id: string, ruleSet: RuleSet) => {
+    const { results } = analyze(qwertyAsWritten(), TEXT, { caseMode: 'fold', ruleSet });
+    const counted = results.find((r) => r.id === id);
+    if (!counted) throw new Error(id);
+    return render(<MetricCard result={counted} ruleSet={ruleSet} />);
+  };
+
+  /** Each row of the card's list, which its sources come after, as it reads: label and number. */
+  const rows = (container = document.body) =>
+    within(within(container).getAllByRole('list')[0])
+      .getAllByRole('listitem')
+      .map((li) => li.textContent);
+
+  it('has each word’s effort per character, which is no percentage', () => {
+    card('hard_words', getPreset('cyanophage'));
+    expect(rows()).toEqual(['brown4.40', 'lazy2.75', 'salad0.400']);
+  });
+
+  it('has them so in a rule of any id that ranks words', () => {
+    const preset = getPreset('cyanophage');
+    const words = preset.rules.find((r) => r.id === 'hard_words');
+    if (!words) throw new Error('hard_words');
+    const own: Rule = { ...words, id: 'custom_1', label: 'My words' };
+    card('custom_1', { ...preset, rules: [...preset.rules, own] });
+    expect(rows()).toEqual(['brown4.40', 'lazy2.75', 'salad0.400']);
+  });
+
+  it('has them so on the enlarged card, and by the finger work of the Layouts Doc rules', async () => {
+    card('hard_words', getPreset('layouts_doc'));
+    const words = ['brown2.00', 'lazy1.75', 'salad0.484'];
+    expect(rows()).toEqual(words);
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Enlarge Hard words' }));
+    expect(rows(screen.getByRole('dialog'))).toEqual(words);
+  });
+
+  it('is the only list with none: the keys of Effort, an effort too, and the pairs have shares', () => {
+    const { unmount } = card('effort', getPreset('layouts_doc'));
+    expect(rows()).toContain('z21.48%');
+    for (const row of rows()) expect(row).toMatch(/\d%$/);
+    unmount();
+    card('sfb', getPreset('layouts_doc'));
+    expect(rows().length).toBeGreaterThan(0);
+    for (const row of rows()) expect(row).toMatch(/\d%$/);
   });
 });
 
