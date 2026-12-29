@@ -94,7 +94,7 @@ jobs:
           done < <(jq -c '.[]' "$RUNNER_TEMP/release-note-labels.json")
       # Publish merged Release Please PRs first. PR creation runs separately, after refreshing tags
       # and checking only the commits after the release this step may have just published.
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: publish
         if: ${{ steps.gate.outputs.should_release == 'true' }}
         with:
@@ -136,7 +136,7 @@ jobs:
           printf 'should_release=%s\n' "$should_release" >> "$GITHUB_OUTPUT"
       # Opening the next release PR is separate from publishing a merged one. In particular, any
       # housekeeping commits after a newly published tag cannot become a new release PR.
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         id: release-pr
         if: ${{ steps.pull-request-gate.outputs.should_release == 'true' }}
         with:
