@@ -93,6 +93,17 @@ describe('case folding and physical modifiers', () => {
     expect(trace(layout, '"').out).toBe('');
   });
 
+  it('assumes a pair when the only authored character is on a blocked thumb', () => {
+    const layout = board({
+      LHP: kp("'"),
+      L0: { kind: 'hold_tap', tap: kp(' '), hold: { kind: 'mo', layer: 'up' } },
+    });
+    layout.layers.push({ id: 'up', bindings: { L1: kp('"') } });
+    const compiled = compileLayout(layout);
+    expect(producibleSymbols(compiled).has('"')).toBe(true);
+    expect(trace(layout, '"').out).toBe('"');
+  });
+
   it('recognizes Shift held with another modifier', () => {
     const layout = board({ LHP: kp("'") }, { kind: 'mod', mod: 'LCTRL', also: ['LSHIFT'] });
     expect(producibleSymbols(compileLayout(layout)).has('"')).toBe(true);

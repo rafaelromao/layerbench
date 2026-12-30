@@ -1,6 +1,7 @@
 import { applyFingering, getGeometryPreset } from '../geometry/presets.js';
 import type { Finger, Geometry, GeometryKey, Hand } from '../geometry/types.js';
 import { usShiftPair } from '../host/locale.js';
+import { blockedThumbs } from '../sim/activators.js';
 import { holdOutputs, staticOutputs } from '../sim/producers.js';
 import { DOUBLED_WAYS, declaredWays, SHIFT_WAYS } from './rules.js';
 import type {
@@ -452,8 +453,29 @@ export function compileLayout(authored: Layout): CompiledLayout {
 
   if (errors.length) throw new LayoutCompileError(dedupe(errors));
 
-  let assumesShiftPairs = false;
-  let authoredSymbols: ReadonlySet<string> = new Set();
+  const compiled: CompiledLayout = {
+    layout: authored,
+    geometry,
+    keys,
+    positions,
+    keyIndex,
+    layers,
+    layerIndex,
+    combos,
+    conditionalLayers,
+    spaceKey: spaceKey ?? 0,
+    shiftKey,
+    shiftWays: declaredWays(layout.typingRules?.shift, SHIFT_WAYS),
+    doubledWays: declaredWays(layout.typingRules?.doubledLetters, DOUBLED_WAYS),
+    hostLocale: layout.hostLocale ?? 'symbols',
+    assumesShiftPairs: false,
+    authoredSymbols: new Set(),
+    behaviorDefaults: defaults,
+    conditionalThenMask,
+    errors,
+    warnings,
+  };
+
   if ((layout.hostLocale ?? 'symbols') === 'symbols') {
     const all = [
       ...layers.flatMap((layer) => layer.bindings),
@@ -465,12 +487,34 @@ export function compileLayout(authored: Layout): CompiledLayout {
       const mods = b.kind === 'mod' ? [b.mod, ...(b.also ?? [])] : b.kind === 'sk' ? [b.mod] : [];
       return mods.some((m) => m === 'LSHIFT' || m === 'RSHIFT');
     });
-    assumesShiftPairs = hasShift;
+    compiled.assumesShiftPairs = hasShift;
     if (hasShift) {
-      const existing = new Set(
-        all.flatMap((b) => [...staticOutputs(b), ...holdOutputs(b)].map((o) => o.symbols)),
+      const targets = new Set(
+        parts.flatMap((b) => {
+          if (b.kind !== 'kp' || b.symbol === undefined || b.shifted !== undefined) return [];
+          const pair = usShiftPair(b.symbol);
+          return pair === undefined ? [] : [pair];
+        }),
       );
-      authoredSymbols = existing;
+      const reachable = layers.flatMap((layer) => {
+        const hasRelevantThumb = layer.bindings.some(
+          (b, pos) =>
+            keys[pos].thumb &&
+            [...staticOutputs(b), ...holdOutputs(b)].some((o) => targets.has(o.symbols)),
+        );
+        if (!hasRelevantThumb) return layer.bindings;
+        const blocked = new Set(blockedThumbs(compiled, layer.idx));
+        return layer.bindings.filter((_, pos) => !blocked.has(pos));
+      });
+      const existing = new Set(
+        [
+          ...new Set([
+            ...reachable,
+            ...combos.filter((c) => c.role === 'typing').map((c) => c.binding),
+          ]),
+        ].flatMap((b) => [...staticOutputs(b), ...holdOutputs(b)].map((o) => o.symbols)),
+      );
+      compiled.authoredSymbols = existing;
       const assume = (b: Binding): Binding => {
         if (b.kind === 'hold_tap') return { ...b, tap: assume(b.tap), hold: assume(b.hold) };
         if (b.kind === 'lt') return { ...b, tap: assume(b.tap) };
@@ -508,28 +552,7 @@ export function compileLayout(authored: Layout): CompiledLayout {
     }
   }
 
-  return {
-    layout: authored,
-    geometry,
-    keys,
-    positions,
-    keyIndex,
-    layers,
-    layerIndex,
-    combos,
-    conditionalLayers,
-    spaceKey: spaceKey ?? 0,
-    shiftKey,
-    shiftWays: declaredWays(layout.typingRules?.shift, SHIFT_WAYS),
-    doubledWays: declaredWays(layout.typingRules?.doubledLetters, DOUBLED_WAYS),
-    hostLocale: layout.hostLocale ?? 'symbols',
-    assumesShiftPairs,
-    authoredSymbols,
-    behaviorDefaults: defaults,
-    conditionalThenMask,
-    errors,
-    warnings,
-  };
+  return compiled;
 }
 
 export function modsOf(list: Iterable<Mod>): Set<Mod> {
