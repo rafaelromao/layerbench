@@ -109,6 +109,15 @@ describe('case folding and physical modifiers', () => {
     expect(trace(layout, '"').out).toBe('"');
   });
 
+  it('assumes a pair when an authored output needs an unreachable morph layer', () => {
+    const layout = board({
+      LHP: kp("'"),
+      LHR: { kind: 'layer_morph', layers: ['up'], inactive: kp('x'), active: kp('"') },
+    });
+    layout.layers.push({ id: 'up', bindings: {} });
+    expect(trace(layout, '"').out).toBe('"');
+  });
+
   it('assumes a pair when the only authored character is on a blocked thumb', () => {
     const layout = board({
       LHP: kp("'"),

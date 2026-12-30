@@ -517,6 +517,38 @@ export function compileLayout(authored: Layout): CompiledLayout {
           }
         }
       }
+      const reachableParts = (b: Binding): Binding => {
+        switch (b.kind) {
+          case 'layer_morph':
+            return {
+              ...b,
+              inactive: reachableParts(b.inactive),
+              active: b.layers.some((id) => canReach[layerIndex.get(id) ?? -1])
+                ? reachableParts(b.active)
+                : { kind: 'none' },
+            };
+          case 'hold_tap':
+            return { ...b, tap: reachableParts(b.tap), hold: reachableParts(b.hold) };
+          case 'lt':
+            return { ...b, tap: reachableParts(b.tap) };
+          case 'mod_morph':
+            return { ...b, default: reachableParts(b.default), morphed: reachableParts(b.morphed) };
+          case 'sentence_morph':
+            return { ...b, default: reachableParts(b.default), pending: reachableParts(b.pending) };
+          case 'tap_dance':
+            return { ...b, bindings: b.bindings.map(reachableParts) };
+          case 'adaptive':
+            return {
+              ...b,
+              default: b.default && reachableParts(b.default),
+              triggers: b.triggers?.map((t) => ({ ...t, binding: reachableParts(t.binding) })),
+            };
+          case 'macro':
+            return { ...b, steps: b.steps?.map(reachableParts), then: b.then?.map(reachableParts) };
+          default:
+            return b;
+        }
+      };
       const reachable = layers.flatMap((layer) => {
         if (!canReach[layer.idx]) return [];
         const hasRelevantThumb = layer.bindings.some(
@@ -543,7 +575,10 @@ export function compileLayout(authored: Layout): CompiledLayout {
               )
               .map((c) => c.binding),
           ]),
-        ].flatMap((b) => [...staticOutputs(b), ...holdOutputs(b)].map((o) => o.symbols)),
+        ].flatMap((b) => {
+          const part = reachableParts(b);
+          return [...staticOutputs(part), ...holdOutputs(part)].map((o) => o.symbols);
+        }),
       );
       compiled.authoredSymbols = existing;
       const assume = (b: Binding): Binding => {
