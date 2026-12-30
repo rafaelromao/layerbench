@@ -65,6 +65,11 @@ describe('case folding and physical modifiers', () => {
     expect(trace(layout, '"')).toMatchObject({ out: '"', keys: ['R1', 'LHP'] });
   });
 
+  it('assumes a Shift pair for the hold of a hold-tap', () => {
+    const layout = board({ LHP: { kind: 'hold_tap', tap: kp('x'), hold: kp("'") } });
+    expect(trace(layout, '"').out).toBe('"');
+  });
+
   it('prefers an authored macro over an assumed Shift pair', () => {
     const layout = board({ LHP: kp("'"), RHR: { kind: 'macro', symbols: '"' } });
     expect(trace(layout, '"')).toMatchObject({ out: '"', keys: ['RHR'] });
@@ -117,6 +122,17 @@ describe('case folding and physical modifiers', () => {
   it('types an assumed pair through an adaptive key', () => {
     const layout = board({ LHP: { kind: 'adaptive', default: kp("'") } });
     expect(trace(layout, '"').out).toBe('"');
+  });
+
+  it('types an assumed pair through an adaptive branch', () => {
+    const layout = board({
+      LHP: {
+        kind: 'adaptive',
+        default: kp('x'),
+        triggers: [{ afterAny: ['a'], binding: kp("'") }],
+      },
+    });
+    expect(trace(layout, 'a"').out).toBe('a"');
   });
 
   it('types an assumed pair through a tap dance', () => {

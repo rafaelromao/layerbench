@@ -472,7 +472,7 @@ export function compileLayout(authored: Layout): CompiledLayout {
       );
       authoredSymbols = existing;
       const assume = (b: Binding): Binding => {
-        if (b.kind === 'hold_tap') return { ...b, tap: assume(b.tap) };
+        if (b.kind === 'hold_tap') return { ...b, tap: assume(b.tap), hold: assume(b.hold) };
         if (b.kind === 'lt') return { ...b, tap: assume(b.tap) };
         if (b.kind === 'tap_dance') return { ...b, bindings: b.bindings.map(assume) };
         if (b.kind === 'layer_morph')
@@ -491,6 +491,7 @@ export function compileLayout(authored: Layout): CompiledLayout {
           return {
             ...b,
             default: b.default && assume(b.default),
+            triggers: b.triggers?.map((t) => ({ ...t, binding: assume(t.binding) })),
           };
         if (b.kind !== 'kp' || b.symbol === undefined || b.shifted !== undefined) return b;
         const shifted = usShiftPair(b.symbol);
