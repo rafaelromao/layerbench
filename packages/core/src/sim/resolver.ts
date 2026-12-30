@@ -1201,6 +1201,7 @@ export class Simulator {
 
   private tryProducerOnce(p: Producer, token: string): KeyEvent[] | null {
     const m = this.machine;
+    m.typedByPair = false;
     const snap = m.state.snapshot();
     const holdsBefore = [...this.plannerHolds];
     const events: KeyEvent[] = [];
@@ -1264,8 +1265,10 @@ export class Simulator {
     for (const pos of modHolds) events.push(...m.perform({ type: 'hold_release', pos }));
     if (ok) {
       const emitted = events.map((e) => e.symbols).join('');
-      // The corpus was already normalized. A different physical output is not a match.
-      ok = emitted === token;
+      // The corpus was already normalized. A different physical output is not a match. Nor is a
+      // way of the layout's own that typed by an assumed pair, as where its branch does not apply:
+      // that is the second pass's, unless the user's typing path names it.
+      ok = emitted === token && (this.assuming || !!p.assumed || !m.typedByPair);
     }
     if (!ok || this.modsClash(events) || this.pressesOutOfReach(events, holdsBefore)) {
       m.state.restore(snap);

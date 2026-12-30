@@ -881,6 +881,77 @@ describe('case folding and physical modifiers', () => {
         keys: ['RHP', 'RHM', 'LHI', 'RHP', 'RHM', 'LHR'],
       });
     });
+
+    describe('where an authored way would press an assumed pair', () => {
+      /** `'`, and after `x` a Shift Morph or a Shifted symbol that gives `"`. */
+      const quoteKey = (branch: Binding): Binding => ({
+        kind: 'adaptive',
+        default: kp("'"),
+        triggers: [{ afterAny: ['x'], binding: branch }],
+      });
+      const morph: Binding = {
+        kind: 'mod_morph',
+        mods: ['LSHIFT', 'RSHIFT'],
+        default: kp("'"),
+        morphed: kp('"'),
+      };
+      const numbered = (reach: Binding, branch: Binding = morph): Layout => {
+        const layout = board({
+          LHP: quoteKey(branch),
+          LHR: {
+            kind: 'adaptive',
+            default: kp('"'),
+            triggers: [{ afterAny: ['z'], binding: kp('q') }],
+          },
+          RHR: reach,
+          RHM: kp('x'),
+        });
+        layout.layers.push({ id: 'num', bindings: { RHI: kp('1'), LHR: kp('2') } });
+        return layout;
+      };
+      const hold: Binding = { kind: 'mo', layer: 'num' };
+
+      it('types the authored key instead', () => {
+        const cases: readonly [Layout, string[]][] = [
+          [numbered(hold), ['RHR', 'RHI', 'LHR']],
+          [numbered(hold, { kind: 'kp', symbol: "'", shifted: '"' }), ['RHR', 'RHI', 'LHR']],
+          [numbered({ kind: 'tog', layer: 'num' }), ['RHR', 'RHI', 'RHR', 'LHR']],
+          [
+            numbered({
+              kind: 'macro',
+              steps: [
+                { kind: 'kp', symbol: '1' },
+                { kind: 'sl', layer: 'num' },
+              ],
+            }),
+            ['RHR', 'LHR'],
+          ],
+        ];
+        for (const [layout, keys] of cases) {
+          for (const mode of ['fold', 'model'] as const) {
+            expect(trace(layout, '1"', mode)).toMatchObject({ out: '1"', keys });
+          }
+        }
+      });
+
+      it('types the pair on its cheapest key, and the branch where it applies', () => {
+        const layout = board({ LHP: kp("'"), RHM: kp('x'), RHR: { kind: 'mo', layer: 'up' } });
+        layout.layers.push({ id: 'up', bindings: { RHI: quoteKey(morph) } });
+        for (const mode of ['fold', 'model'] as const) {
+          expect(trace(layout, '"', mode)).toMatchObject({ out: '"', keys: ['R1', 'LHP'] });
+          expect(trace(layout, 'x"', mode)).toMatchObject({
+            out: 'x"',
+            keys: ['RHM', 'R1', 'RHR', 'RHI'],
+          });
+        }
+      });
+
+      it('keeps a macro that types the mark with its space', () => {
+        const layout = numbered(hold);
+        layout.layers[0].bindings.RHI = { kind: 'macro', symbols: '" ' };
+        expect(trace(layout, '" a')).toMatchObject({ out: '" a', keys: ['RHI', 'LHM'] });
+      });
+    });
   });
 
   it('keeps Counts independent and counts actual modifier presses in corpus simulation', () => {

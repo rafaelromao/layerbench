@@ -293,6 +293,8 @@ interface ExecContext {
    * runs out, after the macro's other steps, so they run when the outermost macro is done.
    */
   deferred: Binding[] | null;
+  /** Inside a macro's steps, those it defers included. */
+  inMacro?: boolean;
 }
 
 const ALPHA_RE = /^\p{L}$/u;
@@ -332,6 +334,11 @@ export class Machine {
   readonly state = new MachineState();
   /** The US Shift pairs a press gives: the layout's, or those the planner lets it assume. */
   pairs: ReadonlyMap<string, string>;
+  /**
+   * Set when a key typed its character by one of `pairs`, outside a macro: the planner clears it
+   * before a way and reads it after. A macro's pairs are its own output, as the index lists it.
+   */
+  typedByPair = false;
   private mask = 1;
   /** How a key is pressed under this machine's state, tapped and held, for `peelBinding`. */
   readonly pressed: Readonly<Record<'tap' | 'hold', Choosing>>;
@@ -723,6 +730,8 @@ export class Machine {
             const base = b.symbol ?? '';
             const alpha = isAlphaSymbol(base);
             const shifted = this.effectiveShift(ctx, alpha);
+            if (shifted && b.shifted === undefined && !ctx.noPairs && !ctx.inMacro)
+              this.typedByPair ||= this.pairs.has(base);
             const text = shifted
               ? shiftSymbol(base, b.shifted, ctx.noPairs ? undefined : this.pairs)
               : base;
@@ -856,7 +865,9 @@ export class Machine {
           if (this.state.lastSymbol !== null) {
             const sym = this.state.lastSymbol;
             const alpha = isAlphaSymbol(sym);
-            const text = this.effectiveShift(ctx, alpha)
+            const shifted = this.effectiveShift(ctx, alpha);
+            if (shifted && !ctx.noPairs && !ctx.inMacro) this.typedByPair ||= this.pairs.has(sym);
+            const text = shifted
               ? shiftSymbol(sym, undefined, ctx.noPairs ? undefined : this.pairs)
               : sym;
             this.emit(ctx, text, this.state.lastKeycode);
@@ -923,6 +934,8 @@ export class Machine {
             for (const g of splitGraphemes(b.symbols)) steps.push({ kind: 'kp', symbol: g });
           if (b.then) steps.push(...b.then);
           // Each step is tapped once, as ZMK's macro taps it: a tap-hold's tap, a tap dance's first.
+          const wasInMacro = ctx.inMacro;
+          ctx.inMacro = true;
           const savedMode = ctx.mode;
           const savedTaps = ctx.taps;
           ctx.mode = 'tap';
@@ -958,6 +971,7 @@ export class Machine {
           }
           ctx.mode = savedMode;
           ctx.taps = savedTaps;
+          ctx.inMacro = wasInMacro;
           // One that types nothing and turns a layer on is pressed as the layer key it turns it on
           // with.
           ctx.leaf = ctx.out.length === 0 && layerLeaf !== null ? layerLeaf : 'macro';
