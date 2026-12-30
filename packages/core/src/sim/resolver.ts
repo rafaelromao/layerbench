@@ -283,6 +283,8 @@ export class Simulator {
   private everyIndex: ProducerIndex | null = null;
   /** Set while the second pass types a character by what only a US pair gives. */
   private assuming = false;
+  /** Releases of holds by tries that typed nothing, to enter the word with what is typed next. */
+  private readonly letGo: KeyEvent[] = [];
 
   constructor(
     layout: CompiledLayout,
@@ -1395,28 +1397,38 @@ export class Simulator {
    */
   private typeToken(token: string): boolean {
     this.standIns.clear();
-    return this.typeFrom(token, (events) => this.addToWord(events));
+    return this.typeFrom(
+      token,
+      (events) => this.addToWord([...this.letGo.splice(0), ...events]),
+      (released) => this.letGo.push(...released),
+    );
   }
 
   /**
    * Type the token from where the board is, handing its presses to `emit` as they are made: first
    * with what is held, then with it let go, then with what firmware lets expire gone. When nothing
-   * types it, what was held stays let go.
+   * types it, what was held stays let go: the releases come with what is typed, or go to `letGo`
+   * when nothing is.
    */
-  private typeFrom(token: string, emit: (events: KeyEvent[]) => void): boolean {
+  private typeFrom(
+    token: string,
+    emit: (events: KeyEvent[]) => void,
+    letGo: (released: KeyEvent[]) => void = emit,
+  ): boolean {
     const handSet = (this.userPaths.get(this.pathSymbol(token))?.length ?? 0) > 0;
     let tiers = this.candidatesFor(token);
     // With no way of its own here, a character a US pair types is left to the second pass, what is
     // held still down; and that pass does nothing for a character no pair gives.
     if (tiers.length === 0 && (this.assuming || this.assumedFor(token).length > 0)) return false;
+    const released: KeyEvent[] = [];
     for (let attempt = 0; attempt < 2; attempt++) {
       const events = this.pick(tiers, token, handSet);
       if (events) {
-        emit(events);
+        emit([...released, ...events]);
         return true;
       }
       if (this.plannerHolds.size === 0) break;
-      emit(this.releaseHolds());
+      released.push(...this.releaseHolds());
       tiers = this.candidatesFor(token);
     }
     // Try the pending sentence capital first, then the one-shot layers: firmware lets both
@@ -1432,12 +1444,13 @@ export class Simulator {
       this.machine.recomputeMask();
       const events = this.pick(this.candidatesFor(token), token, handSet);
       if (events) {
-        emit(events);
+        emit([...released, ...events]);
         return true;
       }
       state.restore(before);
       this.machine.recomputeMask();
     }
+    letGo(released);
     return false;
   }
 
@@ -1450,7 +1463,7 @@ export class Simulator {
     const way = this.leaveFor(token);
     if (!way) return false;
     this.putBack(way.state, way.holds);
-    this.addToWord(way.events);
+    this.addToWord([...this.letGo.splice(0), ...way.events]);
     return true;
   }
 
@@ -1949,13 +1962,35 @@ export class Simulator {
   }
 
   /**
+   * Type one of the tokens that start here: by the layout's own ways, and only where those type
+   * none, by what a US pair gives, from the board as it was before they were tried. Where neither
+   * does, what was held stays let go.
+   */
+  private typeNext(
+    candidates: readonly [string, number, number][],
+  ): { symbols: number; next: number } | null {
+    const before = this.machine.state.snapshot();
+    const holds = [...this.plannerHolds];
+    // A layer left on is left only for what nothing types with it on.
+    const own = this.typeFirst(candidates, false) ?? this.typeFirst(candidates, true);
+    if (own) return own;
+    if (candidates.some(([token]) => this.assumedFor(token).length > 0)) {
+      this.putBack(before, holds);
+      this.letGo.length = 0;
+      const typed = this.typeAssuming(candidates);
+      if (typed) return typed;
+    }
+    this.addToWord(this.letGo.splice(0));
+    return null;
+  }
+
+  /**
    * The second pass, for what nothing types here by a way of its own: the same tries, by what only
    * a US pair gives, the machine assuming every pair meanwhile.
    */
   private typeAssuming(
     candidates: readonly [string, number, number][],
   ): { symbols: number; next: number } | null {
-    if (this.everyPair.shiftPairs.size === 0) return null;
     this.assuming = true;
     this.machine.pairs = this.everyPair.shiftPairs;
     try {
@@ -1998,11 +2033,7 @@ export class Simulator {
         continue;
       }
       const candidates = this.tokenCandidates(stream, i);
-      // A layer left on is left only for what nothing types with it on.
-      const typed =
-        this.typeFirst(candidates, false) ??
-        this.typeFirst(candidates, true) ??
-        this.typeAssuming(candidates);
+      const typed = this.typeNext(candidates);
       if (typed) {
         symbols += typed.symbols;
         i = typed.next;

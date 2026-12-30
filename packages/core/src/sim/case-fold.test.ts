@@ -806,6 +806,81 @@ describe('case folding and physical modifiers', () => {
       layout.typingPaths = { '"': [{ producer: 'direct:base/RHR', enabled: false }] };
       expect(trace(layout, '"').out).toBe('');
     });
+
+    /** A `"` typed only after `x`, which no text here reaches. */
+    const quoteAfterX: Binding = {
+      kind: 'adaptive',
+      default: kp('z'),
+      triggers: [{ afterAny: ['x'], binding: kp('"') }],
+    };
+    const held = (): Layout => {
+      const layout = board({ LHP: kp("'"), RHR: { kind: 'mo', layer: 'num' } });
+      layout.layers.push({ id: 'num', bindings: { RHI: kp('1'), RHM: kp('2') } });
+      return layout;
+    };
+
+    it('keeps a layer held for the pair where an authored way cannot apply', () => {
+      const layout = held();
+      layout.layers[0].bindings.LHR = quoteAfterX;
+      for (const mode of ['fold', 'model'] as const) {
+        expect(trace(layout, '1"2', mode)).toMatchObject({
+          out: '1"2',
+          keys: ['RHR', 'RHI', 'R1', 'LHP', 'RHM'],
+        });
+      }
+    });
+
+    it('types the pair by a Shift reached only with the layer still held', () => {
+      const layout = board(
+        { LHP: kp("'"), LHR: quoteAfterX, RHP: { kind: 'mo', layer: 'up' } },
+        { kind: 'none' },
+      );
+      layout.layers.push(
+        {
+          id: 'up',
+          bindings: { RHI: sticky('LSHIFT'), RHM: { kind: 'tog', layer: 'num' } },
+        },
+        { id: 'num', bindings: { LHI: kp('1'), RHP: kp('2') } },
+      );
+      for (const mode of ['fold', 'model'] as const) {
+        expect(trace(layout, '1"', mode)).toMatchObject({
+          out: '1"',
+          keys: ['RHP', 'RHM', 'LHI', 'RHI', 'LHP'],
+        });
+      }
+    });
+
+    it('keeps a layer held for the pair where a longer token fails first', () => {
+      const layout = held();
+      layout.layers.push({ id: 'far', bindings: { LHR: { kind: 'macro', symbols: '"2' } } });
+      expect(trace(layout, '1"2')).toMatchObject({
+        out: '1"2',
+        keys: ['RHR', 'RHI', 'R1', 'LHP', 'RHM'],
+      });
+    });
+
+    it('lets held layers go for a character neither pass types', () => {
+      const layout = held();
+      layout.layers.push({ id: 'far', bindings: { RHI: kp(';') } });
+      for (const text of ['1:2', '1é2']) {
+        expect(trace(layout, text)).toMatchObject({
+          out: '12',
+          keys: ['RHR', 'RHI', 'RHR', 'RHM'],
+        });
+      }
+    });
+
+    it('leaves a toggled layer for an authored way with another layer held', () => {
+      const layout = board({ LHP: kp("'"), LHR: kp('"'), RHP: { kind: 'mo', layer: 'up' } });
+      layout.layers.push(
+        { id: 'up', bindings: { RHM: { kind: 'tog', layer: 'num' } } },
+        { id: 'num', bindings: { LHI: kp('1'), LHR: kp('2') } },
+      );
+      expect(trace(layout, '1"')).toMatchObject({
+        out: '1"',
+        keys: ['RHP', 'RHM', 'LHI', 'RHP', 'RHM', 'LHR'],
+      });
+    });
   });
 
   it('keeps Counts independent and counts actual modifier presses in corpus simulation', () => {
