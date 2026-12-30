@@ -44,7 +44,7 @@ export function BindingTextLine({
   binding: Binding | undefined;
   ctx: BindingTextContext;
   focusRequest: FocusRequest | null;
-  onCommit: (b: Binding, text: string) => void;
+  onCommit: (b: Binding, literal: boolean) => void;
   onClear: () => void;
   /** Give focus back to the key, after Enter or Escape. */
   onDone: () => void;
@@ -121,7 +121,7 @@ export function BindingTextLine({
       return;
     }
     setError(null);
-    onCommit(result.binding, trimmed);
+    onCommit(result.binding, result.literal === true);
     if (then === 'leave') leave();
   };
 

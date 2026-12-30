@@ -238,12 +238,8 @@ function Inspector({
           binding={authored}
           ctx={text}
           focusRequest={state.focusRequest}
-          onCommit={(binding, text) =>
-            commit(
-              [...text].length === 1 && binding.kind === 'kp'
-                ? fillEmptyTap(current, binding)
-                : binding,
-            )
+          onCommit={(binding, literal) =>
+            commit(literal ? fillEmptyTap(current, binding) : binding)
           }
           onClear={clear}
           onDone={() => focusKey(keyId)}

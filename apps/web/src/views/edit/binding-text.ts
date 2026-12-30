@@ -24,7 +24,9 @@ export interface BindingTextContext {
   hostLocale: HostLocale;
 }
 
-export type ParseResult = { ok: true; binding: Binding } | { ok: false; error: string };
+export type ParseResult =
+  | { ok: true; binding: Binding; literal?: true }
+  | { ok: false; error: string };
 
 export interface BindingText {
   /** The binding as text. When `exact` is false this is a legend to read, not a source to edit. */
@@ -181,6 +183,11 @@ export function parseBindingText(text: string, ctx: BindingTextContext): ParseRe
 
   if (!raw.startsWith('&')) {
     const { rest, tag } = takeTag(raw);
+    const normalized = rest.normalize('NFC');
+    // A bare character is literal even when its Unicode spelling has combining marks.
+    if (!tag && ([...normalized].length === 1 || /^\p{L}\p{M}*$/u.test(normalized))) {
+      return { ok: true, binding: keyPress(normalized), literal: true };
+    }
     // A single grapheme is meant literally; anything longer is read as a keycode name first, so
     // `N1` and `SPACE` resolve while `ç` and `ão` stay themselves.
     if ([...rest].length <= 1) return ok(keyPress(rest, { tag }));

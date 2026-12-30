@@ -20,6 +20,43 @@ import { setViewportWidth } from '../test/setup.js';
 import { newLayout } from './new-layout.js';
 
 describe('Edit', () => {
+  it('keeps an empty modifier for composed and decomposed letters on Enter and blur', async () => {
+    const user = userEvent.setup();
+    const storage = freshStorage();
+    const layout = newLayout({
+      name: 'Empty',
+      geometry: 'ansi',
+      start: 'empty',
+      defaultLayers: true,
+    });
+    await seed(storage, layout, 'empty-unicode', {});
+    renderRoute('/analyze?layout=custom%3Aempty-unicode&corpus=en-general&sample=1000', {
+      storage,
+    });
+    await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
+    for (const [text, finish] of [
+      ['ç', 'enter'],
+      ['c\u0327', 'blur'],
+    ] as const) {
+      key('Key LHI: hold ⇧').focus();
+      await user.keyboard('{Enter}');
+      const input = within(await inspector('LHI')).getByRole('textbox', {
+        name: 'Binding for LHI',
+      });
+      await user.clear(input);
+      await user.paste(text);
+      if (finish === 'enter') await user.keyboard('{Enter}');
+      else await user.tab();
+      expect(
+        await screen.findByRole('button', { name: keyNamed('Key LHI: ç, hold ⇧') }),
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Undo' }));
+      expect(
+        await screen.findByRole('button', { name: keyNamed('Key LHI: hold ⇧') }),
+      ).toBeInTheDocument();
+    }
+  }, 60_000);
+
   it('keeps an empty home modifier when a letter is typed on the board, and undo restores it', async () => {
     const user = userEvent.setup();
     const storage = freshStorage();
