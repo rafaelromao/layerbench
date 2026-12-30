@@ -260,6 +260,17 @@ export function specialFeatures(layout: Layout): SpecialFeature[] {
  * Physical size has no bearing on the category.
  */
 export function layoutCategory(layout: Layout): LayoutCategory {
-  if (specialFeatures(layout).length > 0 || alphaLayers(layout).length > 1) return 'special';
+  const plainCharacter = (b: Binding) =>
+    (b.kind === 'kp' || b.kind === 'unicode') &&
+    b.symbol !== undefined &&
+    Array.from(b.symbol).length === 1;
+  const shiftPair = (b: Binding) =>
+    b.kind === 'mod_morph' &&
+    b.mods.length > 0 &&
+    b.mods.every((mod) => mod === 'LSHIFT' || mod === 'RSHIFT') &&
+    plainCharacter(b.default) &&
+    plainCharacter(b.morphed);
+  if (specialFeatures(layout).some((f) => !shiftPair(f.binding)) || alphaLayers(layout).length > 1)
+    return 'special';
   return thumbAlphas(layout).length > 0 ? 'thumb_alpha' : 'standard';
 }

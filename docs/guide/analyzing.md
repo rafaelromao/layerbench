@@ -222,7 +222,8 @@ this order, and the first that fits is the category:
 1. **Special**: a layout with an adaptive key, a macro, an alt repeat or a mod morph, on a key or on
    a combo, or with more than one alpha layer. A sentence space, which changes with the key
    before it as an adaptive key does, makes a layout Special too. So does a shift key that starts
-   caps word, which is a mod morph.
+   caps word, which is a mod morph. A morph between two plain characters that uses only Shift
+   does not make a layout Special; Special Behaviors still lists it.
 2. **Thumb Alpha**: a layout that is not Special, but where a thumb key types a letter on an alpha
    layer.
 3. **Standard**: a layout that is neither: no special feature, no letter on a thumb, at most one

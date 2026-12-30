@@ -125,7 +125,7 @@ describe('a custom copy of Qwerty', () => {
   it('is Special with a macro, a mod morph or an alt repeat on a key', () => {
     const keys: [Binding, string][] = [
       [{ kind: 'macro', symbols: 'qu' }, 'macro'],
-      [{ kind: 'mod_morph', mods: ['LSHIFT'], default: kp('a'), morphed: kp('b') }, 'mod_morph'],
+      [{ kind: 'mod_morph', mods: ['LCTRL'], default: kp('a'), morphed: kp('b') }, 'mod_morph'],
       [{ kind: 'adaptive', default: { kind: 'key_repeat' } }, 'alt_repeat'],
     ];
     for (const [b, feature] of keys) {
@@ -133,6 +133,38 @@ describe('a custom copy of Qwerty', () => {
       expect(layoutCategory(l)).toBe('special');
       expect(specialFeatures(l).map((f) => f.feature)).toEqual([feature]);
     }
+  });
+
+  it('lists a Shift pair morph without making the layout Special', () => {
+    for (const mods of [['LSHIFT'], ['RSHIFT'], ['LSHIFT', 'RSHIFT']] as const) {
+      const l = withKey('LHP', {
+        kind: 'mod_morph',
+        mods: [...mods],
+        default: kp(','),
+        morphed: kp('?'),
+      });
+      expect(specialFeatures(l).map((f) => f.feature)).toEqual(['mod_morph']);
+      expect(layoutCategory(l)).toBe('standard');
+    }
+  });
+
+  it('keeps morphs with other modifiers or macro branches Special', () => {
+    const morphs: Binding[] = [
+      { kind: 'mod_morph', mods: ['LSHIFT', 'LCTRL'], default: kp(','), morphed: kp('?') },
+      {
+        kind: 'mod_morph',
+        mods: ['LSHIFT'],
+        default: kp(','),
+        morphed: { kind: 'macro', symbols: '?' },
+      },
+      {
+        kind: 'mod_morph',
+        mods: ['LSHIFT'],
+        default: { kind: 'macro', symbols: ',' },
+        morphed: kp('?'),
+      },
+    ];
+    for (const morph of morphs) expect(layoutCategory(withKey('LHP', morph))).toBe('special');
   });
 
   it('is Special with a feature inside a tap-hold, a layer-tap, a morph or a tap dance', () => {

@@ -201,7 +201,8 @@ _Avoid_: leaderboard, scores list
 **Special feature**:
 Something a layout's keys do beyond typing, reaching a layer or holding a modifier: an adaptive key, a
 macro, an alt repeat or a mod morph. A sentence space, which changes with the key before it, counts
-as an adaptive key.
+as an adaptive key. A mod morph between two plain characters using only Shift is listed in Special
+Behaviors, but does not make the layout Special.
 _Avoid_: magic, advanced key, extra feature
 
 **Share link**:
