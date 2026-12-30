@@ -122,10 +122,10 @@ describe('a custom copy of Qwerty', () => {
     ]);
   });
 
-  it('is Special with a macro, a mod morph or an alt repeat on a key', () => {
+  it('is Special with a macro, a non-Shift mod morph or an alt repeat on a key', () => {
     const keys: [Binding, string][] = [
       [{ kind: 'macro', symbols: 'qu' }, 'macro'],
-      [{ kind: 'mod_morph', mods: ['LSHIFT'], default: kp('a'), morphed: kp('b') }, 'mod_morph'],
+      [{ kind: 'mod_morph', mods: ['LALT'], default: kp('a'), morphed: kp('b') }, 'mod_morph'],
       [{ kind: 'adaptive', default: { kind: 'key_repeat' } }, 'alt_repeat'],
     ];
     for (const [b, feature] of keys) {
@@ -133,6 +133,17 @@ describe('a custom copy of Qwerty', () => {
       expect(layoutCategory(l)).toBe('special');
       expect(specialFeatures(l).map((f) => f.feature)).toEqual([feature]);
     }
+  });
+
+  it('lists a Shift pair morph without making the layout Special', () => {
+    const l = withKey('LHP', {
+      kind: 'mod_morph',
+      mods: ['LSHIFT'],
+      default: kp(','),
+      morphed: kp('?'),
+    });
+    expect(specialFeatures(l).map((f) => f.feature)).toEqual(['mod_morph']);
+    expect(layoutCategory(l)).toBe('standard');
   });
 
   it('is Special with a feature inside a tap-hold, a layer-tap, a morph or a tap dance', () => {
