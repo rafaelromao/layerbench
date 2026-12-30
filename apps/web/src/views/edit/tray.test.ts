@@ -1,6 +1,7 @@
 import { compileLayout, producibleSymbols } from '@layerbench/core';
 import { describe, expect, it } from 'vitest';
 import { qwertyAsWritten } from '../../test/qwerty.js';
+import { newLayout } from '../new-layout.js';
 import { type EditAction, editReducer } from './reducer.js';
 import { charLabel, missingKeys } from './tray.js';
 import { initialUndoState, type UndoState, undoable } from './undo.js';
@@ -24,6 +25,23 @@ const trayOf = (state: UndoState, unproducible: [string, number][] = [['ç', 40]
 const place = (keyId: string, char: string): EditAction => ({ type: 'placeChar', keyId, char });
 
 describe('a character from the missing-keys tray', () => {
+  it('fills an empty modifier tap without replacing its hold, and undo restores it', () => {
+    const layout = newLayout({
+      name: 'Mine',
+      geometry: '3x5+2',
+      start: 'empty',
+      defaultLayers: true,
+    });
+    const before = initialUndoState(layout, compileLayout(layout));
+    const placed = reducer(before, place('LHI', 'f'));
+    expect(at(placed, 'LHI')).toEqual({
+      kind: 'hold_tap',
+      tap: { kind: 'kp', symbol: 'f' },
+      hold: { kind: 'mod', mod: 'LSHIFT' },
+    });
+    expect(at(reducer(placed, { type: 'undo' }), 'LHI')).toEqual(at(before, 'LHI'));
+  });
+
   it('replaces the binding of the key it is dropped on with a plain key press, as one edit', () => {
     const before = start();
     const placed = reducer(before, place('LHM', 'ç'));

@@ -297,13 +297,19 @@ function told(layout: Layout, move: Edit): string | undefined {
  * the character and whatever it displaced for the tray.
  */
 function placed(state: EditState, keyId: string, char: string, say?: string): EditState {
+  const existing = state.layout.layers.find((layer) => layer.id === shownLayer(state))?.bindings[
+    keyId
+  ];
+  const tap = { kind: 'kp', symbol: char } as const;
+  const binding =
+    existing?.kind === 'hold_tap' && existing.tap.kind === 'none' ? { ...existing, tap } : tap;
   const next = make(
     state,
     {
       kind: 'bind',
       layer: shownLayer(state),
       keys: [keyId],
-      binding: { kind: 'kp', symbol: char },
+      binding,
     },
     say,
   );

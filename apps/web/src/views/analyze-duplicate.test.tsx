@@ -54,7 +54,7 @@ describe('Save as copy', () => {
     renderRoute('/analyze?layout=custom%3Amine&corpus=en-general&sample=1000', { storage });
     await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
     // An edit brings Cancel, before Save.
-    key('Key LHM: d').focus();
+    key('Key LHM: d, hold ⌥').focus();
     await user.keyboard('{Delete}');
     await within(bar()).findByRole('button', { name: 'Cancel' });
     const order = within(bar())
