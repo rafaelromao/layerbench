@@ -5,7 +5,7 @@ import { compileLayout } from '../layout/compile.js';
 import { legend } from '../layout/labels.js';
 import type { Binding, Layout, Mod } from '../layout/types.js';
 import { enumerateProducers } from './producers.js';
-import { explain, simulate } from './resolver.js';
+import { explain, reliedPairs, simulate, withReliedPairs } from './resolver.js';
 
 const kp = (symbol: string): Binding => ({ kind: 'kp', symbol });
 const sticky = (mod: Mod): Binding => ({ kind: 'sk', mod });
@@ -51,10 +51,16 @@ describe('case folding and physical modifiers', () => {
   });
 
   it('names the pairs a layout relies on: those no way of its own types', () => {
-    const pairs = compileLayout(board({ LHP: kp("'"), RHR: kp('!') })).shiftPairs;
+    const pairs = reliedPairs(compileLayout(board({ LHP: kp("'"), RHR: kp('!') })));
     expect(pairs.get("'")).toBe('"');
     expect(pairs.has('1')).toBe(false);
-    expect(compileLayout(board({}, { kind: 'none' })).shiftPairs.size).toBe(0);
+    expect(reliedPairs(compileLayout(board({}, { kind: 'none' }))).size).toBe(0);
+  });
+
+  it('withReliedPairs leaves only the pairs the analysis presses', () => {
+    const compiled = compileLayout(board({ LHP: kp("'"), RHR: kp('"') }));
+    const bySymbol = enumerateProducers(withReliedPairs(compiled), 'model').bySymbol;
+    expect(bySymbol.get('"')).toHaveLength(1);
   });
 
   it('keeps the pair where the only other way needs a modifier no Shift key gives', () => {
@@ -79,7 +85,7 @@ describe('case folding and physical modifiers', () => {
       { id: 'both', bindings: { RHI: kp('"') } },
     );
     layout.conditionalLayers = [{ if: ['one', 'two'], then: 'both' }];
-    expect(compileLayout(layout).shiftPairs.has("'")).toBe(false);
+    expect(reliedPairs(compileLayout(layout)).has("'")).toBe(false);
   });
 
   it('does not assume US pairs for keycode hosts or caps word alone', () => {
@@ -159,7 +165,7 @@ describe('case folding and physical modifiers', () => {
       LHP: kp("'"),
       RHR: kp('"'),
     });
-    expect(compileLayout(layout).shiftPairs.has("'")).toBe(false);
+    expect(reliedPairs(compileLayout(layout)).has("'")).toBe(false);
     expect(trace(layout, "'").keys).toEqual(['LHP']);
   });
 
@@ -270,6 +276,101 @@ describe('case folding and physical modifiers', () => {
     }
   });
 
+  it('keeps the pair where the planner cannot press the authored way', () => {
+    const cases: readonly [string, Layout][] = [
+      [
+        'a hold onto a layer below the one that must stay held',
+        (() => {
+          const layout = board({ LHP: kp("'"), LHR: { kind: 'mo', layer: 'mid' } });
+          layout.layers.push(
+            { id: 'up', bindings: { RHI: kp('"') } },
+            { id: 'mid', bindings: { LHI: { kind: 'mo', layer: 'up' }, RHI: kp('x') } },
+          );
+          return layout;
+        })(),
+      ],
+      [
+        'an auto layer the activator names',
+        (() => {
+          const layout = board({ LHP: kp("'"), LHR: { kind: 'auto_layer', layer: 'up' } });
+          layout.layers.push({ id: 'up', bindings: { RHI: kp('"') } });
+          layout.activators = { up: [{ via: 'key:base/LHR' }] };
+          return layout;
+        })(),
+      ],
+      [
+        'a plain key the layout declares as an activator',
+        (() => {
+          const layout = board({ LHP: kp("'"), LHR: kp('x') });
+          layout.layers.push({ id: 'up', bindings: { RHI: kp('"') } });
+          layout.activators = { up: [{ via: 'key:base/LHR' }] };
+          return layout;
+        })(),
+      ],
+      [
+        'a declared macro that needs a held layer on top',
+        (() => {
+          const layout = board({
+            LHP: kp("'"),
+            LHR: { kind: 'mo', layer: 'other' },
+            LHI: { kind: 'macro', steps: [{ kind: 'sl', layer: 'up' }] },
+          });
+          layout.layers.push(
+            { id: 'other', bindings: {} },
+            { id: 'up', bindings: { RHI: kp('"') } },
+          );
+          layout.activators = { up: [{ via: 'key:base/LHI', from: 'other' }] };
+          return layout;
+        })(),
+      ],
+      [
+        'a conditional layer whose condition needs a hold through another layer',
+        (() => {
+          const layout = board({
+            LHP: kp("'"),
+            LHR: { kind: 'mo', layer: 'a' },
+            RHR: { kind: 'sl', layer: 'one' },
+          });
+          layout.layers.push(
+            { id: 'one', bindings: { LHR: { kind: 'mo', layer: 'b' } } },
+            { id: 'a', bindings: {} },
+            { id: 'b', bindings: {} },
+            { id: 't', bindings: { RHI: kp('"') } },
+          );
+          layout.conditionalLayers = [{ if: ['a', 'b'], then: 't' }];
+          return layout;
+        })(),
+      ],
+      [
+        'the shifted half of a hold-tap tap with no Shift key of its own',
+        board(
+          {
+            LHR: kp("'"),
+            LHP: {
+              kind: 'hold_tap',
+              tap: { kind: 'kp', symbol: 'x', shifted: '"' },
+              hold: { kind: 'mod', mod: 'LSHIFT' },
+            },
+          },
+          { kind: 'none' },
+        ),
+      ],
+      [
+        'a Shift held on a key that is not the one that types the pair',
+        board(
+          { LHR: kp("'"), R0: { kind: 'kp', symbol: 'x', shifted: '"' } },
+          { kind: 'mod', mod: 'LSHIFT' },
+        ),
+      ],
+    ];
+    for (const [name, layout] of cases) {
+      for (const mode of ['fold', 'model'] as const) {
+        expect(trace(layout, '"', mode).out, name).toBe('"');
+      }
+      expect(reliedPairs(compileLayout(layout)).get("'"), name).toBe('"');
+    }
+  });
+
   it('drops the pair for the ways a layer comes on that the planner can press', () => {
     const withUp = (lhr: Binding): Layout => {
       const layout = board({ LHP: kp("'"), LHR: lhr });
@@ -292,12 +393,12 @@ describe('case folding and physical modifiers', () => {
       ],
     ];
     for (const [name, layout] of pressable) {
-      expect(compileLayout(layout).shiftPairs.has("'"), name).toBe(false);
+      expect(reliedPairs(compileLayout(layout)).has("'"), name).toBe(false);
       expect(trace(layout, '"').out, name).toBe('"');
     }
     const declared = withUp({ kind: 'macro', steps: [{ kind: 'sl', layer: 'up' }] });
     declared.activators = { up: [{ via: 'key:base/LHR' }] };
-    expect(compileLayout(declared).shiftPairs.has("'")).toBe(false);
+    expect(reliedPairs(compileLayout(declared)).has("'")).toBe(false);
   });
 
   it('keeps a later way that holds fewer keys than the first found', () => {
@@ -310,7 +411,7 @@ describe('case folding and physical modifiers', () => {
       { id: 'up', bindings: { LHR: kp('"') } },
       { id: 'mid', bindings: { RHI: { kind: 'sl', layer: 'up' } } },
     );
-    expect(compileLayout(layout).shiftPairs.has("'")).toBe(false);
+    expect(reliedPairs(compileLayout(layout)).has("'")).toBe(false);
     expect(trace(layout, '"')).toMatchObject({ out: '"', keys: ['RHR', 'RHI', 'LHR'] });
   });
 

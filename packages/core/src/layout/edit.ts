@@ -1,4 +1,5 @@
 import { enumerateProducers, type Producer } from '../sim/producers.js';
+import { withReliedPairs } from '../sim/resolver.js';
 import { ID_PATTERN, slugWords, unusedId } from '../storage/ids.js';
 import { buildGeometry, type CompiledLayout, compileLayout, messageOf } from './compile.js';
 import { keysInUse } from './geometry-edit.js';
@@ -245,7 +246,7 @@ function followCombo(before: Layout, after: Layout, place: number): Layout['typi
   // Ids are not unique across symbols: a combo's own id can be another's id with a suffix. So a
   // path is read among the producers of its symbol, and left alone when even those disagree.
   const listed = (c: CompiledLayout) => {
-    const index = enumerateProducers(c, 'model');
+    const index = enumerateProducers(withReliedPairs(c), 'model');
     return [...index.bySymbol.values()].flat().concat(index.excludedByCase);
   };
   const oldProducers = listed(was);
@@ -310,7 +311,7 @@ function sharedProducerIds(layout: Layout, place: number): string[] {
   } catch {
     return [];
   }
-  const index = enumerateProducers(compiled, 'model');
+  const index = enumerateProducers(withReliedPairs(compiled), 'model');
   const byId = new Map<string, Producer[]>();
   for (const p of [...index.bySymbol.values()].flat().concat(index.excludedByCase)) {
     byId.set(p.id, [...(byId.get(p.id) ?? []), p]);

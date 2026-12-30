@@ -19,7 +19,6 @@ import {
   type ActivatorCandidate,
   discoverActivators,
   discoverWaysOut,
-  MAX_ACTIVATION_DEPTH,
   standInPeers,
 } from './activators.js';
 import {
@@ -266,10 +265,14 @@ export class Simulator {
   /** The word's presses that another key could make. */
   private readonly slots: WordSlot[] = [];
 
+  readonly compiled: CompiledLayout;
+
   constructor(
-    readonly compiled: CompiledLayout,
+    layout: CompiledLayout,
     readonly options: SimulateOptions,
   ) {
+    const compiled = withReliedPairs(layout);
+    this.compiled = compiled;
     this.machine = new Machine(compiled, options.caseMode === 'fold');
     this.fold = options.caseMode === 'fold';
     this.shiftChoice = shiftKeysOffered(compiled.layout) > 1;
@@ -422,7 +425,7 @@ export class Simulator {
 
   /** Bring a layer on, for the `next` press, by the first way into it that works. */
   private activate(target: number, events: KeyEvent[], depth: number, next: NextPress): boolean {
-    if (depth > MAX_ACTIVATION_DEPTH) return false;
+    if (depth > 2) return false;
     const m = this.machine;
     if (m.isLayerActive(target)) return true;
     const list = this.activators.get(target);
@@ -2004,4 +2007,60 @@ export function explain(
     coverage: r.coverage,
     presses: steps.filter((s) => s.kind !== 'hold_release').length,
   };
+}
+
+const memo = new WeakMap<CompiledLayout, ReadonlyMap<string, string>>();
+
+/**
+ * The US Shift pairs a layout relies on: those whose character it does not already type whatever
+ * came before, with no modifier but either Shift. Whether it does is asked of the resolver, on the
+ * layout with no pair assumed. One typed only after something else, as by an adaptive key, keeps
+ * its pair, which the analysis tries last.
+ */
+export function reliedPairs(compiled: CompiledLayout): ReadonlyMap<string, string> {
+  const cached = memo.get(compiled);
+  if (cached) return cached;
+  const pairs = computeReliedPairs(compiled);
+  memo.set(compiled, pairs);
+  return pairs;
+}
+
+/** The layout with the pairs compiled, ready for analysis; the same one when there are none. */
+export function withReliedPairs(compiled: CompiledLayout): CompiledLayout {
+  return compiled.shiftPairs.size === 0
+    ? compiled
+    : { ...compiled, shiftPairs: reliedPairs(compiled) };
+}
+
+function computeReliedPairs(compiled: CompiledLayout): ReadonlyMap<string, string> {
+  if (compiled.shiftPairs.size === 0) return compiled.shiftPairs;
+  // Either Shift is the one modifier known to be had here; a way that needs another may not work.
+  const eitherShift = (choice: readonly Mod[]) =>
+    choice.includes('LSHIFT') && choice.includes('RSHIFT');
+  const unconditional = (p: Producer): boolean =>
+    !p.dynamic &&
+    [...(p.mods ?? []), ...(p.deadMods ?? [])].every(eitherShift) &&
+    !p.afterAny?.length &&
+    !p.afterTags?.length;
+  const bare: CompiledLayout = { ...compiled, shiftPairs: new Map() };
+  const types = (producerIndex: ProducerIndex, symbol: string): boolean =>
+    explain(bare, symbol, {
+      caseMode: 'model',
+      crossWord: 'reset',
+      typingPaths: {},
+      producerIndex,
+    })
+      .steps.map((s) => s.symbols)
+      .join('') === symbol;
+  const pairs = new Map<string, string>();
+  const index = enumerateProducers(bare, 'model');
+  for (const [plain, shifted] of compiled.shiftPairs) {
+    const ways = index.bySymbol.get(shifted)?.filter(unconditional) ?? [];
+    if (
+      !ways.length ||
+      !types({ ...index, bySymbol: new Map(index.bySymbol).set(shifted, ways) }, shifted)
+    )
+      pairs.set(plain, shifted);
+  }
+  return pairs;
 }

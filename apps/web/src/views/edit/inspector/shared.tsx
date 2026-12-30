@@ -1,4 +1,10 @@
-import { type Binding, type CompiledLayout, type Layout, legend } from '@layerbench/core';
+import {
+  type Binding,
+  type CompiledLayout,
+  type Layout,
+  legend,
+  reliedPairs,
+} from '@layerbench/core';
 import { useMemo, useState } from 'react';
 import type { BindingTextContext } from '../binding-text.js';
 import type { EditorScope } from './bodies.js';
@@ -13,7 +19,7 @@ export function useEditorScope(compiled: CompiledLayout): EditorScope {
     const text: BindingTextContext = {
       layers: compiled.layers.map((l) => ({ id: l.id, name: l.name })),
       hostLocale: compiled.hostLocale,
-      assumedPairs: compiled.shiftPairs,
+      assumedPairs: reliedPairs(compiled),
     };
     return { compiled, text };
   }, [compiled]);
