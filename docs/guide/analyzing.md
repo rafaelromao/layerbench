@@ -226,8 +226,8 @@ this order, and the first that fits is the category:
    with Shift alone does not make a layout Special; it remains listed in **Special Behaviors**.
 2. **Thumb Alpha**: a layout that is not Special, but where a thumb key types a letter on an alpha
    layer.
-3. **Standard**: a layout that is neither: no special feature, no letter on a thumb, at most one
-   alpha layer.
+3. **Standard**: a layout that is neither: no special feature except a Shift-pair Morph, no letter
+   on a thumb, at most one alpha layer.
 
 Key count plays no part in the category. QWERTY is Standard on both ANSI and ISO.
 

@@ -201,7 +201,8 @@ _Avoid_: leaderboard, scores list
 **Special feature**:
 Something a layout's keys do beyond typing, reaching a layer or holding a modifier: an adaptive key, a
 macro, an alt repeat or a mod morph. A sentence space, which changes with the key before it, counts
-as an adaptive key.
+as an adaptive key. A mod morph between two plain characters using only Shift is listed in Special
+Behaviors, but does not make the layout Special.
 _Avoid_: magic, advanced key, extra feature
 
 **Share link**:
@@ -239,8 +240,8 @@ and may bend any rule the other categories follow.
 _Avoid_: exotic layout, advanced layout
 
 **Standard layout**:
-A layout that is neither Special nor Thumb Alpha: no special feature, no thumb alpha, at most one
-alpha layer.
+A layout that is neither Special nor Thumb Alpha: no special feature except a Shift-pair Morph,
+no thumb alpha, at most one alpha layer.
 _Avoid_: regular layout, classic layout, normal layout
 
 **Submit**:
