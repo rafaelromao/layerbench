@@ -1,5 +1,6 @@
 import { composeDeadKey, deadKeyCompositions, shiftSymbol } from '../host/locale.js';
 import type { CompiledLayout } from '../layout/compile.js';
+import { isShiftMod } from '../layout/parts.js';
 import type { Binding, Mod, ModChoice } from '../layout/types.js';
 import { blockedThumbs } from './activators.js';
 import {
@@ -169,11 +170,7 @@ export function staticOutputs(
       return staticOutputs(b.tap, pairs, depth + 1);
     case 'mod_morph': {
       const out = staticOutputs(b.default, pairs, depth + 1).map((o) => inMorph(o, b, false));
-      // Nothing is assumed inside the changed part of a Shift morph, Shift kept or not.
-      const morphedPairs = b.mods.some((m) => m === 'LSHIFT' || m === 'RSHIFT')
-        ? new Map<string, string>()
-        : pairs;
-      for (const o of staticOutputs(b.morphed, morphedPairs, depth + 1))
+      for (const o of staticOutputs(b.morphed, changedPairs(b, pairs), depth + 1))
         out.push({ ...inMorph(o, b, true), suffix: `#morph${o.suffix}` });
       return out;
     }
@@ -204,6 +201,12 @@ export function staticOutputs(
   }
 }
 
+/** The pairs the changed part of a morph takes: none where Shift changes it, kept or not. */
+const changedPairs = (
+  b: Extract<Binding, { kind: 'mod_morph' }>,
+  pairs: ReadonlyMap<string, string>,
+): ReadonlyMap<string, string> => (b.mods.some(isShiftMod) ? new Map() : pairs);
+
 /**
  * What a binding types when held: a tap-hold's hold, which can be any behaviour a tap can, found
  * through the morphs that pick between parts. A tap dance on a hold has one tap only.
@@ -221,11 +224,7 @@ export function holdOutputs(
         .map((o) => ({ ...o, suffix: `#hold${o.suffix}` }));
     case 'mod_morph': {
       const out = holdOutputs(b.default, pairs, depth + 1).map((o) => inMorph(o, b, false));
-      // Nothing is assumed inside the changed part of a Shift morph, Shift kept or not.
-      const morphedPairs = b.mods.some((m) => m === 'LSHIFT' || m === 'RSHIFT')
-        ? new Map<string, string>()
-        : pairs;
-      for (const o of holdOutputs(b.morphed, morphedPairs, depth + 1))
+      for (const o of holdOutputs(b.morphed, changedPairs(b, pairs), depth + 1))
         out.push({ ...inMorph(o, b, true), suffix: `#morph${o.suffix}` });
       return out;
     }
@@ -404,16 +403,18 @@ function stepOutputs(step: Binding, w: SoFar, depth: number): SoFar[] {
     case 'mod_morph': {
       // Only a Shift a step armed is known held: with it, a Shift morph changes, typing without
       // it unless it keeps it. The Shift is used up only if the part pressed a keycode.
-      const shiftMorph = step.mods.some((m) => m === 'LSHIFT' || m === 'RSHIFT');
+      const shiftMorph = step.mods.some(isShiftMod);
       if (at.shift && shiftMorph) {
         const keep = step.keepMods?.some((m) => m === 'LSHIFT' || m === 'RSHIFT') ?? false;
         // Nothing is assumed inside the changed part of a Shift morph, Shift kept or not.
-        return stepOutputs(step.morphed, { ...at, shift: keep, pairs: new Map() }, depth + 1).map(
-          (x) => {
-            const typedSome = x.symbols !== at.symbols || (x.dead !== null && x.dead !== at.dead);
-            return { ...x, shift: typedSome ? x.shift : at.shift || x.shift };
-          },
-        );
+        return stepOutputs(
+          step.morphed,
+          { ...at, shift: keep, pairs: changedPairs(step, at.pairs) },
+          depth + 1,
+        ).map((x) => {
+          const typedSome = x.symbols !== at.symbols || (x.dead !== null && x.dead !== at.dead);
+          return { ...x, shift: typedSome ? x.shift : at.shift || x.shift };
+        });
       }
       return stepOutputs(step.default, at, depth + 1);
     }

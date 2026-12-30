@@ -172,6 +172,18 @@ describe('a custom copy of Qwerty', () => {
     }
   });
 
+  it('takes no account of a Shifted symbol no Shift can reach in a Shift pair morph', () => {
+    const morph = (mods: ['LSHIFT'] | ['LSHIFT', 'RSHIFT'], shifted: string): Binding => ({
+      kind: 'mod_morph',
+      mods,
+      default: { kind: 'kp', symbol: ',', shifted },
+      morphed: { kind: 'kp', symbol: '?', shifted: '/' },
+    });
+    // Both Shifts change it, so `<` is never typed; `,` for `,` says Shift does nothing.
+    expect(layoutCategory(withKey('LHP', morph(['LSHIFT', 'RSHIFT'], '<')))).toBe('standard');
+    expect(layoutCategory(withKey('LHP', morph(['LSHIFT'], ',')))).toBe('standard');
+  });
+
   it('keeps morphs with other modifiers or macro branches Special', () => {
     const morphs: Binding[] = [
       { kind: 'mod_morph', mods: ['LSHIFT', 'LCTRL'], default: kp(','), morphed: kp('?') },

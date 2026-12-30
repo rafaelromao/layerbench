@@ -1,7 +1,7 @@
 import { composeDeadKey, hasShift, shiftSymbol, translateKeycode } from '../host/locale.js';
 import type { CompiledLayout } from '../layout/compile.js';
 import { short } from '../layout/labels.js';
-import { type Chooser, type Choosing, partOf } from '../layout/parts.js';
+import { type Chooser, type Choosing, isShiftMod, partOf } from '../layout/parts.js';
 import {
   type AdaptiveTrigger,
   type Binding,
@@ -879,7 +879,7 @@ export class Machine {
             for (const m of b.mods) if (!keep.has(m)) ctx.suppressMods.add(m);
             // Nothing is assumed inside the changed part of a Shift morph, Shift kept or not.
             const savedNoPairs = ctx.noPairs;
-            if (b.mods.some((m) => m === 'LSHIFT' || m === 'RSHIFT')) ctx.noPairs = true;
+            if (b.mods.some(isShiftMod)) ctx.noPairs = true;
             this.run(b.morphed, ctx);
             ctx.noPairs = savedNoPairs;
             ctx.suppressMods = saved;

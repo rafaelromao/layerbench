@@ -69,10 +69,6 @@ export const US_SHIFT_PAIRS: ReadonlyMap<string, string> = new Map(
   Object.values(US_BASE).filter(([plain, shifted]) => plain !== shifted && !/^[a-z]$/i.test(plain)),
 );
 
-export function usShiftPair(symbol: string): string | undefined {
-  return US_SHIFT_PAIRS.get(symbol);
-}
-
 const US_ALIASES: Record<string, string> = {
   APOS: 'SQT',
   APOSTROPHE: 'SQT',

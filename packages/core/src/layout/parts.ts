@@ -100,9 +100,11 @@ function chosen(b: Binding, how: Choosing): Binding | null {
   }
 }
 
+/** Either Shift, the left or the right one. */
+export const isShiftMod = (mod: Mod) => mod === 'LSHIFT' || mod === 'RSHIFT';
+
 /** Whether a modifier is a Shift, and nothing else held with it. */
-export const isShift = (b: { mod: Mod; also?: Mod[] }) =>
-  (b.mod === 'LSHIFT' || b.mod === 'RSHIFT') && !b.also?.length;
+export const isShift = (b: { mod: Mod; also?: Mod[] }) => isShiftMod(b.mod) && !b.also?.length;
 
 /**
  * How many presses give Shift, on any layer, as `shiftWaysOffered` finds them: each key that taps

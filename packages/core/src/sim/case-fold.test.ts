@@ -359,9 +359,19 @@ describe('case folding and physical modifiers', () => {
     expect(producibleSymbols(compiled).has('"')).toBe(true);
   });
 
+  it('never gives the US pair on a morph key, with a held Shift either', () => {
+    const layout = board(
+      { LHP: { kind: 'mod_morph', mods: ['LSHIFT'], default: kp(','), morphed: kp('?') } },
+      { kind: 'mod', mod: 'LSHIFT' },
+    );
+    expect(trace(layout, '?').out).toBe('?');
+    expect(trace(layout, '<').out).toBe('');
+  });
+
   it('does not assume a pair when the shifted symbol is the same', () => {
     const layout = board({ LHP: { kind: 'kp', symbol: ',', shifted: ',' } });
     expect(trace(layout, '<').out).toBe('');
+    expect(producibleSymbols(compileLayout(layout)).has('<')).toBe(false);
   });
 
   it('respects authored Shifted symbols with held or one-shot Shift', () => {
