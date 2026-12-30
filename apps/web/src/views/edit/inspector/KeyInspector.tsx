@@ -230,7 +230,11 @@ function Inspector({
 
         <BindingEditor scope={scope} value={current} onChange={commit} />
 
-        <FromThisLayout compiled={compiled} layout={layout} onPick={commit} />
+        <FromThisLayout
+          compiled={compiled}
+          layout={layout}
+          onPick={(binding) => commit(fillEmptyTap(current, binding))}
+        />
 
         <BindingTextLine
           compiled={compiled}

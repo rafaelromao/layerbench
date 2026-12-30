@@ -100,6 +100,55 @@ describe('Edit', () => {
     expect(await screen.findByRole('button', { name: keyNamed('Key LHI: f') })).toBeInTheDocument();
   }, 60_000);
 
+  it('keeps an empty home modifier when a From this layout chip places a letter', async () => {
+    const user = userEvent.setup();
+    const storage = freshStorage();
+    const layout = newLayout({
+      name: 'Empty',
+      geometry: 'ansi',
+      start: 'empty',
+      defaultLayers: true,
+    });
+    await seed(storage, layout, 'empty-chip', {});
+    renderRoute('/analyze?layout=custom%3Aempty-chip&corpus=en-general&sample=1000', { storage });
+    await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
+    // A letter first, so the chip exists: an empty key's board name ends at its legend.
+    const lti = await screen.findByRole('button', { name: /^Key LTI: / });
+    lti.focus();
+    await user.keyboard('e{Enter}');
+    await screen.findByRole('button', { name: keyNamed('Key LTI: e') });
+    // The chip fills the empty tap, keeping the hold; any other kind would replace the key.
+    key('Key LHI: hold ⇧').focus();
+    await user.keyboard('{Enter}');
+    await user.click(within(await inspector('LHI')).getByRole('button', { name: 'Use e' }));
+    expect(
+      await screen.findByRole('button', { name: keyNamed('Key LHI: e, hold ⇧') }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(
+      await screen.findByRole('button', { name: keyNamed('Key LHI: hold ⇧') }),
+    ).toBeInTheDocument();
+    // Accents supplies chips before any such letter is on the base layer: a key press and a macro.
+    for (const [letter, chip] of [
+      ['ç', 'Use ç'],
+      ['á', 'Use á ⋯'],
+    ] as const) {
+      key('Key LHI: hold ⇧').focus();
+      await user.keyboard('{Enter}');
+      const chips = within(await inspector('LHI'));
+      const all = chips.queryByRole('button', { name: /^All \d+$/ });
+      if (all) await user.click(all);
+      await user.click(chips.getByRole('button', { name: chip }));
+      expect(
+        await screen.findByRole('button', { name: keyNamed(`Key LHI: ${letter}, hold ⇧`) }),
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Undo' }));
+      expect(
+        await screen.findByRole('button', { name: keyNamed('Key LHI: hold ⇧') }),
+      ).toBeInTheDocument();
+    }
+  }, 60_000);
+
   it('switches text and rules without losing edits', async () => {
     const user = userEvent.setup();
     const { client, requests } = recording();
