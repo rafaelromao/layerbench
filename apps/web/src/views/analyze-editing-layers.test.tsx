@@ -11,13 +11,44 @@ import {
   openEditWithDefaults,
   openMagicRomak,
   recording,
+  seed,
 } from '../test/analyze-editing.js';
 import { keyNamed } from '../test/keys.js';
 import { layerNameEl, openLegend, showLayer, shownLayer } from '../test/layers.js';
 import { openSettings, renderRoute, toastShown } from '../test/render.js';
 import { setViewportWidth } from '../test/setup.js';
+import { newLayout } from './new-layout.js';
 
 describe('Edit', () => {
+  it('keeps an empty home modifier when a letter is typed on the board, and undo restores it', async () => {
+    const user = userEvent.setup();
+    const storage = freshStorage();
+    const layout = newLayout({
+      name: 'Empty',
+      geometry: 'ansi',
+      start: 'empty',
+      defaultLayers: true,
+    });
+    await seed(storage, layout, 'empty', {});
+    renderRoute('/analyze?layout=custom%3Aempty&corpus=en-general&sample=1000', { storage });
+    await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
+    key('Key LHI: hold ⇧').focus();
+    await user.keyboard('f{Enter}');
+    expect(
+      await screen.findByRole('button', { name: keyNamed('Key LHI: f, hold ⇧') }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(
+      await screen.findByRole('button', { name: keyNamed('Key LHI: hold ⇧') }),
+    ).toBeInTheDocument();
+    key('Key LHI: hold ⇧').focus();
+    await user.keyboard('{Enter}');
+    const text = within(await inspector('LHI')).getByRole('textbox', { name: 'Binding for LHI' });
+    await user.clear(text);
+    await user.type(text, '&kp f{Enter}');
+    expect(await screen.findByRole('button', { name: keyNamed('Key LHI: f') })).toBeInTheDocument();
+  }, 60_000);
+
   it('switches text and rules without losing edits', async () => {
     const user = userEvent.setup();
     const { client, requests } = recording();

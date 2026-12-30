@@ -6,6 +6,7 @@ import {
   type EditOutcome,
   type Layout,
 } from '@layerbench/core';
+import { fillEmptyTap } from './empty-tap.js';
 import { displaced, spoken } from './tray.js';
 
 export type Panel =
@@ -301,8 +302,7 @@ function placed(state: EditState, keyId: string, char: string, say?: string): Ed
     keyId
   ];
   const tap = { kind: 'kp', symbol: char } as const;
-  const binding =
-    existing?.kind === 'hold_tap' && existing.tap.kind === 'none' ? { ...existing, tap } : tap;
+  const binding = fillEmptyTap(existing, tap);
   const next = make(
     state,
     {
