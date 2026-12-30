@@ -36,6 +36,8 @@ describe('Edit', () => {
     await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
     for (const [text, finish] of [
       ['ç', 'enter'],
+      ['ç', 'blur'],
+      ['c\u0327', 'enter'],
       ['c\u0327', 'blur'],
     ] as const) {
       key('Key LHI: hold ⇧').focus();
@@ -50,6 +52,11 @@ describe('Edit', () => {
       expect(
         await screen.findByRole('button', { name: keyNamed('Key LHI: ç, hold ⇧') }),
       ).toBeInTheDocument();
+      key('Key LHI: ç, hold ⇧').focus();
+      await user.keyboard('{Enter}');
+      if (finish === 'enter') await user.keyboard('{Enter}');
+      else await user.tab();
+      expect(key('Key LHI: ç, hold ⇧')).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Undo' }));
       expect(
         await screen.findByRole('button', { name: keyNamed('Key LHI: hold ⇧') }),
@@ -74,6 +81,13 @@ describe('Edit', () => {
     expect(
       await screen.findByRole('button', { name: keyNamed('Key LHI: f, hold ⇧') }),
     ).toBeInTheDocument();
+    key('Key LHI: f, hold ⇧').focus();
+    await user.keyboard('{Enter}');
+    await user.tab();
+    expect(key('Key LHI: f, hold ⇧')).toBeInTheDocument();
+    key('Key LHI: f, hold ⇧').focus();
+    await user.keyboard('{Enter}{Enter}');
+    expect(key('Key LHI: f, hold ⇧')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(
       await screen.findByRole('button', { name: keyNamed('Key LHI: hold ⇧') }),
