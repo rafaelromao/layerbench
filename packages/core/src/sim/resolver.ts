@@ -360,7 +360,8 @@ export class Simulator {
 
   /**
    * The ways the second pass tries: those only a US pair gives. None where the user's typing path
-   * turns off every way that types the character whatever came before.
+   * turns off every way that types the character whatever came before. Where a US pair gives the
+   * character, a conditional authored way the first pass refused is tried last.
    */
   private assumedFor(token: string): Producer[][] {
     if (this.everyPair.shiftPairs.size === 0) return [];
@@ -378,7 +379,15 @@ export class Simulator {
       every.filter((p) => !ids.has(p.id)),
     );
     const handSet = (this.userPaths.get(symbol)?.length ?? 0) > 0;
-    return (handSet ? [list] : deadKeysLast(list)).filter((t) => t.length > 0);
+    const tiers = handSet ? [list] : deadKeysLast(list);
+    if ([...this.everyPair.shiftPairs.values()].includes(symbol)) {
+      const conditional = this.applyUserOrder(
+        symbol,
+        authored.filter((p) => !unconditional(p) && !off.has(p.id)),
+      );
+      if (conditional.length > 0) tiers.push(conditional);
+    }
+    return tiers.filter((t) => t.length > 0);
   }
 
   /** Whether the token is the symbol just typed: a doubled letter. */
@@ -1201,7 +1210,6 @@ export class Simulator {
 
   private tryProducerOnce(p: Producer, token: string): KeyEvent[] | null {
     const m = this.machine;
-    m.typedByPair = false;
     const snap = m.state.snapshot();
     const holdsBefore = [...this.plannerHolds];
     const events: KeyEvent[] = [];
@@ -1268,7 +1276,7 @@ export class Simulator {
       // The corpus was already normalized. A different physical output is not a match. Nor is a
       // way of the layout's own that typed by an assumed pair, as where its branch does not apply:
       // that is the second pass's, unless the user's typing path names it.
-      ok = emitted === token && (this.assuming || !!p.assumed || !m.typedByPair);
+      ok = emitted === token && (this.assuming || !!p.assumed || !events.some((e) => e.byPair));
     }
     if (!ok || this.modsClash(events) || this.pressesOutOfReach(events, holdsBefore)) {
       m.state.restore(snap);

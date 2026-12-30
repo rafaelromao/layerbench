@@ -951,6 +951,123 @@ describe('case folding and physical modifiers', () => {
         layout.layers[0].bindings.RHI = { kind: 'macro', symbols: '" ' };
         expect(trace(layout, '" a')).toMatchObject({ out: '" a', keys: ['RHI', 'LHM'] });
       });
+
+      it("tells a macro's own Shift from one held or pending outside it", () => {
+        /** A `'` typed by a macro, as its steps go. */
+        const macroQuote: Binding = { kind: 'macro', steps: [kp("'")] };
+        /** The layout's `'` key now a macro. */
+        const withMacroQuote = (layout: Layout): Layout => {
+          (layout.layers[0].bindings.LHP as Extract<Binding, { kind: 'adaptive' }>).default =
+            macroQuote;
+          return layout;
+        };
+        const cases: readonly [Layout, string, string[]][] = [
+          [withMacroQuote(numbered(hold)), '1"', ['RHR', 'RHI', 'LHR']],
+          [
+            withMacroQuote(numbered({ kind: 'tog', layer: 'num' })),
+            '1"',
+            ['RHR', 'RHI', 'RHR', 'LHR'],
+          ],
+          [
+            withMacroQuote(
+              numbered({ kind: 'macro', steps: [kp('1'), { kind: 'sl', layer: 'num' }] }),
+            ),
+            '1"',
+            ['RHR', 'LHR'],
+          ],
+        ];
+        for (const [layout, text, keys] of cases) {
+          for (const mode of ['fold', 'model'] as const) {
+            expect(trace(layout, text, mode)).toMatchObject({ out: text, keys });
+          }
+        }
+
+        // A Shift held from outside the macro: the macro's `'` still types the assumed pair `"`.
+        const held = board({ LHP: kp("'"), RHM: kp('x'), RHR: { kind: 'mo', layer: 'up' } });
+        held.layers.push({ id: 'up', bindings: { RHI: quoteKey(morph) } });
+        (held.layers[1].bindings.RHI as Extract<Binding, { kind: 'adaptive' }>).default =
+          macroQuote;
+        for (const mode of ['fold', 'model'] as const) {
+          expect(trace(held, '"', mode)).toMatchObject({ out: '"', keys: ['R1', 'LHP'] });
+        }
+
+        // A Shift the macro arms itself: its Shift is the macro's own, not the outer one.
+        const armed = board({ LHP: { kind: 'macro', steps: [sticky('LSHIFT'), kp("'")] } });
+        for (const mode of ['fold', 'model'] as const) {
+          expect(trace(armed, '"', mode)).toMatchObject({ out: '"', keys: ['LHP'] });
+        }
+
+        // The only `"` way is a macro's `'`, the outer Shift not the macro's: the assumed pair.
+        const only = board({ LHP: quoteKey(morph) });
+        (only.layers[0].bindings.LHP as Extract<Binding, { kind: 'adaptive' }>).default =
+          macroQuote;
+        for (const mode of ['fold', 'model'] as const) {
+          expect(trace(only, '"', mode)).toMatchObject({ out: '"', keys: ['R1', 'LHP'] });
+        }
+      });
+
+      it('tries a refused way again where it is the only pair', () => {
+        const layout = board({
+          LHP: { kind: 'kp', symbol: "'", shifted: 'z' },
+          RHI: {
+            kind: 'adaptive',
+            default: { kind: 'key_repeat' },
+            triggers: [{ afterAny: ['x'], binding: { kind: 'kp', symbol: "'", shifted: '"' } }],
+          },
+          RHM: kp('x'),
+        });
+        for (const mode of ['fold', 'model'] as const) {
+          expect(trace(layout, `'"`, mode)).toMatchObject({
+            out: `'"`,
+            keys: ['LHP', 'R1', 'RHI'],
+          });
+        }
+      });
+
+      it('forgets a pair typed on a rejected layer key', () => {
+        const build = (reach: Binding, modifier?: Binding, extra: Record<string, Binding> = {}) => {
+          const layout = board(
+            {
+              LHI: kp('1'),
+              L1: reach,
+              RHP: {
+                kind: 'adaptive',
+                default: reach,
+                triggers: [{ afterAny: ['1'], binding: kp('.') }],
+              },
+              ...extra,
+            },
+            modifier,
+          );
+          layout.layers.push({
+            id: 'sym',
+            bindings: {
+              RHI: {
+                kind: 'mod_morph',
+                mods: ['LSHIFT', 'RSHIFT'],
+                default: kp('/'),
+                morphed: kp('"'),
+              },
+            },
+          });
+          return layout;
+        };
+        const reaches: readonly [Binding, Binding | undefined, Record<string, Binding>?][] = [
+          [{ kind: 'sl', layer: 'sym' }, undefined, {}],
+          [{ kind: 'sl', layer: 'sym' }, undefined, { LHP: kp("'") }],
+          [{ kind: 'tog', layer: 'sym' }, undefined, {}],
+          [{ kind: 'sl', layer: 'sym' }, { kind: 'mod', mod: 'LSHIFT' }, {}],
+        ];
+        for (const [reach, modifier, extra] of reaches) {
+          const layout = build(reach, modifier, extra);
+          for (const mode of ['fold', 'model'] as const) {
+            expect(trace(layout, '1"', mode)).toMatchObject({
+              out: '1"',
+              keys: ['LHI', 'R1', 'L1', 'RHI'],
+            });
+          }
+        }
+      });
     });
   });
 
