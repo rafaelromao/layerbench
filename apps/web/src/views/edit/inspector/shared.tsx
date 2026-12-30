@@ -13,6 +13,7 @@ export function useEditorScope(compiled: CompiledLayout): EditorScope {
     const text: BindingTextContext = {
       layers: compiled.layers.map((l) => ({ id: l.id, name: l.name })),
       hostLocale: compiled.hostLocale,
+      assumesShiftPairs: compiled.assumesShiftPairs,
     };
     return { compiled, text };
   }, [compiled]);

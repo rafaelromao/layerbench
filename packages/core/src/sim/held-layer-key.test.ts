@@ -481,7 +481,7 @@ describe('a key held for a layer', () => {
 
     it('by a way out the character can be typed from as it comes, too', () => {
       // On `num`, L1 holds `nav`, where LHI toggles `num`, and LTR toggles it with the Shift of LTP.
-      // `[` is on `sym`, which L1 taps on the base layer, and a longer way off on `upper`.
+      // `[` is on `sym`, unchanged by Shift, which L1 taps on the base layer; a longer way is on `upper`.
       const layout = board(
         { RBR: tog('num'), L1: sl('sym'), LBM: sl('way') },
         {
@@ -494,7 +494,7 @@ describe('a key held for a layer', () => {
             LBM: none,
           },
           nav: { LHI: tog('num') },
-          sym: { RHM: kp('[') },
+          sym: { RHM: kp('[', '[') },
           way: { LBR: sl('upper') },
           upper: { RHI: kp('[') },
         },

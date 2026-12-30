@@ -582,11 +582,11 @@ const UNTYPED: Record<string, string> = {
   'hands-down-vibranium': '\\ªº«»ı¿¡ß',
   rsthd: "'0123456789=\\`£§ªº°«»ı¿¡ßœæñçäöü€",
   't-34': '€£§ªº°«»ı¿¡ßœæ',
-  'magic-sturdy': '€£§ªº°?«»ı¿¡ßœæñçäöü',
+  'magic-sturdy': '€£§ªº°«»ı¿¡ßœæñçäöü',
   enthium: '&()€£§ªº°«»ı¿¡ßœæñçäöü',
   finch: '€£§ªº°~^"?«»ı¿¡ßœæñçäöü',
   caksoylar: '{}|€£§ªº°~"<>:?«»ı¡ßœæñçäöü',
-  'ben-vallack-piano': '€§ªº°_«»ı¿¡ßœæñçäöü',
+  'ben-vallack-piano': '€§ªº°«»ı¿¡ßœæñçäöü',
 };
 
 /** A language's letters and marks, all of them: what a layout with no accent of its own lacks. */
@@ -596,8 +596,8 @@ function everyLetter(tag: string): string[][] {
 }
 
 /**
- * The marks each layout with no Numbers or Symbols types: those its author places on its keys, and
- * nothing else. Digits, accents and every other symbol are left to an edit in the app.
+ * The marks each layout with no Numbers or Symbols types: those its author places and any assumed
+ * Shift pairs. Digits, accents and every other symbol are left to an edit in the app.
  */
 const TYPES: Record<string, string> = {
   qwerty: ',./;',
@@ -610,7 +610,7 @@ const TYPES: Record<string, string> = {
   sturdy: "',.;",
   aptv3: "',./",
   'hands-down-neu': '\',-./"',
-  night: "',./;",
+  night: '\',./;":<>?',
   dusk: "',./_",
   recurva: "',.;",
   focal: "',.;",

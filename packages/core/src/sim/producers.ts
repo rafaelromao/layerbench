@@ -47,6 +47,8 @@ export interface Producer {
   cost: number;
   /** True when the producer is a dynamic branch (adaptive/repeat) whose output depends on state. */
   dynamic: boolean;
+  /** Shift pair supplied by the compiler rather than the layout. */
+  assumedShifted?: boolean;
   /** A combo's: what its binding types through, an adaptive branch or a repeat, as a key's kind is. */
   via?: ProducerKind;
 }
@@ -62,6 +64,7 @@ interface StaticOutput {
   kind: ProducerKind;
   suffix: string;
   dynamic: boolean;
+  assumedShifted?: boolean;
 }
 
 const MAX_DEPTH = 16;
@@ -83,6 +86,7 @@ export function staticOutputs(b: Binding, depth = 0): StaticOutput[] {
           suffix: '#shifted',
           mods: [['LSHIFT', 'RSHIFT']],
           dynamic: false,
+          assumedShifted: b.assumedShifted,
         });
       return out;
     }
@@ -584,6 +588,7 @@ export function enumerateProducers(
           mods,
           cost: o.taps + (layer.idx === 0 ? 0 : 1) + (mods.length ? 1 : 0),
           dynamic: o.dynamic,
+          assumedShifted: o.assumedShifted,
         };
         if (excluded(p)) {
           excludedByCase.push(p);
@@ -627,6 +632,7 @@ export function enumerateProducers(
           (c.layerMask === null || (c.layerMask & 1) !== 0 ? 0 : 1) +
           (mods.length ? 1 : 0),
         dynamic: o.dynamic,
+        assumedShifted: o.assumedShifted,
         ...(o.kind === 'direct' ? {} : { via: o.kind }),
       };
       if (excluded(p)) {

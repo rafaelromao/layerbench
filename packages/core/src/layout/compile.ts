@@ -1,5 +1,7 @@
 import { applyFingering, getGeometryPreset } from '../geometry/presets.js';
 import type { Finger, Geometry, GeometryKey, Hand } from '../geometry/types.js';
+import { usShiftPair } from '../host/locale.js';
+import { holdOutputs, staticOutputs } from '../sim/producers.js';
 import { DOUBLED_WAYS, declaredWays, SHIFT_WAYS } from './rules.js';
 import type {
   BehaviorDefaults,
@@ -80,6 +82,8 @@ export interface CompiledLayout {
   /** The same for a doubled letter: null when the layout left it to its `repeatPolicy`. */
   doubledWays: DoubledWay[] | null;
   hostLocale: HostLocale;
+  /** Whether symbol-mode Shift pairs can be assumed for this layout. */
+  assumesShiftPairs: boolean;
   behaviorDefaults: ResolvedBehaviorDefaults;
   /** Bitmask of layers that are `then` layers of conditional layers. */
   conditionalThenMask: number;
@@ -446,6 +450,59 @@ export function compileLayout(authored: Layout): CompiledLayout {
 
   if (errors.length) throw new LayoutCompileError(dedupe(errors));
 
+  let assumesShiftPairs = false;
+  if ((layout.hostLocale ?? 'symbols') === 'symbols') {
+    const all = [
+      ...layers.flatMap((layer) => layer.bindings),
+      ...combos.filter((c) => c.role === 'typing').map((c) => c.binding),
+    ];
+    const walk = (b: Binding): Binding[] => [b, ...bindingParts(b).flatMap(walk)];
+    const parts = all.flatMap(walk);
+    const hasShift = parts.some((b) => {
+      const mods = b.kind === 'mod' ? [b.mod, ...(b.also ?? [])] : b.kind === 'sk' ? [b.mod] : [];
+      return mods.some((m) => m === 'LSHIFT' || m === 'RSHIFT');
+    });
+    assumesShiftPairs = hasShift;
+    if (hasShift) {
+      const existing = new Set(
+        all.flatMap((b) => [...staticOutputs(b), ...holdOutputs(b)].map((o) => o.symbols)),
+      );
+      const assume = (b: Binding): Binding => {
+        if (b.kind === 'hold_tap') return { ...b, tap: assume(b.tap) };
+        if (b.kind === 'lt') return { ...b, tap: assume(b.tap) };
+        if (b.kind === 'tap_dance') return { ...b, bindings: b.bindings.map(assume) };
+        if (b.kind === 'layer_morph')
+          return { ...b, inactive: assume(b.inactive), active: assume(b.active) };
+        if (b.kind === 'sentence_morph')
+          return { ...b, default: assume(b.default), pending: assume(b.pending) };
+        if (b.kind === 'mod_morph')
+          return {
+            ...b,
+            default: assume(b.default),
+            morphed: b.mods.some((m) => m === 'LSHIFT' || m === 'RSHIFT')
+              ? b.morphed
+              : assume(b.morphed),
+          };
+        if (b.kind === 'adaptive')
+          return {
+            ...b,
+            default: b.default && assume(b.default),
+          };
+        if (b.kind !== 'kp' || b.symbol === undefined || b.shifted !== undefined) return b;
+        const shifted = usShiftPair(b.symbol);
+        return shifted !== undefined && !existing.has(shifted)
+          ? { ...b, shifted, assumedShifted: true }
+          : b;
+      };
+      for (const layer of layers) {
+        layer.bindings = layer.bindings.map(assume);
+      }
+      for (const combo of combos) {
+        if (combo.role === 'typing') combo.binding = assume(combo.binding);
+      }
+    }
+  }
+
   return {
     layout: authored,
     geometry,
@@ -461,6 +518,7 @@ export function compileLayout(authored: Layout): CompiledLayout {
     shiftWays: declaredWays(layout.typingRules?.shift, SHIFT_WAYS),
     doubledWays: declaredWays(layout.typingRules?.doubledLetters, DOUBLED_WAYS),
     hostLocale: layout.hostLocale ?? 'symbols',
+    assumesShiftPairs,
     behaviorDefaults: defaults,
     conditionalThenMask,
     errors,

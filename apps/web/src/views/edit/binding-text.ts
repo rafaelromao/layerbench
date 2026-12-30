@@ -22,6 +22,7 @@ import {
 export interface BindingTextContext {
   layers: { id: string; name: string }[];
   hostLocale: HostLocale;
+  assumesShiftPairs?: boolean;
 }
 
 export type ParseResult = { ok: true; binding: Binding } | { ok: false; error: string };

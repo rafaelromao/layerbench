@@ -199,6 +199,9 @@ These are among the editor's other tiles, under **More** on a phone:
   layers chosen is on, and needs the module
   [rafaelromao/zmk-layer-morph](https://github.com/rafaelromao/zmk-layer-morph). After a sentence,
   see [Caps word and sentence case](#caps-word-and-sentence-case).
+  A Shift Morph gives the key its own pair instead of the assumed US pair for the Shift it names.
+  A Morph between two plain characters with Shift alone stays in **Special Behaviors**, but does
+  not on its own make a layout Special.
 - **Unicode** `U+` types a character the operating system has no key for. It needs the module
   [urob/zmk-unicode](https://github.com/urob/zmk-unicode), and the operating system set up for
   Unicode input. The module types the character as keys of its own, so it leaves nothing to follow:

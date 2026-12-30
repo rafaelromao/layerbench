@@ -232,7 +232,8 @@ Anyone with the link can open it; inactive links are removed monthly after a yea
 _Avoid_: private link
 
 **Special layout**:
-A layout with a special feature or more than one alpha layer. A
+A layout with a special feature or more than one alpha layer, except that a Morph between two plain
+characters with Shift alone does not make it Special. A
 bundled one is its author's design, with its author's own layers where its author defines them,
 and may bend any rule the other categories follow.
 _Avoid_: exotic layout, advanced layout

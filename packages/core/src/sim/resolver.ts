@@ -154,8 +154,9 @@ export interface SimulationResult {
  */
 function deadKeysLast(tier: Producer[]): Producer[][] {
   const dead = tier.filter((p) => p.kind === 'deadkey');
-  if (dead.length === 0 || dead.length === tier.length) return [tier];
-  return [tier.filter((p) => p.kind !== 'deadkey'), dead];
+  const direct = tier.filter((p) => p.kind !== 'deadkey' && !p.assumedShifted);
+  const assumed = tier.filter((p) => p.kind !== 'deadkey' && p.assumedShifted);
+  return [direct, assumed, dead].filter((t) => t.length > 0);
 }
 /**
  * Text → physical key events → n-gram tables.
