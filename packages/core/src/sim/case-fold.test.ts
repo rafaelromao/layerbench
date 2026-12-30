@@ -81,16 +81,32 @@ describe('case folding and physical modifiers', () => {
     expect(trace(layout, '"')).toMatchObject({ out: '"', keys: ['RHR', 'RHI'] });
   });
 
-  it('does not assume a pair for a character an authored key types', () => {
+  it('assumes a pair when an authored key is on an unreachable layer', () => {
     const layout = board({ LHP: kp("'") });
     layout.layers.push({ id: 'up', bindings: { RHI: kp('"') } });
-    expect(trace(layout, '"').out).toBe('');
+    expect(trace(layout, '"').out).toBe('"');
   });
 
-  it('does not assume a pair for a character an authored macro types', () => {
+  it('assumes a pair when an authored macro is on an unreachable layer', () => {
     const layout = board({ LHP: kp("'") });
     layout.layers.push({ id: 'up', bindings: { RHI: { kind: 'macro', symbols: '"' } } });
-    expect(trace(layout, '"').out).toBe('');
+    expect(trace(layout, '"').out).toBe('"');
+  });
+
+  it('assumes a pair when layers only reach each other', () => {
+    const layout = board({ LHP: kp("'") });
+    layout.layers.push(
+      { id: 'up', bindings: { RHI: kp('"'), LHR: { kind: 'mo', layer: 'other' } } },
+      { id: 'other', bindings: { LHR: { kind: 'mo', layer: 'up' } } },
+    );
+    expect(trace(layout, '"').out).toBe('"');
+  });
+
+  it('assumes a pair when an authored combo fires only on an unreachable layer', () => {
+    const layout = board({ LHP: kp("'") });
+    layout.layers.push({ id: 'up', bindings: {} });
+    layout.combos = [{ id: 'quote', keys: ['LHR', 'LHM'], binding: kp('"'), layers: ['up'] }];
+    expect(trace(layout, '"').out).toBe('"');
   });
 
   it('assumes a pair when the only authored character is on a blocked thumb', () => {

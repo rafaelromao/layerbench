@@ -1,7 +1,7 @@
 import { applyFingering, getGeometryPreset } from '../geometry/presets.js';
 import type { Finger, Geometry, GeometryKey, Hand } from '../geometry/types.js';
 import { usShiftPair } from '../host/locale.js';
-import { blockedThumbs } from '../sim/activators.js';
+import { blockedThumbs, reachKeys } from '../sim/activators.js';
 import { holdOutputs, staticOutputs } from '../sim/producers.js';
 import { DOUBLED_WAYS, declaredWays, SHIFT_WAYS } from './rules.js';
 import type {
@@ -496,7 +496,29 @@ export function compileLayout(authored: Layout): CompiledLayout {
           return pair === undefined ? [] : [pair];
         }),
       );
+      const routes = layers.map((layer) => reachKeys(compiled, layer.idx));
+      const canReach = layers.map((layer) => layer.idx === 0);
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (const layer of layers) {
+          if (canReach[layer.idx]) continue;
+          if (
+            routes[layer.idx].some((key) =>
+              key.routes.some(
+                (route) =>
+                  canReach[route.via] &&
+                  (route.through?.with.every((idx) => canReach[idx]) ?? true),
+              ),
+            )
+          ) {
+            canReach[layer.idx] = true;
+            changed = true;
+          }
+        }
+      }
       const reachable = layers.flatMap((layer) => {
+        if (!canReach[layer.idx]) return [];
         const hasRelevantThumb = layer.bindings.some(
           (b, pos) =>
             keys[pos].thumb &&
@@ -510,7 +532,16 @@ export function compileLayout(authored: Layout): CompiledLayout {
         [
           ...new Set([
             ...reachable,
-            ...combos.filter((c) => c.role === 'typing').map((c) => c.binding),
+            ...combos
+              .filter(
+                (c) =>
+                  c.role === 'typing' &&
+                  (c.layerMask === null ||
+                    canReach.some(
+                      (reachable, idx) => reachable && ((c.layerMask ?? 0) & (1 << idx)) !== 0,
+                    )),
+              )
+              .map((c) => c.binding),
           ]),
         ].flatMap((b) => [...staticOutputs(b), ...holdOutputs(b)].map((o) => o.symbols)),
       );
