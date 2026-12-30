@@ -118,6 +118,15 @@ describe('case folding and physical modifiers', () => {
     expect(trace(layout, '"').out).toBe('"');
   });
 
+  it('uses an assumed pair when an authored adaptive branch does not apply', () => {
+    const layout = board({
+      LHP: kp("'"),
+      LHR: { kind: 'adaptive', default: kp('z'), triggers: [{ afterAny: ['x'], binding: kp('"') }] },
+      LHI: kp('y'),
+    });
+    expect(trace(layout, 'y"').out).toBe('y"');
+  });
+
   it('assumes a pair when the only authored character is on a blocked thumb', () => {
     const layout = board({
       LHP: kp("'"),
