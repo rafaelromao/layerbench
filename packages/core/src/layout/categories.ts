@@ -1,3 +1,4 @@
+import { parseKeycode, translateKeycode } from '../host/locale.js';
 import { DEFAULT_LAYER_ID_LIST, hasDefaultLayers } from '../layouts/templates.js';
 import { buildGeometry } from './compile.js';
 import type { Binding, LayerDef, Layout } from './types.js';
@@ -260,12 +261,20 @@ export function specialFeatures(layout: Layout): SpecialFeature[] {
  * Physical size has no bearing on the category.
  */
 export function layoutCategory(layout: Layout): LayoutCategory {
-  const plain = (b: Binding) =>
-    (b.kind === 'kp' &&
-      b.shifted === undefined &&
-      b.symbol !== undefined &&
-      [...b.symbol].length === 1) ||
-    (b.kind === 'unicode' && b.shiftedSymbol === undefined && [...b.symbol].length === 1);
+  const host = layout.hostLocale ?? 'symbols';
+  /** Whether a binding types one plain character: by its symbol, or by what its host types. */
+  const plain = (b: Binding): boolean => {
+    let typed: string | undefined;
+    if (b.kind === 'unicode' && b.shiftedSymbol === undefined) typed = b.symbol;
+    else if (b.kind === 'kp' && b.shifted === undefined) {
+      if (host === 'symbols' || b.keycode === undefined) typed = b.symbol;
+      else if (!parseKeycode(b.keycode).mods.some((m) => !/SHIFT|RALT/.test(m))) {
+        const result = translateKeycode(host, b.keycode);
+        if (result && !result.deadKey) typed = result.symbol;
+      }
+    }
+    return typed !== undefined && [...typed].length === 1;
+  };
   const shiftPair = (b: Binding) =>
     b.kind === 'mod_morph' &&
     b.mods.length > 0 &&

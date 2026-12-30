@@ -132,7 +132,8 @@ applies it; `Escape` leaves the key as it was. Starting with `&` lists the behav
 A layer can be named by its name or by its number as ZMK counts them. A trailing
 `tag:name` gives the key a tag that adaptive keys can match on. Under the default `symbols` host
 locale a keycode becomes the symbol it types: `&kp N1` is `1`, and shifted `!`.
-On a symbol layout with Shift, the Shifted symbol field hints at the US pair for a mark or digit.
+On a symbol layout with Shift, the Shifted symbol field of a mark or digit hints at its US pair,
+where the layout does not type that character itself.
 The hint is not saved as part of the key, and the board draws only the pair the layout writes.
 Write a Shifted symbol to override the pair, even the same symbol to leave it unchanged by Shift.
 

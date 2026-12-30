@@ -1,8 +1,8 @@
 import { applyFingering, getGeometryPreset } from '../geometry/presets.js';
 import type { Finger, Geometry, GeometryKey, Hand } from '../geometry/types.js';
-import { usShiftPair } from '../host/locale.js';
-import { blockedThumbs, reachKeys } from '../sim/activators.js';
-import { holdOutputs, staticOutputs } from '../sim/producers.js';
+import { US_SHIFT_PAIRS } from '../host/locale.js';
+import { enumerateProducers, type Producer } from '../sim/producers.js';
+import { shiftKeysOffered } from './parts.js';
 import { DOUBLED_WAYS, declaredWays, SHIFT_WAYS } from './rules.js';
 import type {
   BehaviorDefaults,
@@ -83,10 +83,11 @@ export interface CompiledLayout {
   /** The same for a doubled letter: null when the layout left it to its `repeatPolicy`. */
   doubledWays: DoubledWay[] | null;
   hostLocale: HostLocale;
-  /** Whether symbol-mode Shift pairs can be assumed for this layout. */
-  assumesShiftPairs: boolean;
-  /** Text produced by the authored bindings before assumed pairs are added. */
-  authoredSymbols: ReadonlySet<string>;
+  /**
+   * The US Shift pairs (plain -> shifted) a layout relies on, empty unless it is written in
+   * symbols and has a Shift; a pair the layout already types whatever came before is not among them.
+   */
+  shiftPairs: ReadonlyMap<string, string>;
   behaviorDefaults: ResolvedBehaviorDefaults;
   /** Bitmask of layers that are `then` layers of conditional layers. */
   conditionalThenMask: number;
@@ -254,6 +255,24 @@ export function referencedLayers(
       break;
   }
   return out;
+}
+
+/** Start at the base. A cycle of layer keys with no way in never adds a layer. */
+export function reachableLayers(layout: Layout): Set<string> {
+  const reached = new Set([layout.layers[0].id]);
+  const conditions = layout.conditionalLayers ?? [];
+  const conditional = new Set(conditions.map((c) => c.then));
+  const follow = (b: Binding) => {
+    for (const id of referencedLayers(b, new Set(), false))
+      if (!conditional.has(id)) reached.add(id);
+  };
+  for (const id of reached) {
+    const layer = layout.layers.find((l) => l.id === id);
+    if (layer) Object.values(layer.bindings).forEach(follow);
+    for (const c of layout.combos ?? []) if (!c.layers || c.layers.includes(id)) follow(c.binding);
+    for (const c of conditions) if (c.if.every((x) => reached.has(x))) reached.add(c.then);
+  }
+  return reached;
 }
 
 function resolveDefaults(d: BehaviorDefaults | undefined): ResolvedBehaviorDefaults {
@@ -468,157 +487,45 @@ export function compileLayout(authored: Layout): CompiledLayout {
     shiftWays: declaredWays(layout.typingRules?.shift, SHIFT_WAYS),
     doubledWays: declaredWays(layout.typingRules?.doubledLetters, DOUBLED_WAYS),
     hostLocale: layout.hostLocale ?? 'symbols',
-    assumesShiftPairs: false,
-    authoredSymbols: new Set(),
+    shiftPairs: new Map(),
     behaviorDefaults: defaults,
     conditionalThenMask,
     errors,
     warnings,
   };
-
-  if ((layout.hostLocale ?? 'symbols') === 'symbols') {
-    const all = [
-      ...layers.flatMap((layer) => layer.bindings),
-      ...combos.filter((c) => c.role === 'typing').map((c) => c.binding),
-    ];
-    const walk = (b: Binding): Binding[] => [b, ...bindingParts(b).flatMap(walk)];
-    const parts = all.flatMap(walk);
-    const hasShift = parts.some((b) => {
-      const mods = b.kind === 'mod' ? [b.mod, ...(b.also ?? [])] : b.kind === 'sk' ? [b.mod] : [];
-      return mods.some((m) => m === 'LSHIFT' || m === 'RSHIFT');
-    });
-    compiled.assumesShiftPairs = hasShift;
-    if (hasShift) {
-      const targets = new Set(
-        parts.flatMap((b) => {
-          if (b.kind !== 'kp' || b.symbol === undefined || b.shifted !== undefined) return [];
-          const pair = usShiftPair(b.symbol);
-          return pair === undefined ? [] : [pair];
-        }),
-      );
-      const routes = layers.map((layer) => reachKeys(compiled, layer.idx));
-      const canReach = layers.map((layer) => layer.idx === 0);
-      let changed = true;
-      while (changed) {
-        changed = false;
-        for (const layer of layers) {
-          if (canReach[layer.idx]) continue;
-          if (
-            routes[layer.idx].some((key) =>
-              key.routes.some(
-                (route) =>
-                  canReach[route.via] &&
-                  (route.through?.with.every((idx) => canReach[idx]) ?? true),
-              ),
-            )
-          ) {
-            canReach[layer.idx] = true;
-            changed = true;
-          }
-        }
-      }
-      const reachableParts = (b: Binding): Binding => {
-        switch (b.kind) {
-          case 'layer_morph':
-            return {
-              ...b,
-              inactive: reachableParts(b.inactive),
-              active: b.layers.some((id) => canReach[layerIndex.get(id) ?? -1])
-                ? reachableParts(b.active)
-                : { kind: 'none' },
-            };
-          case 'hold_tap':
-            return { ...b, tap: reachableParts(b.tap), hold: reachableParts(b.hold) };
-          case 'lt':
-            return { ...b, tap: reachableParts(b.tap) };
-          case 'mod_morph':
-            return { ...b, default: reachableParts(b.default), morphed: reachableParts(b.morphed) };
-          case 'sentence_morph':
-            return { ...b, default: reachableParts(b.default), pending: reachableParts(b.pending) };
-          case 'tap_dance':
-            return { ...b, bindings: b.bindings.map(reachableParts) };
-          case 'adaptive':
-            return {
-              ...b,
-              default: b.default && reachableParts(b.default),
-              triggers: b.triggers?.map((t) => ({ ...t, binding: reachableParts(t.binding) })),
-            };
-          case 'macro':
-            return { ...b, steps: b.steps?.map(reachableParts), then: b.then?.map(reachableParts) };
-          default:
-            return b;
-        }
-      };
-      const reachable = layers.flatMap((layer) => {
-        if (!canReach[layer.idx]) return [];
-        const hasRelevantThumb = layer.bindings.some(
-          (b, pos) =>
-            keys[pos].thumb &&
-            [...staticOutputs(b), ...holdOutputs(b)].some((o) => targets.has(o.symbols)),
-        );
-        if (!hasRelevantThumb) return layer.bindings;
-        const blocked = new Set(blockedThumbs(compiled, layer.idx));
-        return layer.bindings.filter((_, pos) => !blocked.has(pos));
-      });
-      const existing = new Set(
-        [
-          ...new Set([
-            ...reachable,
-            ...combos
-              .filter(
-                (c) =>
-                  c.role === 'typing' &&
-                  (c.layerMask === null ||
-                    canReach.some(
-                      (reachable, idx) => reachable && ((c.layerMask ?? 0) & (1 << idx)) !== 0,
-                    )),
-              )
-              .map((c) => c.binding),
-          ]),
-        ].flatMap((b) => {
-          const part = reachableParts(b);
-          return [...staticOutputs(part), ...holdOutputs(part)].map((o) => o.symbols);
-        }),
-      );
-      compiled.authoredSymbols = existing;
-      const assume = (b: Binding): Binding => {
-        if (b.kind === 'hold_tap') return { ...b, tap: assume(b.tap), hold: assume(b.hold) };
-        if (b.kind === 'lt') return { ...b, tap: assume(b.tap) };
-        if (b.kind === 'tap_dance') return { ...b, bindings: b.bindings.map(assume) };
-        if (b.kind === 'layer_morph')
-          return { ...b, inactive: assume(b.inactive), active: assume(b.active) };
-        if (b.kind === 'sentence_morph')
-          return { ...b, default: assume(b.default), pending: assume(b.pending) };
-        if (b.kind === 'mod_morph')
-          return {
-            ...b,
-            default: assume(b.default),
-            morphed: b.mods.some((m) => m === 'LSHIFT' || m === 'RSHIFT')
-              ? b.morphed
-              : assume(b.morphed),
-          };
-        if (b.kind === 'adaptive')
-          return {
-            ...b,
-            default: b.default && assume(b.default),
-            triggers: b.triggers?.map((t) => ({ ...t, binding: assume(t.binding) })),
-          };
-        if (b.kind !== 'kp' || b.symbol === undefined || b.shifted !== undefined) return b;
-        const shifted = usShiftPair(b.symbol);
-        return shifted !== undefined && !existing.has(shifted)
-          ? { ...b, shifted, assumedShifted: true }
-          : b;
-      };
-      for (const layer of layers) {
-        layer.bindings = layer.bindings.map(assume);
-      }
-      for (const combo of combos) {
-        if (combo.role === 'typing') combo.binding = assume(combo.binding);
-      }
-    }
-  }
-
+  if ((layout.hostLocale ?? 'symbols') === 'symbols' && shiftKeysOffered(layout) > 0)
+    compiled.shiftPairs = untypedPairs(compiled);
   return compiled;
+}
+
+/**
+ * The US Shift pairs a layout relies on: those whose character it does not already type whatever
+ * came before, with no modifier but either Shift, on a key or combo it can reach. One typed only
+ * after something else, as by an adaptive key, keeps its pair, which the analysis tries last.
+ */
+function untypedPairs(compiled: CompiledLayout): ReadonlyMap<string, string> {
+  const reached = reachableLayers(compiled.layout);
+  const { bySymbol } = enumerateProducers(compiled, 'model');
+  // Either Shift is the one modifier known to be had here; a way that needs another may not work.
+  const eitherShift = (choice: readonly Mod[]) =>
+    choice.includes('LSHIFT') && choice.includes('RSHIFT');
+  const alwaysTypes = (p: Producer): boolean =>
+    !p.dynamic &&
+    [...(p.mods ?? []), ...(p.deadMods ?? [])].every(eitherShift) &&
+    !p.afterAny?.length &&
+    !p.afterTags?.length &&
+    p.steps.every((s) => {
+      if (s.combo === undefined) return reached.has(compiled.layers[s.layer ?? 0].id);
+      const mask = compiled.combos[s.combo].layerMask;
+      return (
+        mask === null ||
+        compiled.layers.some((l) => reached.has(l.id) && (mask & (1 << l.idx)) !== 0)
+      );
+    });
+  const pairs = new Map<string, string>();
+  for (const [plain, shifted] of US_SHIFT_PAIRS)
+    if (!bySymbol.get(shifted)?.some(alwaysTypes)) pairs.set(plain, shifted);
+  return pairs;
 }
 
 export function modsOf(list: Iterable<Mod>): Set<Mod> {

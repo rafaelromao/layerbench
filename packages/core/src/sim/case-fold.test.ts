@@ -4,6 +4,7 @@ import { producibleSymbols } from '../lang/coverage.js';
 import { compileLayout } from '../layout/compile.js';
 import { legend } from '../layout/labels.js';
 import type { Binding, Layout, Mod } from '../layout/types.js';
+import { enumerateProducers } from './producers.js';
 import { explain, simulate } from './resolver.js';
 
 const kp = (symbol: string): Binding => ({ kind: 'kp', symbol });
@@ -45,7 +46,40 @@ describe('case folding and physical modifiers', () => {
   it('does not draw the assumed Shift pair on the board', () => {
     const compiled = compileLayout(board({ LHP: kp("'") }));
     const binding = compiled.layers[0].bindings[compiled.keyIndex.get('LHP') as number];
+    expect(binding).toEqual(kp("'"));
     expect(legend(compiled, binding).shifted).toBeNull();
+  });
+
+  it('names the pairs a layout relies on: those no way of its own types', () => {
+    const pairs = compileLayout(board({ LHP: kp("'"), RHR: kp('!') })).shiftPairs;
+    expect(pairs.get("'")).toBe('"');
+    expect(pairs.has('1')).toBe(false);
+    expect(compileLayout(board({}, { kind: 'none' })).shiftPairs.size).toBe(0);
+  });
+
+  it('keeps the pair where the only other way needs a modifier no Shift key gives', () => {
+    for (const mods of [['RSHIFT'], ['LGUI']] as const) {
+      const layout = board({
+        LHP: kp("'"),
+        LHR: { kind: 'mod_morph', mods: [...mods], default: kp('x'), morphed: kp('"') },
+      });
+      expect(trace(layout, '"'), mods[0]).toMatchObject({ out: '"', keys: ['R1', 'LHP'] });
+    }
+  });
+
+  it('counts a layer a conditional layer turns on as reached', () => {
+    const layout = board({
+      LHP: kp("'"),
+      L1: { kind: 'mo', layer: 'one' },
+      R0: { kind: 'mo', layer: 'two' },
+    });
+    layout.layers.push(
+      { id: 'one', bindings: {} },
+      { id: 'two', bindings: {} },
+      { id: 'both', bindings: { RHI: kp('"') } },
+    );
+    layout.conditionalLayers = [{ if: ['one', 'two'], then: 'both' }];
+    expect(compileLayout(layout).shiftPairs.has("'")).toBe(false);
   });
 
   it('does not assume US pairs for keycode hosts or caps word alone', () => {
@@ -68,6 +102,65 @@ describe('case folding and physical modifiers', () => {
   it('assumes a Shift pair for the hold of a hold-tap', () => {
     const layout = board({ LHP: { kind: 'hold_tap', tap: kp('x'), hold: kp("'") } });
     expect(trace(layout, '"').out).toBe('"');
+  });
+
+  it('uses an assumed pair when an authored adaptive branch does not apply', () => {
+    const layout = board({
+      LHP: kp("'"),
+      LHR: {
+        kind: 'adaptive',
+        default: kp('z'),
+        triggers: [{ afterAny: ['x'], binding: kp('"') }],
+      },
+      LHI: kp('y'),
+    });
+    expect(trace(layout, 'y"').out).toBe('y"');
+  });
+
+  it('types an authored way however cheap the assumed pair is', () => {
+    const layout = board({ LHP: kp("'"), RHR: { kind: 'sl', layer: 'far' } });
+    layout.layers.push(
+      { id: 'far', bindings: { RHI: { kind: 'sl', layer: 'further' } } },
+      { id: 'further', bindings: { RHM: kp('"') } },
+    );
+    expect(trace(layout, '"')).toMatchObject({ out: '"', keys: ['RHR', 'RHI', 'RHM'] });
+  });
+
+  it('uses the repeat key before an assumed pair, whatever the doubled-letter rule tries first', () => {
+    const layout = board({ LHP: kp("'"), RHI: { kind: 'key_repeat' } });
+    layout.typingRules = { doubledLetters: [{ way: 'tapTwice' }, { way: 'repeatKey' }] };
+    expect(trace(layout, '""')).toMatchObject({ out: '""', keys: ['R1', 'LHP', 'RHI'] });
+  });
+
+  /** A `"` the layout types only after `x`, which leaves the pair to every other place. */
+  const afterX: Binding = {
+    kind: 'adaptive',
+    default: kp('z'),
+    triggers: [{ afterAny: ['x'], binding: kp('"') }],
+  };
+
+  it('keeps an assumed pair last under a typing path that does not name it', () => {
+    const layout = board({ LHP: kp("'"), LHR: afterX, RHR: kp('x') });
+    layout.typingPaths = { '"': [{ producer: 'adaptive:base/LHR#t0' }] };
+    expect(trace(layout, 'x"').keys).toEqual(['RHR', 'LHR']);
+    expect(trace(layout, '"').keys).toEqual(['R1', 'LHP']);
+    layout.typingPaths = { '"': [{ producer: 'direct:base/LHP#shifted' }] };
+    expect(trace(layout, 'x"').keys).toEqual(['RHR', 'R1', 'LHP']);
+  });
+
+  it('lists an assumed producer after every authored one', () => {
+    const layout = board({ LHP: kp("'"), LHR: afterX });
+    const list = enumerateProducers(compileLayout(layout), 'model').bySymbol.get('"') ?? [];
+    expect(list.map((p) => p.id)).toEqual(['adaptive:base/LHR#t0', 'direct:base/LHP#shifted']);
+  });
+
+  it('leaves Shift with a key as it is where another way always types the character', () => {
+    const layout = board({
+      LHP: kp("'"),
+      RHR: kp('"'),
+    });
+    expect(compileLayout(layout).shiftPairs.has("'")).toBe(false);
+    expect(trace(layout, "'").keys).toEqual(['LHP']);
   });
 
   it('prefers an authored macro over an assumed Shift pair', () => {
@@ -129,9 +222,29 @@ describe('case folding and physical modifiers', () => {
     expect(trace(layout, '"').out).toBe('"');
   });
 
-  it('recognizes Shift held with another modifier', () => {
+  it('assumes no pair from a Shift held with another modifier, which types no capital', () => {
     const layout = board({ LHP: kp("'") }, { kind: 'mod', mod: 'LCTRL', also: ['LSHIFT'] });
-    expect(producibleSymbols(compileLayout(layout)).has('"')).toBe(true);
+    expect(producibleSymbols(compileLayout(layout)).has('"')).toBe(false);
+    expect(trace(layout, '"').out).toBe('');
+  });
+
+  it('assumes no pair for a Shift only inside a macro', () => {
+    const layout = board(
+      { LHP: kp("'") },
+      { kind: 'macro', steps: [sticky('LSHIFT'), { kind: 'kp', symbol: 'a' }] },
+    );
+    expect(producibleSymbols(compileLayout(layout)).has('"')).toBe(false);
+  });
+
+  it('assumes a pair for a Shift held in a home row mod', () => {
+    const layout = board(
+      {
+        LHP: kp("'"),
+        RHI: { kind: 'hold_tap', tap: kp('x'), hold: { kind: 'mod', mod: 'LSHIFT' } },
+      },
+      { kind: 'none' },
+    );
+    expect(trace(layout, '"').out).toBe('"');
   });
 
   it('can use an assumed Shift pair on a typing combo', () => {
@@ -218,6 +331,32 @@ describe('case folding and physical modifiers', () => {
     );
     expect(trace(layout, '?').out).toBe('?');
     expect(trace(layout, '<').out).toBe('');
+  });
+
+  it('assumes nothing in the changed part of a Shift morph, even with Shift kept', () => {
+    const layout = board({
+      LHP: {
+        kind: 'mod_morph',
+        mods: ['LSHIFT'],
+        keepMods: ['LSHIFT'],
+        default: kp(','),
+        morphed: kp(';'),
+      },
+    });
+    expect(trace(layout, ';').out).toBe(';');
+    expect(trace(layout, ':').out).toBe('');
+    expect(producibleSymbols(compileLayout(layout)).has(':')).toBe(false);
+  });
+
+  it('types the assumed pair in a macro that arms Shift for the step', () => {
+    const layout = board(
+      { LHP: { kind: 'macro', steps: [sticky('LSHIFT'), { kind: 'kp', symbol: "'" }] } },
+      { kind: 'none' },
+    );
+    layout.layers[0].bindings.RHP = { kind: 'mod', mod: 'RSHIFT' };
+    const compiled = compileLayout(layout);
+    expect(trace(layout, '"')).toMatchObject({ out: '"', keys: ['LHP'] });
+    expect(producibleSymbols(compiled).has('"')).toBe(true);
   });
 
   it('does not assume a pair when the shifted symbol is the same', () => {

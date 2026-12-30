@@ -149,6 +149,29 @@ describe('a custom copy of Qwerty', () => {
     }
   });
 
+  it('reads a Shift pair written in keycodes by what its host types', () => {
+    const code = (keycode: string): Binding => ({ kind: 'kp', keycode });
+    const morph = (plain: string, changed: string): Binding => ({
+      kind: 'mod_morph',
+      mods: ['LSHIFT'],
+      default: code(plain),
+      morphed: code(changed),
+    });
+    for (const hostLocale of ['us', 'us-intl', 'abnt2'] as const) {
+      const category = (b: Binding) => layoutCategory({ ...withKey('LHP', b), hostLocale });
+      expect(category(morph('COMMA', 'DOT')), hostLocale).toBe('standard');
+      expect(category(morph('COMMA', 'QMARK')), hostLocale).toBe('standard');
+      // Escape types no character, and Ctrl with C is a shortcut.
+      expect(category(morph('COMMA', 'ESC')), hostLocale).toBe('special');
+      expect(category(morph('COMMA', 'LC(C)')), hostLocale).toBe('special');
+    }
+    for (const hostLocale of ['us-intl', 'abnt2'] as const) {
+      const dead = hostLocale === 'abnt2' ? 'LBKT' : 'SQT';
+      const l = { ...withKey('LHP', morph('COMMA', dead)), hostLocale };
+      expect(layoutCategory(l), hostLocale).toBe('special');
+    }
+  });
+
   it('keeps morphs with other modifiers or macro branches Special', () => {
     const morphs: Binding[] = [
       { kind: 'mod_morph', mods: ['LSHIFT', 'LCTRL'], default: kp(','), morphed: kp('?') },

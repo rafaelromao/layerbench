@@ -10,7 +10,6 @@ import {
   type ModFamily,
   partOf,
   stableStringify,
-  usShiftPair,
 } from '@layerbench/core';
 import { type BindingTextContext, parseBindingText } from '../binding-text.js';
 import { type KindOfKey, kindOf } from './kinds.js';
@@ -301,18 +300,11 @@ const NONE = { view: {}, set: {} };
 
 const readers: { [K in KindOfKey]: Reader<K> } = {
   symbol(b, ctx) {
-    const assumed = usShiftPair(b.symbol ?? '');
     const view = {
       symbol: symbolText(b),
       shifted: b.shifted ?? '',
       tag: b.tag ?? '',
-      shiftedByDefault:
-        (ctx.assumesShiftPairs &&
-          ctx.hostLocale === 'symbols' &&
-          assumed &&
-          !ctx.authoredSymbols?.has(assumed) &&
-          assumed) ||
-        (b.symbol ?? '').toUpperCase(),
+      shiftedByDefault: ctx.assumedPairs?.get(b.symbol ?? '') ?? (b.symbol ?? '').toUpperCase(),
     };
     return {
       view,

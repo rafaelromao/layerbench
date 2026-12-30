@@ -1,6 +1,6 @@
 import type { Finger } from '../geometry/types.js';
 import type { CompiledLayout } from '../layout/compile.js';
-import { shiftKeysOffered } from '../layout/keys.js';
+import { shiftKeysOffered } from '../layout/parts.js';
 import {
   type ActivatorDef,
   type Binding,
@@ -154,9 +154,8 @@ export interface SimulationResult {
  */
 function deadKeysLast(tier: Producer[]): Producer[][] {
   const dead = tier.filter((p) => p.kind === 'deadkey');
-  const direct = tier.filter((p) => p.kind !== 'deadkey' && !p.assumedShifted);
-  const assumed = tier.filter((p) => p.kind !== 'deadkey' && p.assumedShifted);
-  return [direct, assumed, dead].filter((t) => t.length > 0);
+  if (dead.length === 0 || dead.length === tier.length) return [tier];
+  return [tier.filter((p) => p.kind !== 'deadkey'), dead];
 }
 /**
  * Text → physical key events → n-gram tables.
@@ -319,7 +318,8 @@ export class Simulator {
    * cheapest way, whether it uses a key or a typing combo. A dead key's ways go last, for where
    * nothing types the accented letter whole (`deadKeysLast`). Otherwise one tier, except for a
    * doubled letter of a layout that declared how those are typed, which tries each way that is on
-   * in turn: the repeat key's, then tapping the key again.
+   * in turn: the repeat key's, then tapping the key again. An assumed way goes after every other
+   * tier, dead keys and doubled-letter tiers included, unless the user's typing path names it.
    */
   private candidatesFor(token: string): Producer[][] {
     const doubled = this.repeatsLast(token);
@@ -328,7 +328,11 @@ export class Simulator {
     const ways = this.doubledWays;
     const handSet = (this.userPaths.get(symbol)?.length ?? 0) > 0;
     const tiers = this.tiersFor(symbol, ordinary, repeats, doubled, ways);
-    return handSet ? tiers : tiers.flatMap(deadKeysLast);
+    const named = new Set((this.userPaths.get(symbol) ?? []).map((e) => e.producer));
+    const lastResort = (p: Producer) => !!p.assumed && !named.has(p.id);
+    const own = tiers.map((t) => t.filter((p) => !lastResort(p)));
+    const assumed = tiers.map((t) => t.filter(lastResort));
+    return [...(handSet ? own : own.flatMap(deadKeysLast)), ...assumed].filter((t) => t.length > 0);
   }
 
   /** Whether the token is the symbol just typed: a doubled letter. */

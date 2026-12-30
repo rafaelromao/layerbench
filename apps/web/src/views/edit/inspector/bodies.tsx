@@ -801,7 +801,14 @@ const MORPH_FAMILIES: readonly (readonly [ModFamily, string])[] = MORPH_ORDER.ma
   FAMILY_NAME[family],
 ]);
 
-function MorphBody({ scope, fields: { view, set }, onChange, name, depth }: BodyProps<'morph'>) {
+function MorphBody({ scope, fields, onChange, name, depth }: BodyProps<'morph'>) {
+  const { view, set } = fields;
+  const shifts =
+    fields.binding.kind === 'mod_morph'
+      ? fields.binding.mods.filter((m) => m === 'LSHIFT' || m === 'RSHIFT')
+      : [];
+  // A part that no Shift reaches gets no hint: its Shifted field falls back to uppercasing.
+  const unshifted: EditorScope = { ...scope, text: { ...scope.text, assumedPairs: undefined } };
   return (
     <div className="space-y-2">
       <Row label="Changes">
@@ -843,7 +850,7 @@ function MorphBody({ scope, fields: { view, set }, onChange, name, depth }: Body
         </Row>
       )}
       <PartEditor
-        scope={scope}
+        scope={shifts.length === 2 ? unshifted : scope}
         label="Plain"
         name={named(name, 'Plain')}
         value={view.plain}
@@ -852,7 +859,7 @@ function MorphBody({ scope, fields: { view, set }, onChange, name, depth }: Body
         onChange={(b) => onChange(set.plain(b))}
       />
       <PartEditor
-        scope={scope}
+        scope={shifts.length > 0 ? unshifted : scope}
         label="Becomes"
         name={named(name, 'Becomes')}
         value={view.becomes}

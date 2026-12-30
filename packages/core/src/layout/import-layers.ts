@@ -4,6 +4,7 @@ import {
   type CompiledLayout,
   compileLayout,
   messageOf,
+  reachableLayers,
   referencedLayers,
 } from './compile.js';
 import { importHost } from './import-host.js';
@@ -28,24 +29,6 @@ function checked(layout: Layout) {
     }
   }
   return compiled;
-}
-
-/** Start at the base. A cycle of layer keys with no way in never adds a layer. */
-function reachable(layout: Layout) {
-  const reached = new Set([layout.layers[0].id]);
-  const conditions = layout.conditionalLayers ?? [];
-  const conditional = new Set(conditions.map((c) => c.then));
-  const follow = (b: Binding) => {
-    for (const id of referencedLayers(b, new Set(), false))
-      if (!conditional.has(id)) reached.add(id);
-  };
-  for (const id of reached) {
-    const layer = layout.layers.find((l) => l.id === id);
-    if (layer) Object.values(layer.bindings).forEach(follow);
-    for (const c of layout.combos ?? []) if (!c.layers || c.layers.includes(id)) follow(c.binding);
-    for (const c of conditions) if (c.if.every((x) => reached.has(x))) reached.add(c.then);
-  }
-  return reached;
 }
 
 interface Selection {
@@ -234,7 +217,7 @@ export function importLayers(layout: Layout, source: Layout, layers: string[]) {
     // Save adds an id to a draft that lacks one. Count it without assigning one to the draft.
     const saved = safeParseLayout(toCanonicalJson({ ...next, id: next.id ?? 'saved' }));
     if (!saved.ok) return { refused: saved.error };
-    const reached = reachable(next);
+    const reached = reachableLayers(next);
     const unreachable = copies.filter((l) => !reached.has(l.id)).map((l) => l.name);
     return {
       layout: next,

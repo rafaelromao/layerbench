@@ -141,7 +141,7 @@ function symbolText(symbol: string | undefined, keycode: string | undefined): st
 
 /** What a key types when shifted, where that says more than the capital would. */
 function shiftedOf(c: CompiledLayout, b: Binding): string | null {
-  if (b.kind === 'kp' && !b.assumedShifted && b.shifted !== undefined && b.symbol !== undefined) {
+  if (b.kind === 'kp' && b.shifted !== undefined && b.symbol !== undefined) {
     return b.shifted === b.symbol.toUpperCase() ? null : b.shifted;
   }
   if (b.kind === 'unicode' && b.shiftedSymbol !== undefined) return b.shiftedSymbol;

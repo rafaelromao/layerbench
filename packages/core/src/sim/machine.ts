@@ -275,6 +275,11 @@ interface ExecContext {
   emittedKeycode: boolean;
   modifierPress: boolean;
   suppressMods: Set<Mod>;
+  /**
+   * Inside the changed part of a Shift morph: assumed US Shift pairs do not apply, Shift kept by
+   * `keepMods` or not.
+   */
+  noPairs?: boolean;
   /** Tag of the most recently entered tagged binding, recorded on the next emit. */
   tag: string | null;
   depth: number;
@@ -715,7 +720,9 @@ export class Machine {
             const base = b.symbol ?? '';
             const alpha = isAlphaSymbol(base);
             const shifted = this.effectiveShift(ctx, alpha);
-            const text = shifted ? shiftSymbol(base, b.shifted) : base;
+            const text = shifted
+              ? shiftSymbol(base, b.shifted, ctx.noPairs ? undefined : this.compiled.shiftPairs)
+              : base;
             this.emit(ctx, text, null);
           } else {
             const mods = this.activeMods();
@@ -846,7 +853,9 @@ export class Machine {
           if (this.state.lastSymbol !== null) {
             const sym = this.state.lastSymbol;
             const alpha = isAlphaSymbol(sym);
-            const text = this.effectiveShift(ctx, alpha) ? shiftSymbol(sym) : sym;
+            const text = this.effectiveShift(ctx, alpha)
+              ? shiftSymbol(sym, undefined, ctx.noPairs ? undefined : this.compiled.shiftPairs)
+              : sym;
             this.emit(ctx, text, this.state.lastKeycode);
           } else ctx.emittedKeycode = true;
           return;
@@ -868,7 +877,11 @@ export class Machine {
             const keep = new Set(b.keepMods ?? []);
             const saved = new Set(ctx.suppressMods);
             for (const m of b.mods) if (!keep.has(m)) ctx.suppressMods.add(m);
+            // Nothing is assumed inside the changed part of a Shift morph, Shift kept or not.
+            const savedNoPairs = ctx.noPairs;
+            if (b.mods.some((m) => m === 'LSHIFT' || m === 'RSHIFT')) ctx.noPairs = true;
             this.run(b.morphed, ctx);
+            ctx.noPairs = savedNoPairs;
             ctx.suppressMods = saved;
           } else this.run(b.default, ctx);
           return;
