@@ -19,6 +19,7 @@ import {
   type ActivatorCandidate,
   discoverActivators,
   discoverWaysOut,
+  MAX_ACTIVATION_DEPTH,
   standInPeers,
 } from './activators.js';
 import {
@@ -421,7 +422,7 @@ export class Simulator {
 
   /** Bring a layer on, for the `next` press, by the first way into it that works. */
   private activate(target: number, events: KeyEvent[], depth: number, next: NextPress): boolean {
-    if (depth > 2) return false;
+    if (depth > MAX_ACTIVATION_DEPTH) return false;
     const m = this.machine;
     if (m.isLayerActive(target)) return true;
     const list = this.activators.get(target);

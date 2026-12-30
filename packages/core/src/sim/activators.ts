@@ -163,6 +163,65 @@ function collectLayerTargets(
 
 const KIND_ORDER: Record<string, number> = { sl: 0, mo: 1, lt: 1, tog: 2, to: 3 };
 
+/** How many layers deep the planner goes to bring a layer on. */
+export const MAX_ACTIVATION_DEPTH = 2;
+
+/**
+ * The layers the planner can bring on from the base with no modifier but either Shift, each with
+ * the sets of key positions that may be held down while it is on.
+ */
+export function pressableLayers(
+  c: CompiledLayout,
+  user: Record<string, ActivatorDef[]>,
+): Map<number, ReadonlySet<number>[]> {
+  const reached = new Map<number, ReadonlySet<number>[]>([[0, [new Set<number>()]]]);
+  const add = (target: number, held: ReadonlySet<number>) => {
+    const lists = reached.get(target) ?? [];
+    // A set that holds no more than this one already stands for it.
+    if (lists.some((h) => [...h].every((k) => held.has(k)))) return;
+    lists.push(held);
+    reached.set(target, lists);
+  };
+  const conditional = () => {
+    for (const { ifMask, then } of c.conditionalLayers) {
+      let unions: ReadonlySet<number>[] = [new Set()];
+      for (const { idx } of c.layers)
+        if (ifMask & (1 << idx))
+          unions = unions.flatMap((u) =>
+            (reached.get(idx) ?? []).map((held) => new Set([...u, ...held])),
+          );
+      for (const held of unions) add(then, held);
+    }
+  };
+  const ways = [...discoverActivators(c, user).values()]
+    .flat()
+    .filter(
+      (w) =>
+        !(c.conditionalThenMask & (1 << w.target)) &&
+        (w.requiredMods ?? []).every((m) => m.includes('LSHIFT') && m.includes('RSHIFT')),
+    );
+  conditional();
+  for (let round = 0; round < MAX_ACTIVATION_DEPTH + 1; round++) {
+    const before = new Map([...reached].map(([k, v]) => [k, [...v]]));
+    for (const way of ways) {
+      if (way.from !== undefined && !before.has(way.from)) continue;
+      for (const held of before.get(way.viaLayer) ?? []) {
+        const keys = way.combo === undefined ? [way.pos] : c.combos[way.combo].keys;
+        if (keys.some((k) => held.has(k))) continue;
+        const next =
+          way.mode === 'hold' && (way.kind === 'mo' || way.kind === 'lt')
+            ? new Set([...held, ...keys])
+            : way.kind === 'tog' || way.kind === 'to'
+              ? new Set<number>()
+              : held;
+        add(way.target, next);
+      }
+    }
+    conditional();
+  }
+  return reached;
+}
+
 /**
  * Every key the planner may press to bring each layer on, best first: the ones a layout declares
  * in `activators`, then what its keys do when tapped or held — one-shot, hold, toggle, switch — and

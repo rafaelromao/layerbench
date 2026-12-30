@@ -1,6 +1,7 @@
 import { applyFingering, getGeometryPreset } from '../geometry/presets.js';
 import type { Finger, Geometry, GeometryKey, Hand } from '../geometry/types.js';
 import { US_SHIFT_PAIRS } from '../host/locale.js';
+import { pressableLayers } from '../sim/activators.js';
 import { enumerateProducers, type Producer } from '../sim/producers.js';
 import { shiftKeysOffered } from './parts.js';
 import { DOUBLED_WAYS, declaredWays, SHIFT_WAYS } from './rules.js';
@@ -257,24 +258,6 @@ export function referencedLayers(
   return out;
 }
 
-/** Start at the base. A cycle of layer keys with no way in never adds a layer. */
-export function reachableLayers(layout: Layout): Set<string> {
-  const reached = new Set([layout.layers[0].id]);
-  const conditions = layout.conditionalLayers ?? [];
-  const conditional = new Set(conditions.map((c) => c.then));
-  const follow = (b: Binding) => {
-    for (const id of referencedLayers(b, new Set(), false))
-      if (!conditional.has(id)) reached.add(id);
-  };
-  for (const id of reached) {
-    const layer = layout.layers.find((l) => l.id === id);
-    if (layer) Object.values(layer.bindings).forEach(follow);
-    for (const c of layout.combos ?? []) if (!c.layers || c.layers.includes(id)) follow(c.binding);
-    for (const c of conditions) if (c.if.every((x) => reached.has(x))) reached.add(c.then);
-  }
-  return reached;
-}
-
 function resolveDefaults(d: BehaviorDefaults | undefined): ResolvedBehaviorDefaults {
   return {
     sl: {
@@ -500,11 +483,14 @@ export function compileLayout(authored: Layout): CompiledLayout {
 
 /**
  * The US Shift pairs a layout relies on: those whose character it does not already type whatever
- * came before, with no modifier but either Shift, on a key or combo it can reach. One typed only
- * after something else, as by an adaptive key, keeps its pair, which the analysis tries last.
+ * came before, with no modifier but either Shift, on a key or combo the planner can press. One
+ * typed only after something else, as by an adaptive key, keeps its pair, which the analysis tries
+ * last.
  */
 function untypedPairs(compiled: CompiledLayout): ReadonlyMap<string, string> {
-  const reached = reachableLayers(compiled.layout);
+  const pressable = pressableLayers(compiled, compiled.layout.activators ?? {});
+  const onLayer = (li: number, keys: readonly number[]) =>
+    !!pressable.get(li)?.some((held) => keys.every((k) => !held.has(k)));
   const { bySymbol } = enumerateProducers(compiled, 'model');
   // Either Shift is the one modifier known to be had here; a way that needs another may not work.
   const eitherShift = (choice: readonly Mod[]) =>
@@ -515,11 +501,10 @@ function untypedPairs(compiled: CompiledLayout): ReadonlyMap<string, string> {
     !p.afterAny?.length &&
     !p.afterTags?.length &&
     p.steps.every((s) => {
-      if (s.combo === undefined) return reached.has(compiled.layers[s.layer ?? 0].id);
-      const mask = compiled.combos[s.combo].layerMask;
-      return (
-        mask === null ||
-        compiled.layers.some((l) => reached.has(l.id) && (mask & (1 << l.idx)) !== 0)
+      if (s.combo === undefined) return onLayer(s.layer ?? 0, [s.pos]);
+      const { layerMask, keys } = compiled.combos[s.combo];
+      return compiled.layers.some(
+        (l) => (layerMask === null || (layerMask & (1 << l.idx)) !== 0) && onLayer(l.idx, keys),
       );
     });
   const pairs = new Map<string, string>();

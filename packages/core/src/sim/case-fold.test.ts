@@ -186,6 +186,134 @@ describe('case folding and physical modifiers', () => {
     expect(trace(layout, '"').out).toBe('"');
   });
 
+  it('assumes the pair when the layer comes on only by a way the planner cannot press', () => {
+    const withUp = (
+      extra: (layout: Layout) => void,
+      up: Record<string, Binding> = { RHI: kp('"') },
+    ): Layout => {
+      const layout = board({ LHP: kp("'") });
+      extra(layout);
+      layout.layers.push({ id: 'up', bindings: up });
+      return layout;
+    };
+    const cases: readonly [string, Layout][] = [
+      [
+        'a command combo',
+        withUp((l) => {
+          l.combos = [
+            {
+              id: 'c',
+              keys: ['LHR', 'LHI'],
+              binding: { kind: 'sl', layer: 'up' },
+              role: 'command',
+            },
+          ];
+        }),
+      ],
+      [
+        'an adaptive branch',
+        withUp((l) => {
+          l.layers[0].bindings.LHR = {
+            kind: 'adaptive',
+            default: kp('x'),
+            triggers: [{ afterAny: ['a'], binding: { kind: 'sl', layer: 'up' } }],
+          };
+        }),
+      ],
+      [
+        'a mod-morph needing a modifier no Shift gives',
+        withUp((l) => {
+          l.layers[0].bindings.LHR = {
+            kind: 'mod_morph',
+            mods: ['LGUI'],
+            default: kp('x'),
+            morphed: { kind: 'sl', layer: 'up' },
+          };
+        }),
+      ],
+      [
+        'a macro',
+        withUp((l) => {
+          l.layers[0].bindings.LHR = { kind: 'macro', steps: [{ kind: 'sl', layer: 'up' }] };
+        }),
+      ],
+      [
+        'an auto layer',
+        withUp((l) => {
+          l.layers[0].bindings.LHR = { kind: 'auto_layer', layer: 'up' };
+        }),
+      ],
+      [
+        "a sentence morph's pending part",
+        withUp((l) => {
+          l.layers[0].bindings.LHR = {
+            kind: 'sentence_morph',
+            default: kp('x'),
+            pending: { kind: 'sl', layer: 'up' },
+          };
+        }),
+      ],
+      [
+        'a hold whose layer key is the held key itself',
+        withUp(
+          (l) => {
+            l.layers[0].bindings.LHR = { kind: 'mo', layer: 'up' };
+          },
+          { LHR: kp('"') },
+        ),
+      ],
+    ];
+    for (const [name, layout] of cases) {
+      for (const mode of ['fold', 'model'] as const) {
+        expect(trace(layout, '"', mode).out, name).toBe('"');
+      }
+    }
+  });
+
+  it('drops the pair for the ways a layer comes on that the planner can press', () => {
+    const withUp = (lhr: Binding): Layout => {
+      const layout = board({ LHP: kp("'"), LHR: lhr });
+      layout.layers.push({ id: 'up', bindings: { RHI: kp('"') } });
+      return layout;
+    };
+    const pressable: readonly [string, Layout][] = [
+      ['mo', withUp({ kind: 'mo', layer: 'up' })],
+      ['sl', withUp({ kind: 'sl', layer: 'up' })],
+      ['tog', withUp({ kind: 'tog', layer: 'up' })],
+      ['to', withUp({ kind: 'to', layer: 'up' })],
+      ['lt', withUp({ kind: 'lt', tap: kp('x'), layer: 'up' })],
+      [
+        'a typing combo holding it',
+        (() => {
+          const layout = withUp(kp('x'));
+          layout.combos = [{ id: 'c', keys: ['LHR', 'LHI'], binding: { kind: 'sl', layer: 'up' } }];
+          return layout;
+        })(),
+      ],
+    ];
+    for (const [name, layout] of pressable) {
+      expect(compileLayout(layout).shiftPairs.has("'"), name).toBe(false);
+      expect(trace(layout, '"').out, name).toBe('"');
+    }
+    const declared = withUp({ kind: 'macro', steps: [{ kind: 'sl', layer: 'up' }] });
+    declared.activators = { up: [{ via: 'key:base/LHR' }] };
+    expect(compileLayout(declared).shiftPairs.has("'")).toBe(false);
+  });
+
+  it('keeps a later way that holds fewer keys than the first found', () => {
+    const layout = board({
+      LHP: kp("'"),
+      LHR: { kind: 'mo', layer: 'up' },
+      RHR: { kind: 'sl', layer: 'mid' },
+    });
+    layout.layers.push(
+      { id: 'up', bindings: { LHR: kp('"') } },
+      { id: 'mid', bindings: { RHI: { kind: 'sl', layer: 'up' } } },
+    );
+    expect(compileLayout(layout).shiftPairs.has("'")).toBe(false);
+    expect(trace(layout, '"')).toMatchObject({ out: '"', keys: ['RHR', 'RHI', 'LHR'] });
+  });
+
   it('assumes a pair when layers only reach each other', () => {
     const layout = board({ LHP: kp("'") });
     layout.layers.push(
