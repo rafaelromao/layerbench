@@ -301,12 +301,17 @@ const NONE = { view: {}, set: {} };
 
 const readers: { [K in KindOfKey]: Reader<K> } = {
   symbol(b, ctx) {
+    const assumed = usShiftPair(b.symbol ?? '');
     const view = {
       symbol: symbolText(b),
       shifted: b.shifted ?? '',
       tag: b.tag ?? '',
       shiftedByDefault:
-        (ctx.assumesShiftPairs && ctx.hostLocale === 'symbols' && usShiftPair(b.symbol ?? '')) ||
+        (ctx.assumesShiftPairs &&
+          ctx.hostLocale === 'symbols' &&
+          assumed &&
+          !ctx.authoredSymbols?.has(assumed) &&
+          assumed) ||
         (b.symbol ?? '').toUpperCase(),
     };
     return {

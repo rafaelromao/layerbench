@@ -140,6 +140,17 @@ describe('what each kind of key shows, and what its controls change', () => {
     expect(shown.set.shifted('')).toBe(binding);
   });
 
+  it('does not hint at an assumed pair already typed by the layout', () => {
+    const binding: Binding = { kind: 'kp', symbol: "'" };
+    const shown = fieldsOf('symbol', binding, {
+      ...ctx,
+      hostLocale: 'symbols',
+      assumesShiftPairs: true,
+      authoredSymbols: new Set(['"']),
+    });
+    expect(shown.view.shiftedByDefault).not.toBe('"');
+  });
+
   it('reads a symbol as the text line does: one character as itself, a longer word as a keycode', () => {
     const accented = fieldsOf('symbol', { kind: 'kp', symbol: 'a', shifted: 'Á' });
     // Typed literally, it keeps the shifted symbol it had; a keycode brings its own.

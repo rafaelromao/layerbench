@@ -14,6 +14,7 @@ export function useEditorScope(compiled: CompiledLayout): EditorScope {
       layers: compiled.layers.map((l) => ({ id: l.id, name: l.name })),
       hostLocale: compiled.hostLocale,
       assumesShiftPairs: compiled.assumesShiftPairs,
+      authoredSymbols: compiled.authoredSymbols,
     };
     return { compiled, text };
   }, [compiled]);

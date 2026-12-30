@@ -146,6 +146,16 @@ describe('a custom copy of Qwerty', () => {
     expect(layoutCategory(l)).toBe('standard');
   });
 
+  it('counts a Shift Morph whose part has its own shifted output as Special', () => {
+    const l = withKey('LHP', {
+      kind: 'mod_morph',
+      mods: ['LSHIFT'],
+      default: { kind: 'kp', symbol: ',', shifted: '<' },
+      morphed: kp('?'),
+    });
+    expect(layoutCategory(l)).toBe('special');
+  });
+
   it('is Special with a feature inside a tap-hold, a layer-tap, a morph or a tap dance', () => {
     const adaptive: Binding = { kind: 'adaptive', default: kp('a') };
     const keys: Binding[] = [

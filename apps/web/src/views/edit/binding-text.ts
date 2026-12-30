@@ -23,6 +23,7 @@ export interface BindingTextContext {
   layers: { id: string; name: string }[];
   hostLocale: HostLocale;
   assumesShiftPairs?: boolean;
+  authoredSymbols?: ReadonlySet<string>;
 }
 
 export type ParseResult = { ok: true; binding: Binding } | { ok: false; error: string };

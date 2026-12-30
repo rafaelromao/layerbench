@@ -84,6 +84,8 @@ export interface CompiledLayout {
   hostLocale: HostLocale;
   /** Whether symbol-mode Shift pairs can be assumed for this layout. */
   assumesShiftPairs: boolean;
+  /** Text produced by the authored bindings before assumed pairs are added. */
+  authoredSymbols: ReadonlySet<string>;
   behaviorDefaults: ResolvedBehaviorDefaults;
   /** Bitmask of layers that are `then` layers of conditional layers. */
   conditionalThenMask: number;
@@ -451,6 +453,7 @@ export function compileLayout(authored: Layout): CompiledLayout {
   if (errors.length) throw new LayoutCompileError(dedupe(errors));
 
   let assumesShiftPairs = false;
+  let authoredSymbols: ReadonlySet<string> = new Set();
   if ((layout.hostLocale ?? 'symbols') === 'symbols') {
     const all = [
       ...layers.flatMap((layer) => layer.bindings),
@@ -467,6 +470,7 @@ export function compileLayout(authored: Layout): CompiledLayout {
       const existing = new Set(
         all.flatMap((b) => [...staticOutputs(b), ...holdOutputs(b)].map((o) => o.symbols)),
       );
+      authoredSymbols = existing;
       const assume = (b: Binding): Binding => {
         if (b.kind === 'hold_tap') return { ...b, tap: assume(b.tap) };
         if (b.kind === 'lt') return { ...b, tap: assume(b.tap) };
@@ -519,6 +523,7 @@ export function compileLayout(authored: Layout): CompiledLayout {
     doubledWays: declaredWays(layout.typingRules?.doubledLetters, DOUBLED_WAYS),
     hostLocale: layout.hostLocale ?? 'symbols',
     assumesShiftPairs,
+    authoredSymbols,
     behaviorDefaults: defaults,
     conditionalThenMask,
     errors,

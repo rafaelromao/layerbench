@@ -261,8 +261,11 @@ export function specialFeatures(layout: Layout): SpecialFeature[] {
  */
 export function layoutCategory(layout: Layout): LayoutCategory {
   const plain = (b: Binding) =>
-    (b.kind === 'kp' && b.symbol !== undefined && [...b.symbol].length === 1) ||
-    (b.kind === 'unicode' && [...b.symbol].length === 1);
+    (b.kind === 'kp' &&
+      b.shifted === undefined &&
+      b.symbol !== undefined &&
+      [...b.symbol].length === 1) ||
+    (b.kind === 'unicode' && b.shiftedSymbol === undefined && [...b.symbol].length === 1);
   const shiftPair = (b: Binding) =>
     b.kind === 'mod_morph' &&
     b.mods.length > 0 &&
