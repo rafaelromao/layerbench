@@ -330,6 +330,8 @@ const AS_THEY_ARE: ReadonlySet<Chooser> = new Set(['tap_dance', 'adaptive']);
  */
 export class Machine {
   readonly state = new MachineState();
+  /** The US Shift pairs a press gives: the layout's, or those the planner lets it assume. */
+  pairs: ReadonlyMap<string, string>;
   private mask = 1;
   /** How a key is pressed under this machine's state, tapped and held, for `peelBinding`. */
   readonly pressed: Readonly<Record<'tap' | 'hold', Choosing>>;
@@ -339,6 +341,7 @@ export class Machine {
     private readonly foldedContext = false,
   ) {
     this.recomputeMask();
+    this.pairs = compiled.shiftPairs;
     const machine = this;
     const pressed = (press: 'tap' | 'hold'): Choosing => ({
       press,
@@ -721,7 +724,7 @@ export class Machine {
             const alpha = isAlphaSymbol(base);
             const shifted = this.effectiveShift(ctx, alpha);
             const text = shifted
-              ? shiftSymbol(base, b.shifted, ctx.noPairs ? undefined : this.compiled.shiftPairs)
+              ? shiftSymbol(base, b.shifted, ctx.noPairs ? undefined : this.pairs)
               : base;
             this.emit(ctx, text, null);
           } else {
@@ -854,7 +857,7 @@ export class Machine {
             const sym = this.state.lastSymbol;
             const alpha = isAlphaSymbol(sym);
             const text = this.effectiveShift(ctx, alpha)
-              ? shiftSymbol(sym, undefined, ctx.noPairs ? undefined : this.compiled.shiftPairs)
+              ? shiftSymbol(sym, undefined, ctx.noPairs ? undefined : this.pairs)
               : sym;
             this.emit(ctx, text, this.state.lastKeycode);
           } else ctx.emittedKeycode = true;

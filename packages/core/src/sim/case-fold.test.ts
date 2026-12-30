@@ -738,6 +738,76 @@ describe('case folding and physical modifiers', () => {
     expect(trace(layout, 'q').coverage.unproducible.get('q')).toBe(1);
   });
 
+  describe('the assumed pair after every authored way', () => {
+    /** A `"` on the base layer that an adaptive key types, but for after `a`. */
+    const adaptiveQuote: Binding = {
+      kind: 'adaptive',
+      default: kp('"'),
+      triggers: [{ afterAny: ['a'], binding: kp('z') }],
+    };
+    const numbered = (reach: Binding): Layout => {
+      const layout = board({ LHP: kp("'"), LHR: adaptiveQuote, RHR: reach });
+      layout.layers.push({ id: 'num', bindings: { RHI: kp('1'), LHR: kp('2') } });
+      return layout;
+    };
+
+    it('lets a held or toggled layer go for an authored way', () => {
+      for (const mode of ['fold', 'model'] as const) {
+        expect(trace(numbered({ kind: 'mo', layer: 'num' }), '1"', mode)).toMatchObject({
+          out: '1"',
+          keys: ['RHR', 'RHI', 'LHR'],
+        });
+        expect(trace(numbered({ kind: 'tog', layer: 'num' }), '1"', mode)).toMatchObject({
+          out: '1"',
+          keys: ['RHR', 'RHI', 'RHR', 'LHR'],
+        });
+      }
+    });
+
+    it('types the pair where the way into the authored layer depends on what was typed', () => {
+      const layout = board({
+        LHP: kp("'"),
+        RHM: kp('x'),
+        LHR: {
+          kind: 'adaptive',
+          default: { kind: 'sl', layer: 'up' },
+          triggers: [{ afterAny: ['x'], binding: kp('z') }],
+        },
+      });
+      layout.layers.push({ id: 'up', bindings: { RHI: kp('"') } });
+      for (const mode of ['fold', 'model'] as const) {
+        expect(trace(layout, 'x"', mode)).toMatchObject({ out: 'x"', keys: ['RHM', 'R1', 'LHP'] });
+        expect(trace(layout, '"', mode)).toMatchObject({ out: '"', keys: ['LHR', 'RHI'] });
+      }
+    });
+
+    it('types the pair where a one-way layer covers the authored key', () => {
+      const layout = board({ LHP: kp("'"), LHR: kp('"'), RHR: { kind: 'to', layer: 'up' } });
+      layout.layers.push({ id: 'up', bindings: { LHR: kp('x') } });
+      for (const mode of ['fold', 'model'] as const) {
+        expect(trace(layout, 'x"', mode)).toMatchObject({
+          out: 'x"',
+          keys: ['RHR', 'LHR', 'R1', 'LHP'],
+        });
+      }
+    });
+
+    it('keeps a layer held for a character only the pair types', () => {
+      const layout = board({ LHP: kp("'"), RHR: { kind: 'mo', layer: 'num' } });
+      layout.layers.push({ id: 'num', bindings: { RHI: kp('1'), RHM: kp('2') } });
+      expect(trace(layout, '1"2')).toMatchObject({
+        out: '1"2',
+        keys: ['RHR', 'RHI', 'R1', 'LHP', 'RHM'],
+      });
+    });
+
+    it('brings no pair back for an authored way the typing path turns off', () => {
+      const layout = board({ LHP: kp("'"), RHR: kp('"') });
+      layout.typingPaths = { '"': [{ producer: 'direct:base/RHR', enabled: false }] };
+      expect(trace(layout, '"').out).toBe('');
+    });
+  });
+
   it('keeps Counts independent and counts actual modifier presses in corpus simulation', () => {
     const compiled = compileLayout(board(shifted));
     const letters = normalizeText('A!@:', options);
