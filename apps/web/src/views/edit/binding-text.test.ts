@@ -23,6 +23,17 @@ function build(text: string, context: BindingTextContext = ctx): Binding {
 }
 
 describe('binding text', () => {
+  it('marks normalized bare characters as literal, but not explicit bindings or keycodes', () => {
+    for (const text of ['ç', 'c\u0327']) {
+      expect(parseBindingText(text, ctx)).toEqual({
+        ok: true,
+        binding: { kind: 'kp', symbol: 'ç' },
+        literal: true,
+      });
+    }
+    expect(parseBindingText('&kp f', ctx)).not.toHaveProperty('literal');
+    expect(parseBindingText('SPACE', ctx)).not.toHaveProperty('literal');
+  });
   it('reads the ZMK spelling of every kind the editor can build', () => {
     expect(build('&kp a')).toMatchObject({ kind: 'kp', symbol: 'a' });
     expect(build('&trans')).toEqual({ kind: 'trans' });

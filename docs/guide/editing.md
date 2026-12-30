@@ -299,6 +299,12 @@ and accents with. Nothing is added to what its author's design types: a characte
 cannot type, until you add it in the editor. [The layouts that come with the app and have layers of
 their own](#layouts-with-their-authors-layers) are listed below.
 
+New layouts with these defaults hold Gui, Ctrl, Alt and Shift on each home row from the pinky
+inward, keeping each key's tap. An empty start holds them with no tap until a letter is placed.
+The right outer thumb taps a one-shot Shift; on a board with one thumb per hand, the Symbols
+thumb taps it instead. ANSI and ISO have home row mods alone. The Accents combo still uses the
+same keys.
+
 **Numbers** and **Symbols** are Magic Romak's on the 24 keys most boards have. The pinky's top and
 bottom keys and the inner column add what has no room there: currency and ordinals on Numbers, for
 the left hand while the right types the digits, and on Symbols each mark beside its look-alike

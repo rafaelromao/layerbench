@@ -143,7 +143,11 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   Shift on its outer thumbs, as its author draws them. A thumb that holds and taps nothing is still
   a `hold_tap`, its tap `none`, so the board draws its hold along the bottom, as on every tap-hold;
   `templates.test.ts` (`thumbs that only hold`) checks every bundled layout.
-- **Home row mods.** A layout holds home row mods only where its author's keymap does, and its
+- **New layout mods.** New layouts with default layers hold left Gui, Ctrl, Alt and Shift on each
+  home row from the pinky inward, preserving taps; an empty start holds them with no tap. The right
+  outer thumb taps a one-shot Shift, or the Symbols thumb does on a board with one thumb per hand.
+  ANSI and ISO get the home row mods alone. The Accents combo keeps its keys.
+- **Home row mods.** A bundled layout holds home row mods only where its author's keymap does, and its
   definition gives them (`ClassicDef.homeRowMods`, applied by `withHomeRowMods`); each key keeps
   typing what it types, a letter or not, and one with nothing on it, or holding something already,
   does not. Both hands hold the left modifiers, as the right Alt is AltGr; a capital takes either
