@@ -1611,7 +1611,8 @@ describe('Analyze and Compare share links', () => {
     expect(target.searchParams.get('layout')).toBe('magic-romak');
     expect(target.searchParams.get('b')).toBe('rsthd');
     expect(target.searchParams.get('layerA')).toBe('1');
-    expect(target.searchParams.get('layerB')).toBe('1');
+    // RSTHD's layers are Base, Numbers and Symbols: Symbols is the third, index 2.
+    expect(target.searchParams.get('layerB')).toBe('2');
     expect(target.searchParams.has('layer')).toBe(false);
     source.unmount();
 
@@ -1763,7 +1764,7 @@ describe('Analyze and Compare share links', () => {
       renderRoute(
         analyze
           ? `/analyze?layout=magic-romak&layer=1&${settings}&sample=10000&heat=effort`
-          : `/compare?layout=magic-romak&b=rsthd&layerA=1&layerB=1&${settings}&sample=10000&heat=effort`,
+          : `/compare?layout=magic-romak&b=rsthd&layerA=1&layerB=2&${settings}&sample=10000&heat=effort`,
         { client: new RecordingClient(), storage: new MemoryStorage() },
       );
       if (analyze) {
@@ -1856,7 +1857,7 @@ describe('Analyze and Compare share links', () => {
     } as Layout)}`;
     const href = await viewHref({
       route: 'compare',
-      search: { layout: 'magic-romak', b: custom, layerA: '1', layerB: '1', share: '1' },
+      search: { layout: 'magic-romak', b: custom, layerA: '1', layerB: '2', share: '1' },
     });
     const link = new URL(href);
     const reader = renderRoute(`${link.pathname}${link.search}${link.hash}`, {

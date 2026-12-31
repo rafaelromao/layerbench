@@ -220,9 +220,9 @@ describe('Compare', () => {
       'Numbers',
       'Symbols',
     ]);
-    // RSTHD's base layer, then its Symbols, once it is read.
-    await waitFor(() => expect(layerCounter('Layers of B')).toBe('1 / 2'));
-    expect(await layerNames(user, 'Layers of B')).toEqual(['Base', 'Symbols']);
+    // RSTHD's base layer, then its Numbers and Symbols, once it is read.
+    await waitFor(() => expect(layerCounter('Layers of B')).toBe('1 / 3'));
+    expect(await layerNames(user, 'Layers of B')).toEqual(['Base', 'Numbers', 'Symbols']);
 
     // Each side turns on its own, and the other keeps the layer it was on.
     const boardA = () => document.getElementById('kb-A')?.textContent ?? '';
