@@ -42,9 +42,13 @@ import { NameDialog, type TakenLayout } from '../components/NameDialog.js';
 import { customRef } from '../custom/ref.js';
 import { retryingSaver, type SaveOptions } from '../custom/save-new.js';
 import { effectiveHeat, type HeatSource } from '../engine/heat.js';
-import { HIGHER_IS_BETTER } from '../engine/metric-direction.js';
 import { rankingKey } from '../engine/ranking-memory.js';
-import { compareBy, type LayoutSummary, useSummaries } from '../engine/use-summaries.js';
+import {
+  compareBy,
+  higherFirstFor,
+  type LayoutSummary,
+  useSummaries,
+} from '../engine/use-summaries.js';
 import { HELP, type HelpTopic, rulerHelp } from '../guide/help.js';
 import { ProposedBadge } from '../proposals/ProposedBadge.js';
 import { forgetProposal, proposalOf } from '../proposals/proposals.js';
@@ -592,9 +596,7 @@ export function LibraryView() {
   );
   const extra = choices.find((r) => savedSort === `metric:${r.id}`);
   const sortBy = extra || SORTS.some(([key]) => key === savedSort) ? savedSort : 'effort';
-  const higherFirst = extra?.bands?.direction
-    ? extra.bands.direction === 'higher_is_better'
-    : !!extra && HIGHER_IS_BETTER.has(extra.id);
+  const higherFirst = higherFirstFor(sortBy, extra);
   const direction = extra
     ? `${higherFirst ? 'Higher' : 'Lower'} is better for ${extra.label ?? extra.id}.`
     : 'Lower is better for both.';

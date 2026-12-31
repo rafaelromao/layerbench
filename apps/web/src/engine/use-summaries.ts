@@ -4,6 +4,7 @@ import {
   forRanking,
   getPreset,
   type Layout,
+  type Rule,
   toCanonicalJson,
   type Unit,
 } from '@layerbench/core';
@@ -11,6 +12,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { parseParams, settingsOf } from '../url/params.js';
 import { useAnalysisClient } from './client-context.js';
 import { type HeatSource, heatSourceOf } from './heat.js';
+import { HIGHER_IS_BETTER } from './metric-direction.js';
 import type { AnalysisClient, AnalyzeRequest, ReportDTO } from './protocol.js';
 import { recall, rememberSummary } from './ranking-memory.js';
 
@@ -313,6 +315,12 @@ export function useSummaries(
 // The home_row metric measures usage. The original Home row sort compares letters.
 export type SortKey = 'effort' | 'sfb' | 'name' | 'home_row' | `metric:${string}`;
 
+export function higherFirstFor(key: SortKey, rule?: Rule): boolean {
+  if (!key.startsWith('metric:')) return false;
+  if (rule?.bands?.direction) return rule.bands.direction === 'higher_is_better';
+  return HIGHER_IS_BETTER.has(key.slice('metric:'.length));
+}
+
 /** A layout as it is sorted: its score's key, its name, and the letters on its home row. */
 export interface Sortable {
   key: string;
@@ -331,7 +339,7 @@ export interface Sortable {
 export function compareBy(
   key: SortKey,
   summaries: Map<string, LayoutSummary>,
-  higherFirst = false,
+  higherFirst = higherFirstFor(key),
 ): (a: Sortable, b: Sortable) => number {
   const id = key.slice('metric:'.length);
   const score = (layout: Sortable) => {
