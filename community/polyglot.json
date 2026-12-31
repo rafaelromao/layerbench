@@ -171,8 +171,7 @@
         },
         "RHI": {
           "kind": "kp",
-          "symbol": "p",
-          "shifted": "P"
+          "symbol": "h"
         },
         "RTC": {
           "kind": "hold_tap",
@@ -187,7 +186,8 @@
         },
         "RBI": {
           "kind": "kp",
-          "symbol": "h"
+          "symbol": "p",
+          "shifted": "P"
         },
         "RBM": {
           "kind": "kp",
