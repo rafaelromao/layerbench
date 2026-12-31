@@ -746,7 +746,12 @@ describe('Ranking layouts', () => {
       await user.click(chip);
 
       // The list is turned over once every layout is scored on the other text...
-      await waitFor(() => expect(cardNames()).toEqual([...before].reverse()), { timeout: 90_000 });
+      // Watched as plain elements: the engine shares this thread, and a query by role over every
+      // card after every change to the page leaves the ranking no time.
+      const shownNames = () =>
+        [...document.querySelectorAll('article h3')].map((h) => h.textContent ?? '');
+      await waitFor(() => expect(shownNames()).toEqual([...before].reverse()), { timeout: 90_000 });
+      expect(cardNames()).toEqual([...before].reverse());
       await rankingSays(/^Lower is better for both/, 60_000);
       // ...and the card is in another place in it, but where it was on the screen.
       expect(card(held)).toBe(before.length - 1 - from);

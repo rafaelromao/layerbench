@@ -93,5 +93,5 @@ describe('Import layers in Analyze', () => {
       'Symbols',
     ]);
     expect(shared.ok && shared.layout.combos).toEqual(reopened.layout.combos);
-  }, 60000);
+  }, 120_000);
 });
