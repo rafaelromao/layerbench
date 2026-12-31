@@ -31,7 +31,7 @@ const COMMON = {
  * physical key, as the author's keymaps do, so a pair the analysis types with Shift is authored on
  * the key, not left to the host's locale.
  */
-const HD_SHIFT_PAIRS = {
+const HD_SHIFT_PAIRS: Record<string, Binding | null> = {
   ...COMMON,
   '#': { kind: 'kp', symbol: '#', shifted: '$' },
   '.': { kind: 'kp', symbol: '.', shifted: ':' },
@@ -40,7 +40,25 @@ const HD_SHIFT_PAIRS = {
   '-': { kind: 'kp', symbol: '-', shifted: '+' },
   "'": { kind: 'kp', symbol: "'", shifted: '>' },
   '"': { kind: 'kp', symbol: '"', shifted: '<' },
-} satisfies Record<string, Binding | null>;
+};
+
+/**
+ * The family's shift pairs onto a layer `drawn` has already made into bindings: `drawn` writes each
+ * token as a plain `kp`, which `bindingsOf` in `classic.ts` does not replace with `special` the way
+ * it replaces a token, so the pairs are applied here, key by key, before the layer reaches the
+ * layout. Entries that are not `kp` — the wildcard, `trans`, `none`, a macro — stay as they are,
+ * and a `kp` whose symbol the pairs do not name stays a plain `kp`.
+ */
+function hdShiftPairs(byKey: Record<string, Binding>): Record<string, Binding> {
+  const out: Record<string, Binding> = { ...byKey };
+  for (const key of Object.keys(out)) {
+    const binding = out[key];
+    if (binding.kind !== 'kp' || binding.symbol === undefined) continue;
+    const pair = HD_SHIFT_PAIRS[binding.symbol];
+    if (pair) out[key] = pair;
+  }
+  return out;
+}
 
 /**
  * Pascal Getreuer's adaptive key, his "magic key", for Magic Sturdy (`getreuer.c`,
@@ -394,24 +412,20 @@ const STURDY_COMBOS: ComboDef[] = [
  * inner column's home key. On Symbols, `_` is on the space thumb that holds it, and `¡` and `¿` on
  * the thumbs of that hand, out of reach.
  */
-const HD_SYMBOLS = drawn('3x5+2', [
-  'z q ¶ † ‡ ¢ $ € £ ¥',
-  '§ { ( [ • / = * + -',
-  '° } ) ] · ^ | & < >',
-  '∅ ∅ ∅ ∅',
-]);
-const HD_NUMBERS = drawn('3x5+2', [
-  '∅ ∅ ∅ ∅ ∅ / 7 8 9 -',
-  '∅ ∅ ∅ ∅ ∅ * 1 2 3 +',
-  '∅ ∅ ∅ ∅ ∅ , 4 5 6 =',
-  '; ∅ 0 .',
-]);
-const HD_NUMPAD = drawn('3x5+2', [
-  '∅ ∅ ∅ ∅ ∅ / 7 8 9 -',
-  '∅ ∅ ∅ ∅ ∅ * 4 5 6 +',
-  '∅ ∅ space ∅ ∅ , 1 2 3 =',
-  '∅ ∅ 0 .',
-]);
+const HD_SYMBOLS = hdShiftPairs(
+  drawn('3x5+2', ['z q ¶ † ‡ ¢ $ € £ ¥', '§ { ( [ • / = * + -', '° } ) ] · ^ | & < >', '∅ ∅ ∅ ∅']),
+);
+const HD_NUMBERS = hdShiftPairs(
+  drawn('3x5+2', ['∅ ∅ ∅ ∅ ∅ / 7 8 9 -', '∅ ∅ ∅ ∅ ∅ * 1 2 3 +', '∅ ∅ ∅ ∅ ∅ , 4 5 6 =', '; ∅ 0 .']),
+);
+const HD_NUMPAD = hdShiftPairs(
+  drawn('3x5+2', [
+    '∅ ∅ ∅ ∅ ∅ / 7 8 9 -',
+    '∅ ∅ ∅ ∅ ∅ * 4 5 6 +',
+    '∅ ∅ space ∅ ∅ , 1 2 3 =',
+    '∅ ∅ 0 .',
+  ]),
+);
 const HD_LAYERS: NonNullable<ClassicDef['layers']> = [
   { id: 'sym', name: 'Symbols', byKey: HD_SYMBOLS },
   { id: 'num', name: 'Numbers', byKey: HD_NUMBERS },

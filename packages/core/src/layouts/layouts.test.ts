@@ -3,7 +3,8 @@ import { getGeometryPreset } from '../geometry/presets.js';
 import { layoutLanguageCoverage, producibleSymbols } from '../lang/coverage.js';
 import { layoutCategory } from '../layout/categories.js';
 import { compileLayout } from '../layout/compile.js';
-import type { Binding } from '../layout/types.js';
+import type { Binding, Layout } from '../layout/types.js';
+import { Machine } from '../sim/machine.js';
 import { explain } from '../sim/resolver.js';
 import {
   BUNDLED_LAYOUTS,
@@ -153,6 +154,113 @@ describe('Hands Down physical shift pairs', () => {
       const steps = explain(compiled, '"', OPTS).steps;
       expect(steps.find((s) => s.symbols === '"')?.key).toBe('RTM');
     });
+  });
+});
+
+describe('Hands Down physical shifts', () => {
+  // The pair, then the key that holds it: base on tap, shifted with a physical home-row Shift.
+  const neuPairs: [string, string, string][] = [
+    ['RTC', '#', '$'],
+    ['RTI', '.', ':'],
+    ['RTM', "'", '"'],
+    ['RTR', '/', '*'],
+    ['RHC', ',', ';'],
+    ['RBC', '-', '+'],
+  ];
+  const siblingPairs: [string, string, string][] = [
+    ['RTC', '#', '$'],
+    ['RTI', '.', ':'],
+    ['RTM', '/', '*'],
+    ['RTR', '"', '<'],
+    ['RTP', "'", '>'],
+    ['RHC', ',', ';'],
+    ['RBC', '-', '+'],
+  ];
+  const cases: [string, [string, string, string][]][] = [
+    ['hands-down-neu', neuPairs],
+    ['hands-down-gold', siblingPairs],
+    ['hands-down-promethium', siblingPairs],
+    ['hands-down-vibranium', siblingPairs],
+  ];
+
+  function machineFor(layout: Layout) {
+    const compiled = compileLayout(layout);
+    const m = new Machine(compiled);
+    const pos = (id: string) => compiled.keyIndex.get(id)!;
+    const tap = (id: string) => m.perform({ type: 'tap', pos: pos(id) })[0];
+    const hold = (id: string) => m.perform({ type: 'hold_press', pos: pos(id) })[0];
+    return { compiled, m, pos, tap, hold };
+  }
+
+  for (const [layoutId, pairs] of cases) {
+    it(`${layoutId} types each pair base and shifted`, () => {
+      const layout = bundledLayout(layoutId)!;
+      for (const [key, base, shifted] of pairs) {
+        // Fresh machine per press: unshifted tap.
+        expect(machineFor(layout).tap(key).symbols).toBe(base);
+        // Fresh machine per press: each physical home-row modifier, both LSHIFT.
+        for (const mod of ['LHI', 'RHI']) {
+          const { hold, tap } = machineFor(layout);
+          hold(mod);
+          expect(tap(key).symbols).toBe(shifted);
+        }
+      }
+    });
+  }
+});
+
+/**
+ * The author's layers carry the family's Shift pairs on their own keys, as the current firmware
+ * draws them: with a physical Shift held, a mark on Symbols or Numbers types its shifted twin —
+ * `/` as `*`, `-` as `+`, `,` as `;`, `.` as `:` — and the thumb of the other hand stays free while
+ * the left thumb holds Numbers.
+ */
+describe('Hands Down layer shifts', () => {
+  const ids = [
+    'hands-down-neu',
+    'hands-down-gold',
+    'hands-down-promethium',
+    'hands-down-vibranium',
+  ];
+
+  function machineFor(layout: Layout) {
+    const compiled = compileLayout(layout);
+    const m = new Machine(compiled);
+    const pos = (id: string) => compiled.keyIndex.get(id)!;
+    const tap = (id: string) => m.perform({ type: 'tap', pos: pos(id) })[0];
+    const hold = (id: string) => m.perform({ type: 'hold_press', pos: pos(id) })[0];
+    return { compiled, m, pos, tap, hold };
+  }
+
+  it.each(ids)('%s types the shifted pairs of its Symbols layer with a Shift held', (id) => {
+    const { hold, tap } = machineFor(bundledLayout(id)!);
+    // Shift first: the home-row mods live on the base layer only, and holding LHI after the layer
+    // would press the layer's binding there instead of Shift.
+    hold('LHI');
+    hold('R0'); // Symbols, held on the right inner thumb
+    // RHC is `/` on Symbols (drawn right-hand row: RHC RHI RHM RHR RHP), RHP is `-`.
+    expect(tap('RHC').symbols).toBe('*');
+    expect(tap('RHP').symbols).toBe('+');
+  });
+
+  it.each(ids)('%s types the shifted pairs of its Numbers layer with a Shift held', (id) => {
+    const { hold, tap } = machineFor(bundledLayout(id)!);
+    // Shift first: the home-row mods live on the base layer only, and holding LHI after the layer
+    // would press the layer's binding there instead of Shift.
+    hold('LHI');
+    hold('L1'); // Numbers, held on the Backspace thumb
+    // RTC is `/` and RTP is `-` on the top row; RBC is `,`; R1 is `.` on the right outer thumb.
+    expect(tap('RTC').symbols).toBe('*');
+    expect(tap('RTP').symbols).toBe('+');
+    expect(tap('RBC').symbols).toBe(';');
+    expect(tap('R1').symbols).toBe(':');
+  });
+
+  it.each(ids)('%s leaves the right thumb free while its left thumb holds Numbers', (id) => {
+    const { hold, tap } = machineFor(bundledLayout(id)!);
+    hold('L1');
+    // The hand of the held thumb is the one blocked; the other hand's thumb is not.
+    expect(tap('R1').symbols).toBe('.');
   });
 });
 
