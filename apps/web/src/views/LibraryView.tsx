@@ -594,6 +594,7 @@ export function LibraryView() {
       ) ?? [],
     [settings.settings],
   );
+  const noMetrics = choices.length === 0;
   const extra = choices.find((r) => savedSort === `metric:${r.id}`);
   const sortBy = extra || SORTS.some(([key]) => key === savedSort) ? savedSort : 'effort';
   const higherFirst = higherFirstFor(sortBy, extra);
@@ -1080,13 +1081,13 @@ export function LibraryView() {
             />
           ))}
           <label
-            className={`join-item btn btn-xs relative has-focus-visible:outline-2 has-disabled:btn-disabled ${extra ? 'btn-primary' : ''}`}
+            className={`join-item btn btn-xs relative has-focus-visible:outline-2 ${noMetrics ? 'btn-disabled' : extra ? 'btn-primary' : ''}`}
           >
             More ▾
             <select
               aria-label="More metrics"
               className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-              disabled={choices.length === 0}
+              disabled={noMetrics}
               value={extra?.id ?? ''}
               onChange={(event) => setSortBy(`metric:${event.target.value}`)}
             >
