@@ -585,17 +585,30 @@ const T34_COMBOS: ComboDef[] = [
 // ---------------------------------------------------------------- RSTHD
 
 /**
- * The SPECIAL layer of xsznix's ErgoDox keymap (`keymap.c`), on the thirty-four keys: `<` `>` and
+ * The SPECIAL layer of xsznix's ErgoDox keymap (`keymap.c`), on the forty-two keys: `<` `>` and
  * the brackets on the left hand's top row, `:` `{` `}` on the right's, the marks of the number row
  * on both home rows, and `~` `_` `"` `|` and `?` `+` on the bottom row. His Alt-Backspace keys type
- * nothing the analysis counts. His board's outer columns and number row, and its Numpad layer, are
- * past these keys. The thumbs are busy holding the layer.
+ * nothing the analysis counts. His board's number row, and its Numpad layer, are past these keys.
+ * The right thumbs are busy holding the layer.
  */
-const RSTHD_SYMBOLS = drawn('3x5+2', [
-  '< > [ ] ∅ ∅ : ▽ { }',
-  '! @ # $ % ^ & * ( )',
-  '▽ ~ _ " | ? + ▽ ▽ ▽',
-  '∅ ∅ ∅ ∅',
+const RSTHD_SYMBOLS = drawn('3x6+3', [
+  '▽ < > [ ] ∅ ∅ : ▽ { } ▽',
+  '▽ ! @ # $ % ^ & * ( ) ▽',
+  '▽ ▽ ~ _ " | ? + ▽ ▽ ▽ ▽',
+  '∅ ∅ ∅ ∅ ∅ ∅',
+]);
+
+/**
+ * The Numpad layer of xsznix's keymap, on the keys the board has: 789 and 456 and 123 on the top,
+ * home and bottom rows' inner columns, 0 on the right inner thumb, and + - = and * / on the outer
+ * columns. The left hand's F keys are past what the analysis counts, and the dot under 3 is left
+ * out, the board's bottom row carrying 123; the left thumbs are busy holding the layer.
+ */
+const RSTHD_NUMBERS = drawn('3x6+3', [
+  '▽ ▽ ▽ ▽ ▽ ▽ ▽ 7 8 9 + *',
+  '▽ ▽ ▽ ▽ ▽ ▽ ▽ 4 5 6 - /',
+  '▽ ▽ ▽ ▽ ▽ ▽ ▽ 1 2 3 = ▽',
+  '∅ ∅ ∅ 0 ▽ ▽',
 ]);
 
 // ---------------------------------------------------------------- Finch
@@ -880,19 +893,26 @@ export const SMALL_DEFS: ClassicDef[] = [
     id: 'rsthd',
     name: 'RSTHD',
     author: 'xsznix',
-    rows: 'j c y f k z l , u q\nr s t h d m n a i o\n/ v g p b x w . ; -',
+    geometry: '3x6+3',
+    rows: "∅ j c y f k z l , u q =\n∅ r s t h d m n a i o '\nls / v g p b x w . ; - rs",
     // The author's thumbs are e, Backspace, Enter and space: e and space are on the inner thumbs,
     // Backspace and Enter on the outer ones, which type nothing the analysis counts.
-    thumbs: 'bspc e space ret',
-    special: COMMON,
-    layers: [{ id: 'sym', name: 'Symbols', byKey: RSTHD_SYMBOLS }],
-    // His Special layer is held on the lower key of the inner column of each hand's thumb cluster.
-    // Here that is the inner thumb of each hand, e and space, each still typing what it types: the
-    // thumbs rest there, and the left outer thumb alone would share a finger with e, a same-finger
-    // pair before each symbol, so the inner thumbs have the lowest SFB.
-    holds: { L0: 'sym', R0: 'sym' },
+    thumbs: 'bspc ∅ e space ret ∅',
+    special: { ...COMMON, ls: { kind: 'mod', mod: 'LSHIFT' }, rs: { kind: 'mod', mod: 'RSHIFT' } },
+    layers: [
+      { id: 'num', name: 'Numbers', byKey: RSTHD_NUMBERS },
+      { id: 'sym', name: 'Symbols', byKey: RSTHD_SYMBOLS },
+    ],
+    // His keymap holds its layers on the lower key of the inner column of each hand's thumb
+    // cluster: its Numpad on the left, its Special layer on the right. Here that is the inner thumb
+    // of each hand, e and space, each still typing what it types: the thumbs rest there, and the
+    // left outer thumb alone would share a finger with e, a same-finger pair before each symbol, so
+    // the inner thumbs have the lowest SFB.
+    holds: { L0: 'num', R0: 'sym' },
+    // Shift on the outer bottom keys, held: `ls` on the left bottom outer key, `rs` on the right.
+    shift: { key: 'LBO', kind: 'hold' },
     description:
-      "RSTHD: e on the left thumb, from its author's ErgoDox firmware, and its Special layer of symbols held on the inner thumbs; the outer columns' = and ' do not fit thirty-four keys.",
+      "RSTHD: e on the left thumb, from its author's ErgoDox firmware, its author's Numpad layer held on the left inner thumb and its Special layer of symbols on the right, and Shift on the outer bottom keys.",
     link: 'https://github.com/xsznix/qmk_firmware/blob/master/keyboards/ergodox_ez/keymaps/rsthd/keymap.c',
   },
   {
