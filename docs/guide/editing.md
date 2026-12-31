@@ -442,9 +442,9 @@ with `ñ` `ç` `ä` `ö` `ü`.
 Their authors' combos type more. Magic Sturdy's type `\` and `;`. Hands Down's type the marks with
 no key and the dead keys `´` `` ` `` `^` `¨` `~` on the base layer, each held for a second mark or
 for the letter the accent most often makes (`é` `è` `ê` `ü` `ñ`, and `ç` `å` `ō`), and on the numpad
-pairs of digits held for a symbol. Hands Down Neu's author's firmware carries no Numpad layer, and
-its `q` and `z` are on the combos `f p` and `s t`; its Shift pairs are its author's own, and its
-apostrophe shifts to `"` rather than to `>`. The three siblings still have Numpad. T-34's type the digits and most symbols with a thumb and a
+pairs of digits held for a symbol. No key on Hands Down Neu's board reaches Numpad, and its `q` and
+`z` are on the combos `f p` and `s t`; its Shift pairs are its author's own, and its apostrophe
+shifts to `"` rather than to `>`. The three siblings reach Numpad. T-34's type the digits and most symbols with a thumb and a
 letter, and `å` `ä` `ö`; its Specials has the dead keys. Finch's type `{` `[` `(` `)` `]` `}`, `/`
 `\` and `` ` ``, and `<` and `>`, held for arrows. Cem Aksoylar's type `(` `)` `[` `]`, `'` `` ` ``,
 `/` `\` and `;`, and `!` on Symbols. Ben Vallack Piano's shifted Alpha 2 has Alpha 2's capitals and
