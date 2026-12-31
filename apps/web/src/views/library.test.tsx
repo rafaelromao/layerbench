@@ -398,7 +398,7 @@ describe('Ranking layouts', () => {
         { id: 'effort', value: effort },
         { id: 'sfb', value: effort / 100 },
         { id: 'rolls', value: effort / 10, unit: 'percent' },
-        { id: 'home_row', value: 50, unit: 'percent' },
+        { id: 'home_row', value: effort / 10, unit: 'percent' },
       ],
       stats: { symbols: 1000 },
       coverage: { unproducible: [], softDropped: [], excludedByCase: [] },
@@ -454,7 +454,7 @@ describe('Ranking layouts', () => {
     expect(labels()).toEqual(['Effort', 'SFB']);
     const count = requests.length;
     await user.selectOptions(more, 'Rolls (in + out)');
-    expect(cards()[0].querySelector('h3')).toHaveTextContent(scored[1]);
+    expect(cards()[0].querySelector('h3')?.textContent).toBe(scored[1]);
     expect(labels()).toEqual(['Effort', 'SFB', 'Rolls (in + out)']);
     expect(within(cards()[0]).getByText('30.00%')).toBeVisible();
     await user.click(more);
@@ -465,6 +465,30 @@ describe('Ranking layouts', () => {
     await user.click(screen.getByRole('radio', { name: 'Home row' }));
     expect(labels()).toEqual(['Effort', 'SFB']);
     expect(requests).toHaveLength(count);
+  }, 90_000);
+
+  it('uses the band default for Rolls and the metric direction for unbanded Home row usage', async () => {
+    const user = userEvent.setup();
+    const storage = freshStorage();
+    const preset = getPreset('layouts_doc');
+    await storage.put('rulesets', 'bounds', {
+      ...preset,
+      name: 'Bounds',
+      rules: preset.rules.map((r) => {
+        if (r.id === 'rolls') return { ...r, bands: { bounds: [40] } };
+        if (r.id === 'home_row') return { ...r, bands: null };
+        return r;
+      }),
+    });
+    const { client, scored } = scoringOnly([500, 300]);
+    renderRoute('/library?sample=10551&rules=custom:bounds', { storage, client });
+    await rankingSays(/^Scoring layouts on a sample of [\d,]+ symbols… 2 of/, 60_000);
+    const more = screen.getByRole('combobox', { name: 'More metrics' });
+    await user.selectOptions(more, 'Rolls (in + out)');
+    expect(cards()[0].querySelector('h3')?.textContent).toBe(scored[1]);
+    expect(cards()[0].querySelector('dl > div:last-child')).toHaveTextContent('30.00%Great');
+    await user.selectOptions(more, 'Home row usage');
+    expect(cards()[0].querySelector('h3')?.textContent).toBe(scored[0]);
   }, 90_000);
 
   it('restores an enabled metric even when the rule set omits both headline scores', async () => {
@@ -485,7 +509,19 @@ describe('Ranking layouts', () => {
     expect(within(more).queryByText('Rolls (in + out)')).toBeNull();
     await screen.findByText(/^\d+\.\d{2}U$/, {}, { timeout: 20000 });
     expect(screen.getByText(/^Lower is better for Finger travel/)).toBeVisible();
-    act(() => useSession.setState({ librarySort: 'metric:rolls' }));
+    const user = userEvent.setup();
+    const switchRules = async (id: string) => {
+      await openRanking();
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Rule set' }), id);
+      await user.click(screen.getByRole('button', { name: 'Done' }));
+    };
+    await switchRules('layouts_doc');
+    await user.selectOptions(more, 'Rolls (in + out)');
+    await screen.findByText(/^Higher is better for Rolls/, {}, { timeout: 20000 });
+    expect(cards()[0].querySelectorAll('dt')).toHaveLength(3);
+    await switchRules('custom:travel');
+    await screen.findByText(/^Lower is better for both.*Travel/, {}, { timeout: 20000 });
+    expect(within(more).queryByText('Rolls (in + out)')).toBeNull();
     expect(screen.getByRole('radio', { name: 'Effort' })).toBeChecked();
     expect(cards()[0].querySelectorAll('dt')).toHaveLength(2);
   }, 30_000);

@@ -317,7 +317,8 @@ export type SortKey = 'effort' | 'sfb' | 'name' | 'home_row' | `metric:${string}
 
 export function higherFirstFor(key: SortKey, rule?: Rule): boolean {
   if (!key.startsWith('metric:')) return false;
-  if (rule?.bands?.direction) return rule.bands.direction === 'higher_is_better';
+  // With bounds, classifyBand defaults an omitted direction to lower is better.
+  if (rule?.bands?.bounds.length) return rule.bands.direction === 'higher_is_better';
   return HIGHER_IS_BETTER.has(key.slice('metric:'.length));
 }
 
