@@ -5,6 +5,7 @@ import {
   getPreset,
   type Layout,
   toCanonicalJson,
+  type Unit,
 } from '@layerbench/core';
 import { useEffect, useMemo, useState } from 'react';
 import { parseParams, settingsOf } from '../url/params.js';
@@ -13,10 +14,11 @@ import { type HeatSource, heatSourceOf } from './heat.js';
 import type { AnalysisClient, AnalyzeRequest, ReportDTO } from './protocol.js';
 import { recall, rememberSummary } from './ranking-memory.js';
 
-/** The two numbers layouts are ranked by. `null` when the rule set leaves the rule out. */
+/** The numbers on a card. Older rankings have only Effort and SFB. */
 export interface LayoutSummary {
   effort: number | null;
   sfb: number | null;
+  metrics?: Record<string, [value: number | null, unit: Unit]>;
   /** Share of the text's characters the layout could not type, in percent. */
   skipped: number;
   /** The characters it could not type, most frequent first. */
@@ -74,7 +76,7 @@ async function textKey(client: AnalysisClient, settings: AnalysisSettings): Prom
   return (await Promise.all(ids.map((id) => client.corpusKey(id).catch(() => id)))).join('\n');
 }
 
-/** A report as the Library shows it: its two numbers, and what of the text it could not type. */
+/** A report as the Library shows it: its numbers, and what of the text it could not type. */
 export function summarize(report: ReportDTO): LayoutSummary {
   const value = (id: string) => {
     const v = report.results.find((r) => r.id === id)?.value;
@@ -87,6 +89,11 @@ export function summarize(report: ReportDTO): LayoutSummary {
   return {
     effort: value('effort'),
     sfb: value('sfb'),
+    metrics: Object.fromEntries(
+      report.results
+        .filter(({ id }) => id !== 'effort' && id !== 'sfb')
+        .map(({ id, value, unit }) => [id, [value, unit]] as const),
+    ),
     skipped: whole > 0 ? (left / whole) * 100 : 0,
     missing: unproducible.map(([symbol]) => symbol),
   };
@@ -303,12 +310,8 @@ export function useSummaries(
   return { summaries: shown.summaries, heats: shown.heats, pending };
 }
 
-export type SortKey = 'effort' | 'sfb' | 'name' | 'home_row';
-
-/** Whether a sort goes by a number, as Effort and SFB do, rather than by letters. */
-export function sortsByMetric(key: SortKey): key is 'effort' | 'sfb' {
-  return key === 'effort' || key === 'sfb';
-}
+// The home_row metric measures usage. The original Home row sort compares letters.
+export type SortKey = 'effort' | 'sfb' | 'name' | 'home_row' | `metric:${string}`;
 
 /** A layout as it is sorted: its score's key, its name, and the letters on its home row. */
 export interface Sortable {
@@ -319,7 +322,7 @@ export interface Sortable {
 }
 
 /**
- * Lower is better for both metrics; a layout without a number, or not scored yet, goes last. Every
+ * A layout without a number, or not scored yet, goes last. Every
  * layout is in one order, by the criterion alone: one that skips letters the text needs is flagged on
  * its card, not held back, and neither its type nor its category comes first. By home row, the
  * letters there go in alphabetical order, as names do; a layout with no letter there, or not read
@@ -328,15 +331,23 @@ export interface Sortable {
 export function compareBy(
   key: SortKey,
   summaries: Map<string, LayoutSummary>,
+  higherFirst = false,
 ): (a: Sortable, b: Sortable) => number {
+  const id = key.slice('metric:'.length);
+  const score = (layout: Sortable) => {
+    const summary = summaries.get(layout.key);
+    return (
+      (key === 'effort' || key === 'sfb' ? summary?.[key] : summary?.metrics?.[id]?.[0]) ?? null
+    );
+  };
   return (a, b) => {
-    if (sortsByMetric(key)) {
-      const va = summaries.get(a.key)?.[key] ?? null;
-      const vb = summaries.get(b.key)?.[key] ?? null;
+    if (key !== 'name' && key !== 'home_row') {
+      const va = score(a);
+      const vb = score(b);
       if (va !== vb) {
         if (va === null) return 1;
         if (vb === null) return -1;
-        return va - vb;
+        return higherFirst ? vb - va : va - vb;
       }
     } else if (key === 'home_row') {
       const ra = a.homeRow || null;

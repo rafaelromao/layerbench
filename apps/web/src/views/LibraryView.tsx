@@ -16,9 +16,11 @@ import {
   NameTakenError,
   nameTaken,
   producibleSymbols,
+  type Rule,
   type RuleSet,
   toCanonicalJson,
   typedLayout,
+  type Unit,
 } from '@layerbench/core';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -40,6 +42,7 @@ import { NameDialog, type TakenLayout } from '../components/NameDialog.js';
 import { customRef } from '../custom/ref.js';
 import { retryingSaver, type SaveOptions } from '../custom/save-new.js';
 import { effectiveHeat, type HeatSource } from '../engine/heat.js';
+import { HIGHER_IS_BETTER } from '../engine/metric-direction.js';
 import { rankingKey } from '../engine/ranking-memory.js';
 import { compareBy, type LayoutSummary, useSummaries } from '../engine/use-summaries.js';
 import { HELP, type HelpTopic, rulerHelp } from '../guide/help.js';
@@ -105,22 +108,27 @@ import { useCorpora } from './useCorpora.js';
 const MISSING_SHOWN = 5;
 
 /**
- * The bands of the two numbers a card shows, as the rule set ranked on gives them, and the part of
+ * The bands of the numbers a card shows, as the rule set ranked on gives them, and the part of
  * the guide that explains that set's ruler, where their badges lead.
  */
 interface HeadlineBands {
   effort: Bands | null;
   sfb: Bands | null;
+  extra?: Rule;
   ruler: HelpTopic;
 }
 
-function headlineBands(ruleSet: RuleSet | undefined, rulesRef: string): HeadlineBands {
+function headlineBands(
+  ruleSet: RuleSet | undefined,
+  rulesRef: string,
+  extra?: Rule,
+): HeadlineBands {
   const bandsOf = (id: string) => ruleSet?.rules.find((r) => r.id === id)?.bands ?? null;
-  return { effort: bandsOf('effort'), sfb: bandsOf('sfb'), ruler: rulerHelp(rulesRef) };
+  return { effort: bandsOf('effort'), sfb: bandsOf('sfb'), extra, ruler: rulerHelp(rulesRef) };
 }
 
 /**
- * One of a card's two numbers, with its rating, as Analyze's summary shows it. A rule set that gives the metric no bands leaves it plain.
+ * One of a card's numbers, with its rating, as Analyze's summary shows it. A rule set that gives the metric no bands leaves it plain.
  */
 function HeadlineStat({
   name,
@@ -131,14 +139,14 @@ function HeadlineStat({
 }: {
   name: string;
   value: number | null;
-  unit: 'effort' | 'percent';
+  unit: Unit;
   bands: Bands | null;
   ruler: HelpTopic;
 }) {
   const band = classifyBand(value, bands);
   return (
     <div className="flex items-center gap-1 rounded-box border border-base-300 px-1.5 py-0.5">
-      <dt className="opacity-60">{name}</dt>
+      <dt className="opacity-60 wrap-anywhere">{name}</dt>
       {/* The band is part of the value, so it is read with it. */}
       <dd className="m-0 flex items-center gap-1">
         <span className="font-mono tabular-nums">{formatValue(value, unit)}</span>
@@ -149,7 +157,7 @@ function HeadlineStat({
 }
 
 /**
- * The two numbers every card shows, whether or not the list is sorted by them, and what the layout
+ * The numbers on a card, including the chosen metric, and what the layout
  * left out of the text to get them.
  */
 function Ranking({
@@ -167,6 +175,8 @@ function Ranking({
   }
   // Without a letter of a to z the words left out flatter both numbers: shown, and not rated.
   const rated = lacking?.rated !== false;
+  const extra = bands.extra;
+  const metric = extra && summary.metrics?.[extra.id];
   const missing =
     summary.missing.slice(0, MISSING_SHOWN).join(' ') +
     (summary.missing.length > MISSING_SHOWN ? ' …' : '');
@@ -187,6 +197,15 @@ function Ranking({
           bands={rated ? bands.sfb : null}
           ruler={bands.ruler}
         />
+        {extra && (
+          <HeadlineStat
+            name={extra.label ?? extra.id}
+            value={metric?.[0] ?? null}
+            unit={metric?.[1] ?? 'percent'}
+            bands={rated ? (extra.bands ?? null) : null}
+            ruler={bands.ruler}
+          />
+        )}
       </dl>
       {lacking?.fromText ? (
         <p
@@ -563,7 +582,22 @@ export function LibraryView() {
       </AnalyzeDestination>
     );
   };
-  const sortBy = useSession((s) => s.librarySort);
+  const savedSort = useSession((s) => s.librarySort);
+  const choices = useMemo(
+    () =>
+      settings.settings?.rules.rules.filter(
+        (r) => r.enabled !== false && r.id !== 'effort' && r.id !== 'sfb',
+      ) ?? [],
+    [settings.settings],
+  );
+  const extra = choices.find((r) => savedSort === `metric:${r.id}`);
+  const sortBy = extra || SORTS.some(([key]) => key === savedSort) ? savedSort : 'effort';
+  const higherFirst = extra?.bands?.direction
+    ? extra.bands.direction === 'higher_is_better'
+    : !!extra && HIGHER_IS_BETTER.has(extra.id);
+  const direction = extra
+    ? `${higherFirst ? 'Higher' : 'Lower'} is better for ${extra.label ?? extra.id}.`
+    : 'Lower is better for both.';
   const setSortBy = useSession((s) => s.setLibrarySort);
 
   // Custom layouts are listed from their index; ranking needs the documents themselves. Of the
@@ -727,8 +761,8 @@ export function LibraryView() {
     [heatOn, heats, heatMode],
   );
   const bands = useMemo(
-    () => headlineBands(settings.settings?.rules, settings.linked.rules),
-    [settings.settings, settings.linked.rules],
+    () => headlineBands(settings.settings?.rules, settings.linked.rules, extra),
+    [settings.settings, settings.linked.rules, extra],
   );
 
   // What each layout cannot write of the text's language, or of one it says it is for.
@@ -747,8 +781,8 @@ export function LibraryView() {
   // The chosen order applies from the first score on: each layout takes its place as its score
   // lands, and those still being scored wait below the ranked ones.
   const sorted = useMemo(
-    () => [...shownListed].sort(compareBy(sortBy, summaries)),
-    [shownListed, sortBy, summaries],
+    () => [...shownListed].sort(compareBy(sortBy, summaries, higherFirst)),
+    [shownListed, sortBy, summaries, higherFirst],
   );
 
   /** An import opened before it is saved travels whole in the link, as an unsaved edit does. */
@@ -1026,8 +1060,10 @@ export function LibraryView() {
             communityCount={community.length}
           />
         </SettingsDialog>
-        <fieldset className="join" aria-label="Sort layouts by">
-          <legend className="text-xs opacity-70 float-left mr-2 self-center">Sort by</legend>
+        <fieldset className="join max-sm:[&_.btn]:px-1.5" aria-label="Sort layouts by">
+          <legend className="text-xs opacity-70 float-left mr-2 self-center max-sm:sr-only">
+            Sort by
+          </legend>
           {SORTS.map(([key, label]) => (
             // daisyUI draws a radio styled as a button from its accessible name.
             <input
@@ -1040,6 +1076,27 @@ export function LibraryView() {
               onChange={() => setSortBy(key)}
             />
           ))}
+          <label
+            className={`join-item btn btn-xs relative has-focus-visible:outline-2 has-disabled:btn-disabled ${extra ? 'btn-primary' : ''}`}
+          >
+            More ▾
+            <select
+              aria-label="More metrics"
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              disabled={choices.length === 0}
+              value={extra?.id ?? ''}
+              onChange={(event) => setSortBy(`metric:${event.target.value}`)}
+            >
+              <option value="" disabled hidden>
+                More metrics
+              </option>
+              {choices.map((rule) => (
+                <option key={rule.id} value={rule.id}>
+                  {rule.label ?? rule.id}
+                </option>
+              ))}
+            </select>
+          </label>
         </fieldset>
         <HelpLink help={HELP.sorting} />
         <HeatControls on={heatOn} mode={heatMode} onToggle={setHeatOn} onMode={setHeatMode} />
@@ -1061,7 +1118,7 @@ export function LibraryView() {
                 ? `Scoring layouts on a sample of ${ranking.sample.toLocaleString('en-US')} symbols… ${summaryEntries.length - pending} of ${summaryEntries.length}`
                 : unscored
                   ? `Could not score the layouts on ${corpusName}.`
-                  : `Lower is better for both. Ranked on a sample of ${ranking.sample.toLocaleString('en-US')} symbols of ${corpusName}, ${settings.rulesName}${
+                  : `${direction} Ranked on a sample of ${ranking.sample.toLocaleString('en-US')} symbols of ${corpusName}, ${settings.rulesName}${
                       without.length > 0 ? `, typed without ${featureList(without)}` : ''
                     }.`}
         </p>

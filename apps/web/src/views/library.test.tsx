@@ -397,6 +397,8 @@ describe('Ranking layouts', () => {
       results: [
         { id: 'effort', value: effort },
         { id: 'sfb', value: effort / 100 },
+        { id: 'rolls', value: effort / 10, unit: 'percent' },
+        { id: 'home_row', value: 50, unit: 'percent' },
       ],
       stats: { symbols: 1000 },
       coverage: { unproducible: [], softDropped: [], excludedByCase: [] },
@@ -439,6 +441,31 @@ describe('Ranking layouts', () => {
     });
     return { client, scored, requests };
   }
+
+  it('sorts by another metric and shows just that third chip until an original sort is chosen', async () => {
+    const user = userEvent.setup();
+    const { client, requests, scored } = scoringOnly([100, 300]);
+    renderRoute('/library?sample=10549', { client, storage: freshStorage() });
+    await rankingSays(/^Scoring layouts on a sample of [\d,]+ symbols… 2 of/, 60_000);
+    const more = screen.getByRole('combobox', { name: 'More metrics' });
+    const labels = () => [...cards()[0].querySelectorAll('dt')].map((t) => t.textContent);
+    await user.click(more);
+    await user.keyboard('{Escape}');
+    expect(labels()).toEqual(['Effort', 'SFB']);
+    const count = requests.length;
+    await user.selectOptions(more, 'Rolls (in + out)');
+    expect(cards()[0].querySelector('h3')).toHaveTextContent(scored[1]);
+    expect(labels()).toEqual(['Effort', 'SFB', 'Rolls (in + out)']);
+    expect(within(cards()[0]).getByText('30.00%')).toBeVisible();
+    await user.click(more);
+    await user.keyboard('{Escape}');
+    expect(more).toHaveDisplayValue('Rolls (in + out)');
+    await user.selectOptions(more, 'Home row usage');
+    expect(labels()).toEqual(['Effort', 'SFB', 'Home row usage']);
+    await user.click(screen.getByRole('radio', { name: 'Home row' }));
+    expect(labels()).toEqual(['Effort', 'SFB']);
+    expect(requests).toHaveLength(count);
+  }, 90_000);
 
   it('orders the list from the first score on, not once every layout is scored', async () => {
     const { client, scored } = scoringOnly([900, 100]);
