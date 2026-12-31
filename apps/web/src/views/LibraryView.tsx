@@ -778,7 +778,8 @@ export function LibraryView() {
   );
   // Every layout failing at once means the corpus or rule set is at fault, not the layouts.
   const unscored =
-    summaries.size > 0 && [...summaries.values()].every((s) => s.effort === null && s.sfb === null);
+    summaries.size > 0 &&
+    [...summaries.values()].every((s) => s.effort === null && s.sfb === null && !s.metrics);
 
   // The chosen order applies from the first score on: each layout takes its place as its score
   // lands, and those still being scored wait below the ranked ones.

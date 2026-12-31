@@ -467,6 +467,29 @@ describe('Ranking layouts', () => {
     expect(requests).toHaveLength(count);
   }, 90_000);
 
+  it('restores an enabled metric even when the rule set omits both headline scores', async () => {
+    const storage = freshStorage();
+    await savePlain(storage, 'only');
+    const preset = getPreset('layouts_doc');
+    await storage.put('rulesets', 'travel', {
+      ...preset,
+      name: 'Travel',
+      rules: preset.rules
+        .filter((r) => ['finger_travel', 'rolls'].includes(r.id))
+        .map((r) => ({ ...r, enabled: r.id === 'finger_travel' })),
+    });
+    useSession.setState({ hideBundled: true, librarySort: 'metric:finger_travel' });
+    renderRoute('/library?sample=10550&rules=custom:travel', { storage });
+    const more = await screen.findByRole('combobox', { name: 'More metrics' });
+    await waitFor(() => expect(more).toHaveDisplayValue('Finger travel'));
+    expect(within(more).queryByText('Rolls (in + out)')).toBeNull();
+    await screen.findByText(/^\d+\.\d{2}U$/, {}, { timeout: 20000 });
+    expect(screen.getByText(/^Lower is better for Finger travel/)).toBeVisible();
+    act(() => useSession.setState({ librarySort: 'metric:rolls' }));
+    expect(screen.getByRole('radio', { name: 'Effort' })).toBeChecked();
+    expect(cards()[0].querySelectorAll('dt')).toHaveLength(2);
+  }, 30_000);
+
   it('orders the list from the first score on, not once every layout is scored', async () => {
     const { client, scored } = scoringOnly([900, 100]);
     // Scores are kept for the session, so this ranks on a sample no other test ranks on (the
