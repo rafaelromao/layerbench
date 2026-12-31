@@ -1,7 +1,7 @@
 import { composeDeadKey, hasShift, shiftSymbol, translateKeycode } from '../host/locale.js';
 import type { CompiledLayout } from '../layout/compile.js';
 import { short } from '../layout/labels.js';
-import { type Chooser, type Choosing, partOf } from '../layout/parts.js';
+import { type Chooser, type Choosing, isShiftMod, partOf } from '../layout/parts.js';
 import {
   type AdaptiveTrigger,
   type Binding,
@@ -36,6 +36,8 @@ export interface KeyEvent {
   kind: 'tap' | 'hold_press' | 'hold_release' | 'chord';
   /** Position index (physical key or chord virtual position). */
   pos: number;
+  /** A keycode of this press took its character from an assumed US pair. */
+  byPair?: boolean;
   /** Layer whose binding handled the event (highest active layer for chords). */
   layer: number;
   /** Text emitted by this event. */
@@ -275,6 +277,13 @@ interface ExecContext {
   emittedKeycode: boolean;
   modifierPress: boolean;
   suppressMods: Set<Mod>;
+  /**
+   * Inside the changed part of a Shift morph: assumed US Shift pairs do not apply, Shift kept by
+   * `keepMods` or not.
+   */
+  noPairs?: boolean;
+  /** A keycode of this press took its character from an assumed US pair. */
+  byPair?: boolean;
   /** Tag of the most recently entered tagged binding, recorded on the next emit. */
   tag: string | null;
   depth: number;
@@ -288,6 +297,10 @@ interface ExecContext {
    * runs out, after the macro's other steps, so they run when the outermost macro is done.
    */
   deferred: Binding[] | null;
+  /** Inside a macro's steps, those it defers included. */
+  inMacro?: boolean;
+  /** The sticky modifiers present when the outermost macro began: not the macro's own. */
+  outerSticky?: StickyMod[];
 }
 
 const ALPHA_RE = /^\p{L}$/u;
@@ -325,6 +338,8 @@ const AS_THEY_ARE: ReadonlySet<Chooser> = new Set(['tap_dance', 'adaptive']);
  */
 export class Machine {
   readonly state = new MachineState();
+  /** The US Shift pairs a press gives: the layout's, or those the planner lets it assume. */
+  pairs: ReadonlyMap<string, string>;
   private mask = 1;
   /** How a key is pressed under this machine's state, tapped and held, for `peelBinding`. */
   readonly pressed: Readonly<Record<'tap' | 'hold', Choosing>>;
@@ -334,6 +349,7 @@ export class Machine {
     private readonly foldedContext = false,
   ) {
     this.recomputeMask();
+    this.pairs = compiled.shiftPairs;
     const machine = this;
     const pressed = (press: 'tap' | 'hold'): Choosing => ({
       press,
@@ -478,6 +494,7 @@ export class Machine {
       reaches: reachedBy(ctx),
       wastedOneShot: wasted,
       underHold: heldBefore,
+      ...(ctx.byPair && { byPair: true }),
     };
   }
 
@@ -543,6 +560,7 @@ export class Machine {
       reaches: reachedBy(ctx),
       wastedOneShot: wasted,
       underHold: heldBefore,
+      ...(ctx.byPair && { byPair: true }),
     };
   }
 
@@ -621,6 +639,21 @@ export class Machine {
         return true;
     if (forAlpha && this.state.capsWord && hasShift(this.state.capsWord.mods)) return true;
     return false;
+  }
+
+  /** Whether the Shift in effect is one the running macro armed itself. */
+  private ownShift(ctx: ExecContext): boolean {
+    if (!ctx.inMacro) return false;
+    for (const m of this.state.heldMods())
+      if ((m === 'LSHIFT' || m === 'RSHIFT') && !ctx.suppressMods.has(m)) return false;
+    for (const sm of this.state.stickyMods)
+      if (
+        (sm.mod === 'LSHIFT' || sm.mod === 'RSHIFT') &&
+        !ctx.suppressMods.has(sm.mod) &&
+        ctx.outerSticky?.includes(sm)
+      )
+        return false;
+    return true;
   }
 
   /**
@@ -715,7 +748,11 @@ export class Machine {
             const base = b.symbol ?? '';
             const alpha = isAlphaSymbol(base);
             const shifted = this.effectiveShift(ctx, alpha);
-            const text = shifted ? shiftSymbol(base, b.shifted) : base;
+            if (shifted && b.shifted === undefined && !ctx.noPairs && !this.ownShift(ctx))
+              ctx.byPair ||= this.pairs.has(base);
+            const text = shifted
+              ? shiftSymbol(base, b.shifted, ctx.noPairs ? undefined : this.pairs)
+              : base;
             this.emit(ctx, text, null);
           } else {
             const mods = this.activeMods();
@@ -846,7 +883,11 @@ export class Machine {
           if (this.state.lastSymbol !== null) {
             const sym = this.state.lastSymbol;
             const alpha = isAlphaSymbol(sym);
-            const text = this.effectiveShift(ctx, alpha) ? shiftSymbol(sym) : sym;
+            const shifted = this.effectiveShift(ctx, alpha);
+            if (shifted && !ctx.noPairs && !this.ownShift(ctx)) ctx.byPair ||= this.pairs.has(sym);
+            const text = shifted
+              ? shiftSymbol(sym, undefined, ctx.noPairs ? undefined : this.pairs)
+              : sym;
             this.emit(ctx, text, this.state.lastKeycode);
           } else ctx.emittedKeycode = true;
           return;
@@ -868,7 +909,11 @@ export class Machine {
             const keep = new Set(b.keepMods ?? []);
             const saved = new Set(ctx.suppressMods);
             for (const m of b.mods) if (!keep.has(m)) ctx.suppressMods.add(m);
+            // Nothing is assumed inside the changed part of a Shift morph, Shift kept or not.
+            const savedNoPairs = ctx.noPairs;
+            if (b.mods.some(isShiftMod)) ctx.noPairs = true;
             this.run(b.morphed, ctx);
+            ctx.noPairs = savedNoPairs;
             ctx.suppressMods = saved;
           } else this.run(b.default, ctx);
           return;
@@ -907,12 +952,16 @@ export class Machine {
             for (const g of splitGraphemes(b.symbols)) steps.push({ kind: 'kp', symbol: g });
           if (b.then) steps.push(...b.then);
           // Each step is tapped once, as ZMK's macro taps it: a tap-hold's tap, a tap dance's first.
+          const wasInMacro = ctx.inMacro;
+          ctx.inMacro = true;
           const savedMode = ctx.mode;
           const savedTaps = ctx.taps;
           ctx.mode = 'tap';
           ctx.taps = 1;
           const outermost = ctx.deferred === null;
           if (outermost) ctx.deferred = [];
+          // A tap dance run after its macro is still inside it: the Shift it armed stays its own.
+          if (!wasInMacro) ctx.outerSticky = this.state.stickyMods.slice();
           // The last step that turned a layer on, and what it was.
           let layerLeaf: BindingKind | null = null;
           const runStep = (step: Binding) => {
@@ -942,6 +991,7 @@ export class Machine {
           }
           ctx.mode = savedMode;
           ctx.taps = savedTaps;
+          ctx.inMacro = wasInMacro;
           // One that types nothing and turns a layer on is pressed as the layer key it turns it on
           // with.
           ctx.leaf = ctx.out.length === 0 && layerLeaf !== null ? layerLeaf : 'macro';

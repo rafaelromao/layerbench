@@ -1,7 +1,7 @@
 import type { RuleItem, RuleResult, RuleSet } from '@layerbench/core';
 import { type MouseEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import type { HelpTopic } from '../guide/help.js';
-import { formatItem, formatValue, metricCode } from './format.js';
+import { formatItem, formatPart, formatValue, metricCode } from './format.js';
 import { type CardParts, MetricHelp } from './MetricHelp.js';
 import { BandBadge, isHeadline } from './Metrics.js';
 import { RuleSources } from './RuleSources.js';
@@ -173,6 +173,10 @@ function drawnOf(result: RuleResult): CardParts {
 const onControl = (e: MouseEvent) =>
   (e.target as HTMLElement).closest('button, a, summary, details, input, select, label') !== null;
 
+/** The rule a number is of, found as its sources are: where ids repeat, the last that is on. */
+const ruleOf = (result: RuleResult, ruleSet: RuleSet | undefined) =>
+  ruleSet?.rules.findLast((r) => r.id === result.id && r.enabled !== false);
+
 /** The dialog that says what a metric's card shows, and what opens it: nothing without its rule. */
 function useMetricHelp(
   result: RuleResult,
@@ -180,8 +184,7 @@ function useMetricHelp(
 ): { onExplain?: () => void; help: ReactNode } {
   /** The metric explained, by id: another shown in its place is not. */
   const [explaining, setExplaining] = useState<string | null>(null);
-  // The rule the number is of, as its sources are found: where ids repeat, the last that is on.
-  const rule = ruleSet?.rules.findLast((r) => r.id === result.id && r.enabled !== false);
+  const rule = ruleOf(result, ruleSet);
   if (!rule || !ruleSet) return { help: null };
   return {
     onExplain: () => setExplaining(result.id),
@@ -388,6 +391,9 @@ function MetricBody({
   const hands = Object.entries(result.per_hand).sort(([a], [b]) => a.localeCompare(b));
   const breakdown = Object.entries(result.breakdown).slice(0, large ? undefined : 12);
   const maxItem = Math.max(0, ...result.items.map((i) => i.percent ?? i.count ?? 0));
+  // A word's `percent` is its effort per character; any other list's is a percentage. The rule's
+  // `source` tells them apart, and the unit does not: Effort is one too, with a list of shares.
+  const ofWords = ruleOf(result, ruleSet)?.source === 'word';
   const text = large ? 'text-sm' : 'text-xs';
   // What goes before the name in the heading, apart from it.
   const code = metricCode(result.id, result.label);
@@ -503,7 +509,9 @@ function MetricBody({
                     <div className="h-full bg-primary/60" style={{ width: `${width}%` }} />
                   </div>
                   <span className="font-mono tabular-nums opacity-70 w-16 text-right">
-                    {formatItem(item)}
+                    {ofWords && item.percent !== undefined
+                      ? formatPart(item.percent, 'effort')
+                      : formatItem(item)}
                   </span>
                 </div>
               </li>

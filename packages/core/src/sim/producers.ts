@@ -1,5 +1,6 @@
 import { composeDeadKey, deadKeyCompositions, shiftSymbol } from '../host/locale.js';
 import type { CompiledLayout } from '../layout/compile.js';
+import { isShiftMod } from '../layout/parts.js';
 import type { Binding, Mod, ModChoice } from '../layout/types.js';
 import { blockedThumbs } from './activators.js';
 import {
@@ -49,6 +50,8 @@ export interface Producer {
   dynamic: boolean;
   /** A combo's: what its binding types through, an adaptive branch or a repeat, as a key's kind is. */
   via?: ProducerKind;
+  /** A Shift pair the layout does not write: typed only where no other way does. */
+  assumed?: boolean;
 }
 
 interface StaticOutput {
@@ -62,12 +65,18 @@ interface StaticOutput {
   kind: ProducerKind;
   suffix: string;
   dynamic: boolean;
+  /** A Shift pair the layout does not write: typed only where no other way does. */
+  assumed?: boolean;
 }
 
 const MAX_DEPTH = 16;
 
 /** Enumerate the textual outputs a binding can produce when tapped (static analysis). */
-export function staticOutputs(b: Binding, depth = 0): StaticOutput[] {
+export function staticOutputs(
+  b: Binding,
+  pairs: ReadonlyMap<string, string> = new Map(),
+  depth = 0,
+): StaticOutput[] {
   if (depth > MAX_DEPTH) return [];
   switch (b.kind) {
     case 'kp': {
@@ -84,6 +93,19 @@ export function staticOutputs(b: Binding, depth = 0): StaticOutput[] {
           mods: [['LSHIFT', 'RSHIFT']],
           dynamic: false,
         });
+      else {
+        const pair = pairs.get(b.symbol);
+        if (pair !== undefined)
+          out.push({
+            symbols: pair,
+            taps: 1,
+            kind: 'direct',
+            suffix: '#shifted',
+            mods: [['LSHIFT', 'RSHIFT']],
+            dynamic: false,
+            assumed: true,
+          });
+      }
       return out;
     }
     case 'unicode': {
@@ -103,7 +125,7 @@ export function staticOutputs(b: Binding, depth = 0): StaticOutput[] {
     }
     case 'macro':
       // A macro that types nothing is no way to type anything.
-      return macroOutputs(b, depth)
+      return macroOutputs(b, depth, macroStart(pairs))
         .filter((c) => c.symbols.length > 0)
         .map((c, i) => ({
           symbols: c.symbols,
@@ -117,7 +139,7 @@ export function staticOutputs(b: Binding, depth = 0): StaticOutput[] {
     case 'adaptive': {
       const out: StaticOutput[] = [];
       (b.triggers ?? []).forEach((t, i) => {
-        for (const o of staticOutputs(t.binding, depth + 1)) {
+        for (const o of staticOutputs(t.binding, pairs, depth + 1)) {
           out.push({
             ...o,
             kind: o.kind === 'direct' || o.kind === 'macro' ? 'adaptive' : o.kind,
@@ -129,7 +151,7 @@ export function staticOutputs(b: Binding, depth = 0): StaticOutput[] {
         }
       });
       if (b.default) {
-        for (const o of staticOutputs(b.default, depth + 1)) {
+        for (const o of staticOutputs(b.default, pairs, depth + 1)) {
           out.push({
             ...o,
             kind: o.kind === 'direct' || o.kind === 'macro' ? 'adaptive' : o.kind,
@@ -143,24 +165,24 @@ export function staticOutputs(b: Binding, depth = 0): StaticOutput[] {
     case 'key_repeat':
       return [{ symbols: '', taps: 1, kind: 'repeat', suffix: '', dynamic: true }];
     case 'hold_tap':
-      return staticOutputs(b.tap, depth + 1);
+      return staticOutputs(b.tap, pairs, depth + 1);
     case 'lt':
-      return staticOutputs(b.tap, depth + 1);
+      return staticOutputs(b.tap, pairs, depth + 1);
     case 'mod_morph': {
-      const out = staticOutputs(b.default, depth + 1).map((o) => inMorph(o, b, false));
-      for (const o of staticOutputs(b.morphed, depth + 1))
+      const out = staticOutputs(b.default, pairs, depth + 1).map((o) => inMorph(o, b, false));
+      for (const o of staticOutputs(b.morphed, changedPairs(b, pairs), depth + 1))
         out.push({ ...inMorph(o, b, true), suffix: `#morph${o.suffix}` });
       return out;
     }
     case 'layer_morph': {
-      const out = staticOutputs(b.inactive, depth + 1);
-      for (const o of staticOutputs(b.active, depth + 1))
+      const out = staticOutputs(b.inactive, pairs, depth + 1);
+      for (const o of staticOutputs(b.active, pairs, depth + 1))
         out.push({ ...o, suffix: `#lm${o.suffix}`, dynamic: true });
       return out;
     }
     case 'sentence_morph': {
-      const out = staticOutputs(b.default, depth + 1);
-      for (const o of staticOutputs(b.pending, depth + 1))
+      const out = staticOutputs(b.default, pairs, depth + 1);
+      for (const o of staticOutputs(b.pending, pairs, depth + 1))
         out.push({ ...o, suffix: `#sm${o.suffix}`, dynamic: true });
       return out;
     }
@@ -169,7 +191,7 @@ export function staticOutputs(b: Binding, depth = 0): StaticOutput[] {
     case 'tap_dance': {
       const out: StaticOutput[] = [];
       b.bindings.forEach((x, i) => {
-        for (const o of staticOutputs(x, depth + 1))
+        for (const o of staticOutputs(x, pairs, depth + 1))
           out.push({ ...o, taps: i + 1, suffix: `#td${i + 1}${o.suffix}` });
       });
       return out;
@@ -179,32 +201,42 @@ export function staticOutputs(b: Binding, depth = 0): StaticOutput[] {
   }
 }
 
+/** The pairs the changed part of a morph takes: none where Shift changes it, kept or not. */
+const changedPairs = (
+  b: Extract<Binding, { kind: 'mod_morph' }>,
+  pairs: ReadonlyMap<string, string>,
+): ReadonlyMap<string, string> => (b.mods.some(isShiftMod) ? new Map() : pairs);
+
 /**
  * What a binding types when held: a tap-hold's hold, which can be any behaviour a tap can, found
  * through the morphs that pick between parts. A tap dance on a hold has one tap only.
  */
-export function holdOutputs(b: Binding, depth = 0): StaticOutput[] {
+export function holdOutputs(
+  b: Binding,
+  pairs: ReadonlyMap<string, string>,
+  depth = 0,
+): StaticOutput[] {
   if (depth > MAX_DEPTH) return [];
   switch (b.kind) {
     case 'hold_tap':
-      return staticOutputs(b.hold, depth + 1)
+      return staticOutputs(b.hold, pairs, depth + 1)
         .filter((o) => o.taps === 1)
         .map((o) => ({ ...o, suffix: `#hold${o.suffix}` }));
     case 'mod_morph': {
-      const out = holdOutputs(b.default, depth + 1).map((o) => inMorph(o, b, false));
-      for (const o of holdOutputs(b.morphed, depth + 1))
+      const out = holdOutputs(b.default, pairs, depth + 1).map((o) => inMorph(o, b, false));
+      for (const o of holdOutputs(b.morphed, changedPairs(b, pairs), depth + 1))
         out.push({ ...inMorph(o, b, true), suffix: `#morph${o.suffix}` });
       return out;
     }
     case 'layer_morph': {
-      const out = holdOutputs(b.inactive, depth + 1);
-      for (const o of holdOutputs(b.active, depth + 1))
+      const out = holdOutputs(b.inactive, pairs, depth + 1);
+      for (const o of holdOutputs(b.active, pairs, depth + 1))
         out.push({ ...o, suffix: `#lm${o.suffix}`, dynamic: true });
       return out;
     }
     case 'sentence_morph': {
-      const out = holdOutputs(b.default, depth + 1);
-      for (const o of holdOutputs(b.pending, depth + 1))
+      const out = holdOutputs(b.default, pairs, depth + 1);
+      for (const o of holdOutputs(b.pending, pairs, depth + 1))
         out.push({ ...o, suffix: `#sm${o.suffix}`, dynamic: true });
       return out;
     }
@@ -258,6 +290,8 @@ interface SoFar {
   pressed: boolean;
   /** The tag of the binding that typed last: the macro's, or a step's own. */
   tag: string | null;
+  /** Assumed US Shift pairs for the keycodes this macro's steps press. */
+  pairs: ReadonlyMap<string, string>;
 }
 
 /** Alternatives a macro is followed through, at most: a branch a step depends on doubles them. */
@@ -273,19 +307,9 @@ export function macroSteps(b: Extract<Binding, { kind: 'macro' }>): Binding[] {
   return steps;
 }
 
-/**
- * What a macro types, each way it can: its steps run in order, each as a key would on its own and
- * tapped once, as ZMK's macro taps it. A step arms what the next one types with, as the machine has
- * it: a sticky Shift, caps word, a dead key, a sentence's capital. A repeat repeats the macro's own
- * text, and an adaptive key after text takes the branch that text chooses; one before any text, as
- * its first step, depends on what came before the press, and makes the macro's ways conditions on
- * it. A repeat with nothing before it in the macro repeats what came before the press, which cannot
- * be known here: that way is none. So is one that types a keycode with no symbol.
- */
-function macroOutputs(
-  b: Extract<Binding, { kind: 'macro' }>,
-  depth: number,
-  from: SoFar = {
+/** A macro's state before any of its steps have run: nothing typed, nothing armed, nothing left. */
+function macroStart(pairs: ReadonlyMap<string, string>): SoFar {
+  return {
     symbols: '',
     dynamic: false,
     last: null,
@@ -298,8 +322,20 @@ function macroOutputs(
     pending: false,
     pressed: false,
     tag: null,
-  },
-): SoFar[] {
+    pairs,
+  };
+}
+
+/**
+ * What a macro types, each way it can: its steps run in order, each as a key would on its own and
+ * tapped once, as ZMK's macro taps it. A step arms what the next one types with, as the machine has
+ * it: a sticky Shift, caps word, a dead key, a sentence's capital. A repeat repeats the macro's own
+ * text, and an adaptive key after text takes the branch that text chooses; one before any text, as
+ * its first step, depends on what came before the press, and makes the macro's ways conditions on
+ * it. A repeat with nothing before it in the macro repeats what came before the press, which cannot
+ * be known here: that way is none. So is one that types a keycode with no symbol.
+ */
+function macroOutputs(b: Extract<Binding, { kind: 'macro' }>, depth: number, from: SoFar): SoFar[] {
   if (depth > MAX_DEPTH) return [];
   // As the machine has it: the macro that starts the waiting runs the tap dances when it is done.
   const outermost = !from.deferring;
@@ -367,10 +403,15 @@ function stepOutputs(step: Binding, w: SoFar, depth: number): SoFar[] {
     case 'mod_morph': {
       // Only a Shift a step armed is known held: with it, a Shift morph changes, typing without
       // it unless it keeps it. The Shift is used up only if the part pressed a keycode.
-      const shiftMorph = step.mods.some((m) => m === 'LSHIFT' || m === 'RSHIFT');
+      const shiftMorph = step.mods.some(isShiftMod);
       if (at.shift && shiftMorph) {
         const keep = step.keepMods?.some((m) => m === 'LSHIFT' || m === 'RSHIFT') ?? false;
-        return stepOutputs(step.morphed, { ...at, shift: keep }, depth + 1).map((x) => {
+        // Nothing is assumed inside the changed part of a Shift morph, Shift kept or not.
+        return stepOutputs(
+          step.morphed,
+          { ...at, shift: keep, pairs: changedPairs(step, at.pairs) },
+          depth + 1,
+        ).map((x) => {
           const typedSome = x.symbols !== at.symbols || (x.dead !== null && x.dead !== at.dead);
           return { ...x, shift: typedSome ? x.shift : at.shift || x.shift };
         });
@@ -470,7 +511,9 @@ function stepOutputs(step: Binding, w: SoFar, depth: number): SoFar[] {
 function typed(w: SoFar, symbol: string, shifted?: string, space = false): SoFar {
   const alpha = isAlphaSymbol(symbol);
   let pressed =
-    !space && (w.shift || (w.caps !== null && alpha)) ? shiftSymbol(symbol, shifted) : symbol;
+    !space && (w.shift || (w.caps !== null && alpha))
+      ? shiftSymbol(symbol, shifted, w.pairs)
+      : symbol;
   if (w.pending && SENTENCE_LETTER_RE.test(pressed)) pressed = pressed.toUpperCase();
   const text = w.dead !== null && pressed.length ? composeDeadKey(w.dead, pressed) : pressed;
   return {
@@ -558,8 +601,8 @@ export function enumerateProducers(
       const b = layer.bindings[pos];
       if (b.kind === 'trans' || b.kind === 'none' || blocked[layer.idx].has(pos)) continue;
       const keyId = compiled.keys[pos].id;
-      const tapped = staticOutputs(b).map((o) => ['tap', o] as const);
-      const held = holdOutputs(b).map((o) => ['hold', o] as const);
+      const tapped = staticOutputs(b, compiled.shiftPairs).map((o) => ['tap', o] as const);
+      const held = holdOutputs(b, compiled.shiftPairs).map((o) => ['hold', o] as const);
       for (const [mode, o] of [...tapped, ...held]) {
         const base =
           o.kind === 'repeat'
@@ -584,6 +627,7 @@ export function enumerateProducers(
           mods,
           cost: o.taps + (layer.idx === 0 ? 0 : 1) + (mods.length ? 1 : 0),
           dynamic: o.dynamic,
+          assumed: o.assumed,
         };
         if (excluded(p)) {
           excludedByCase.push(p);
@@ -598,8 +642,8 @@ export function enumerateProducers(
   }
   for (const c of compiled.combos) {
     if (c.role !== 'typing') continue;
-    const tapped = staticOutputs(c.binding).map((o) => [false, o] as const);
-    const held = holdOutputs(c.binding).map((o) => [true, o] as const);
+    const tapped = staticOutputs(c.binding, compiled.shiftPairs).map((o) => [false, o] as const);
+    const held = holdOutputs(c.binding, compiled.shiftPairs).map((o) => [true, o] as const);
     for (const [hold, o] of [...tapped, ...held]) {
       // A combo's shifted symbol or modifier morph needs its modifiers held, as a key's does.
       const mods = heldChoices({ choices: o.mods ?? [], forbid: o.forbid ?? [] });
@@ -627,6 +671,7 @@ export function enumerateProducers(
           (c.layerMask === null || (c.layerMask & 1) !== 0 ? 0 : 1) +
           (mods.length ? 1 : 0),
         dynamic: o.dynamic,
+        assumed: o.assumed,
         ...(o.kind === 'direct' ? {} : { via: o.kind }),
       };
       if (excluded(p)) {
@@ -639,11 +684,12 @@ export function enumerateProducers(
   // Folding letter case does not fold accents: Shift may still be needed to select a dead key's
   // accent for a lowercase letter.
   for (const p of deadKeyProducers(compiled, bySymbol, fold, blocked)) add(p);
-  // Default ordering: dead keys last (as in the resolver), then estimated physical presses,
-  // non-combo before combo on a tie, then non-dynamic before dynamic.
+  // Default ordering: assumed Shift pairs last, then dead keys (as in the resolver), then
+  // estimated physical presses, non-combo before combo on a tie, then non-dynamic before dynamic.
   for (const [, list] of bySymbol) {
     list.sort(
       (a, b) =>
+        Number(!!a.assumed) - Number(!!b.assumed) ||
         Number(a.kind === 'deadkey') - Number(b.kind === 'deadkey') ||
         a.cost - b.cost ||
         Number(pressesCombo(a)) - Number(pressesCombo(b)) ||

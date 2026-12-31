@@ -62,7 +62,9 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   (`hasDefaultLayers` in `templates.ts`): Hands Down's three are Special by the `z` and `q` on their
   Symbols, a second alpha layer, and their `œu` combo, a macro, and Enthium by the letters on its
   Numbers and its Symbols' macro. Every other layout is its letters and marks alone, as its source
-  has them, on the board LayerBench has it on: Bird's source defines no layer; Uno's keymap has its
+  has them, on the board LayerBench has it on; a layout with a Shift also types the US Shift pair of
+  a mark or digit it has no way of its own to type (`shiftPairs` in `compile.ts`), as on a real
+  keyboard. Bird's source defines no layer; Uno's keymap has its
   digits on a number row
   and a layer of function keys, which type nothing the analysis counts; Hands Down Neu's author's
   firmware carries the layers of another set of letters; Nordrassil's author publishes the rest of

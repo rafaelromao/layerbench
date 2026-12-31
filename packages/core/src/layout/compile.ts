@@ -1,5 +1,7 @@
 import { applyFingering, getGeometryPreset } from '../geometry/presets.js';
 import type { Finger, Geometry, GeometryKey, Hand } from '../geometry/types.js';
+import { US_SHIFT_PAIRS } from '../host/locale.js';
+import { shiftKeysOffered } from './parts.js';
 import { DOUBLED_WAYS, declaredWays, SHIFT_WAYS } from './rules.js';
 import type {
   BehaviorDefaults,
@@ -80,6 +82,12 @@ export interface CompiledLayout {
   /** The same for a doubled letter: null when the layout left it to its `repeatPolicy`. */
   doubledWays: DoubledWay[] | null;
   hostLocale: HostLocale;
+  /**
+   * The US Shift pairs Shift can give on this layout: all of them for one written in symbols that
+   * has a Shift, none otherwise. The analysis uses only those it relies on (`reliedPairs` in
+   * sim/resolver.ts).
+   */
+  shiftPairs: ReadonlyMap<string, string>;
   behaviorDefaults: ResolvedBehaviorDefaults;
   /** Bitmask of layers that are `then` layers of conditional layers. */
   conditionalThenMask: number;
@@ -446,7 +454,7 @@ export function compileLayout(authored: Layout): CompiledLayout {
 
   if (errors.length) throw new LayoutCompileError(dedupe(errors));
 
-  return {
+  const compiled: CompiledLayout = {
     layout: authored,
     geometry,
     keys,
@@ -461,11 +469,15 @@ export function compileLayout(authored: Layout): CompiledLayout {
     shiftWays: declaredWays(layout.typingRules?.shift, SHIFT_WAYS),
     doubledWays: declaredWays(layout.typingRules?.doubledLetters, DOUBLED_WAYS),
     hostLocale: layout.hostLocale ?? 'symbols',
+    shiftPairs: new Map(),
     behaviorDefaults: defaults,
     conditionalThenMask,
     errors,
     warnings,
   };
+  if ((layout.hostLocale ?? 'symbols') === 'symbols' && shiftKeysOffered(layout) > 0)
+    compiled.shiftPairs = new Map(US_SHIFT_PAIRS);
+  return compiled;
 }
 
 export function modsOf(list: Iterable<Mod>): Set<Mod> {

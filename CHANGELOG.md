@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.1 (2026-12-29)
+
+<!-- Release notes generated using configuration in .github/release.yml at develop -->
+
+## What's Changed
+### Bug Fixes
+* fix(web): show Hard words' numbers as effort, not as percentages by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/542
+
+
+**Full Changelog**: https://github.com/rafaelromao/layerbench/compare/v0.6.0...v0.6.1
+
 ## 0.6.0 (2026-12-29)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->

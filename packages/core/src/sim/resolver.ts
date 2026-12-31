@@ -1,6 +1,6 @@
 import type { Finger } from '../geometry/types.js';
 import type { CompiledLayout } from '../layout/compile.js';
-import { shiftKeysOffered } from '../layout/keys.js';
+import { shiftKeysOffered } from '../layout/parts.js';
 import {
   type ActivatorDef,
   type Binding,
@@ -157,6 +157,17 @@ function deadKeysLast(tier: Producer[]): Producer[][] {
   if (dead.length === 0 || dead.length === tier.length) return [tier];
   return [tier.filter((p) => p.kind !== 'deadkey'), dead];
 }
+
+/** Either Shift is the one modifier known to be had; a way that needs another may not work. */
+const eitherShift = (choice: readonly Mod[]) =>
+  choice.includes('LSHIFT') && choice.includes('RSHIFT');
+
+/** Whether a way types its character whatever came before, with no modifier but either Shift. */
+const unconditional = (p: Producer): boolean =>
+  !p.dynamic &&
+  [...(p.mods ?? []), ...(p.deadMods ?? [])].every(eitherShift) &&
+  !p.afterAny?.length &&
+  !p.afterTags?.length;
 /**
  * Text → physical key events → n-gram tables.
  */
@@ -265,10 +276,23 @@ export class Simulator {
   /** The word's presses that another key could make. */
   private readonly slots: WordSlot[] = [];
 
+  readonly compiled: CompiledLayout;
+  /** The layout with every US pair it has; `compiled` holds only those it relies on. */
+  private readonly everyPair: CompiledLayout;
+  /** `everyPair`'s producers, listed once a second pass asks for them. */
+  private everyIndex: ProducerIndex | null = null;
+  /** Set while the second pass types a character by what only a US pair gives. */
+  private assuming = false;
+  /** Releases of holds by tries that typed nothing, to enter the word with what is typed next. */
+  private readonly letGo: KeyEvent[] = [];
+
   constructor(
-    readonly compiled: CompiledLayout,
+    layout: CompiledLayout,
     readonly options: SimulateOptions,
   ) {
+    const compiled = withReliedPairs(layout);
+    this.compiled = compiled;
+    this.everyPair = layout;
     this.machine = new Machine(compiled, options.caseMode === 'fold');
     this.fold = options.caseMode === 'fold';
     this.shiftChoice = shiftKeysOffered(compiled.layout) > 1;
@@ -318,16 +342,52 @@ export class Simulator {
    * cheapest way, whether it uses a key or a typing combo. A dead key's ways go last, for where
    * nothing types the accented letter whole (`deadKeysLast`). Otherwise one tier, except for a
    * doubled letter of a layout that declared how those are typed, which tries each way that is on
-   * in turn: the repeat key's, then tapping the key again.
+   * in turn: the repeat key's, then tapping the key again. An assumed way is left to the second
+   * pass (`assumedFor`), unless the user's typing path names it.
    */
   private candidatesFor(token: string): Producer[][] {
+    if (this.assuming) return this.assumedFor(token);
     const doubled = this.repeatsLast(token);
     const [symbol, ordinary] = this.ordinaryFor(token);
     const repeats = doubled ? repeatProducers(this.index) : [];
     const ways = this.doubledWays;
     const handSet = (this.userPaths.get(symbol)?.length ?? 0) > 0;
     const tiers = this.tiersFor(symbol, ordinary, repeats, doubled, ways);
-    return handSet ? tiers : tiers.flatMap(deadKeysLast);
+    const named = new Set((this.userPaths.get(symbol) ?? []).map((e) => e.producer));
+    const own = tiers.map((t) => t.filter((p) => !p.assumed || named.has(p.id)));
+    return (handSet ? own : own.flatMap(deadKeysLast)).filter((t) => t.length > 0);
+  }
+
+  /**
+   * The ways the second pass tries: those only a US pair gives. None where the user's typing path
+   * turns off every way that types the character whatever came before. Where a US pair gives the
+   * character, a conditional authored way the first pass refused is tried last.
+   */
+  private assumedFor(token: string): Producer[][] {
+    if (this.everyPair.shiftPairs.size === 0) return [];
+    this.everyIndex ??= enumerateProducers(this.everyPair, this.options.caseMode);
+    const [symbol, every] = this.ordinaryFor(token, this.everyIndex);
+    const authored = this.ordinaryFor(token)[1].filter((p) => !p.assumed);
+    const off = new Set(
+      (this.userPaths.get(symbol) ?? []).filter((e) => e.enabled === false).map((e) => e.producer),
+    );
+    const always = authored.filter(unconditional);
+    if (always.length > 0 && always.every((p) => off.has(p.id))) return [];
+    const ids = new Set(authored.map((p) => p.id));
+    const list = this.applyUserOrder(
+      symbol,
+      every.filter((p) => !ids.has(p.id)),
+    );
+    const handSet = (this.userPaths.get(symbol)?.length ?? 0) > 0;
+    const tiers = handSet ? [list] : deadKeysLast(list);
+    if ([...this.everyPair.shiftPairs.values()].includes(symbol)) {
+      const conditional = this.applyUserOrder(
+        symbol,
+        authored.filter((p) => !unconditional(p) && !off.has(p.id)),
+      );
+      if (conditional.length > 0) tiers.push(conditional);
+    }
+    return tiers.filter((t) => t.length > 0);
   }
 
   /** Whether the token is the symbol just typed: a doubled letter. */
@@ -361,13 +421,13 @@ export class Simulator {
   }
 
   /** The symbol a token's typing paths are kept under, and the producers that type it directly. */
-  private ordinaryFor(token: string): [symbol: string, producers: Producer[]] {
+  private ordinaryFor(token: string, index = this.index): [symbol: string, producers: Producer[]] {
     const out: Producer[] = [];
-    const base = this.index.bySymbol.get(token) ?? [];
+    const base = index.bySymbol.get(token) ?? [];
     if (!this.fold) {
       const lower = token.toLowerCase();
       if (lower !== token) {
-        const lowerProducers = this.index.bySymbol.get(lower) ?? [];
+        const lowerProducers = index.bySymbol.get(lower) ?? [];
         out.push(...lowerProducers);
         out.push(...base);
         // A capital is its letter with Shift held, on a key and on a combo alike.
@@ -1213,8 +1273,10 @@ export class Simulator {
     for (const pos of modHolds) events.push(...m.perform({ type: 'hold_release', pos }));
     if (ok) {
       const emitted = events.map((e) => e.symbols).join('');
-      // The corpus was already normalized. A different physical output is not a match.
-      ok = emitted === token;
+      // The corpus was already normalized. A different physical output is not a match. Nor is a
+      // way of the layout's own that typed by an assumed pair, as where its branch does not apply:
+      // that is the second pass's, unless the user's typing path names it.
+      ok = emitted === token && (this.assuming || !!p.assumed || !events.some((e) => e.byPair));
     }
     if (!ok || this.modsClash(events) || this.pressesOutOfReach(events, holdsBefore)) {
       m.state.restore(snap);
@@ -1346,25 +1408,38 @@ export class Simulator {
    */
   private typeToken(token: string): boolean {
     this.standIns.clear();
-    return this.typeFrom(token, (events) => this.addToWord(events));
+    return this.typeFrom(
+      token,
+      (events) => this.addToWord([...this.letGo.splice(0), ...events]),
+      (released) => this.letGo.push(...released),
+    );
   }
 
   /**
    * Type the token from where the board is, handing its presses to `emit` as they are made: first
    * with what is held, then with it let go, then with what firmware lets expire gone. When nothing
-   * types it, what was held stays let go.
+   * types it, what was held stays let go: the releases come with what is typed, or go to `letGo`
+   * when nothing is.
    */
-  private typeFrom(token: string, emit: (events: KeyEvent[]) => void): boolean {
+  private typeFrom(
+    token: string,
+    emit: (events: KeyEvent[]) => void,
+    letGo: (released: KeyEvent[]) => void = emit,
+  ): boolean {
     const handSet = (this.userPaths.get(this.pathSymbol(token))?.length ?? 0) > 0;
     let tiers = this.candidatesFor(token);
+    // With no way of its own here, a character a US pair types is left to the second pass, what is
+    // held still down; and that pass does nothing for a character no pair gives.
+    if (tiers.length === 0 && (this.assuming || this.assumedFor(token).length > 0)) return false;
+    const released: KeyEvent[] = [];
     for (let attempt = 0; attempt < 2; attempt++) {
       const events = this.pick(tiers, token, handSet);
       if (events) {
-        emit(events);
+        emit([...released, ...events]);
         return true;
       }
       if (this.plannerHolds.size === 0) break;
-      emit(this.releaseHolds());
+      released.push(...this.releaseHolds());
       tiers = this.candidatesFor(token);
     }
     // Try the pending sentence capital first, then the one-shot layers: firmware lets both
@@ -1380,12 +1455,13 @@ export class Simulator {
       this.machine.recomputeMask();
       const events = this.pick(this.candidatesFor(token), token, handSet);
       if (events) {
-        emit(events);
+        emit([...released, ...events]);
         return true;
       }
       state.restore(before);
       this.machine.recomputeMask();
     }
+    letGo(released);
     return false;
   }
 
@@ -1398,7 +1474,7 @@ export class Simulator {
     const way = this.leaveFor(token);
     if (!way) return false;
     this.putBack(way.state, way.holds);
-    this.addToWord(way.events);
+    this.addToWord([...this.letGo.splice(0), ...way.events]);
     return true;
   }
 
@@ -1413,7 +1489,7 @@ export class Simulator {
     if (this.waysOut.length === 0 || state.persistentMask === 1) return null;
     if (this.candidatesFor(token).every((tier) => tier.length === 0)) return null;
     const start = this.leavingBy([]);
-    const asked = JSON.stringify([token, start.state, start.holds]);
+    const asked = JSON.stringify([this.assuming, token, start.state, start.holds]);
     if (this.noWayOut.has(asked)) return null;
     let way = this.leaveFrom(start, token);
     if (!way && start.state.oneShots.length > 0) {
@@ -1896,6 +1972,46 @@ export class Simulator {
     return null;
   }
 
+  /**
+   * Type one of the tokens that start here: by the layout's own ways, and only where those type
+   * none, by what a US pair gives, from the board as it was before they were tried. Where neither
+   * does, what was held stays let go.
+   */
+  private typeNext(
+    candidates: readonly [string, number, number][],
+  ): { symbols: number; next: number } | null {
+    const before = this.machine.state.snapshot();
+    const holds = [...this.plannerHolds];
+    // A layer left on is left only for what nothing types with it on.
+    const own = this.typeFirst(candidates, false) ?? this.typeFirst(candidates, true);
+    if (own) return own;
+    if (candidates.some(([token]) => this.assumedFor(token).length > 0)) {
+      this.putBack(before, holds);
+      this.letGo.length = 0;
+      const typed = this.typeAssuming(candidates);
+      if (typed) return typed;
+    }
+    this.addToWord(this.letGo.splice(0));
+    return null;
+  }
+
+  /**
+   * The second pass, for what nothing types here by a way of its own: the same tries, by what only
+   * a US pair gives, the machine assuming every pair meanwhile.
+   */
+  private typeAssuming(
+    candidates: readonly [string, number, number][],
+  ): { symbols: number; next: number } | null {
+    this.assuming = true;
+    this.machine.pairs = this.everyPair.shiftPairs;
+    try {
+      return this.typeFirst(candidates, false) ?? this.typeFirst(candidates, true);
+    } finally {
+      this.assuming = false;
+      this.machine.pairs = this.compiled.shiftPairs;
+    }
+  }
+
   run(stream: string): SimulationResult {
     const steps = this.steps(stream, Infinity);
     for (;;) {
@@ -1928,8 +2044,7 @@ export class Simulator {
         continue;
       }
       const candidates = this.tokenCandidates(stream, i);
-      // A layer left on is left only for what nothing types with it on.
-      const typed = this.typeFirst(candidates, false) ?? this.typeFirst(candidates, true);
+      const typed = this.typeNext(candidates);
       if (typed) {
         symbols += typed.symbols;
         i = typed.next;
@@ -1998,4 +2113,53 @@ export function explain(
     coverage: r.coverage,
     presses: steps.filter((s) => s.kind !== 'hold_release').length,
   };
+}
+
+const memo = new WeakMap<CompiledLayout, ReadonlyMap<string, string>>();
+
+/**
+ * The US Shift pairs a layout relies on: those whose character it does not already type whatever
+ * came before, with no modifier but either Shift. Whether it does is asked of the resolver, on the
+ * layout with no pair assumed. They are what an unplanned Shift over a key gives, what the producer
+ * list shows and what the key editor suggests. Whether the planner assumes a pair to type a
+ * character is decided where it types it, after every way of its own has failed (`typeAssuming`).
+ */
+export function reliedPairs(compiled: CompiledLayout): ReadonlyMap<string, string> {
+  const cached = memo.get(compiled);
+  if (cached) return cached;
+  const pairs = computeReliedPairs(compiled);
+  memo.set(compiled, pairs);
+  return pairs;
+}
+
+/** The layout with the pairs compiled, ready for analysis; the same one when there are none. */
+export function withReliedPairs(compiled: CompiledLayout): CompiledLayout {
+  return compiled.shiftPairs.size === 0
+    ? compiled
+    : { ...compiled, shiftPairs: reliedPairs(compiled) };
+}
+
+function computeReliedPairs(compiled: CompiledLayout): ReadonlyMap<string, string> {
+  if (compiled.shiftPairs.size === 0) return compiled.shiftPairs;
+  const bare: CompiledLayout = { ...compiled, shiftPairs: new Map() };
+  const types = (producerIndex: ProducerIndex, symbol: string): boolean =>
+    explain(bare, symbol, {
+      caseMode: 'model',
+      crossWord: 'reset',
+      typingPaths: {},
+      producerIndex,
+    })
+      .steps.map((s) => s.symbols)
+      .join('') === symbol;
+  const pairs = new Map<string, string>();
+  const index = enumerateProducers(bare, 'model');
+  for (const [plain, shifted] of compiled.shiftPairs) {
+    const ways = index.bySymbol.get(shifted)?.filter(unconditional) ?? [];
+    if (
+      !ways.length ||
+      !types({ ...index, bySymbol: new Map(index.bySymbol).set(shifted, ways) }, shifted)
+    )
+      pairs.set(plain, shifted);
+  }
+  return pairs;
 }

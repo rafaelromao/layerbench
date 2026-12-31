@@ -31,7 +31,7 @@ import {
   type LayoutJson,
   parseLayout,
 } from '@layerbench/core/layout';
-import { enumerateProducers, explain } from '@layerbench/core/sim';
+import { enumerateProducers, explain, withReliedPairs } from '@layerbench/core/sim';
 import type {
   AnalyzeRequest,
   CorpusFactsDTO,
@@ -306,7 +306,7 @@ export class AnalysisCore {
   }
 
   producers(json: LayoutJson, caseMode: 'fold' | 'model'): Record<string, ProducerDTO[]> {
-    const index = enumerateProducers(this.compiledFor(json), caseMode);
+    const index = enumerateProducers(withReliedPairs(this.compiledFor(json)), caseMode);
     const out: Record<string, ProducerDTO[]> = {};
     for (const [symbol, list] of index.bySymbol) {
       out[symbol] = list.map((p) => ({ id: p.id, kind: p.kind, cost: p.cost }));

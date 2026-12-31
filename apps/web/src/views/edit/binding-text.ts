@@ -22,6 +22,8 @@ import {
 export interface BindingTextContext {
   layers: { id: string; name: string }[];
   hostLocale: HostLocale;
+  /** The assumed Shift pairs, plain to shifted, a Shifted symbol field hints at. */
+  assumedPairs?: ReadonlyMap<string, string>;
 }
 
 export type ParseResult = { ok: true; binding: Binding } | { ok: false; error: string };

@@ -54,7 +54,7 @@ jobs:
       # The App writes the result to the branch, and the pull request's title: its token is asked for
       # those two and no more. A token lasts an hour.
       - if: steps.request.outputs.found == 'true'
-        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2.2.2
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         id: app
         with:
           app-id: ${{ vars.LAYERBENCH_APP_ID }}
@@ -63,9 +63,9 @@ jobs:
           permission-pull-requests: write
       # No version here: the action reads `packageManager` from package.json.
       - if: steps.request.outputs.found == 'true'
-        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - if: steps.request.outputs.found == 'true'
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm

@@ -158,3 +158,34 @@ describe('a morph that turns shift into caps word', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('the Shifted symbol a layout is assumed to have', () => {
+  const pairs: EditorScope = {
+    compiled,
+    text: { ...scope.text, assumedPairs: new Map([[',', '<']]) },
+  };
+  const hints = (value: Binding) => {
+    render(<BindingEditor scope={pairs} value={value} onChange={vi.fn()} />);
+    return screen
+      .queryAllByRole('textbox', { name: /shifted symbol/i, hidden: true })
+      .map((field) => field.getAttribute('placeholder'));
+  };
+  const morph = (mods: ('LSHIFT' | 'RSHIFT' | 'LCTRL')[]): Binding => ({
+    kind: 'mod_morph',
+    mods,
+    default: kp(','),
+    morphed: kp(','),
+  });
+
+  it('shows on a key, and on both parts of a morph another modifier changes', () => {
+    expect(hints(morph(['LCTRL']))).toEqual(['<', '<']);
+  });
+
+  it('shows on neither part of a morph both Shifts change', () => {
+    expect(hints(morph(['LSHIFT', 'RSHIFT']))).toEqual([',', ',']);
+  });
+
+  it('shows on the plain part of a morph one Shift changes, which the other still shifts', () => {
+    expect(hints(morph(['RSHIFT']))).toEqual(['<', ',']);
+  });
+});

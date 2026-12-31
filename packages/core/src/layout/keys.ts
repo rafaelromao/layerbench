@@ -1,11 +1,10 @@
 import { buildGeometry } from './compile.js';
-import { heldPart, partOf } from './parts.js';
-import { SHIFT_WAYS } from './rules.js';
-import type { Binding, Layout, Mod, ShiftWay } from './types.js';
+import { heldPart, isShift, partOf } from './parts.js';
 
-/** Whether a modifier is a Shift, and nothing else held with it. */
-const isShift = (b: { mod: Mod; also?: Mod[] }) =>
-  (b.mod === 'LSHIFT' || b.mod === 'RSHIFT') && !b.also?.length;
+export { shiftKeysOffered } from './parts.js';
+
+import { SHIFT_WAYS } from './rules.js';
+import type { Binding, Layout, ShiftWay } from './types.js';
 
 /** Whether tapping a binding types a space: a space, or a sentence space, past whatever chooses. */
 const typesSpace = (b: Binding | undefined) => {
@@ -49,32 +48,6 @@ export function shiftWaysOffered(layout: Pick<Layout, 'layers' | 'combos'>): Shi
     if (tap.kind === 'sk' && isShift(tap)) offered.add('sk');
   }
   return SHIFT_WAYS.filter((w) => offered.has(w));
-}
-
-/**
- * How many presses give Shift, on any layer, as `shiftWaysOffered` finds them: each key that taps
- * it as a one-shot, each that holds it (a key that does both, twice), each typing combo that taps
- * it; a key that does it on several layers once. With two or more, which one a capital is typed
- * with is a choice of the word.
- */
-export function shiftKeysOffered(layout: Pick<Layout, 'layers' | 'combos'>): number {
-  const presses = new Set<string>();
-  for (const layer of layout.layers) {
-    for (const [key, b] of Object.entries(layer.bindings)) {
-      const tap = partOf(b);
-      if (tap.kind === 'sk' && isShift(tap)) presses.add(`${key} tap`);
-      if (tap.kind === 'mod' && isShift(tap)) presses.add(`${key} hold`);
-      const held = heldPart(b);
-      if (held?.kind === 'mod' && isShift(held)) presses.add(`${key} hold`);
-    }
-  }
-  let combos = 0;
-  for (const combo of layout.combos ?? []) {
-    if (combo.role === 'command') continue;
-    const tap = partOf(combo.binding);
-    if (tap.kind === 'sk' && isShift(tap)) combos++;
-  }
-  return presses.size + combos;
 }
 
 /**
