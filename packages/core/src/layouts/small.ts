@@ -588,8 +588,8 @@ const T34_COMBOS: ComboDef[] = [
  * The SPECIAL layer of xsznix's ErgoDox keymap (`keymap.c`), on the forty-two keys: `<` `>` and
  * the brackets on the left hand's top row, `:` `{` `}` on the right's, the marks of the number row
  * on both home rows, and `~` `_` `"` `|` and `?` `+` on the bottom row. His Alt-Backspace keys type
- * nothing the analysis counts. His board's number row, and its Numpad layer, are past these keys.
- * The right thumbs are busy holding the layer.
+ * nothing the analysis counts. His board's number row is past these keys. The right thumb is busy
+ * holding the layer.
  */
 const RSTHD_SYMBOLS = drawn('3x6+3', [
   '▽ < > [ ] ∅ ∅ : ▽ { } ▽',
