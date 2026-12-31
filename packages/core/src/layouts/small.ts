@@ -27,6 +27,22 @@ const COMMON = {
 } satisfies Record<string, Binding | null>;
 
 /**
+ * The Hands Down family's physical shift pairs: each mark and its shifted twin held on the same
+ * physical key, as the author's keymaps do, so a pair the analysis types with Shift is authored on
+ * the key, not left to the host's locale.
+ */
+const HD_SHIFT_PAIRS = {
+  ...COMMON,
+  '#': { kind: 'kp', symbol: '#', shifted: '$' },
+  '.': { kind: 'kp', symbol: '.', shifted: ':' },
+  '/': { kind: 'kp', symbol: '/', shifted: '*' },
+  ',': { kind: 'kp', symbol: ',', shifted: ';' },
+  '-': { kind: 'kp', symbol: '-', shifted: '+' },
+  "'": { kind: 'kp', symbol: "'", shifted: '>' },
+  '"': { kind: 'kp', symbol: '"', shifted: '<' },
+} satisfies Record<string, Binding | null>;
+
+/**
  * Pascal Getreuer's adaptive key, his "magic key", for Magic Sturdy (`getreuer.c`,
  * `get_alt_repeat_key_keycode_user`): the rules that type letters. His Vim rule for `n`, the code
  * snippets, and what the repeat key types after the adaptive key are left out.
@@ -422,7 +438,7 @@ const HD_MODS: Record<string, Mod> = {
  * cedilla dead keys type nothing when tapped, as the analysis composes no letter with them, and
  * their letter when held. The combos that type letters, words and commands are left out.
  */
-const HD_COMBOS: ComboDef[] = [
+const HD_BASE_COMBOS: ComboDef[] = [
   chord('ndash', 'RBC RBI', tapHold(kp('–'), kp('—')), ['base']),
   chord('tilde', 'RBC RBM', kp('~'), ['base']),
   chord('underscore', 'RBI RBR', kp('_'), ['base']),
@@ -446,6 +462,9 @@ const HD_COMBOS: ComboDef[] = [
   chord('macron', 'RHM RHP', tapHold({ kind: 'none' }, kp('ō')), ['base']),
   chord('oe', 'RHM RBM', tapHold(macro('œu'), kp('œ')), ['base']),
   chord('ae', 'RHI RBI', kp('æ'), ['base']),
+];
+const HD_COMBOS: ComboDef[] = [
+  ...HD_BASE_COMBOS,
   ...(
     [
       ['RHI RHM', '('],
@@ -829,12 +848,33 @@ export const SMALL_DEFS: ClassicDef[] = [
     link: 'https://rafaelromao.github.io/romak',
   },
   {
+    id: 'hands-down-neu',
+    name: 'Hands Down Neu',
+    author: 'Alan Reiser',
+    rows: "w f m p v # . ' / j\nr s n t b , a e i h\nx c l d g - u o y k",
+    thumbs: 'bspc ⇧ space ret',
+    special: {
+      ...HD_SHIFT_PAIRS,
+      // Neu's apostrophe shifts to a double quote, not to `>`.
+      "'": { kind: 'kp', symbol: "'", shifted: '"' },
+      '⇧': { kind: 'hold_tap', tap: NOTHING, hold: { kind: 'mod', mod: 'LSHIFT' } },
+    },
+    shift: { key: 'L0', kind: 'hold' },
+    combos: [{ keys: 'f p', types: 'q' }, { keys: 's t', types: 'z' }, ...HD_BASE_COMBOS],
+    layers: HD_LAYERS.filter((layer) => layer.id !== 'numpad'),
+    holds: { L1: 'num', R0: 'sym', RHC: 'num' },
+    homeRowMods: HD_MODS,
+    description: "Hands Down Neu, with its author's Symbols and Numbers.",
+    link: HANDS_DOWN,
+    note: 'Letters from layouts/hd/nu-config.h, layers from moutis_layers.h and combos from moutis_combo_def.c.',
+  },
+  {
     id: 'hands-down-gold',
     name: 'Hands Down Gold',
     author: 'Alan Reiser',
     rows: 'j g m p v # . / " \'\nr s n d b , a e i h\nx f l c w - u o y k',
     thumbs: 'bspc t space ret',
-    special: COMMON,
+    special: HD_SHIFT_PAIRS,
     combos: [{ keys: 'g p', types: 'q' }, { keys: 's d', types: 'z' }, ...HD_COMBOS],
     layers: HD_LAYERS,
     holds: { L1: 'num', R0: 'sym', LHC: 'numpad', RHC: 'num' },
@@ -850,7 +890,7 @@ export const SMALL_DEFS: ClassicDef[] = [
     author: 'Alan Reiser',
     rows: 'v w g m j # . / " \'\ns n t h k , a e i c\nf p d l x - u o y b',
     thumbs: 'bspc r space ret',
-    special: COMMON,
+    special: HD_SHIFT_PAIRS,
     combos: [{ keys: 'w m', types: 'q' }, { keys: 'n h', types: 'z' }, ...HD_COMBOS],
     layers: HD_LAYERS,
     holds: { L1: 'num', R0: 'sym', LHC: 'numpad', LBP: 'num' },
@@ -866,7 +906,7 @@ export const SMALL_DEFS: ClassicDef[] = [
     author: 'Alan Reiser',
     rows: 'x w m g j # . / " \'\ns c n t k , a e i h\nb p l d v - u o y f',
     thumbs: 'bspc r space ret',
-    special: COMMON,
+    special: HD_SHIFT_PAIRS,
     combos: [{ keys: 'w g', types: 'q' }, { keys: 'c t', types: 'z' }, ...HD_COMBOS],
     layers: HD_LAYERS,
     holds: { L1: 'num', R0: 'sym', LHC: 'numpad', RHC: 'num' },

@@ -27,6 +27,49 @@ function machineFor(layout: Layout) {
   return { compiled, m, pos, tap, hold, release };
 }
 
+describe('Hands Down physical shifts', () => {
+  // The pair, then the key that holds it: base on tap, shifted with a physical home-row Shift.
+  const neuPairs: [string, string, string][] = [
+    ['RTC', '#', '$'],
+    ['RTI', '.', ':'],
+    ['RTM', "'", '"'],
+    ['RTR', '/', '*'],
+    ['RHC', ',', ';'],
+    ['RBC', '-', '+'],
+  ];
+  const siblingPairs: [string, string, string][] = [
+    ['RTC', '#', '$'],
+    ['RTI', '.', ':'],
+    ['RTM', '/', '*'],
+    ['RTR', '"', '<'],
+    ['RTP', "'", '>'],
+    ['RHC', ',', ';'],
+    ['RBC', '-', '+'],
+  ];
+  const cases: [string, [string, string, string][]][] = [
+    ['hands-down-neu', neuPairs],
+    ['hands-down-gold', siblingPairs],
+    ['hands-down-promethium', siblingPairs],
+    ['hands-down-vibranium', siblingPairs],
+  ];
+
+  for (const [layoutId, pairs] of cases) {
+    it(`${layoutId} types each pair base and shifted`, () => {
+      const layout = bundledLayout(layoutId)!;
+      for (const [key, base, shifted] of pairs) {
+        // Fresh machine per press: unshifted tap.
+        expect(machineFor(layout).tap(key).symbols).toBe(base);
+        // Fresh machine per press: each physical home-row modifier, both LSHIFT.
+        for (const mod of ['LHI', 'RHI']) {
+          const { hold, tap } = machineFor(layout);
+          hold(mod);
+          expect(tap(key).symbols).toBe(shifted);
+        }
+      }
+    });
+  }
+});
+
 describe('Machine — one-shot layers', () => {
   it('sticky layer is consumed by exactly one press', () => {
     const { m, tap, compiled } = machineFor(magicRomak);

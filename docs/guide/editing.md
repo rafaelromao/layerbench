@@ -398,7 +398,7 @@ transparent, as one left unset is; under a hold it taps nothing, and shows only 
 A layout that comes with the app has home row mods where its author's keymap holds them. Magic
 Romak holds Ctrl, Alt and Shift from the ring finger in, and on the bottom row Shift with Gui under
 the left ring and middle fingers and Gui under the index fingers. So do the layouts whose authors'
-keymaps hold their layers on the home row: Magic Sturdy, the three Hands Down with their own
+keymaps hold their layers on the home row: Magic Sturdy, the four Hands Down with their own
 layers, and Ben Vallack Piano, its modifiers on the top row. Both hands hold the left modifiers, as
 the right Alt is AltGr; a capital takes either Shift. Tapped, each key types
 what it typed. They are on the base layer only. In the Shift case mode, the Shift press is part of
@@ -431,6 +431,7 @@ with `ñ` `ç` `ä` `ö` `ü`.
 | Magic Romak | Alpha 2, Ç extension, Numbers, Symbols | the right inner thumb, one-shot; `ç` on Alpha 2; space held, the Alpha 2 thumb held | £ § « » ı ¿ ¡ ß œ æ |
 | Magic Sturdy | Symbols, Numbers | `t` or `a` held, `n` held | € £ § ª º ° « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 | Enthium | Numbers, Symbols | L1 (Tab in its keymap) held, `r` held | `&` `(` `)` € £ § ª º ° « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
+| Hands Down Neu | Symbols, Numbers | space held; L1 (Backspace in its keymap) or comma held | `\` ª º « » ı ¿ ¡ ß |
 | Hands Down Gold, Promethium, Vibranium | Symbols, Numbers, Numpad | space held; L1 (Backspace in its keymap) or `,` (`f` on Promethium) held; `b` (`k`) held | `\` ª º « » ı ¿ ¡ ß |
 | RSTHD | Symbols | `e` and space held, the lower thumb key of each hand in its keymap | `0`-`9` `'` `=` `\` `` ` `` € £ § ª º ° « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 | T-34 | Swedish, Numbers, Symbols, Specials | `l ( )` toggles it; both inner thumbs, a num word; `t h` or `n a` held; R1, one-shot | € £ § ª º ° « » ı ¿ ¡ ß œ æ |
@@ -441,7 +442,9 @@ with `ñ` `ç` `ä` `ö` `ü`.
 Their authors' combos type more. Magic Sturdy's type `\` and `;`. Hands Down's type the marks with
 no key and the dead keys `´` `` ` `` `^` `¨` `~` on the base layer, each held for a second mark or
 for the letter the accent most often makes (`é` `è` `ê` `ü` `ñ`, and `ç` `å` `ō`), and on the numpad
-pairs of digits held for a symbol. T-34's type the digits and most symbols with a thumb and a
+pairs of digits held for a symbol. Hands Down Neu's author's firmware carries no Numpad layer, and
+its `q` and `z` are on the combos `f p` and `s t`; its Shift pairs are its author's own, and its
+apostrophe shifts to `"` rather than to `>`. The three siblings still have Numpad. T-34's type the digits and most symbols with a thumb and a
 letter, and `å` `ä` `ö`; its Specials has the dead keys. Finch's type `{` `[` `(` `)` `]` `}`, `/`
 `\` and `` ` ``, and `<` and `>`, held for arrows. Cem Aksoylar's type `(` `)` `[` `]`, `'` `` ` ``,
 `/` `\` and `;`, and `!` on Symbols. Ben Vallack Piano's shifted Alpha 2 has Alpha 2's capitals and
@@ -458,10 +461,9 @@ past the 34 keys.
 
 The other layouts are their letters and marks alone, as their sources have them, each on the board
 LayerBench has it on. Their
-sources define only their letters, but for Hands Down Neu, whose author's firmware carries the
-Hands Down layers for a later Neu with other letters and thumbs, and Nordrassil, whose author
-publishes the rest of the keymap only outside its repository; Uno's keymap has its digits on a
-number row and a layer of function keys, which type nothing the analysis counts. Each types the
+sources define only their letters, but for Nordrassil, whose author publishes the rest of the
+keymap only outside its repository; Uno's keymap has its digits on a number row and a layer of
+function keys, which type nothing the analysis counts. Each types the
 marks its author places and nothing more, no digit and no accent, until you add them in the editor.
 
 Romak is its author's write-up ([rafaelromao.github.io/romak](https://rafaelromao.github.io/romak)),

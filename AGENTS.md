@@ -40,7 +40,7 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   for Romak, whose Numbers and Symbols come from its author's Magic Romak keymap (below): the
   letters and marks of the base layer, the thumbs (a space key on the outer left thumb where the
   source leaves them to a space bar), the combos, and the layers the author's keymap defines past
-  the letters. Romak, Magic Romak, Magic Sturdy, Enthium, Hands Down Gold, Promethium and
+  the letters. Romak, Magic Romak, Magic Sturdy, Enthium, Hands Down Neu, Gold, Promethium and
   Vibranium, RSTHD, T-34, Finch, Cem Aksoylar's Colemak-DH and Ben Vallack Piano define layers: they
   get no default layer and no Accents combo. Numbers and Symbols are written in `layers` by the ids
   `num` and `sym`, the keys that hold them in `holds` (a document holds them on those keys' own
@@ -59,17 +59,21 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   Keys that type
   nothing the analysis counts, holds onto layers that type nothing, a toggle to a layer a hold
   reaches too, modifiers held on a layer's keys and dead keys the analysis cannot compose stay out. Their layers count toward their category, as any layer of their own
-  (`hasDefaultLayers` in `templates.ts`): Hands Down's three are Special by the `z` and `q` on their
+  (`hasDefaultLayers` in `templates.ts`): Hands Down's four are Special by the `z` and `q` on their
   Symbols, a second alpha layer, and their `œu` combo, a macro, and Enthium by the letters on its
   Numbers and its Symbols' macro. Every other layout is its letters and marks alone, as its source
   has them, on the board LayerBench has it on; a layout with a Shift also types the US Shift pair of
   a mark or digit it has no way of its own to type (`shiftPairs` in `compile.ts`), as on a real
-  keyboard. Bird's source defines no layer; Uno's keymap has its
+  keyboard. Hands Down Neu is written from its author's current firmware: its Numbers and Symbols
+  layers and its base combos, and no Numpad layer, so no reachable numpad. The four Hands Down hold
+  each mark and its shifted twin on the same physical key (`HD_SHIFT_PAIRS` in `small.ts`), as the
+  author's keymaps do, so a pair the analysis types with Shift is authored on the key, not left to
+  the host's locale; Neu's apostrophe alone shifts to `"` rather than to `>`. Bird's source defines
+  no layer; Uno's keymap has its
   digits on a number row
-  and a layer of function keys, which type nothing the analysis counts; Hands Down Neu's author's
-  firmware carries the layers of another set of letters; Nordrassil's author publishes the rest of
-  the keymap outside its repository. RSTHD's Symbols is its keymap's Special layer; its number row
-  and keypad layer are past what is copied. The guide lists them all
+  and a layer of function keys, which type nothing the analysis counts; Nordrassil's author
+  publishes the rest of the keymap outside its repository. RSTHD's Symbols is its keymap's Special
+  layer; its number row and keypad layer are past what is copied. The guide lists them all
   ([docs/guide/editing.md](docs/guide/editing.md#layouts-with-their-authors-layers)).
   No code singles a layout out: each uses `ClassicDef` fields any layout may use, or is a document,
   as LayerBench saves any layout.
@@ -152,7 +156,7 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   Shift. Magic Romak holds its keymap's home block mods, which its file draws:
   Ctrl, Alt and Shift from the ring finger in, Shift with Gui on F and C, and Gui on P and the magic
   key. The keymap's pinkies hold its Shortcuts layer, and `,` and `.` hold to move the cursor: a layer that
-  types nothing, and editing, both left out. Magic Sturdy, the three Hands Down with their authors'
+  types nothing, and editing, both left out. Magic Sturdy, the four Hands Down with their authors'
   layers and Ben Vallack Piano hold their authors' too (`STURDY_MODS`, `HD_MODS`, `PIANO_MODS`), as
   their keymaps hold their layers on the home row. A document carries its own in its JSON. In the
   Shift case mode Shift is part of the word: a capital, or any character typed with Shift, takes it
