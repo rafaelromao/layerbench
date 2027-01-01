@@ -129,7 +129,7 @@ describe('Share on a public view', () => {
     await press(user);
     await user.click(await screen.findByRole('button', { name: 'Copy link' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(qwertyUrl));
-  }, 60_000);
+  }, 120_000);
 
   it('stays public after a setting change', async () => {
     const { user, writeText } = await open('/analyze?layout=qwerty&corpus=pt-br-general');

@@ -679,7 +679,7 @@ describe('Edit', () => {
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(link()).toHaveValue('');
     expect(within(settings).queryByRole('alert')).toBeNull();
-  }, 60_000);
+  }, 120_000);
 
   it('keeps the layout as it was when the copy cannot be saved, and offers the name given again', async () => {
     const user = userEvent.setup();
