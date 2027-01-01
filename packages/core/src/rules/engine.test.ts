@@ -79,8 +79,7 @@ describe('rules engine', () => {
   });
 
   it('keeps trigram categories disjoint and rolls consistent', () => {
-    // Every category is a share of the same trigrams, the fingers', so on a layout with thumb
-    // presses too they add up to no more than all of them.
+    // Every category uses the same eligible windows, including on layouts with thumb letters.
     for (const layout of [qwerty, magic]) {
       const sum = ['alternation', 'roll_in', 'roll_out', 'onehand_in', 'onehand_out', 'redirect']
         .map((id) => layout.value(id) as number)
@@ -595,6 +594,18 @@ describe('rules engine', () => {
     // `all`, `pass` and `see`, each doubled letter before its space.
     expect(counted[0].count).toBe(3);
     expect(pairs('no_space')).toEqual([]);
+    for (const preset of [layoutsDoc(), cyanophage()]) {
+      const { results } = evaluate(sim.tables, compiled, {
+        ...preset,
+        globals: { ...preset.globals, universe: 'with_space' },
+      });
+      for (const result of results.filter((r) => r.family === 'trigram')) {
+        expect(
+          result.items.some((item) => item.keys.includes(repeat)),
+          result.id,
+        ).toBe(false);
+      }
+    }
   });
 
   it('divides pairs by the text’s own pairs, so extra presses do not thin them out', () => {
@@ -633,46 +644,101 @@ describe('rules engine', () => {
     expect(percent).toBeCloseTo((count / pairs.textTotal) * 100, 9);
   });
 
-  it('leaves a trigram with a thumb press out of rolls, alternation and what they are a share of', () => {
-    const oneShot = compileLayout(oneShotThumb());
-    const ids = ['alternation', 'rolls', 'roll_in'];
-    const asFingers: RuleSet = {
-      ...layoutsDoc(),
-      rules: [
-        {
-          id: 'in_with_thumbs',
-          ngram: { n: 3 },
-          where: { all: [{ hand_pattern: 'aab' }, { direction: 'inward', at: [0, 1] }] },
-        },
-      ],
-    };
-    const typed = (word: string) => {
-      const tables = simulate(oneShot, normalizeText(word, OPTS), OPTS).tables;
-      const ruleSet: RuleSet = {
-        ...layoutsDoc(),
-        rules: catalogRules().filter((r) => ids.includes(r.id)),
-      };
-      return {
-        trigrams: tables.presses.ngrams('no_space', 'trigram').total,
-        values: evaluate(tables, oneShot, ruleSet).results.map((r) => r.value),
-        asFingers: evaluate(tables, oneShot, asFingers).results[0].value,
-      };
-    };
-    // s, e, t: left, right, left.
-    expect(typed('set').values).toEqual([100, 0, 0]);
-    // e, the right outer thumb tapping Alpha 2, then v on the left hand. Were the thumb a finger,
-    // middle finger to thumb would roll inward; it is one trigram, and neither, nor anything they
-    // are a share of: there is nothing to share.
-    const ev = typed('ev');
-    expect(ev.trigrams).toBe(1);
-    expect(ev.asFingers).toBe(100);
-    expect(ev.values).toEqual([0, 0, 0]);
-    // Together, `set` is the one trigram the fingers type, all of it alternation: the tap neither
-    // passes for a good trigram nor stands in for one.
-    const both = typed('set ev');
-    expect(both.trigrams).toBe(2);
-    expect(both.values).toEqual([100, 0, 0]);
+  it('counts the inward N → T after a right-thumb E in PolyGLoT ent', () => {
+    const board = oneShotThumb();
+    const base = board.layers[0].bindings;
+    base.LHP = { kind: 'kp', symbol: 'n' };
+    base.R1 = { kind: 'lt', layer: 'alpha2', tap: base.RHM };
+    delete base.RHM;
+    const layout = compileLayout(board);
+    const { tables } = simulate(layout, normalizeText('ent', OPTS), OPTS);
+    for (const preset of [layoutsDoc(), cyanophage()]) {
+      const inward = evaluate(tables, layout, preset).results.find((r) => r.id === 'roll_in')!;
+      expect(inward.value).toBe(100);
+      expect(inward.items).toMatchObject([{ label: 'ent', percent: 100 }]);
+      expect(inward.per_key[layout.keyIndex.get('R1')!]).toBeCloseTo(1 / 3);
+      const mixed = simulate(layout, normalizeText('tne net', OPTS), OPTS);
+      const { results } = evaluate(mixed.tables, layout, preset);
+      expect(results.find((r) => r.id === 'roll_out')?.value).toBe(50);
+      expect(results.find((r) => r.id === 'alternation')?.value).toBe(50);
+    }
   });
+
+  it.each<Binding>([
+    { kind: 'macro', symbols: 'z' },
+    { kind: 'adaptive', default: { kind: 'kp', symbol: 'z' } },
+  ])('keeps a thumb $kind out of the PolyGLoT sample', (binding) => {
+    const board = oneShotThumb();
+    board.layers[0].bindings.R1 = binding;
+    const layout = compileLayout(board);
+    const { tables } = simulate(layout, normalizeText('zst set', OPTS), OPTS);
+    expect(tables.presses.ngrams('no_space', 'trigram').total).toBe(2);
+    for (const preset of [layoutsDoc(), cyanophage()]) {
+      const { results } = evaluate(tables, layout, preset);
+      expect(results.find((r) => r.id === 'alternation')?.value).toBe(100);
+    }
+  });
+
+  it('breaks PolyGLoT windows at modifier presses without joining surrounding letters', () => {
+    const board = oneShotThumb();
+    board.keys.shift = { key: 'R1', kind: 'sk' };
+    board.layers[0].bindings.R1 = { kind: 'sk', mod: 'LSHIFT' };
+    const layout = compileLayout(board);
+    const opts = { ...OPTS, caseMode: 'model' } as const;
+    const { tables } = simulate(layout, normalizeText('sEt', opts), opts);
+    expect(tables.presses.ngrams('no_space', 'trigram').total).toBe(2);
+    for (const preset of [layoutsDoc(), cyanophage()]) {
+      const { results } = evaluate(tables, layout, preset);
+      for (const r of results.filter((r) =>
+        ['alternation', 'rolls', 'onehand', 'redirect'].includes(r.id),
+      )) {
+        expect(r.items, r.id).toEqual([]);
+      }
+    }
+  });
+
+  it.each(['sl', 'mo'] as const)(
+    'excludes a thumb layer action (%s) from the counts and total',
+    (kind) => {
+      const board = oneShotThumb();
+      board.layers[0].bindings.R1 = { kind, layer: 'alpha2' };
+      const oneShot = compileLayout(board);
+      const ids = ['alternation', 'rolls', 'roll_in'];
+      const asFingers: RuleSet = {
+        ...layoutsDoc(),
+        rules: [
+          {
+            id: 'in_with_thumbs',
+            ngram: { n: 3 },
+            where: { all: [{ hand_pattern: 'aab' }, { direction: 'inward', at: [0, 1] }] },
+          },
+        ],
+      };
+      const typed = (word: string) => {
+        const tables = simulate(oneShot, normalizeText(word, OPTS), OPTS).tables;
+        const ruleSet: RuleSet = {
+          ...layoutsDoc(),
+          rules: catalogRules().filter((r) => ids.includes(r.id)),
+        };
+        return {
+          trigrams: tables.presses.ngrams('no_space', 'trigram').total,
+          values: evaluate(tables, oneShot, ruleSet).results.map((r) => r.value),
+          asFingers: evaluate(tables, oneShot, asFingers).results[0].value,
+        };
+      };
+      // s, e, t: left, right, left.
+      expect(typed('set').values).toEqual([100, 0, 0]);
+      // The custom rule sees e → Alpha 2 → v as inward. The presets exclude the activation.
+      const ev = typed('ev');
+      expect(ev.trigrams).toBe(1);
+      expect(ev.asFingers).toBe(100);
+      expect(ev.values).toEqual([0, 0, 0]);
+      // Only set contributes to the denominator.
+      const both = typed('set ev');
+      expect(both.trigrams).toBe(2);
+      expect(both.values).toEqual([100, 0, 0]);
+    },
+  );
 
   it('counts the finger keys alone in hand balance, not a thumb’s presses', () => {
     const oneShot = compileLayout(oneShotThumb());
@@ -690,26 +756,49 @@ describe('rules engine', () => {
     }
   });
 
-  it('reads the rules on the fingers’ presses the same whether space is counted or not', () => {
-    // The Doc gives them disregarding space (§16.4.1); a space on a finger key, as Uno's under the
-    // right middle finger, is left out as a space bar is.
-    const ids = [
-      'alternation',
-      'alt_sfs',
-      'roll_in',
-      'roll_out',
-      'rolls',
-      'in_out_ratio',
-      'onehand_in',
-      'onehand_out',
-      'onehand',
-      'redirect',
-      'weak_redirect',
-      'hand_balance',
-      'pinky_off',
-      'home_row',
-      'center_column',
-    ];
+  it('counts space with its own hand only in the Space universe', () => {
+    for (const space of ['L1', 'R1', 'RHR']) {
+      const board = oneShotThumb();
+      const base = board.layers[0].bindings;
+      delete base.L1;
+      base[space] = { kind: 'kp', symbol: ' ' };
+      board.keys.space = space;
+      const layout = compileLayout(board);
+      const read = (
+        preset: RuleSet,
+        universe: 'no_space' | 'with_space',
+        crossWord: 'bridge' | 'reset',
+      ) => {
+        const opts = { ...OPTS, crossWord };
+        const { tables } = simulate(layout, normalizeText('e st', opts), opts);
+        const { results } = evaluate(tables, layout, {
+          ...preset,
+          globals: { ...preset.globals, universe },
+        });
+        return (id: string) => results.find((r) => r.id === id)!;
+      };
+      for (const preset of [layoutsDoc(), cyanophage()]) {
+        expect(read(preset, 'no_space', 'reset')('roll_in').value).toBe(0);
+        expect(read(preset, 'no_space', 'bridge')('roll_in').value).toBe(100);
+        const on = read(preset, 'with_space', 'reset');
+        // Left space gives e␣s outward and ␣st redirect. Right space gives ␣st inward.
+        const inward = on('roll_in');
+        expect(on('redirect').value).toBe(space === 'L1' ? 50 : 0);
+        expect(inward.value).toBe(space === 'L1' ? 0 : space === 'R1' ? 100 : 50);
+        if (space !== 'L1') {
+          expect(inward.items).toContainEqual(
+            expect.objectContaining({ label: '␣st', percent: 50 }),
+          );
+          expect(inward.per_key[layout.keyIndex.get(space)!] * inward.key_scale!).toBeCloseTo(
+            (inward.value as number) / 3,
+          );
+        }
+      }
+    }
+  });
+
+  it('keeps finger usage measures independent of Space even on a finger space key', () => {
+    const ids = ['hand_balance', 'pinky_off', 'home_row', 'center_column'];
     for (const preset of [layoutsDoc(), cyanophage()]) {
       for (const id of ['qwerty', 'magic-romak', 'ben-vallack-piano', 'uno']) {
         const read = (universe: 'no_space' | 'with_space') =>

@@ -10,7 +10,7 @@ import type { Layout } from '../layout/types.js';
 import { bundledLayout } from '../layouts/index.js';
 import { classifyBand } from './bands.js';
 import { cyanophage, layoutsDoc } from './presets.js';
-import type { Bands, Rule, RuleSet } from './types.js';
+import type { Bands, RuleSet } from './types.js';
 
 /**
  * The rulers of the summary's numbers the Layouts Doc gives none for, or LayerBench drew: HSB,
@@ -145,11 +145,11 @@ describe.each(PRESETS)('Directional rolls in the %s rule set', (_name, preset) =
     const set = preset();
     expect(rulerOf(set, 'roll_in')).toEqual({
       direction: 'higher_is_better',
-      bounds: [21.05, 23.3, 24.7, 25.65, 26.15, 28.05, 30.05, 33.2],
+      bounds: [21.05, 23.05, 23.8, 24.9, 26.25, 27.8, 29.4, 32.2],
     });
     expect(rulerOf(set, 'roll_out')).toEqual({
       direction: 'higher_is_better',
-      bounds: [13.95, 15.2, 16.5, 19.85, 21.5, 22.9, 24.25, 25],
+      bounds: [13.45, 15.45, 17.6, 20.95, 21.35, 22.9, 24.3, 25.7],
     });
     expect(rulerOf(set, 'rolls')?.bounds).toEqual([
       37.8, 39.7, 41.5, 43.3, 45.2, 47, 48.8, 50.6, 52.5,
@@ -164,17 +164,17 @@ describe.each(PRESETS)('Directional rolls in the %s rule set', (_name, preset) =
     const set = preset();
     // English news measurements from the calibration sample, rounded to tenths.
     for (const [inside, outside, inBand, outBand] of [
-      [20.3, 17.3, 'min', 'mid_low'], // Qwerty
+      [20.3, 17.3, 'min', 'low'], // Qwerty
       [25.9, 21.1, 'mid', 'mid'], // Colemak-DH
-      [24.5, 23.9, 'low', 'high'], // Canary
-      [34.3, 10.3, 'max', 'min'], // Hands Down Vibranium
-      [19.4, 24.5, 'min', 'very_high'], // Bird
-      [28.0, 26.2, 'mid_high', 'max'], // Magic Romak
+      [24.5, 23.9, 'mid_low', 'high'], // Canary
+      [32.1, 12.7, 'very_high', 'min'], // Hands Down Vibranium
+      [19.3, 24.9, 'min', 'very_high'], // Bird
+      [28.0, 26.2, 'high', 'max'], // Magic Romak
     ] as const) {
       expect(rated(set, 'roll_in', inside).label).toBe(inBand);
       expect(rated(set, 'roll_out', outside).label).toBe(outBand);
     }
-    expect(rated(set, 'roll_out', 17.3).quality).toBe('ok');
+    expect(rated(set, 'roll_out', 17.3).quality).toBe('bad');
     expect(rated(set, 'roll_in', 25.9).quality).toBe('ok');
   });
 
@@ -226,31 +226,13 @@ describe.each(PRESETS)('Onehand in the %s rule set', (_name, preset) => {
     expect(total.band).toEqual(classifyBand(total.value, rulerOf(preset(), 'onehand')));
   });
 
-  it('counts the fingers’ presses alone: the rolls of a letter on a thumb stay out', () => {
-    // In terço, e r ç runs middle, index, thumb, inward on the left hand: a one-hand trigram with
-    // the letter on a thumb in it, which the same rule without its finger-presses clause would count.
-    const set = preset();
-    const onehand = set.rules.find((r) => r.id === 'onehand')!;
-    const unfiltered: Rule = {
-      ...onehand,
-      id: 'onehand_unfiltered',
-      where: {
-        all: [
-          { hand_pattern: 'aaa' },
-          { any: [{ direction: 'inward' }, { direction: 'outward' }] },
-        ],
-      },
-    };
-    const read = readAll(thumbLetterQwerty(), `${FIXTURE_PT} terço março`, {
-      ...set,
-      rules: [...set.rules, unfiltered],
-    });
-    const total = read('onehand').value as number;
-    expect(total).toBeCloseTo(
-      (read('onehand_in').value as number) + (read('onehand_out').value as number),
-      9,
-    );
-    expect(read('onehand_unfiltered').value).not.toBeCloseTo(total, 6);
+  it('uses the thumb as the innermost finger for a directly typed ç', () => {
+    const read = readAll(thumbLetterQwerty(), 'erç çre eçr eçe', preset());
+    expect(read('onehand_in').value).toBe(25);
+    expect(read('onehand_out').value).toBe(25);
+    expect(read('onehand').value).toBe(50);
+    // eçe redirects in Layouts Doc alone. The cyanophage-like rule needs three fingers.
+    expect(read('redirect').value).toBe(preset().id === 'cyanophage' ? 25 : 50);
   });
 });
 
@@ -302,13 +284,13 @@ const RULERS: {
     id: 'roll_in',
     row: 'Inward',
     direction: 'higher_is_better',
-    bounds: [21.05, 23.3, 24.7, 25.65, 26.15, 28.05, 30.05, 33.2],
+    bounds: [21.05, 23.05, 23.8, 24.9, 26.25, 27.8, 29.4, 32.2],
   },
   {
     id: 'roll_out',
     row: 'Outward',
     direction: 'higher_is_better',
-    bounds: [13.95, 15.2, 16.5, 19.85, 21.5, 22.9, 24.25, 25.0],
+    bounds: [13.45, 15.45, 17.6, 20.95, 21.35, 22.9, 24.3, 25.7],
   },
   {
     id: 'in_out_ratio',

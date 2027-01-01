@@ -14,6 +14,7 @@ function key(finger: Finger | null, over: Partial<Attrs> = {}): Attrs {
     pos: nextId,
     layer: 0,
     key_kind: 'alpha',
+    output: 'letter',
     label: 'a',
     reaches: null,
     hand: finger ? (finger[0] === 'L' ? 'L' : 'R') : 'both',

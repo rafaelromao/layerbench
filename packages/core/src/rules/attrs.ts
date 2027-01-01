@@ -14,6 +14,7 @@ export interface Attrs {
   pos: number;
   layer: number;
   key_kind: KeyKind;
+  output: Press['output'];
   label: string;
   /** The layer it was pressed for, if it typed nothing and named one. */
   reaches: number | null;
@@ -53,6 +54,7 @@ export function buildAttrs(compiled: CompiledLayout, presses: readonly Press[]):
       id: lk.id,
       layer: lk.layer,
       key_kind: lk.kind,
+      output: lk.output,
       label: lk.label,
       reaches: lk.reaches,
       ...placeOf(lk.pos, compiled.positions[lk.pos]),

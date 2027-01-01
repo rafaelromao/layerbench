@@ -97,9 +97,9 @@ const FSB_RULER = glossary(
   'bands',
   `FSB ruler — the Doc’s scissors ruler (§13.4) carried to LayerBench’s count by place among layouts: ${ADDITION}`,
 );
-const NO_THUMB_TRIGRAM = glossary(
+const TYPING_TRIGRAMS = glossary(
   COUNTS,
-  'Thumbs — a share of the trigrams the fingers type, no thumb or space, a LayerBench departure',
+  'Thumbs — direct thumb letters, optional spaces and excluded actions',
 );
 const FINGER_KEYS = glossary(
   COUNTS,
@@ -151,7 +151,7 @@ export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>>
   fss: [kld('§6.6 Full scissor skipgrams (FSSs)'), SCISSOR_WEIGHTS],
   hss: [kld('§6.8 Half scissor skipgrams (HSSs)'), SCISSOR_WEIGHTS],
 
-  alternation: [TRIGRAMS, kld('§18.1 Alternation'), THRESHOLDS, NO_THUMB_TRIGRAM],
+  alternation: [TRIGRAMS, kld('§18.1 Alternation'), THRESHOLDS, TYPING_TRIGRAMS],
   alt_sfs: [
     cyanophage('"alt sfs" trigram category'),
     {
@@ -159,13 +159,13 @@ export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>>
       url: 'https://github.com/O-X-E-Y/oxeylyzer/blob/main/oxeylyzer-core/src/trigram_patterns.rs',
       locator: 'AlternateSfs — the same category',
     },
-    NO_THUMB_TRIGRAM,
+    TYPING_TRIGRAMS,
   ],
   roll_in: [
     TRIGRAMS,
     kld('§15.1 In-rolls & out-rolls'),
     glossary('bands', `Inward ruler — by place among bundled layouts on English news: ${ADDITION}`),
-    NO_THUMB_TRIGRAM,
+    TYPING_TRIGRAMS,
   ],
   roll_out: [
     TRIGRAMS,
@@ -174,12 +174,12 @@ export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>>
       'bands',
       `Outward ruler — by place among bundled layouts on English news: ${ADDITION}`,
     ),
-    NO_THUMB_TRIGRAM,
+    TYPING_TRIGRAMS,
   ],
-  rolls: [TRIGRAMS, ROLLS_AND_REDIRECTS, THRESHOLDS, NO_THUMB_TRIGRAM],
+  rolls: [TRIGRAMS, ROLLS_AND_REDIRECTS, THRESHOLDS, TYPING_TRIGRAMS],
   in_out_ratio: [kld('§15.5 In-roll ratio'), THRESHOLDS],
-  onehand_in: [TRIGRAMS, kld('§17.1 3rolls'), NO_THUMB_TRIGRAM],
-  onehand_out: [TRIGRAMS, kld('§17.1 3rolls'), NO_THUMB_TRIGRAM],
+  onehand_in: [TRIGRAMS, kld('§17.1 3rolls'), TYPING_TRIGRAMS],
+  onehand_out: [TRIGRAMS, kld('§17.1 3rolls'), TYPING_TRIGRAMS],
   onehand: [
     TRIGRAMS,
     kld('§8.10 Common trigrams & 3rolls — both directions: THE and ING'),
@@ -188,10 +188,10 @@ export const RULE_REFERENCES: Readonly<Record<string, readonly RuleReference[]>>
       'bands',
       `Onehand ruler — nine equal steps from 0 to 7.7, the only such ruler all the Doc’s 3roll cells fall in: ${ADDITION}`,
     ),
-    NO_THUMB_TRIGRAM,
+    TYPING_TRIGRAMS,
   ],
-  redirect: [TRIGRAMS, ROLLS_AND_REDIRECTS, THRESHOLDS, NO_THUMB_TRIGRAM],
-  weak_redirect: [WEAK_REDIRECTS, NO_THUMB_TRIGRAM],
+  redirect: [TRIGRAMS, ROLLS_AND_REDIRECTS, THRESHOLDS, TYPING_TRIGRAMS],
+  weak_redirect: [WEAK_REDIRECTS, TYPING_TRIGRAMS],
 
   finger_usage: [
     kld('§4.8 Distributing movement across the fingers'),

@@ -21,6 +21,8 @@ export interface Press {
   /** Position index: a physical key, or a combo's own position. */
   readonly pos: number;
   readonly kind: KeyKind;
+  /** Independent of position so a simulated swap can move this press onto or off a thumb. */
+  readonly output: 'silent' | 'letter' | 'space' | 'other';
   /**
    * What the board draws for it: what it typed, else the layer or modifier it gives; the Repeat key
    * is `⟳` whatever it repeated. A letter a dead key pressed before it accented is its plain letter:
@@ -29,6 +31,21 @@ export interface Press {
   readonly label: string;
   /** The layer it was pressed for, if it typed nothing and named one: see `KeyEvent.reaches`. */
   readonly reaches: number | null;
+}
+
+// A one-letter macro and a plain key can have the same label and key kind. Use the
+// resolved binding so a dual-role tap and the letter after a dead key stay direct.
+function pressOutput(ev: KeyEvent): Press['output'] {
+  if (!ev.symbols) return 'silent';
+  if (ev.keyKind === 'space') return 'space';
+  if (
+    ev.keyKind === 'alpha' &&
+    (ev.leafKind === 'kp' || ev.leafKind === 'unicode') &&
+    ev.producerKind !== 'adaptive' &&
+    /^\p{L}\p{M}*$/u.test(ev.symbols)
+  )
+    return 'letter';
+  return 'other';
 }
 
 /**
@@ -292,7 +309,8 @@ export function recordPresses(): PressRecorder {
   return {
     press(ev, into) {
       open();
-      const identity = `${ev.layer}|${ev.pos}|${ev.keyKind}|${ev.label}|${ev.reaches}`;
+      const output = pressOutput(ev);
+      const identity = `${ev.layer}|${ev.pos}|${ev.keyKind}|${ev.label}|${ev.reaches}|${output}`;
       let id = index.get(identity);
       if (id === undefined) {
         id = presses.length;
@@ -302,6 +320,7 @@ export function recordPresses(): PressRecorder {
           layer: ev.layer,
           pos: ev.pos,
           kind: ev.keyKind,
+          output,
           label: ev.label,
           reaches: ev.reaches,
         });
