@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 (2027-01-01)
+
+<!-- Release notes generated using configuration in .github/release.yml at develop -->
+
+## What's Changed
+### Features
+* feat(library): sort layouts by any metric in the active rule set by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/550
+### Bug Fixes
+* fix(library): let clicks and taps open the More metrics picker by @rafaelromao in https://github.com/rafaelromao/layerbench/pull/552
+
+
+**Full Changelog**: https://github.com/rafaelromao/layerbench/compare/v0.6.1...v0.7.0
+
 ## 0.6.1 (2026-12-29)
 
 <!-- Release notes generated using configuration in .github/release.yml at develop -->
