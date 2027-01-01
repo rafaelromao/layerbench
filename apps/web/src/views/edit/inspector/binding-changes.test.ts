@@ -212,6 +212,19 @@ describe('the parts of a bigger key, and lists of them', () => {
   const a: Binding = { kind: 'kp', symbol: 'a' };
   const v: Binding = { kind: 'kp', symbol: 'v' };
 
+  it('keeps the modifier when a structured empty tap is filled', () => {
+    const held = fieldsOf('taphold', {
+      kind: 'hold_tap',
+      tap: { kind: 'none' },
+      hold: { kind: 'mod', mod: 'LSHIFT' },
+    });
+    expect(held.set.tap(a)).toEqual({
+      kind: 'hold_tap',
+      tap: a,
+      hold: { kind: 'mod', mod: 'LSHIFT' },
+    });
+  });
+
   it("holds Shift with Gui on a tap-hold's hold, as Magic Romak does", () => {
     const held = fieldsOf('taphold', {
       kind: 'hold_tap',

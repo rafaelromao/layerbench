@@ -11,13 +11,144 @@ import {
   openEditWithDefaults,
   openMagicRomak,
   recording,
+  seed,
 } from '../test/analyze-editing.js';
 import { keyNamed } from '../test/keys.js';
 import { layerNameEl, openLegend, showLayer, shownLayer } from '../test/layers.js';
 import { openSettings, renderRoute, toastShown } from '../test/render.js';
 import { setViewportWidth } from '../test/setup.js';
+import { newLayout } from './new-layout.js';
 
 describe('Edit', () => {
+  it('keeps an empty modifier for composed and decomposed letters on Enter and blur', async () => {
+    const user = userEvent.setup();
+    const storage = freshStorage();
+    const layout = newLayout({
+      name: 'Empty',
+      geometry: 'ansi',
+      start: 'empty',
+      defaultLayers: true,
+    });
+    await seed(storage, layout, 'empty-unicode', {});
+    renderRoute('/analyze?layout=custom%3Aempty-unicode&corpus=en-general&sample=1000', {
+      storage,
+    });
+    await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
+    for (const [text, finish] of [
+      ['ç', 'enter'],
+      ['ç', 'blur'],
+      ['c\u0327', 'enter'],
+      ['c\u0327', 'blur'],
+    ] as const) {
+      key('Key LHI: hold ⇧').focus();
+      await user.keyboard('{Enter}');
+      const input = within(await inspector('LHI')).getByRole('textbox', {
+        name: 'Binding for LHI',
+      });
+      await user.clear(input);
+      await user.paste(text);
+      if (finish === 'enter') await user.keyboard('{Enter}');
+      else await user.tab();
+      expect(
+        await screen.findByRole('button', { name: keyNamed('Key LHI: ç, hold ⇧') }),
+      ).toBeInTheDocument();
+      key('Key LHI: ç, hold ⇧').focus();
+      await user.keyboard('{Enter}');
+      if (finish === 'enter') await user.keyboard('{Enter}');
+      else await user.tab();
+      expect(key('Key LHI: ç, hold ⇧')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Undo' }));
+      expect(
+        await screen.findByRole('button', { name: keyNamed('Key LHI: hold ⇧') }),
+      ).toBeInTheDocument();
+    }
+  }, 60_000);
+
+  it('keeps an empty home modifier when a letter is typed on the board, and undo restores it', async () => {
+    const user = userEvent.setup();
+    const storage = freshStorage();
+    const layout = newLayout({
+      name: 'Empty',
+      geometry: 'ansi',
+      start: 'empty',
+      defaultLayers: true,
+    });
+    await seed(storage, layout, 'empty', {});
+    renderRoute('/analyze?layout=custom%3Aempty&corpus=en-general&sample=1000', { storage });
+    await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
+    key('Key LHI: hold ⇧').focus();
+    await user.keyboard('f{Enter}');
+    expect(
+      await screen.findByRole('button', { name: keyNamed('Key LHI: f, hold ⇧') }),
+    ).toBeInTheDocument();
+    key('Key LHI: f, hold ⇧').focus();
+    await user.keyboard('{Enter}');
+    await user.tab();
+    expect(key('Key LHI: f, hold ⇧')).toBeInTheDocument();
+    key('Key LHI: f, hold ⇧').focus();
+    await user.keyboard('{Enter}{Enter}');
+    expect(key('Key LHI: f, hold ⇧')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(
+      await screen.findByRole('button', { name: keyNamed('Key LHI: hold ⇧') }),
+    ).toBeInTheDocument();
+    key('Key LHI: hold ⇧').focus();
+    await user.keyboard('{Enter}');
+    const text = within(await inspector('LHI')).getByRole('textbox', { name: 'Binding for LHI' });
+    await user.clear(text);
+    await user.type(text, '&kp f{Enter}');
+    expect(await screen.findByRole('button', { name: keyNamed('Key LHI: f') })).toBeInTheDocument();
+  }, 60_000);
+
+  it('keeps an empty home modifier when a From this layout chip places a letter', async () => {
+    const user = userEvent.setup();
+    const storage = freshStorage();
+    const layout = newLayout({
+      name: 'Empty',
+      geometry: 'ansi',
+      start: 'empty',
+      defaultLayers: true,
+    });
+    await seed(storage, layout, 'empty-chip', {});
+    renderRoute('/analyze?layout=custom%3Aempty-chip&corpus=en-general&sample=1000', { storage });
+    await screen.findByRole('list', { name: 'Summary metrics' }, { timeout: 25_000 });
+    // A letter first, so the chip exists: an empty key's board name ends at its legend.
+    const lti = await screen.findByRole('button', { name: /^Key LTI: / });
+    lti.focus();
+    await user.keyboard('e{Enter}');
+    await screen.findByRole('button', { name: keyNamed('Key LTI: e') });
+    // The chip fills the empty tap, keeping the hold; any other kind would replace the key.
+    key('Key LHI: hold ⇧').focus();
+    await user.keyboard('{Enter}');
+    await user.click(within(await inspector('LHI')).getByRole('button', { name: 'Use e' }));
+    expect(
+      await screen.findByRole('button', { name: keyNamed('Key LHI: e, hold ⇧') }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(
+      await screen.findByRole('button', { name: keyNamed('Key LHI: hold ⇧') }),
+    ).toBeInTheDocument();
+    // Accents supplies chips before any such letter is on the base layer: a key press and a macro.
+    for (const [letter, chip] of [
+      ['ç', 'Use ç'],
+      ['á', 'Use á ⋯'],
+    ] as const) {
+      key('Key LHI: hold ⇧').focus();
+      await user.keyboard('{Enter}');
+      const chips = within(await inspector('LHI'));
+      const all = chips.queryByRole('button', { name: /^All \d+$/ });
+      if (all) await user.click(all);
+      await user.click(chips.getByRole('button', { name: chip }));
+      expect(
+        await screen.findByRole('button', { name: keyNamed(`Key LHI: ${letter}, hold ⇧`) }),
+      ).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Undo' }));
+      expect(
+        await screen.findByRole('button', { name: keyNamed('Key LHI: hold ⇧') }),
+      ).toBeInTheDocument();
+    }
+  }, 60_000);
+
   it('switches text and rules without losing edits', async () => {
     const user = userEvent.setup();
     const { client, requests } = recording();

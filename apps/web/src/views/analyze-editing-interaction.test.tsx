@@ -362,7 +362,7 @@ describe('Edit', () => {
     const user = userEvent.setup();
     await openEditWithDefaults();
 
-    await user.click(key('Key LHM: d'));
+    await user.click(key('Key LHM: d, hold ⌥'));
     await user.click(within(await inspector('LHM')).getByRole('button', { name: 'Layer' }));
     expect(
       await screen.findByRole('button', { name: keyNamed('Key LHM: hold Numb') }),
@@ -398,20 +398,22 @@ describe('Edit', () => {
     const user = userEvent.setup();
     await openEditWithDefaults();
 
-    await user.click(key('Key LHM: d'));
+    await user.click(key('Key LHM: d, hold ⌥'));
     await user.click(within(await inspector('LHM')).getByRole('button', { name: 'Copy to…' }));
     await showLayer(user, 'Numbers');
     // Still armed, and the hint says where the key armed is, the board showing another layer.
     expect(screen.getByText(/on Base is armed — tap the key to copy it onto/)).toBeInTheDocument();
     await user.click(svgKey('LHI'));
 
-    expect(await screen.findByRole('button', { name: keyNamed('Key LHI: d') })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: keyNamed('Key LHI: d, hold ⌥') }),
+    ).toBeInTheDocument();
     expect(shownLayer()).toBe('Numbers');
     expect(screen.queryByText(/is armed/)).toBeNull();
     // Read out with where each key is, the board showing only Numbers.
     expect(screen.getByText('LHM on Base copied to LHI on Numbers')).toBeInTheDocument();
     await showLayer(user, 'Base');
-    expect(key('Key LHM: d')).toBeInTheDocument();
+    expect(key('Key LHM: d, hold ⌥')).toBeInTheDocument();
   }, 90_000);
 
   it('selects nothing once Swap with… or Copy to… lands, the page left on the board', async () => {
@@ -864,8 +866,8 @@ describe('Edit', () => {
 
     // The keys: picked again on the board, which names the keys the combo is on.
     await user.click(editor().getByRole('button', { name: 'Pick again on the board' }));
-    await user.click(key('Key LHM: d'));
-    await user.click(key('Key LHI: f'));
+    await user.click(key('Key LHM: d, hold ⌥'));
+    await user.click(key('Key LHI: f, hold ⇧'));
     expect(editor().getByLabelText('Keys picked for combo LHR+LHM')).toHaveTextContent('LHM+LHI');
     await user.click(editor().getByRole('button', { name: 'Use these keys' }));
     await waitFor(() => expect(boxes()).toEqual(['Combo LHM + LHI: ão']));
@@ -922,7 +924,7 @@ describe('Edit', () => {
 
     // Keys being picked for a combo are all the board is doing: a click between them keeps the pick.
     await user.click(combos.getByRole('button', { name: 'New combo' }));
-    await user.click(key('Key LHM: d'));
+    await user.click(key('Key LHM: d, hold ⌥'));
     await user.click(board);
     expect(combos.getByLabelText('Combo keys picked')).toHaveTextContent('LHM');
   });
@@ -957,7 +959,7 @@ describe('Edit', () => {
     const combos = within(screen.getByRole('region', { name: 'Combos' }));
     await user.click(combos.getByRole('button', { name: 'Edit LHR+LHM' }));
     expect(await screen.findByRole('group', { name: 'Edit combo LHR+LHM' })).toBeInTheDocument();
-    await user.click(key('Key LHI: f'));
+    await user.click(key('Key LHI: f, hold ⇧'));
     expect(screen.queryByRole('group', { name: 'Edit combo LHR+LHM' })).toBeNull();
   });
 
@@ -986,8 +988,8 @@ describe('Edit', () => {
     await openComboEdit();
     const { editor } = await openAccents(user);
     await user.click(editor.getByRole('button', { name: 'Pick again on the board' }));
-    await user.click(key('Key LHI: f'));
-    await user.click(key('Key LHP: a'));
+    await user.click(key('Key LHI: f, hold ⇧'));
+    await user.click(key('Key LHP: a, hold ⌘'));
     await user.click(editor.getByRole('button', { name: 'Use these keys' }));
     expect(await screen.findByRole('group', { name: 'Edit combo LHI+LHP' })).toBeInTheDocument();
   });
@@ -1004,8 +1006,8 @@ describe('Edit', () => {
       'click the keys',
     );
     // Picking the keys it already has is nothing to change, and ends the pick.
-    await user.click(key('Key LHM: d'));
-    await user.click(key('Key LHR: s'));
+    await user.click(key('Key LHM: d, hold ⌥'));
+    await user.click(key('Key LHR: s, hold ⌃'));
     await user.click(editor().getByRole('button', { name: 'Use these keys' }));
     expect(editor().queryByLabelText('Keys picked for combo LHR+LHM')).toBeNull();
     await user.click(editor().getByRole('button', { name: 'Pick again on the board' }));
