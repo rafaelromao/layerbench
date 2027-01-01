@@ -1944,9 +1944,9 @@ describe('Layers on a card', () => {
     const card = async (name: string) =>
       (await screen.findByRole('heading', { name, level: 3 })).closest('article') as HTMLElement;
     const rsthd = (await card('RSTHD')).querySelector('svg.lb-keyboard') as SVGElement;
-    // Its inner thumbs tap e and space and hold Symbols.
+    // Its outer bottom keys hold Shift; its inner thumbs tap e and space and hold Numbers and Symbols.
     const holds = [...rsthd.querySelectorAll('.lb-key-hold')].map((t) => t.textContent);
-    expect(holds).toEqual(['Symb', 'Symb']);
+    expect(holds).toEqual(['⇧', '⇧', 'Numb', 'Symb']);
     // An adaptive key's branches do not fit it: it is numbered, as on Analyze, but a card is a
     // glance at the layout, and lists nothing under its board.
     const magic = await card('Magic Romak');

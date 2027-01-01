@@ -433,7 +433,7 @@ with `ñ` `ç` `ä` `ö` `ü`.
 | Enthium | Numbers, Symbols | L1 (Tab in its keymap) held, `r` held | `&` `(` `)` € £ § ª º ° « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 | Hands Down Neu | Symbols, Numbers | space held; L1 (Backspace in its keymap) or comma held | `\` ª º « » ı ¿ ¡ ß |
 | Hands Down Gold, Promethium, Vibranium | Symbols, Numbers, Numpad | space held; L1 (Backspace in its keymap) or `,` (`f` on Promethium) held; `b` (`k`) held | `\` ª º « » ı ¿ ¡ ß |
-| RSTHD | Symbols | `e` and space held, the lower thumb key of each hand in its keymap | `0`-`9` `'` `=` `\` `` ` `` € £ § ª º ° « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
+| RSTHD | Numbers, Symbols | `e` held for Numbers, space held for Symbols | `\` `` ` `` € £ § ª º ° « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 | T-34 | Swedish, Numbers, Symbols, Specials | `l ( )` toggles it; both inner thumbs, a num word; `t h` or `n a` held; R1, one-shot | € £ § ª º ° « » ı ¿ ¡ ß œ æ |
 | Finch | Symbols and numbers | `e` held | € £ § ª º ° `~` `^` `"` `?` « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 | Cem Aksoylar's Colemak-DH | Symbols | the right inner thumb held | `{` `}` `\|` € £ § ª º ° `~` `"` `<` `>` `:` `?` « » ı ¡ ß œ æ ñ ç ä ö ü |
@@ -452,12 +452,12 @@ a comma where Alpha 2 has its full stop.
 
 RSTHD's Symbols is the Special layer of its author's ErgoDox keymap: `<` `>` and the brackets on
 the left hand's top row, `:` `{` `}` on the right's, the marks of the number row on both home rows,
-and `~` `_` `"` `|` and `?` `+` on the bottom row. Its author holds it on the lower key of the
-inner column of each hand's thumb cluster; here it is held on the inner thumb of each hand, e and
-space, each still typing when tapped. The inner ones are where the thumbs rest, and have the lowest
-SFB, since the left outer thumb would share a finger with `e`. Its Backspace and Enter thumbs are
-transparent keys. Its number row, its outer columns and its keypad layer are
-past the 34 keys.
+and `~` `_` `"` `|` and `?` `+` on the bottom row. Here `e` holds Numbers and space holds
+Symbols; each still types when tapped. Numbers follows its author's numpad one row lower: `7 8 9`,
+`4 5 6`, `1 2 3`, with `0` on the right inner thumb and `+ - =` and `* /` on the right outer
+columns. On the 42-key board the base layer also has `=` and `'` on the right outer column and
+Shift on both outer bottom keys. The number row, the numpad's function keys and the dot below `3`
+are outside what is copied.
 
 The other layouts are their letters and marks alone, as their sources have them, each on the board
 LayerBench has it on. Their

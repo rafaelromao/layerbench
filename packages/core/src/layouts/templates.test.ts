@@ -13,6 +13,7 @@ import { LANGUAGE_PROFILES } from '../lang/profiles.js';
 import { compileLayout } from '../layout/compile.js';
 import type { Binding, Layout } from '../layout/types.js';
 import { blockedThumbs, reachKeys } from '../sim/activators.js';
+import { Machine } from '../sim/machine.js';
 import { explain } from '../sim/resolver.js';
 import { CLASSIC_DEFS, CLASSIC_LAYOUTS, classicLayout } from './classic.js';
 import { BUNDLED_LAYOUTS, bundledLayout, SMALL_DEFS, SMALL_LAYOUTS } from './index.js';
@@ -572,7 +573,8 @@ describe("Magic Romak types `;` as the keymap's combo", () => {
  * what they leave out, for an edit in the app to add. Magic Romak's keymap has no way to
  * `£ § « » ı ß œ æ`, and its file draws no `¿` or `¡`, so French and German lack a letter, and
  * Spanish its two marks. Romak has Magic Romak's Numbers and Symbols and no dead key, so it lacks
- * those and `ñ ä ö ü` too. RSTHD's Special layer types symbols and no digit.
+ * those and `ñ ä ö ü` too. RSTHD's author's Numpad types its digits, and its Special layer its
+ * symbols, and no more.
  */
 const UNTYPED: Record<string, string> = {
   'magic-romak': '¡£§«»¿ßæıœ',
@@ -581,7 +583,7 @@ const UNTYPED: Record<string, string> = {
   'hands-down-gold': '\\ªº«»ı¿¡ß',
   'hands-down-promethium': '\\ªº«»ı¿¡ß',
   'hands-down-vibranium': '\\ªº«»ı¿¡ß',
-  rsthd: "'0123456789=\\`£§ªº°«»ı¿¡ßœæñçäöü€",
+  rsthd: '\\`£§ªº°«»ı¿¡ßœæñçäöü€',
   't-34': '€£§ªº°«»ı¿¡ßœæ',
   'magic-sturdy': '€£§ªº°«»ı¿¡ßœæñçäöü',
   enthium: '&()€£§ªº°«»ı¿¡ßœæñçäöü',
@@ -1057,24 +1059,183 @@ describe("RSTHD's Symbols layer: the Special layer of its author's keymap", () =
     for (const id of ['LTC', 'RTC']) expect(layer[id]).toBeUndefined();
   });
 
-  it('is held on the inner thumbs, each still typing what it typed, and leaves the outer ones transparent', () => {
+  it('is held on the right inner thumb, still typing what it typed, and leaves the outer ones transparent', () => {
     const base = rsthd.layers[0].bindings;
-    const holdsSym = { kind: 'mo', layer: 'sym' };
-    expect(base.L0).toEqual({ kind: 'hold_tap', tap: kp('e'), hold: holdsSym });
-    expect(base.R0).toEqual({ kind: 'hold_tap', tap: kp(' '), hold: holdsSym });
-    expect([base.L1, base.R1]).toEqual([{ kind: 'trans' }, { kind: 'trans' }]);
+    expect(base.R0).toEqual({
+      kind: 'hold_tap',
+      tap: kp(' '),
+      hold: { kind: 'mo', layer: 'sym' },
+    });
+    expect([base.L2, base.R1]).toEqual([{ kind: 'trans' }, { kind: 'trans' }]);
     const compiled = compileLayout(rsthd);
     const reach = reachKeys(compiled, compiled.layerIndex.get('sym') as number).map(
       (k) => compiled.keys[k.pos].id,
     );
-    expect(reach.sort()).toEqual(['L0', 'R0']);
+    expect(reach.sort()).toEqual(['R0']);
   });
 
-  it('types its symbols with one thumb held, and a digit not at all', () => {
+  it('types its symbols with the right thumb held, and its digits with the left', () => {
     const t = trace(rsthd, 'a < ( ?');
     expect(t.out).toBe('a < ( ?');
     expect(t.coverage.unproducible.size).toBe(0);
-    expect(trace(rsthd, '7').coverage.unproducible.get('7')).toBe(1);
+    expect(trace(rsthd, '7').out).toBe('7');
+  });
+});
+
+describe('RSTHD Numbers', () => {
+  const rsthd = bundledLayout('rsthd') as Layout;
+  const typed = (b: Binding | undefined) => (b?.kind === 'kp' ? b.symbol : undefined);
+  const kp = (symbol: string): Binding => ({ kind: 'kp', symbol });
+
+  it('holds Numbers on the left inner thumb e and Symbols on the right inner thumb space', () => {
+    const base = rsthd.layers[0].bindings;
+    expect(base.L0).toEqual({
+      kind: 'hold_tap',
+      tap: kp('e'),
+      hold: { kind: 'mo', layer: 'num' },
+    });
+    expect(base.R0).toEqual({
+      kind: 'hold_tap',
+      tap: kp(' '),
+      hold: { kind: 'mo', layer: 'sym' },
+    });
+  });
+
+  it("places the author's numpad on the right hand, and nothing on the hand holding", () => {
+    const layer = rsthd.layers.find((l) => l.id === 'num')?.bindings ?? {};
+    expect(Object.fromEntries(Object.entries(layer).map(([id, b]) => [id, typed(b)]))).toEqual({
+      RTI: '7',
+      RTM: '8',
+      RTR: '9',
+      RHI: '4',
+      RHM: '5',
+      RHR: '6',
+      RBI: '1',
+      RBM: '2',
+      RBR: '3',
+      R0: '0',
+      RTP: '+',
+      RHP: '-',
+      RBP: '=',
+      RTO: '*',
+      RHO: '/',
+    });
+    // The numpad is written with the keypad usages, whose shifted half is the key itself.
+    for (const b of Object.values(layer)) if (b?.kind === 'kp') expect(b.shifted).toBe(b.symbol);
+  });
+
+  it('types the digits with the left thumb held, and nothing the numpad leaves out', () => {
+    const t = trace(rsthd, '789 456 123 0 + - = * /');
+    expect(t.out).toBe('789 456 123 0 + - = * /');
+    expect(t.coverage.unproducible.size).toBe(0);
+  });
+
+  it('types the numpad under Shift the way the keypad usages do, with or without a Shift held', () => {
+    // The author's numpad keeps the keypad usages' output under Shift: each key's shifted half is
+    // the key itself, so a Shift held changes nothing on any of the fifteen keys.
+    const compiled = compileLayout(rsthd);
+    const num = compiled.layerIndex.get('num')!;
+    const pos = (id: string) => compiled.keyIndex.get(id)!;
+    const keys = [
+      'RTI',
+      'RTM',
+      'RTR',
+      'RHI',
+      'RHM',
+      'RHR',
+      'RBI',
+      'RBM',
+      'RBR',
+      'R0',
+      'RTP',
+      'RHP',
+      'RBP',
+      'RTO',
+      'RHO',
+    ];
+    for (const shift of [undefined, 'LBO', 'RBO']) {
+      const sim = new Machine(compiled);
+      sim.perform({ type: 'hold_press', pos: pos('L0') });
+      expect(sim.isLayerActive(num)).toBe(true);
+      if (shift !== undefined) sim.perform({ type: 'hold_press', pos: pos(shift) });
+      const symbols = keys.map((id) => sim.perform({ type: 'tap', pos: pos(id) })[0].symbols);
+      expect(symbols.join('')).toBe('7894561230+-=*/');
+      if (shift !== undefined) sim.perform({ type: 'hold_release', pos: pos(shift) });
+      sim.perform({ type: 'hold_release', pos: pos('L0') });
+    }
+  });
+});
+
+describe('RSTHD 42-key base', () => {
+  const layout = bundledLayout('rsthd') as Layout;
+  const typed = (b: Binding | undefined) => (b?.kind === 'kp' ? b.symbol : undefined);
+  const kp = (symbol: string): Binding => ({ kind: 'kp', symbol });
+
+  it("is on the 3x6+3 board, with Shift on the outer bottom keys and = and ' on the right outer column", () => {
+    expect(layout.geometry).toEqual({ preset: '3x6+3' });
+    const base = layout.layers[0].bindings;
+    // The outer bottom keys are Shift, as the author's keymap has them: one per hand, each its own.
+    // Physical Shift, not a one-shot: the key holds its modifier while pressed.
+    expect(base.LBO).toEqual({ kind: 'mod', mod: 'LSHIFT' });
+    expect(base.RBO).toEqual({ kind: 'mod', mod: 'RSHIFT' });
+    // The right hand's outer column types = and ' where its board has the keys.
+    expect(typed(base.RTO)).toBe('=');
+    expect(typed(base.RHO)).toBe("'");
+    // The inner thumbs still type e and space.
+    expect(base.L0).toMatchObject({ kind: 'hold_tap', tap: kp('e') });
+    expect(base.R0).toMatchObject({ kind: 'hold_tap', tap: kp(' ') });
+  });
+
+  it('types a capital by holding the Shift key it declares, LBO', () => {
+    // The declared shift key is the left bottom outer key, held, as the author's keymap has it.
+    expect(layout.keys.shift).toEqual({ key: 'LBO', kind: 'hold' });
+    const base = layout.layers[0].bindings;
+    const a = Object.keys(base).find((k) => base[k]?.kind === 'kp' && base[k].symbol === 'a');
+    const t = explain(compileLayout(layout), 'A', { caseMode: 'model', crossWord: 'reset' });
+    expect(t.steps.map((s) => s.symbols).join('')).toBe('A');
+    // The hold press on LBO comes before the key that types the letter, and nothing else is held.
+    expect(t.steps.filter((s) => s.kind !== 'hold_release').map((s) => s.key)).toEqual(['LBO', a]);
+    expect(t.steps.filter((s) => s.kind === 'hold_press').map((s) => s.key)).toEqual(['LBO']);
+  });
+
+  it('RSTHD layer transparency', () => {
+    // The author's keymap leaves the outer columns of its Special layer, and more of its Numpad's,
+    // transparent: the base layer shows through them, the Shift and the = and ' of the 42-key board
+    // among them.
+    const rsthd = bundledLayout('rsthd') as Layout;
+    const sym = rsthd.layers.find((l) => l.id === 'sym')?.bindings ?? {};
+    const num = rsthd.layers.find((l) => l.id === 'num')?.bindings ?? {};
+    for (const id of ['LTO', 'LHO', 'LBO', 'RTO', 'RHO', 'RBO'])
+      expect(sym[id]).toEqual({ kind: 'trans' });
+    for (const id of ['LTO', 'LHO', 'LBO', 'RTC', 'RBO'])
+      expect(num[id]).toEqual({ kind: 'trans' });
+    // The thumbs of the hand holding the layer are busy holding it, and stay absent.
+    for (const id of ['R0', 'R1', 'R2']) expect(sym[id]).toBeUndefined();
+    for (const id of ['L0', 'L1', 'L2']) expect(num[id]).toBeUndefined();
+    // The free left thumbs of Symbols show the base layer through, the e of the inner one among
+    // them: only the right hand is busy holding the layer.
+    for (const id of ['L0', 'L1', 'L2']) expect(sym[id]).toEqual({ kind: 'trans' });
+  });
+
+  it('keeps the published Symbols layer index for share links', () => {
+    const rsthd = bundledLayout('rsthd') as Layout;
+    expect(rsthd.layers.map((l) => l.id)).toContain('base');
+    expect(rsthd.layers.slice(1).map((l) => l.id)).toEqual(['sym', 'num']);
+    const compiled = compileLayout(rsthd);
+    expect(compiled.layerIndex.get('sym')).toBe(1);
+    expect(compiled.layerIndex.get('num')).toBe(2);
+  });
+
+  it('types the e of the left inner thumb while Symbols is held on the right', () => {
+    // With Symbols held on R0, the left thumb's transparency shows the base layer's e through it.
+    const rsthd = bundledLayout('rsthd') as Layout;
+    const compiled = compileLayout(rsthd);
+    const sim = new Machine(compiled);
+    sim.perform({ type: 'hold_press', pos: compiled.keyIndex.get('R0')! });
+    expect(sim.isLayerActive(compiled.layerIndex.get('sym')!)).toBe(true);
+    const tap = sim.perform({ type: 'tap', pos: compiled.keyIndex.get('L0')! });
+    expect(tap[0].symbols).toBe('e');
+    sim.perform({ type: 'hold_release', pos: compiled.keyIndex.get('R0')! });
   });
 });
 
