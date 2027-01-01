@@ -183,7 +183,7 @@ describe('Edit', () => {
         name: (name) => /^Key L1: .*, held or tapped to reach Alpha 2$/.test(withoutShare(name)),
       }),
     ).toBeInTheDocument();
-  }, 60_000);
+  });
 });
 
 describe('Special Behaviors', () => {
