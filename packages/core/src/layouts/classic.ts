@@ -168,13 +168,17 @@ export const CLASSIC_DEFS: ClassicDef[] = [
     id: 'sturdy',
     name: 'Sturdy',
     author: 'Oxey',
-    rows: "v m l c p x f o u j\ns t r d y . n a e i\nz k q g w b h ' ; ,",
+    geometry: '3x6+3',
+    special: { '∅': null },
+    rows: "∅ v m l c p x f o u j ∅\n∅ s t r d y . n a e i -\n∅ z k q g w b h ' ; , ∅",
   },
   {
     id: 'aptv3',
     name: 'APTv3',
     author: 'Apsu',
-    rows: "w g d f b q l u o y\nr s t h k j n e a i\nx c m p v z , . ' /",
+    geometry: '3x6+3',
+    special: { '∅': null },
+    rows: "∅ w g d f b q l u o y ∅\n∅ r s t h k j n e a i ;\n∅ x c m p v z , . ' / ∅",
   },
   {
     id: 'night',
@@ -222,7 +226,7 @@ export const CLASSIC_DEFS: ClassicDef[] = [
     id: 'nerps',
     name: 'Nerps',
     author: 'Smudge',
-    rows: "x l d p v z k o u ;\nn r t s g y h e i a\nj m c w q b f ' , .",
+    rows: "x l d p g z k o u ;\nn r t s w y h e i a\nq j m c v b f ' , .",
     link: 'https://www.reddit.com/r/KeyboardLayouts/comments/tpwyjc/',
     note: "Its author is Smudge in the Layouts Doc, in Gallium's README and in cmini.",
   },
@@ -261,10 +265,10 @@ export const CLASSIC_DEFS: ClassicDef[] = [
     id: 'aptmak',
     name: 'Aptmak',
     author: 'Apsu',
-    rows: "v w f p b j l u y '\nr s t h k x n a i o\n∅ c g d q z m , . ∅",
+    rows: "v w f p b j l u y '\nr s t h k x n a i o\n; c g d q z m , . /",
     // Twenty-five letters plus `e` on the right thumb, as its README draws it: a sub-30 alpha block.
-    // The bottom row has no pinky keys, and its README draws no `q` or `z`: they are on the inner
-    // bottom keys, as cmini has them.
+    // Its README draws no `q` or `z`: they are on the inner bottom keys, and the pinky bottom keys
+    // carry the marks `;` and `/`, as cmini has them.
     thumbs: 'space ∅ e',
     special: { '∅': null },
     description: 'Aptmak: e on the right thumb, so the alphas fit in twenty-five keys.',

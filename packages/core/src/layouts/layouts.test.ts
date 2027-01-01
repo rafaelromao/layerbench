@@ -716,8 +716,6 @@ describe('layouts as their authors designed them', () => {
       'gallium',
       'canary',
       'nerps',
-      'sturdy',
-      'aptv3',
       'recurva',
       'focal',
       'bird-30',
@@ -726,6 +724,83 @@ describe('layouts as their authors designed them', () => {
       expect([id, thumbKeys(layout)]).toEqual([id, ['L1']]);
       expect(layout.layers[0].bindings.L1).toEqual({ kind: 'kp', symbol: ' ' });
     }
+  });
+
+  it('gives APTv3 the thumbs its board draws, space on the left outer one', () => {
+    const aptv3 = bundledLayout('aptv3')!;
+    expect(thumbKeys(aptv3)).toEqual(['L2']);
+    expect(aptv3.layers[0].bindings.L2).toEqual({ kind: 'kp', symbol: ' ' });
+  });
+
+  it('puts APTv3 on its 3x6+3 board, its home row where the geometry draws it', () => {
+    const aptv3 = bundledLayout('aptv3')!;
+    expect(aptv3.geometry).toEqual({ preset: '3x6+3' });
+    expect(aptv3.layers).toHaveLength(1);
+    // The home row in the order its geometry lays it out: the outer column empty, then r s t h k
+    // on the left hand and j n e a i ; on the right.
+    const symbol = (id: string) => {
+      const b = typed(aptv3.layers[0].bindings[id]);
+      return b?.kind === 'kp' ? b.symbol : '·';
+    };
+    expect(getGeometryPreset('3x6+3').textRows[1].map(symbol)).toEqual([
+      '·',
+      'r',
+      's',
+      't',
+      'h',
+      'k',
+      'j',
+      'n',
+      'e',
+      'a',
+      'i',
+      ';',
+    ]);
+  });
+
+  it('puts APTv3 on its top row where the geometry draws it, its last key empty', () => {
+    const aptv3 = bundledLayout('aptv3')!;
+    const symbol = (id: string) => {
+      const b = typed(aptv3.layers[0].bindings[id]);
+      return b?.kind === 'kp' ? b.symbol : '·';
+    };
+    expect(getGeometryPreset('3x6+3').textRows[0].map(symbol)).toEqual([
+      '·',
+      'w',
+      'g',
+      'd',
+      'f',
+      'b',
+      'q',
+      'l',
+      'u',
+      'o',
+      'y',
+      '·',
+    ]);
+  });
+
+  it('gives Sturdy the thumb its board draws, space on the left outer one', () => {
+    const sturdy = bundledLayout('sturdy')!;
+    expect(thumbKeys(sturdy)).toEqual(['L2']);
+    expect(sturdy.layers[0].bindings.L2).toEqual({ kind: 'kp', symbol: ' ' });
+  });
+
+  it('puts Sturdy on its 3x6+3 board, its rows where the geometry draws them', () => {
+    const sturdy = bundledLayout('sturdy')!;
+    expect(sturdy.geometry).toEqual({ preset: '3x6+3' });
+    expect(sturdy.layers).toHaveLength(1);
+    // Each row in the order its geometry lays it out, the outer column empty on all three, and
+    // the outermost key of the top and bottom rows empty too.
+    const symbol = (id: string) => {
+      const b = typed(sturdy.layers[0].bindings[id]);
+      return b?.kind === 'kp' ? b.symbol : '·';
+    };
+    expect(getGeometryPreset('3x6+3').textRows.map((row) => row.map(symbol))).toEqual([
+      ['·', 'v', 'm', 'l', 'c', 'p', 'x', 'f', 'o', 'u', 'j', '·'],
+      ['·', 's', 't', 'r', 'd', 'y', '.', 'n', 'a', 'e', 'i', '-'],
+      ['·', 'z', 'k', 'q', 'g', 'w', 'b', 'h', "'", ';', ',', '·'],
+    ]);
   });
 
   it("have the letters and marks their authors' sources draw, a key their source leaves empty empty", () => {
@@ -746,11 +821,11 @@ describe('layouts as their authors designed them', () => {
       dusk: ["x f d p q j ' o u .", 'n s t c y m h a e i', 'b v k g w z l _ / ,'],
       // Its ortho form: `'` is the right pinky key of the top row, and there is no `;`.
       canary: ["w l y p b z f o u '", 'c r s t g m n e i a', 'q j v d k x h / , .'],
-      // The Layouts Doc's angle-mod rows, with `q` on the bottom row and no `-`.
-      nerps: ['x l d p v z k o u ;', 'n r t s g y h e i a', "j m c w q b f ' , ."],
+      // The column-staggered linked post's rows.
+      nerps: ['x l d p g z k o u ;', 'n r t s w y h e i a', "q j m c v b f ' , ."],
       // Its README draws no `q` or `z`: they are on the inner bottom keys, as cmini has them, and the
-      // pinky bottom keys have nothing.
-      aptmak: ["v w f p b j l u y '", 'r s t h k x n a i o', '· c g d q z m , . ·'],
+      // pinky bottom keys carry the marks `;` and `/`.
+      aptmak: ["v w f p b j l u y '", 'r s t h k x n a i o', '; c g d q z m , . /'],
     };
     for (const [id, rows] of Object.entries(SOURCES)) {
       const layout = bundledLayout(id) as (typeof BUNDLED_LAYOUTS)[number];
