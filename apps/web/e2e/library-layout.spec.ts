@@ -295,6 +295,11 @@ async function expectCardHeld(page: Page, firstVisit: boolean, mode?: Mode): Pro
   // Scored on the other text, then the last layouts that moved: the list is sorted again at once,
   // as each score lands and when it is done.
   await expect(page.getByText(/^Scoring layouts on a sample/)).toBeVisible();
+  if (mode === 'banner') {
+    // The banner comes and goes while the scoring is still running, not only once it is done.
+    await showBanner(page);
+    await hideBanner(page);
+  }
   await expect(page.getByText(/^Lower is better for both/)).toBeVisible({ timeout: 120_000 });
   if (mode === 'banner') {
     const canScroll = await page.evaluate(
