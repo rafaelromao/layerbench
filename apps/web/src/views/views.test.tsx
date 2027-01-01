@@ -723,10 +723,11 @@ describe('Corpus', () => {
       const card = heading.closest('section') as HTMLElement;
       return (await within(card).findByText(/words · [\d,]+ symbols/)).textContent;
     };
-    const qwertyEffort = () =>
-      within(
-        screen.getByRole('heading', { name: 'Qwerty' }).closest('article') as HTMLElement,
-      ).getByText('Effort', { selector: 'dt' }).nextElementSibling?.textContent;
+    /** The Qwerty card, located once for this visit to the Library, and its Effort read from it. */
+    const qwertyCard = async () =>
+      (await screen.findByRole('heading', { name: 'Qwerty' })).closest('article') as HTMLElement;
+    const qwertyEffort = (card: HTMLElement) =>
+      within(card).getByText('Effort', { selector: 'dt' }).nextElementSibling?.textContent;
 
     await saveNotes(user);
     await waitFor(() => expect(currentSearch()).toContain('id=custom%3Amy-notes'));
@@ -734,7 +735,8 @@ describe('Corpus', () => {
     await go('Library');
     expect(currentSearch()).toContain('corpus=custom%3Amy-notes');
     await rankingSays(/symbols of My notes/, 50_000);
-    const before = qwertyEffort();
+    const qwerty = await qwertyCard();
+    const before = qwertyEffort(qwerty);
 
     // Saved over with another text, the same link shows the new one's figures, and the Library,
     // which has ranked on it by that name, ranks again.
@@ -742,7 +744,17 @@ describe('Corpus', () => {
     await saveNotes(user, 'a zebra puzzles over pizza, quizzes and jazz. '.repeat(60));
     await waitFor(async () => expect(await size()).not.toBe(first));
     await go('Library');
-    await waitFor(() => expect(qwertyEffort()).not.toBe(before), { timeout: 50_000 });
+    let card = await qwertyCard();
+    await waitFor(
+      async () => {
+        // The Library redraws every card as each score comes in, and a redraw can replace the one
+        // found above; the page is searched again only then, never once per poll, which would
+        // cost more than the scoring itself.
+        if (!card.isConnected) card = await qwertyCard();
+        expect(qwertyEffort(card)).not.toBe(before);
+      },
+      { timeout: 50_000 },
+    );
   }, 150_000);
 
   it('leaves nothing marked as not sent once a text saved signed in is in the account', async () => {
