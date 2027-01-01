@@ -128,7 +128,7 @@ describe('Enthium authored Shift', () => {
 
   it('types a capital A with the model case', () => {
     const compiled = compileLayout(enthium);
-    const typed = explain(compiled, 'A', { caseMode: 'model' })
+    const typed = explain(compiled, 'A', { caseMode: 'model', crossWord: 'reset' })
       .steps.map((step) => step.symbols)
       .join('');
     expect(typed).toBe('A');
@@ -148,8 +148,16 @@ describe('Magic Sturdy shifted period', () => {
 
     const compiled = compileLayout(layout);
     const OPTS = { caseMode: 'fold', crossWord: 'reset' } as const;
-    expect(explain(compiled, '?', OPTS).steps.map((s) => s.symbols).join('')).toBe('?');
-    expect(explain(compiled, '.', OPTS).steps.map((s) => s.symbols).join('')).toBe('.');
+    expect(
+      explain(compiled, '?', OPTS)
+        .steps.map((s) => s.symbols)
+        .join(''),
+    ).toBe('?');
+    expect(
+      explain(compiled, '.', OPTS)
+        .steps.map((s) => s.symbols)
+        .join(''),
+    ).toBe('.');
   });
 });
 
@@ -574,7 +582,10 @@ describe('small-board layouts', () => {
   it('Cem holds authored Shift', () => {
     const bindings = layout('caksoylar').layers[0].bindings;
     // LHI and RHI hold LSHIFT and keep their taps: t on the left, n on the right.
-    for (const [key, tap] of [['LHI', 't'], ['RHI', 'n']] as const) {
+    for (const [key, tap] of [
+      ['LHI', 't'],
+      ['RHI', 'n'],
+    ] as const) {
       const binding = bindings[key];
       expect(binding?.kind).toBe('hold_tap');
       if (binding?.kind !== 'hold_tap') continue;
@@ -582,7 +593,7 @@ describe('small-board layouts', () => {
       expect(binding.tap).toEqual({ kind: 'kp', symbol: tap });
     }
     // The right outer thumb holds LSHIFT with no tap of its own.
-    expect(bindings['R1']).toEqual({
+    expect(bindings.R1).toEqual({
       kind: 'hold_tap',
       tap: { kind: 'none' },
       hold: { kind: 'mod', mod: 'LSHIFT' },
@@ -620,7 +631,9 @@ describe('small-board layouts', () => {
       ['LHR', 'LHM'],
       ['RHM', 'RHR'],
     ] as const) {
-      const combo = combos.find((c) => c.keys.length === 2 && keys.every((k) => c.keys.includes(k)));
+      const combo = combos.find(
+        (c) => c.keys.length === 2 && keys.every((k) => c.keys.includes(k)),
+      );
       expect(combo, keys.join('+')).toBeDefined();
       expect(combo?.binding, keys.join('+')).toEqual({ kind: 'sk', mod: 'LSHIFT' });
       expect(combo?.layers, keys.join('+')).toBeUndefined();

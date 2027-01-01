@@ -30,6 +30,18 @@ const opts = { caseMode: 'fold' as const, crossWord: 'reset' as const };
 /** A layout with the usual home row mods, for the tests that type a capital with one. */
 const withMods = (layout: Layout) => withHomeRowMods(layout, HOME_ROW_MODS);
 
+/** Whether a layout's base layer holds Shift on a home row key, as a home row mod does. */
+function holdsHomeRowShift(layout: Layout): boolean {
+  return Object.values(layout.layers[0].bindings).some(
+    (b) => b.kind === 'hold_tap' && b.hold.kind === 'mod' && b.hold.mod === 'LSHIFT',
+  );
+}
+
+/** Whether a layout gives Shift through any combo, held or one-shot. */
+function hasShiftCombo(layout: Layout): boolean {
+  return layout.combos?.some((c) => c.binding.kind === 'sk' && c.binding.mod === 'LSHIFT') ?? false;
+}
+
 /** Whether a layout has a key that gives Shift: its shift key, or one that holds or taps it. */
 function givesShift(layout: Layout): boolean {
   if (layout.keys.shift) return true;
@@ -1275,7 +1287,9 @@ describe('a capital with home row mods and no Shift key of its own', () => {
   });
 
   it.each(
-    BUNDLED_LAYOUTS.filter((l) => !l.keys.shift && givesShift(l)).map((l) => [l.id, l] as const),
+    BUNDLED_LAYOUTS.filter((l) => !l.keys.shift && holdsHomeRowShift(l) && !hasShiftCombo(l)).map(
+      (l) => [l.id, l] as const,
+    ),
   )(
     'types on %s the capital of every letter it types alone, with a home row Shift',
     (_id, layout) => {

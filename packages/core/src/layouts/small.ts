@@ -1129,6 +1129,7 @@ export const SMALL_DEFS: ClassicDef[] = [
       RHM: 'LALT',
       RHI: 'LSHIFT',
     },
+    shift: { key: 'R1', kind: 'hold' },
     combos: [
       { keys: 'w f', types: 'q' },
       { keys: 'f p', types: 'j' },

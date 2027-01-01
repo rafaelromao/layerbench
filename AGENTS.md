@@ -163,8 +163,10 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   Ctrl, Alt and Shift from the ring finger in, Shift with Gui on F and C, and Gui on P and the magic
   key. The keymap's pinkies hold its Shortcuts layer, and `,` and `.` hold to move the cursor: a layer that
   types nothing, and editing, both left out. Magic Sturdy, the four Hands Down with their authors'
-  layers and Ben Vallack Piano hold their authors' too (`STURDY_MODS`, `HD_MODS`, `PIANO_MODS`), as
-  their keymaps hold their layers on the home row. A document carries its own in its JSON. In the
+  layers, Ben Vallack Piano, Finch and Cem Aksoylar's Colemak-DH hold their authors' too. Enthium
+  carries its own in its document. Cem's Return thumb holds Shift; Enthium's outer bottom pinkies tap
+  one-shot Shift and hold Shift. Finch and T-34 have Shift combos. Magic Sturdy's period shifts to
+  `?`. A document carries its bindings in its JSON. In the
   Shift case mode Shift is part of the word: a capital, or any character typed with Shift, takes it
   from the cheapest press that gives it. Fold mode also makes this choice for distinct symbols,
   lowercase letters and shifted dead-key accents; the same search applies to modifier-dependent

@@ -14,7 +14,7 @@
   },
   "keys": {
     "space": "L0",
-    "shift": null
+    "shift": { "key": "LBO", "kind": "sk" }
   },
   "layers": [
     {

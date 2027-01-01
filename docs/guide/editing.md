@@ -405,7 +405,9 @@ A layout that comes with the app has home row mods where its author's keymap hol
 Romak holds Ctrl, Alt and Shift from the ring finger in, and on the bottom row Shift with Gui under
 the left ring and middle fingers and Gui under the index fingers. So do the layouts whose authors'
 keymaps hold their layers on the home row: Magic Sturdy, the four Hands Down with their own
-layers, and Ben Vallack Piano, its modifiers on the top row. Both hands hold the left modifiers, as
+layers, and Ben Vallack Piano, its modifiers on the top row. Enthium, Finch and Cem Aksoylar's
+Colemak-DH hold their authors' home row mods too.
+Both hands hold the left modifiers, as
 the right Alt is AltGr; a capital takes either Shift. Tapped, each key types
 what it typed. They are on the base layer only. In the Shift case mode, the Shift press is part of
 the word: a capital, or any character typed with Shift, takes it from the cheapest key that gives
@@ -441,8 +443,8 @@ with `ñ` `ç` `ä` `ö` `ü`.
 | Hands Down Gold, Promethium, Vibranium | Symbols, Numbers, Numpad | space held; L1 (Backspace in its keymap) or `,` (`f` on Promethium) held; `b` (`k`) held | `\` ª º « » ı ¿ ¡ ß |
 | RSTHD | Numbers, Symbols | `e` held for Numbers, space held for Symbols | `\` `` ` `` € £ § ª º ° « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 | T-34 | Swedish, Numbers, Symbols, Specials | `l ( )` toggles it; both inner thumbs, a num word; `t h` or `n a` held; R1, one-shot | € £ § ª º ° « » ı ¿ ¡ ß œ æ |
-| Finch | Symbols and numbers | `e` held | € £ § ª º ° `~` `^` `"` `?` « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
-| Cem Aksoylar's Colemak-DH | Symbols | the right inner thumb held | `{` `}` `\|` € £ § ª º ° `~` `"` `<` `>` `:` `?` « » ı ¡ ß œ æ ñ ç ä ö ü |
+| Finch | Symbols and numbers | `e` held | € £ § ª º ° « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
+| Cem Aksoylar's Colemak-DH | Symbols | the right inner thumb held | € £ § ª º ° « » ı ¡ ß œ æ ñ ç ä ö ü |
 | Ben Vallack Piano | Alpha 2, Symbols 1 and 2, Numbers, Alpha 2 shifted | R1, one-shot; middle fingers held, ring fingers held, pinkies held; R0, one-shot | € § ª º ° « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 
 Their authors' combos type more. Magic Sturdy's type `\` and `;`. Hands Down's type the marks with
@@ -455,6 +457,10 @@ letter, and `å` `ä` `ö`; its Specials has the dead keys. Finch's type `{` `[`
 `\` and `` ` ``, and `<` and `>`, held for arrows. Cem Aksoylar's type `(` `)` `[` `]`, `'` `` ` ``,
 `/` `\` and `;`, and `!` on Symbols. Ben Vallack Piano's shifted Alpha 2 has Alpha 2's capitals and
 a comma where Alpha 2 has its full stop.
+
+Finch's `r s` and `a i` combos tap one-shot Shift. T-34's `d b` and `/ l` hold Shift in its
+keymap; here they tap one-shot Shift. Cem Aksoylar's right outer thumb holds Shift. Enthium's outer
+bottom pinkies tap one-shot Shift and hold Shift. Magic Sturdy's period shifts to `?`.
 
 RSTHD's Symbols is the Special layer of its author's ErgoDox keymap: `<` `>` and the brackets on
 the left hand's top row, `:` `{` `}` on the right's, the marks of the number row on both home rows,
