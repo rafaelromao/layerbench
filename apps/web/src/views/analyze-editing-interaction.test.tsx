@@ -262,7 +262,7 @@ describe('Edit', () => {
     expect(await screen.findByRole('button', { name: keyNamed('Key LTR: e') })).toBeInTheDocument();
     await waitFor(() => expect(editing()).toBeNull());
     expect(document.activeElement).toBe(svgKey('LTM'));
-  }, 90_000);
+  });
 
   it('puts Swap with…, Copy to… and Send to layer… first in the editor, for one key and for several', async () => {
     const user = userEvent.setup();
@@ -979,7 +979,7 @@ describe('Edit', () => {
     await waitFor(() => expect(boxes()).toContain('Combo LHM + LHI: x'));
     await user.click(tiles.getByRole('button', { name: 'Adaptive' }));
     await pressed(tiles, 'Adaptive');
-  }, 90_000);
+  });
 
   it("picks a combo's keys again from the combo editor", async () => {
     const user = userEvent.setup();
