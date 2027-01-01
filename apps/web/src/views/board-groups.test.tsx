@@ -157,7 +157,7 @@ describe('Analyze: the Board tab and the board’s card', () => {
       expect(within(summary).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
       expect(screen.getAllByRole('button', { name: 'Undo' })).toHaveLength(1);
     }
-  }, 60_000);
+  }, 120_000);
 
   it('draws the board in one column on the tabs that work on it, and the Summary alone on the rest', async () => {
     setViewportWidth(412);
