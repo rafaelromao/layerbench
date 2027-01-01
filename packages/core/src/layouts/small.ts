@@ -667,12 +667,16 @@ const RSTHD_SYMBOLS = drawn('3x6+3', [
  * columns. The left hand's F keys are past what the analysis counts, and the dot under 3 is left
  * out, the board's bottom row carrying 123; the left thumbs are busy holding the layer.
  */
-const RSTHD_NUMBERS = drawn('3x6+3', [
-  '▽ ▽ ▽ ▽ ▽ ▽ ▽ 7 8 9 + *',
-  '▽ ▽ ▽ ▽ ▽ ▽ ▽ 4 5 6 - /',
-  '▽ ▽ ▽ ▽ ▽ ▽ ▽ 1 2 3 = ▽',
-  '∅ ∅ ∅ 0 ▽ ▽',
-]);
+const RSTHD_NUMBERS = drawn(
+  '3x6+3',
+  [
+    '▽ ▽ ▽ ▽ ▽ ▽ ▽ p7 p8 p9 ppls past',
+    '▽ ▽ ▽ ▽ ▽ ▽ ▽ p4 p5 p6 pmns psls',
+    '▽ ▽ ▽ ▽ ▽ ▽ ▽ p1 p2 p3 peql ▽',
+    '∅ ∅ ∅ p0 ▽ ▽',
+  ],
+  HD_KEYPAD,
+);
 
 // ---------------------------------------------------------------- Finch
 

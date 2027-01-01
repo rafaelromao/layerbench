@@ -1120,12 +1120,49 @@ describe('RSTHD Numbers', () => {
       RTO: '*',
       RHO: '/',
     });
+    // The numpad is written with the keypad usages, whose shifted half is the key itself.
+    for (const b of Object.values(layer)) if (b?.kind === 'kp') expect(b.shifted).toBe(b.symbol);
   });
 
   it('types the digits with the left thumb held, and nothing the numpad leaves out', () => {
     const t = trace(rsthd, '789 456 123 0 + - = * /');
     expect(t.out).toBe('789 456 123 0 + - = * /');
     expect(t.coverage.unproducible.size).toBe(0);
+  });
+
+  it('types the numpad under Shift the way the keypad usages do, with or without a Shift held', () => {
+    // The author's numpad keeps the keypad usages' output under Shift: each key's shifted half is
+    // the key itself, so a Shift held changes nothing on any of the fifteen keys.
+    const compiled = compileLayout(rsthd);
+    const num = compiled.layerIndex.get('num')!;
+    const pos = (id: string) => compiled.keyIndex.get(id)!;
+    const keys = [
+      'RTI',
+      'RTM',
+      'RTR',
+      'RHI',
+      'RHM',
+      'RHR',
+      'RBI',
+      'RBM',
+      'RBR',
+      'R0',
+      'RTP',
+      'RHP',
+      'RBP',
+      'RTO',
+      'RHO',
+    ];
+    for (const shift of [undefined, 'LBO', 'RBO']) {
+      const sim = new Machine(compiled);
+      sim.perform({ type: 'hold_press', pos: pos('L0') });
+      expect(sim.isLayerActive(num)).toBe(true);
+      if (shift !== undefined) sim.perform({ type: 'hold_press', pos: pos(shift) });
+      const symbols = keys.map((id) => sim.perform({ type: 'tap', pos: pos(id) })[0].symbols);
+      expect(symbols.join('')).toBe('7894561230+-=*/');
+      if (shift !== undefined) sim.perform({ type: 'hold_release', pos: pos(shift) });
+      sim.perform({ type: 'hold_release', pos: pos('L0') });
+    }
   });
 });
 
