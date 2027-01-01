@@ -66,9 +66,10 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   a mark or digit it has no way of its own to type (`shiftPairs` in `compile.ts`), as on a real
   keyboard. Hands Down Neu is written from its author's current firmware: its Numbers and Symbols
   layers and its base combos, and no Numpad layer, so no reachable numpad. The four Hands Down hold
-  each mark and its shifted twin on the same physical key (`HD_SHIFT_PAIRS` in `small.ts`), as the
-  author's keymaps do, so a pair the analysis types with Shift is authored on the key, not left to
-  the host's locale; Neu's apostrophe alone shifts to `"` rather than to `>`. Bird's source defines
+  each regular punctuation mark and its shifted twin on the same physical key (`HD_SHIFT_PAIRS` in
+  `small.ts`); Neu's apostrophe alone shifts to `"` rather than to `>`. Keypad usages on Symbols
+  and Numpad retain their own output under Shift rather than taking the regular-key pairs or US
+  fallback. Bird's source defines
   no layer; Uno's keymap has its
   digits on a number row
   and a layer of function keys, which type nothing the analysis counts; Nordrassil's author

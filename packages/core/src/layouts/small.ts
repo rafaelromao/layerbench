@@ -53,7 +53,8 @@ function hdShiftPairs(byKey: Record<string, Binding>): Record<string, Binding> {
   const out: Record<string, Binding> = { ...byKey };
   for (const key of Object.keys(out)) {
     const binding = out[key];
-    if (binding.kind !== 'kp' || binding.symbol === undefined) continue;
+    if (binding.kind !== 'kp' || binding.symbol === undefined || binding.shifted !== undefined)
+      continue;
     const pair = HD_SHIFT_PAIRS[binding.symbol];
     if (pair) out[key] = pair;
   }
@@ -412,19 +413,48 @@ const STURDY_COMBOS: ComboDef[] = [
  * inner column's home key. On Symbols, `_` is on the space thumb that holds it, and `¡` and `¿` on
  * the thumbs of that hand, out of reach.
  */
-const HD_SYMBOLS = hdShiftPairs(
-  drawn('3x5+2', ['z q ¶ † ‡ ¢ $ € £ ¥', '§ { ( [ • / = * + -', '° } ) ] · ^ | & < >', '∅ ∅ ∅ ∅']),
+/** Keypad usages have their own output under Shift, not the US punctuation fallback. */
+const keypad = (symbol: string): Binding => ({ kind: 'kp', symbol, shifted: symbol });
+const HD_KEYPAD = {
+  psls: keypad('/'),
+  peql: keypad('='),
+  past: keypad('*'),
+  ppls: keypad('+'),
+  pmns: keypad('-'),
+  pcmm: keypad(','),
+  pdot: keypad('.'),
+  p0: keypad('0'),
+  p1: keypad('1'),
+  p2: keypad('2'),
+  p3: keypad('3'),
+  p4: keypad('4'),
+  p5: keypad('5'),
+  p6: keypad('6'),
+  p7: keypad('7'),
+  p8: keypad('8'),
+  p9: keypad('9'),
+};
+const HD_SYMBOLS = drawn(
+  '3x5+2',
+  ['z q ¶ † ‡ ¢ $ € £ ¥', '§ { ( [ • psls peql past ppls pmns', '° } ) ] · ^ | & < >', '∅ ∅ ∅ ∅'],
+  HD_KEYPAD,
 );
 const HD_NUMBERS = hdShiftPairs(
-  drawn('3x5+2', ['∅ ∅ ∅ ∅ ∅ / 7 8 9 -', '∅ ∅ ∅ ∅ ∅ * 1 2 3 +', '∅ ∅ ∅ ∅ ∅ , 4 5 6 =', '; ∅ 0 .']),
+  drawn(
+    '3x5+2',
+    ['∅ ∅ ∅ ∅ ∅ / 7 8 9 -', '∅ ∅ ∅ ∅ ∅ * 1 2 3 ppls', '∅ ∅ ∅ ∅ ∅ , 4 5 6 =', '; ∅ 0 .'],
+    HD_KEYPAD,
+  ),
 );
-const HD_NUMPAD = hdShiftPairs(
-  drawn('3x5+2', [
-    '∅ ∅ ∅ ∅ ∅ / 7 8 9 -',
-    '∅ ∅ ∅ ∅ ∅ * 4 5 6 +',
-    '∅ ∅ space ∅ ∅ , 1 2 3 =',
-    '∅ ∅ 0 .',
-  ]),
+const HD_NUMPAD = drawn(
+  '3x5+2',
+  [
+    '∅ ∅ ∅ ∅ ∅ psls p7 p8 p9 pmns',
+    '∅ ∅ ∅ ∅ ∅ past p4 p5 p6 ppls',
+    '∅ ∅ space ∅ ∅ pcmm p1 p2 p3 peql',
+    '∅ ∅ p0 pdot',
+  ],
+  HD_KEYPAD,
 );
 const HD_LAYERS: NonNullable<ClassicDef['layers']> = [
   { id: 'sym', name: 'Symbols', byKey: HD_SYMBOLS },
