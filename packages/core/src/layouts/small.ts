@@ -703,6 +703,8 @@ const FINCH_COMBOS: ComboDef[] = [
   chord('slash', 'RBR RBM', kp('/'), ['base', 'sym']),
   chord('backslash', 'RBM RBI', kp('\\'), ['base', 'sym']),
   chord('backtick', 'RTM RTI', kp('`'), ['base', 'sym']),
+  chord('shift-left', 'LHR LHM', { kind: 'sk', mod: 'LSHIFT' }),
+  chord('shift-right', 'RHM RHR', { kind: 'sk', mod: 'LSHIFT' }),
 ];
 
 // ---------------------------------------------------------------- Cem Aksoylar's Colemak-DH
@@ -1080,6 +1082,16 @@ export const SMALL_DEFS: ClassicDef[] = [
       ...FINCH_COMBOS,
     ],
     layers: [{ id: 'sym', name: 'Symbols and numbers', byKey: FINCH_SYMBOLS }],
+    homeRowMods: {
+      LHP: 'LSHIFT',
+      LHR: 'LCTRL',
+      LHM: 'LALT',
+      LHI: 'LGUI',
+      RHP: 'LSHIFT',
+      RHR: 'LCTRL',
+      RHM: 'LALT',
+      RHI: 'LGUI',
+    },
     holds: { R0: 'sym' },
     description:
       "Finch on its native twenty-six-key board: e on a thumb; v, z, j and qu on chords; its keymap's symbols and numbers layer. Its adaptive swaps are not modelled.",

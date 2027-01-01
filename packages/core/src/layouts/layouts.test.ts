@@ -531,6 +531,44 @@ describe('small-board layouts', () => {
     expect(producible.has('"')).toBe(true);
   });
 
+  it('Finch holds authored modifiers', () => {
+    const bindings = layout('finch').layers[0].bindings;
+    // The author's home-row modifiers, held on each key with its tap preserved: left LSHIFT,
+    // LCTRL, LALT, LGUI from the pinky in, mirrored right, the right Shift normalized to LSHIFT.
+    for (const [key, mod, tap] of [
+      ['LHP', 'LSHIFT', 'c'],
+      ['LHR', 'LCTRL', 'r'],
+      ['LHM', 'LALT', 's'],
+      ['LHI', 'LGUI', 't'],
+      ['RHP', 'LSHIFT', 'u'],
+      ['RHR', 'LCTRL', 'i'],
+      ['RHM', 'LALT', 'a'],
+      ['RHI', 'LGUI', 'n'],
+    ] as const) {
+      const binding = bindings[key];
+      expect(binding?.kind, key).toBe('hold_tap');
+      if (binding?.kind !== 'hold_tap') continue;
+      expect(binding.hold, key).toEqual({ kind: 'mod', mod });
+      expect(binding.tap, key).toEqual({ kind: 'kp', symbol: tap });
+    }
+    // The author's Shift combos: one-shot LSHIFT on each hand's inner home pair, unrestricted by
+    // layer.
+    const combos = layout('finch').combos ?? [];
+    for (const keys of [
+      ['LHR', 'LHM'],
+      ['RHM', 'RHR'],
+    ] as const) {
+      const combo = combos.find((c) => c.keys.length === 2 && keys.every((k) => c.keys.includes(k)));
+      expect(combo, keys.join('+')).toBeDefined();
+      expect(combo?.binding, keys.join('+')).toEqual({ kind: 'sk', mod: 'LSHIFT' });
+      expect(combo?.layers, keys.join('+')).toBeUndefined();
+    }
+    // Shift on those keys makes '?' and '"' producible.
+    const producible = producibleSymbols(compileLayout(layout('finch')));
+    expect(producible.has('?')).toBe(true);
+    expect(producible.has('"')).toBe(true);
+  });
+
   // A thumb that also holds a layer still types its letter when tapped.
   const keyOf = (id: string, symbol: string) =>
     Object.entries(layout(id).layers[0].bindings).find(([, b]) => {
