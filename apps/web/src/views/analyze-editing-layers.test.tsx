@@ -484,6 +484,8 @@ describe('Edit', () => {
     await waitFor(() => expect(legendList.textContent).toContain('after a → types h'));
   });
 
+  // Measured under coverage, on a loaded runner: the analysis re-runs behind every branch edit
+  // carry the test past half a minute, so it gets the limit the file's other multi-stage edits get.
   it('gives an alt repeat a second stage: a tagged branch, moved above the plain one', async () => {
     const user = userEvent.setup();
     await openEdit();
@@ -515,7 +517,7 @@ describe('Edit', () => {
         'after a, from a key tagged alpha2 → types x; after a → types h',
       ),
     );
-  });
+  }, 120_000);
 
   it('makes an adaptive key the tap of a tap-hold, keeping its hold', async () => {
     const user = userEvent.setup();

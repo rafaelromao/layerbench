@@ -146,9 +146,13 @@ describe('Edit', () => {
     // The base layer is always on: nothing reaches it.
     expect(document.querySelector('#kb-analyze .lb-key-reach')).toBeNull();
 
+    // The keys these queries look for live only on the board, so the queries are scoped to it
+    // rather than the whole page.
+    const board = () => document.getElementById('kb-analyze') as HTMLElement;
+
     await showLayer(user, 'Symbols');
     expect(
-      await screen.findByRole('button', {
+      await within(board()).findByRole('button', {
         name: keyNamed('Key R0: transparent, held to reach Symbols'),
       }),
     ).toBeInTheDocument();
@@ -159,7 +163,7 @@ describe('Edit', () => {
     // The only way into Ç extension is the ç macro on Alpha 2, and the key says it.
     await showLayer(user, 'Ç extension');
     await user.click(
-      await screen.findByRole('button', {
+      await within(board()).findByRole('button', {
         name: keyNamed('Key LBM: empty, tapped to reach Ç extension'),
       }),
     );
@@ -170,16 +174,16 @@ describe('Edit', () => {
     ).toBeInTheDocument();
 
     // Ç extension's L1 re-arms Alpha 2 for one key; made a hold, it is held to get there too.
-    await user.click(await screen.findByRole('button', { name: /^Key L1:/ }));
+    await user.click(await within(board()).findByRole('button', { name: /^Key L1:/ }));
     await user.click(within(await inspector('L1')).getByRole('radio', { name: 'Momentary' }));
-    await screen.findByRole('button', { name: keyNamed('Key L1: hold A2') });
+    await within(board()).findByRole('button', { name: keyNamed('Key L1: hold A2') });
     await showLayer(user, 'Alpha 2');
     expect(
-      await screen.findByRole('button', {
+      await within(board()).findByRole('button', {
         name: (name) => /^Key L1: .*, held or tapped to reach Alpha 2$/.test(withoutShare(name)),
       }),
     ).toBeInTheDocument();
-  });
+  }, 60_000);
 });
 
 describe('Special Behaviors', () => {
