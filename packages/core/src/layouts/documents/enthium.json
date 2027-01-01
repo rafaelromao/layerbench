@@ -54,32 +54,74 @@
           "symbol": "b"
         },
         "LHP": {
-          "kind": "kp",
-          "symbol": "c"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "c"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LGUI"
+          }
         },
         "LHR": {
-          "kind": "kp",
-          "symbol": "i"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "i"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LALT"
+          }
         },
         "RHC": {
           "kind": "kp",
           "symbol": "k"
         },
         "RHI": {
-          "kind": "kp",
-          "symbol": "h"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "h"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LSHIFT"
+          }
         },
         "RHM": {
-          "kind": "kp",
-          "symbol": "t"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "t"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LCTRL"
+          }
         },
         "RHR": {
-          "kind": "kp",
-          "symbol": "n"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "n"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LALT"
+          }
         },
         "RHP": {
-          "kind": "kp",
-          "symbol": "s"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "s"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LGUI"
+          }
         },
         "RHO": {
           "kind": "kp",
@@ -142,12 +184,26 @@
           "symbol": " "
         },
         "LHI": {
-          "kind": "kp",
-          "symbol": "a"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "a"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LCTRL"
+          }
         },
         "LHM": {
-          "kind": "kp",
-          "symbol": "e"
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "kp",
+            "symbol": "e"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LSHIFT"
+          }
         },
         "LTI": {
           "kind": "kp",
@@ -176,6 +232,28 @@
         "LBI": {
           "kind": "kp",
           "symbol": "."
+        },
+        "LBO": {
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "sk",
+            "mod": "LSHIFT"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LSHIFT"
+          }
+        },
+        "RBO": {
+          "kind": "hold_tap",
+          "tap": {
+            "kind": "sk",
+            "mod": "LSHIFT"
+          },
+          "hold": {
+            "kind": "mod",
+            "mod": "LSHIFT"
+          }
         }
       }
     },

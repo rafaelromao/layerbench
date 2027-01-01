@@ -20,6 +20,8 @@ const magicRomak = bundledLayout('magic-romak')!;
 
 const romak = bundledLayout('romak')!;
 
+const enthium = bundledLayout('enthium')!;
+
 const ALPHABET = [...'abcdefghijklmnopqrstuvwxyz'];
 
 /**
@@ -89,6 +91,48 @@ describe('Romak numbers and symbols', () => {
       expect(keys('@')).toEqual(['R0:hold_press', 'LHP:tap', 'R0:hold_release']);
     },
   );
+});
+
+/**
+ * Enthium carries a Shift of its own, as its author's keymap does: the outer bottom pinkies press
+ * it as a one-shot and hold it as a modifier, and the home row keys it is authored on hold it
+ * while keeping the letter they tap.
+ */
+describe('Enthium authored Shift', () => {
+  const base = enthium.layers.find((layer) => layer.id === 'base')!.bindings;
+
+  it('presses and holds Shift on the outer bottom pinkies', () => {
+    for (const key of ['LBO', 'RBO'] as const) {
+      expect(base[key], key).toEqual({
+        kind: 'hold_tap',
+        tap: { kind: 'sk', mod: 'LSHIFT' },
+        hold: { kind: 'mod', mod: 'LSHIFT' },
+      });
+    }
+  });
+
+  it('holds Shift on the home row keys that carry it and keeps their letters', () => {
+    for (const [key, letter] of [
+      ['LHM', 'e'],
+      ['RHI', 'h'],
+    ] as const) {
+      const binding = base[key];
+      expect(binding?.kind, key).toBe('hold_tap');
+      expect(binding?.kind === 'hold_tap' ? binding.hold : undefined, key).toEqual({
+        kind: 'mod',
+        mod: 'LSHIFT',
+      });
+      expect(tapOf(binding), key).toEqual({ kind: 'kp', symbol: letter });
+    }
+  });
+
+  it('types a capital A with the model case', () => {
+    const compiled = compileLayout(enthium);
+    const typed = explain(compiled, 'A', { caseMode: 'model' })
+      .steps.map((step) => step.symbols)
+      .join('');
+    expect(typed).toBe('A');
+  });
 });
 
 /**
