@@ -657,7 +657,7 @@ export function withNewLayoutDefaults(layout: Layout, geometry: Geometry): Layou
   const letters = Object.entries(first.bindings).filter(
     ([, b]) => !(b.kind === 'kp' && b.symbol === ' '),
   );
-  return {
+  const result: Layout = {
     ...layout,
     keys: { ...layout.keys, space: defaults.spaceKey },
     layers: [
@@ -668,6 +668,31 @@ export function withNewLayoutDefaults(layout: Layout, geometry: Geometry): Layou
     combos: [...(layout.combos ?? []), accentsCombo(first.id, geometry)],
     ...(defaults.conditionalLayers.length > 0 && { conditionalLayers: defaults.conditionalLayers }),
   };
+  const bindings = result.layers[0].bindings;
+  const have = new Set(geometry.keys.map((key) => key.id));
+  if (geometry.family !== 'rowstagger' && have.has('R1')) {
+    bindings.R1 = { kind: 'sk', mod: 'LSHIFT' };
+    result.keys = { ...result.keys, shift: { key: 'R1', kind: 'sk' } };
+  } else if (geometry.family !== 'rowstagger' && have.has('R0')) {
+    bindings.R0 = tapOrHold({ kind: 'sk', mod: 'LSHIFT' }, DEFAULT_LAYER_IDS.symbols);
+    result.keys = { ...result.keys, shift: { key: 'R0', kind: 'sk' } };
+  }
+  for (const hand of ['L', 'R']) {
+    for (const [finger, mod] of [
+      ['P', 'LGUI'],
+      ['R', 'LCTRL'],
+      ['M', 'LALT'],
+      ['I', 'LSHIFT'],
+    ] as const) {
+      const id = `${hand}H${finger}`;
+      if (!have.has(id)) continue;
+      const tap = bindings[id] ?? { kind: 'none' };
+      if (tap.kind === 'hold_tap' || tap.kind === 'lt' || tap.kind === 'mo' || tap.kind === 'mod')
+        continue;
+      bindings[id] = { kind: 'hold_tap', tap, hold: { kind: 'mod', mod } };
+    }
+  }
+  return result;
 }
 
 /** What a key types when tapped: its own binding, or a tap-hold's tap. */

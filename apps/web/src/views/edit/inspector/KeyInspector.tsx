@@ -11,6 +11,7 @@ import {
 import { type Dispatch, useMemo } from 'react';
 import { HelpLink } from '../../../components/HelpLink.js';
 import { HELP } from '../../../guide/help.js';
+import { fillEmptyTap } from '../empty-tap.js';
 import type { EditAction, EditState } from '../reducer.js';
 import { BindingEditor } from './bodies.js';
 import { kindInfo, kindOf } from './kinds.js';
@@ -229,7 +230,11 @@ function Inspector({
 
         <BindingEditor scope={scope} value={current} onChange={commit} />
 
-        <FromThisLayout compiled={compiled} layout={layout} onPick={commit} />
+        <FromThisLayout
+          compiled={compiled}
+          layout={layout}
+          onPick={(binding) => commit(fillEmptyTap(current, binding))}
+        />
 
         <BindingTextLine
           compiled={compiled}
@@ -237,7 +242,9 @@ function Inspector({
           binding={authored}
           ctx={text}
           focusRequest={state.focusRequest}
-          onCommit={commit}
+          onCommit={(binding, literal) =>
+            commit(literal ? fillEmptyTap(current, binding) : binding)
+          }
           onClear={clear}
           onDone={() => focusKey(keyId)}
         />

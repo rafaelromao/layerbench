@@ -99,8 +99,8 @@ The layouts that come with the app are written as data in `packages/core/src/lay
 thumbs and the layers its author's keymap defines, as Magic Romak has its keymap's Numbers and
 Symbols and Romak its write-up's Alpha 2 and Ç extension, with the Numbers and Symbols of its
 author's Magic Romak keymap. A layout made in the editor can start
-with the default Numbers, Symbols and Accents layers (`defaultLayers` in `templates.ts`). Home row mods are held only where an author's keymap holds
-them: Magic Romak, Magic Sturdy, the three Hands Down with their own layers and Ben Vallack Piano,
+with the default Numbers, Symbols and Accents layers (`defaultLayers` in `templates.ts`), and then
+holds home row mods. A bundled layout holds them only where its author's keymap does: Magic Romak, Magic Sturdy, the three Hands Down with their own layers and Ben Vallack Piano,
 each key still typing what it did (`withHomeRowMods` in `templates.ts`). The languages each is for
 are the ones its author states, in its definition (`languages`): a text in a language, or a corpus
 of one, that the author's page or keymap names counts, and a layout whose author states none is for

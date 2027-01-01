@@ -6,6 +6,7 @@ import {
   type EditOutcome,
   type Layout,
 } from '@layerbench/core';
+import { fillEmptyTap } from './empty-tap.js';
 import { displaced, spoken } from './tray.js';
 
 export type Panel =
@@ -297,13 +298,18 @@ function told(layout: Layout, move: Edit): string | undefined {
  * the character and whatever it displaced for the tray.
  */
 function placed(state: EditState, keyId: string, char: string, say?: string): EditState {
+  const existing = state.layout.layers.find((layer) => layer.id === shownLayer(state))?.bindings[
+    keyId
+  ];
+  const tap = { kind: 'kp', symbol: char } as const;
+  const binding = fillEmptyTap(existing, tap);
   const next = make(
     state,
     {
       kind: 'bind',
       layer: shownLayer(state),
       keys: [keyId],
-      binding: { kind: 'kp', symbol: char },
+      binding,
     },
     say,
   );

@@ -44,7 +44,7 @@ export function BindingTextLine({
   binding: Binding | undefined;
   ctx: BindingTextContext;
   focusRequest: FocusRequest | null;
-  onCommit: (b: Binding) => void;
+  onCommit: (b: Binding, literal: boolean) => void;
   onClear: () => void;
   /** Give focus back to the key, after Enter or Escape. */
   onDone: () => void;
@@ -63,15 +63,17 @@ export function BindingTextLine({
   const box = useRef<HTMLDivElement>(null);
   /** Set while focus is deliberately moved off the field, so the blur is not also a commit. */
   const leaving = useRef(false);
-  const shown = useRef(initial);
+  const shown = useRef({ binding, initial });
+  const pending = useRef(false);
 
   // The binding changed under the field — a control above, an undo — so the field shows it.
   useEffect(() => {
-    if (shown.current === initial) return;
-    shown.current = initial;
+    if (shown.current.binding === binding && shown.current.initial === initial) return;
+    shown.current = { binding, initial };
+    pending.current = false;
     setText(initial);
     setError(null);
-  }, [initial]);
+  }, [binding, initial]);
 
   useLayoutEffect(() => {
     if (!focusRequest || focusRequest.keyId !== keyId) return;
@@ -80,7 +82,10 @@ export function BindingTextLine({
     el.focus();
     // Enter offers the whole binding for replacement; a typed character starts a new one.
     if (focusRequest.seed === null) el.select();
-    else setText(focusRequest.seed);
+    else {
+      pending.current = true;
+      setText(focusRequest.seed);
+    }
   }, [focusRequest, keyId]);
 
   const parsed = useMemo(
@@ -110,7 +115,8 @@ export function BindingTextLine({
     const trimmed = text.trim();
     // An empty field is a change of mind, never an instruction to wipe the key, and text that did
     // not change is not an edit — committing it would mark the layout unsaved for nothing.
-    if (trimmed === '' || trimmed === initial) {
+    if (!pending.current || trimmed === '' || trimmed === initial) {
+      pending.current = false;
       setError(null);
       if (then === 'leave') leave();
       return;
@@ -121,11 +127,13 @@ export function BindingTextLine({
       return;
     }
     setError(null);
-    onCommit(result.binding);
+    pending.current = false;
+    onCommit(result.binding, result.literal === true);
     if (then === 'leave') leave();
   };
 
   const take = (insert: string) => {
+    pending.current = true;
     setText(takesArgument(insert) ? `${insert} ` : insert);
     setActive(-1);
     setError(null);
@@ -138,6 +146,7 @@ export function BindingTextLine({
       // The field's own Escape: the inspector around it should not also close.
       e.stopPropagation();
       setText(initial);
+      pending.current = false;
       setError(null);
       leave();
       return;
@@ -188,6 +197,7 @@ export function BindingTextLine({
             setDismissed(false);
           }}
           onChange={(e) => {
+            pending.current = true;
             setText(e.target.value);
             setError(null);
             setActive(-1);
