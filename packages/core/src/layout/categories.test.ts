@@ -47,6 +47,8 @@ const EXPECTED: Record<LayoutCategory, string[]> = {
     'hands-down-gold',
     'hands-down-promethium',
     'hands-down-vibranium',
+    // Its author's Symbols has `z` `q` (a second alpha layer).
+    'hands-down-neu',
     // Its author's Symbols types three backticks (a macro), and its Numbers letters.
     'enthium',
     'nordrassil',
@@ -57,17 +59,7 @@ const EXPECTED: Record<LayoutCategory, string[]> = {
     // Its Alpha 2 and Ç extension type `qu`, `ç`, `ão` and `ões` as macros.
     'romak',
   ],
-  thumb_alpha: [
-    'bird',
-    'hands-down-neu',
-    'night',
-    'dusk',
-    'snth',
-    'engram',
-    'sunlight',
-    'aptmak',
-    'rsthd',
-  ],
+  thumb_alpha: ['bird', 'night', 'dusk', 'snth', 'engram', 'sunlight', 'aptmak', 'rsthd'],
   standard: [
     'qwerty',
     'dvorak',

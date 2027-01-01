@@ -177,18 +177,6 @@ export const CLASSIC_DEFS: ClassicDef[] = [
     rows: "w g d f b q l u o y\nr s t h k j n e a i\nx c m p v z , . ' /",
   },
   {
-    id: 'hands-down-neu',
-    name: 'Hands Down Neu',
-    author: 'Alan Reiser',
-    rows: 'w f m p v / . q " \'\nr s n t b , a e i h\nx c l d g - u o y k',
-    // `z` and `j` live in an eleventh column on the board this was drawn for. A 34-key split has
-    // no such column, so they go on the free thumbs.
-    thumbs: 'space z j',
-    description:
-      'Hands Down Neu on 34 keys: z and j, which its site draws in an eleventh column, go on thumbs.',
-    link: 'https://sites.google.com/alanreiser.com/handsdown',
-  },
-  {
     id: 'night',
     name: 'Night',
     author: 'Valorance',

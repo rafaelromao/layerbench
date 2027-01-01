@@ -75,9 +75,13 @@ from the shared finger's physical combo member.
 
 ### Sorting and comparing
 
-**Library**, where the site opens, sorts every layout by Effort, by SFB, by name or by home row,
-and shows both numbers on each card with their badges, all scored on the same sample of the same
-text. Sorted by Effort, the order is that of one model of the work the fingers do (see [Effort and
+**Library**, where the site opens, shows Effort and SFB on every scored card. Under **Sort by**,
+choose **More** to rank layouts by any other metric in the current rule set. Its value appears
+beside Effort and SFB until you choose **Effort**, **SFB**, **Name** or **Home row**. For example,
+**Home row usage** puts the highest percentages first. **Home row** sorts by letters instead.
+Ties go by name, and layouts without a value come last.
+
+All layouts are scored on the same sample of the same text. Sorted by Effort, the order is that of one model of the work the fingers do (see [Effort and
 SFB](#effort-and-sfb)), and holds for that text and those rules: choose another rule set, here or in
 **Rules**, and the list is ranked again by it. By home
 row, layouts go in the alphabetical order of the letters their base layer types on the home row,
@@ -601,7 +605,7 @@ the badge of **Effort** or **SFB**, on a Library card, in the summary, on its ca
 
 ## The rulers
 
-Effort and SFB are the two numbers a layout is ranked by, and the two whose badge leads here. Each
+Effort and SFB are the two numbers every scored Library card shows. Their badges lead here. Each
 rule set draws them as follows.
 
 ### The Layouts Doc rule set

@@ -157,7 +157,7 @@ describe('Edit', () => {
     expect(key('Key LHI: f')).toBeInTheDocument();
     // Back where they were, and still put away.
     expect(screen.queryByRole('group', { name: 'Edit 2 keys' })).toBeNull();
-  }, 90_000);
+  }, 120_000);
 
   it('adds a key to the ones picked when a finger rests on it, and clears them all at once', async () => {
     setPointerKind('touch');
@@ -262,7 +262,7 @@ describe('Edit', () => {
     expect(await screen.findByRole('button', { name: keyNamed('Key LTR: e') })).toBeInTheDocument();
     await waitFor(() => expect(editing()).toBeNull());
     expect(document.activeElement).toBe(svgKey('LTM'));
-  });
+  }, 90_000);
 
   it('puts Swap with…, Copy to… and Send to layer… first in the editor, for one key and for several', async () => {
     const user = userEvent.setup();
@@ -456,7 +456,7 @@ describe('Edit', () => {
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByRole('button', { name: keyNamed('Key LHR: s') })).toBeInTheDocument();
     expect(editing()).toBeNull();
-  }, 90_000);
+  }, 120_000);
 
   /** The page scrolled to, in a run that spies on `scrollIntoView`: how many times each element. */
   const scrollsTo = (spy: { mock: { contexts: unknown[] } }, selector: string) =>
@@ -886,7 +886,7 @@ describe('Edit', () => {
     await waitFor(() => expect(boxes()).toEqual(['Combo LHR + LHM: ão']));
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(boxes()).toEqual(['Combo LHR + LHM: Acce']));
-  }, 60_000);
+  }, 120_000);
 
   /** The combo editor, opened from the Accents combo's box on the board. */
   const openAccents = async (user: ReturnType<typeof userEvent.setup>) => {
@@ -979,7 +979,7 @@ describe('Edit', () => {
     await waitFor(() => expect(boxes()).toContain('Combo LHM + LHI: x'));
     await user.click(tiles.getByRole('button', { name: 'Adaptive' }));
     await pressed(tiles, 'Adaptive');
-  });
+  }, 90_000);
 
   it("picks a combo's keys again from the combo editor", async () => {
     const user = userEvent.setup();

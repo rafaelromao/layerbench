@@ -397,6 +397,8 @@ describe('Ranking layouts', () => {
       results: [
         { id: 'effort', value: effort },
         { id: 'sfb', value: effort / 100 },
+        { id: 'rolls', value: effort / 10, unit: 'percent' },
+        { id: 'home_row', value: effort / 10, unit: 'percent' },
       ],
       stats: { symbols: 1000 },
       coverage: { unproducible: [], softDropped: [], excludedByCase: [] },
@@ -439,6 +441,90 @@ describe('Ranking layouts', () => {
     });
     return { client, scored, requests };
   }
+
+  it('sorts by another metric and shows just that third chip until an original sort is chosen', async () => {
+    const user = userEvent.setup();
+    const { client, requests, scored } = scoringOnly([100, 300]);
+    renderRoute('/library?sample=10549', { client, storage: freshStorage() });
+    await rankingSays(/^Scoring layouts on a sample of [\d,]+ symbols… 2 of/, 60_000);
+    const more = screen.getByRole('combobox', { name: 'More metrics' });
+    const labels = () => [...cards()[0].querySelectorAll('dt')].map((t) => t.textContent);
+    await user.click(more);
+    await user.keyboard('{Escape}');
+    expect(labels()).toEqual(['Effort', 'SFB']);
+    const count = requests.length;
+    await user.selectOptions(more, 'Rolls (in + out)');
+    expect(cards()[0].querySelector('h3')?.textContent).toBe(scored[1]);
+    expect(labels()).toEqual(['Effort', 'SFB', 'Rolls (in + out)']);
+    expect(within(cards()[0]).getByText('30.00%')).toBeVisible();
+    await user.click(more);
+    await user.keyboard('{Escape}');
+    expect(more).toHaveDisplayValue('Rolls (in + out)');
+    await user.selectOptions(more, 'Home row usage');
+    expect(labels()).toEqual(['Effort', 'SFB', 'Home row usage']);
+    await user.click(screen.getByRole('radio', { name: 'Home row' }));
+    expect(labels()).toEqual(['Effort', 'SFB']);
+    expect(requests).toHaveLength(count);
+  }, 90_000);
+
+  it('uses the band default for Rolls and the metric direction for unbanded Home row usage', async () => {
+    const user = userEvent.setup();
+    const storage = freshStorage();
+    const preset = getPreset('layouts_doc');
+    await storage.put('rulesets', 'bounds', {
+      ...preset,
+      name: 'Bounds',
+      rules: preset.rules.map((r) => {
+        if (r.id === 'rolls') return { ...r, bands: { bounds: [40] } };
+        if (r.id === 'home_row') return { ...r, bands: null };
+        return r;
+      }),
+    });
+    const { client, scored } = scoringOnly([500, 300]);
+    renderRoute('/library?sample=10551&rules=custom:bounds', { storage, client });
+    await rankingSays(/^Scoring layouts on a sample of [\d,]+ symbols… 2 of/, 60_000);
+    const more = screen.getByRole('combobox', { name: 'More metrics' });
+    await user.selectOptions(more, 'Rolls (in + out)');
+    expect(cards()[0].querySelector('h3')?.textContent).toBe(scored[1]);
+    expect(cards()[0].querySelector('dl > div:last-child')).toHaveTextContent('30.00%Great');
+    await user.selectOptions(more, 'Home row usage');
+    expect(cards()[0].querySelector('h3')?.textContent).toBe(scored[0]);
+  }, 90_000);
+
+  it('restores an enabled metric even when the rule set omits both headline scores', async () => {
+    const storage = freshStorage();
+    await savePlain(storage, 'only');
+    const preset = getPreset('layouts_doc');
+    await storage.put('rulesets', 'travel', {
+      ...preset,
+      name: 'Travel',
+      rules: preset.rules
+        .filter((r) => ['finger_travel', 'rolls'].includes(r.id))
+        .map((r) => ({ ...r, enabled: r.id === 'finger_travel' })),
+    });
+    useSession.setState({ hideBundled: true, librarySort: 'metric:finger_travel' });
+    renderRoute('/library?sample=10550&rules=custom:travel', { storage });
+    const more = await screen.findByRole('combobox', { name: 'More metrics' });
+    await waitFor(() => expect(more).toHaveDisplayValue('Finger travel'));
+    expect(within(more).queryByText('Rolls (in + out)')).toBeNull();
+    await screen.findByText(/^\d+\.\d{2}U$/, {}, { timeout: 20000 });
+    expect(screen.getByText(/^Lower is better for Finger travel/)).toBeVisible();
+    const user = userEvent.setup();
+    const switchRules = async (id: string) => {
+      await openRanking();
+      await user.selectOptions(screen.getByRole('combobox', { name: 'Rule set' }), id);
+      await user.click(screen.getByRole('button', { name: 'Done' }));
+    };
+    await switchRules('layouts_doc');
+    await user.selectOptions(more, 'Rolls (in + out)');
+    await screen.findByText(/^Higher is better for Rolls/, {}, { timeout: 20000 });
+    expect(cards()[0].querySelectorAll('dt')).toHaveLength(3);
+    await switchRules('custom:travel');
+    await screen.findByText(/^Lower is better for both.*Travel/, {}, { timeout: 20000 });
+    expect(within(more).queryByText('Rolls (in + out)')).toBeNull();
+    expect(screen.getByRole('radio', { name: 'Effort' })).toBeChecked();
+    expect(cards()[0].querySelectorAll('dt')).toHaveLength(2);
+  }, 30_000);
 
   it('orders the list from the first score on, not once every layout is scored', async () => {
     const { client, scored } = scoringOnly([900, 100]);
@@ -746,7 +832,12 @@ describe('Ranking layouts', () => {
       await user.click(chip);
 
       // The list is turned over once every layout is scored on the other text...
-      await waitFor(() => expect(cardNames()).toEqual([...before].reverse()), { timeout: 90_000 });
+      // Watched as plain elements: the engine shares this thread, and a query by role over every
+      // card after every change to the page leaves the ranking no time.
+      const shownNames = () =>
+        [...document.querySelectorAll('article h3')].map((h) => h.textContent ?? '');
+      await waitFor(() => expect(shownNames()).toEqual([...before].reverse()), { timeout: 90_000 });
+      expect(cardNames()).toEqual([...before].reverse());
       await rankingSays(/^Lower is better for both/, 60_000);
       // ...and the card is in another place in it, but where it was on the screen.
       expect(card(held)).toBe(before.length - 1 - from);
@@ -1448,7 +1539,7 @@ describe('Categories', () => {
     await waitFor(() => expect(badgeOf('Copy')).toBe('Standard'));
     expect(badgeOf('Adaptive')).toBe('Special');
     expect(badgeOf('Qwerty')).toBe('Standard');
-    expect(badgeOf('Hands Down Neu')).toBe('Thumb Alpha');
+    expect(badgeOf('Hands Down Neu')).toBe('Special');
     expect(badgeOf('Magic Romak')).toBe('Special');
   });
 
@@ -1472,7 +1563,7 @@ describe('Categories', () => {
     ) as HTMLElement;
     expect(
       within(neu).getByRole('link', {
-        name: 'Thumb Alpha, help on how layouts are categorized (opens in a new tab)',
+        name: 'Special, help on how layouts are categorized (opens in a new tab)',
       }),
     ).toHaveAttribute('href', '/guide/analyzing#categories');
 

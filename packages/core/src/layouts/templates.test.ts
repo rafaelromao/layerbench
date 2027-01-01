@@ -578,6 +578,7 @@ describe("Magic Romak types `;` as the keymap's combo", () => {
 const UNTYPED: Record<string, string> = {
   'magic-romak': '¡£§«»¿ßæıœ',
   romak: '¡£§«»¿ßæıœñäöü',
+  'hands-down-neu': '\\ªº«»ı¿¡ß',
   'hands-down-gold': '\\ªº«»ı¿¡ß',
   'hands-down-promethium': '\\ªº«»ı¿¡ß',
   'hands-down-vibranium': '\\ªº«»ı¿¡ß',
@@ -610,7 +611,6 @@ const TYPES: Record<string, string> = {
   canary: "',./",
   sturdy: "',.;",
   aptv3: "',./",
-  'hands-down-neu': '\',-./"',
   night: '\',./;":<>?',
   dusk: "',./_",
   recurva: "',.;",
@@ -654,10 +654,9 @@ const LACKS: Record<string, Record<string, string[][]>> = {
     de: [['ß'], [], []],
   },
   ...Object.fromEntries(
-    ['hands-down-gold', 'hands-down-promethium', 'hands-down-vibranium'].map((id) => [
-      id,
-      { es: [[], [], ['¿', '¡']], fr: [[], [], ['«', '»']], de: [['ß'], [], []] },
-    ]),
+    ['hands-down-neu', 'hands-down-gold', 'hands-down-promethium', 'hands-down-vibranium'].map(
+      (id) => [id, { es: [[], [], ['¿', '¡']], fr: [[], [], ['«', '»']], de: [['ß'], [], []] }],
+    ),
   ),
   rsthd: ACCENTLESS,
   't-34': { es: [[], [], ['¿', '¡']], fr: [['œ'], ['æ'], ['«', '»']], de: [['ß'], [], []] },
@@ -1210,7 +1209,7 @@ describe("home row mods: held only where an author's keymap holds them", () => {
     },
   );
 
-  it('are given by the definitions of Magic Sturdy, the three Hands Down and Ben Vallack Piano only', () => {
+  it('are given by the definitions of Magic Sturdy, the four Hands Down and Ben Vallack Piano only', () => {
     expect(
       [...CLASSIC_DEFS, ...SMALL_DEFS]
         .filter((d) => d.homeRowMods !== undefined)
@@ -1221,6 +1220,7 @@ describe("home row mods: held only where an author's keymap holds them", () => {
       [
         'ben-vallack-piano',
         'hands-down-gold',
+        'hands-down-neu',
         'hands-down-promethium',
         'hands-down-vibranium',
         'magic-sturdy',
