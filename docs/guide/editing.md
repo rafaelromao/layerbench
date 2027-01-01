@@ -466,8 +466,8 @@ keymap only outside its repository; Uno's keymap has its digits on a number row 
 function keys, which type nothing the analysis counts. Each types the
 marks its author places and nothing more, no digit and no accent, until you add them in the editor.
 
-Four of them are drawn on boards of their own. Nerps is on column-stagger rows with linked posts,
-as its author's board is. APTv3 and Sturdy are on the 42-key board, their right outer home keys
+Nerps follows the column-staggered rows in its author's linked post. APTv3 and Sturdy are on the
+42-key board, their right outer home keys
 carrying `;` and `-`. Aptmak takes `;` and `/` from its author's cmini on its bottom pinky keys,
 with `q` and `z` on the inner bottom keys. None of the four has a layer or a Shift of its author's:
 each is its letters and marks alone, as above.
