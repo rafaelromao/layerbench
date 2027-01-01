@@ -1093,7 +1093,21 @@ export const SMALL_DEFS: ClassicDef[] = [
     geometry: '23332+2',
     rows: "q w f p l u y '\na r s t b k n e i o\nx c d g m h , .",
     thumbs: 'esc space sym ret',
-    special: { ...COMMON, sym: tapHold(NOTHING, { kind: 'mo', layer: 'sym' }) },
+    special: {
+      ...COMMON,
+      sym: tapHold(NOTHING, { kind: 'mo', layer: 'sym' }),
+      ret: tapHold(NOTHING, { kind: 'mod', mod: 'LSHIFT' }),
+    },
+    homeRowMods: {
+      LHP: 'LCTRL',
+      LHR: 'LGUI',
+      LHM: 'LALT',
+      LHI: 'LSHIFT',
+      RHP: 'LCTRL',
+      RHR: 'LGUI',
+      RHM: 'LALT',
+      RHI: 'LSHIFT',
+    },
     combos: [
       { keys: 'w f', types: 'q' },
       { keys: 'f p', types: 'j' },

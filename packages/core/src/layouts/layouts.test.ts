@@ -509,6 +509,28 @@ describe('small-board layouts', () => {
     if (!found) throw new Error(`no bundled layout ${id}`);
     return found;
   };
+  it('Cem holds authored Shift', () => {
+    const bindings = layout('caksoylar').layers[0].bindings;
+    // LHI and RHI hold LSHIFT and keep their taps: t on the left, n on the right.
+    for (const [key, tap] of [['LHI', 't'], ['RHI', 'n']] as const) {
+      const binding = bindings[key];
+      expect(binding?.kind).toBe('hold_tap');
+      if (binding?.kind !== 'hold_tap') continue;
+      expect(binding.hold).toEqual({ kind: 'mod', mod: 'LSHIFT' });
+      expect(binding.tap).toEqual({ kind: 'kp', symbol: tap });
+    }
+    // The right outer thumb holds LSHIFT with no tap of its own.
+    expect(bindings['R1']).toEqual({
+      kind: 'hold_tap',
+      tap: { kind: 'none' },
+      hold: { kind: 'mod', mod: 'LSHIFT' },
+    });
+    // Shift on those keys makes '?' and '"' producible.
+    const producible = producibleSymbols(compileLayout(layout('caksoylar')));
+    expect(producible.has('?')).toBe(true);
+    expect(producible.has('"')).toBe(true);
+  });
+
   // A thumb that also holds a layer still types its letter when tapped.
   const keyOf = (id: string, symbol: string) =>
     Object.entries(layout(id).layers[0].bindings).find(([, b]) => {
