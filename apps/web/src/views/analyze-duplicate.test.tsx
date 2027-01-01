@@ -126,7 +126,7 @@ describe('Save as copy', () => {
     );
     await waitFor(() => expect(within(bar()).getByLabelText('Name')).toHaveValue('Mine'));
     expect(await screen.findByRole('button', { name: keyNamed('Key LHM: d') })).toBeInTheDocument();
-  }, 60_000);
+  }, 120_000);
 
   it('offers a name numbered while a layout has it', async () => {
     const user = userEvent.setup();

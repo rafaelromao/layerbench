@@ -262,7 +262,7 @@ describe('Special Behaviors', () => {
       within(screen.getByRole('region', { name: 'Special features' })).getAllByRole('button')[0],
     );
     expect(screen.queryByText(/^Picking keys for a combo:/)).toBeNull();
-  }, 60_000);
+  }, 120_000);
 
   it('says so when a layout has no special features', async () => {
     const user = userEvent.setup();
@@ -490,7 +490,7 @@ describe('the missing-keys tray', () => {
     expect(await screen.findByRole('button', { name: keyNamed('Key LHI: d') })).toBeInTheDocument();
     expect(chip('f')).toBeInTheDocument();
     expect(chip('d')).toBeNull();
-  }, 60_000);
+  }, 120_000);
 
   it('puts a character armed on a key picked from the keyboard, and Escape puts it down', async () => {
     const user = userEvent.setup();

@@ -1,5 +1,5 @@
 import { FEATURE_KINDS, FEATURE_LABELS, type FeatureKind } from '@layerbench/core';
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
 
 /** "adaptive keys, typing combos and multi-letter macros". */
 export function featureList(features: readonly FeatureKind[]): string {
@@ -100,7 +100,8 @@ export function Switch({
 }) {
   const box = useRef<HTMLInputElement>(null);
   // "Some but not all" has no attribute of its own; it is a property set on the element.
-  useEffect(() => {
+  // Set before the box is drawn, or it shows as clear for a moment first.
+  useLayoutEffect(() => {
     if (box.current) box.current.indeterminate = indeterminate;
   }, [indeterminate]);
   return (

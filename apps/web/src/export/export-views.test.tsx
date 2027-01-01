@@ -263,7 +263,7 @@ describe('Export image in Analyze', () => {
     expect(screen.getByText(/Waiting for the layout/)).toBeVisible();
     engine.release();
     await previewSvg();
-  }, 60_000);
+  }, 120_000);
 });
 
 describe('Export image in Compare', () => {

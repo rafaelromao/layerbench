@@ -1,6 +1,9 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
+/** Coverage about doubles what a test takes, in CI and on a laptop alike. */
+const coverage = process.argv.some((arg) => arg === '--coverage' || arg.startsWith('--coverage.'));
+
 export default defineConfig({
   plugins: [react()],
   test: {
@@ -23,7 +26,9 @@ export default defineConfig({
     // dozens of jsdom workers sharing a few cores; one that passes in a minute on a laptop has
     // been seen to miss its limit there. A second try tells that apart from a test that is broken;
     // a third gave a broken test two more minutes to fail in, and no more certainty.
-    testTimeout: process.env.CI ? 60_000 : 30_000,
+    // Under coverage the limit is the same everywhere: an editing test that takes 35 seconds alone on
+    // a laptop has taken 60 on a CI runner.
+    testTimeout: coverage ? 120_000 : process.env.CI ? 60_000 : 30_000,
     retry: process.env.CI ? 1 : 0,
     coverage: {
       provider: 'v8',
