@@ -584,6 +584,8 @@ const T34_SWEDISH = drawn('3x5+2', [
  * and the one that toggles Swedish.
  */
 const T34_COMBOS: ComboDef[] = [
+  chord('shift-left', 'LBI LBC', { kind: 'sk', mod: 'LSHIFT' }),
+  chord('shift-right', 'RBC RBI', { kind: 'sk', mod: 'LSHIFT' }),
   chord('equal', 'RTI RTM', kp('=')),
   chord('double-quote', 'LHR LHI', kp('"')),
   chord('quote', 'RHI RHR', kp("'")),

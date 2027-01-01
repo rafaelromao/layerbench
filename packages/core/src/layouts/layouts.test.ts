@@ -986,3 +986,34 @@ describe('layouts as their authors designed them', () => {
     expect(keys('é')).toEqual([]);
   });
 });
+
+/**
+ * T-34's author holds Shift on two combos (`combos.def` of the treeman keymap): the left hand's
+ * bottom row inner pair and the right hand's bottom row outer pair. The combo fires on every
+ * layer, and its Shift makes the next key a capital.
+ */
+describe('T-34 shift combos', () => {
+  it('hold LSHIFT on the author\u2019s two bottom-row combos, on every layer', () => {
+    const t34 = bundledLayout('t-34')!;
+    const compiled = compileLayout(t34);
+    // Base-layer bottom row `, v g d b / l ( ) _` on the 3x5+2 geometry: the left inner two
+    // (d, b) and the right outer two (/, l).
+    for (const keys of [
+      ['LBI', 'LBC'],
+      ['RBC', 'RBI'],
+    ] as const) {
+      const combo = t34.combos?.find((c) => c.keys.join(' ') === keys.join(' '));
+      expect(combo, keys.join(' ')).toBeDefined();
+      expect(combo!.binding).toMatchObject({ kind: 'sk', mod: 'LSHIFT' });
+      // No layer restriction: the combo fires on every layer.
+      expect(combo!.layers).toBeUndefined();
+    }
+    // The capital the left combo's Shift gives: d under it is A. producibleSymbols enumerates
+    // lowercase only, so the resolver is asked instead: the model case of `A` types through.
+    expect(
+      explain(compiled, 'A', { caseMode: 'model', crossWord: 'reset' })
+        .steps.map((s) => s.symbols)
+        .join(''),
+    ).toBe('A');
+  });
+});
