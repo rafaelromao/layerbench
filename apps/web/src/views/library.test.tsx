@@ -1448,7 +1448,7 @@ describe('Categories', () => {
     await waitFor(() => expect(badgeOf('Copy')).toBe('Standard'));
     expect(badgeOf('Adaptive')).toBe('Special');
     expect(badgeOf('Qwerty')).toBe('Standard');
-    expect(badgeOf('Hands Down Neu')).toBe('Thumb Alpha');
+    expect(badgeOf('Hands Down Neu')).toBe('Special');
     expect(badgeOf('Magic Romak')).toBe('Special');
   });
 
@@ -1472,7 +1472,7 @@ describe('Categories', () => {
     ) as HTMLElement;
     expect(
       within(neu).getByRole('link', {
-        name: 'Thumb Alpha, help on how layouts are categorized (opens in a new tab)',
+        name: 'Special, help on how layouts are categorized (opens in a new tab)',
       }),
     ).toHaveAttribute('href', '/guide/analyzing#categories');
 

@@ -27,6 +27,41 @@ const COMMON = {
 } satisfies Record<string, Binding | null>;
 
 /**
+ * The Hands Down family's physical shift pairs: each mark and its shifted twin held on the same
+ * physical key, as the author's keymaps do, so a pair the analysis types with Shift is authored on
+ * the key, not left to the host's locale.
+ */
+const HD_SHIFT_PAIRS: Record<string, Binding | null> = {
+  ...COMMON,
+  '#': { kind: 'kp', symbol: '#', shifted: '$' },
+  '.': { kind: 'kp', symbol: '.', shifted: ':' },
+  '/': { kind: 'kp', symbol: '/', shifted: '*' },
+  ',': { kind: 'kp', symbol: ',', shifted: ';' },
+  '-': { kind: 'kp', symbol: '-', shifted: '+' },
+  "'": { kind: 'kp', symbol: "'", shifted: '>' },
+  '"': { kind: 'kp', symbol: '"', shifted: '<' },
+};
+
+/**
+ * The family's shift pairs onto a layer `drawn` has already made into bindings: `drawn` writes each
+ * token as a plain `kp`, which `bindingsOf` in `classic.ts` does not replace with `special` the way
+ * it replaces a token, so the pairs are applied here, key by key, before the layer reaches the
+ * layout. Entries that are not `kp` — the wildcard, `trans`, `none`, a macro — stay as they are,
+ * and a `kp` whose symbol the pairs do not name stays a plain `kp`.
+ */
+function hdShiftPairs(byKey: Record<string, Binding>): Record<string, Binding> {
+  const out: Record<string, Binding> = { ...byKey };
+  for (const key of Object.keys(out)) {
+    const binding = out[key];
+    if (binding.kind !== 'kp' || binding.symbol === undefined || binding.shifted !== undefined)
+      continue;
+    const pair = HD_SHIFT_PAIRS[binding.symbol];
+    if (pair) out[key] = pair;
+  }
+  return out;
+}
+
+/**
  * Pascal Getreuer's adaptive key, his "magic key", for Magic Sturdy (`getreuer.c`,
  * `get_alt_repeat_key_keycode_user`): the rules that type letters. His Vim rule for `n`, the code
  * snippets, and what the repeat key types after the adaptive key are left out.
@@ -378,24 +413,49 @@ const STURDY_COMBOS: ComboDef[] = [
  * inner column's home key. On Symbols, `_` is on the space thumb that holds it, and `¡` and `¿` on
  * the thumbs of that hand, out of reach.
  */
-const HD_SYMBOLS = drawn('3x5+2', [
-  'z q ¶ † ‡ ¢ $ € £ ¥',
-  '§ { ( [ • / = * + -',
-  '° } ) ] · ^ | & < >',
-  '∅ ∅ ∅ ∅',
-]);
-const HD_NUMBERS = drawn('3x5+2', [
-  '∅ ∅ ∅ ∅ ∅ / 7 8 9 -',
-  '∅ ∅ ∅ ∅ ∅ * 1 2 3 +',
-  '∅ ∅ ∅ ∅ ∅ , 4 5 6 =',
-  '; ∅ 0 .',
-]);
-const HD_NUMPAD = drawn('3x5+2', [
-  '∅ ∅ ∅ ∅ ∅ / 7 8 9 -',
-  '∅ ∅ ∅ ∅ ∅ * 4 5 6 +',
-  '∅ ∅ space ∅ ∅ , 1 2 3 =',
-  '∅ ∅ 0 .',
-]);
+/** Keypad usages have their own output under Shift, not the US punctuation fallback. */
+const keypad = (symbol: string): Binding => ({ kind: 'kp', symbol, shifted: symbol });
+const HD_KEYPAD = {
+  psls: keypad('/'),
+  peql: keypad('='),
+  past: keypad('*'),
+  ppls: keypad('+'),
+  pmns: keypad('-'),
+  pcmm: keypad(','),
+  pdot: keypad('.'),
+  p0: keypad('0'),
+  p1: keypad('1'),
+  p2: keypad('2'),
+  p3: keypad('3'),
+  p4: keypad('4'),
+  p5: keypad('5'),
+  p6: keypad('6'),
+  p7: keypad('7'),
+  p8: keypad('8'),
+  p9: keypad('9'),
+};
+const HD_SYMBOLS = drawn(
+  '3x5+2',
+  ['z q ¶ † ‡ ¢ $ € £ ¥', '§ { ( [ • psls peql past ppls pmns', '° } ) ] · ^ | & < >', '∅ ∅ ∅ ∅'],
+  HD_KEYPAD,
+);
+const HD_NUMBERS = hdShiftPairs(
+  drawn(
+    '3x5+2',
+    ['∅ ∅ ∅ ∅ ∅ / 7 8 9 -', '∅ ∅ ∅ ∅ ∅ * 1 2 3 ppls', '∅ ∅ ∅ ∅ ∅ , 4 5 6 =', '; ∅ 0 .'],
+    HD_KEYPAD,
+  ),
+);
+const HD_NUMPAD = drawn(
+  '3x5+2',
+  [
+    '∅ ∅ ∅ ∅ ∅ psls p7 p8 p9 pmns',
+    '∅ ∅ ∅ ∅ ∅ past p4 p5 p6 ppls',
+    '∅ ∅ space ∅ ∅ pcmm p1 p2 p3 peql',
+    '∅ ∅ p0 pdot',
+  ],
+  HD_KEYPAD,
+);
 const HD_LAYERS: NonNullable<ClassicDef['layers']> = [
   { id: 'sym', name: 'Symbols', byKey: HD_SYMBOLS },
   { id: 'num', name: 'Numbers', byKey: HD_NUMBERS },
@@ -422,7 +482,7 @@ const HD_MODS: Record<string, Mod> = {
  * cedilla dead keys type nothing when tapped, as the analysis composes no letter with them, and
  * their letter when held. The combos that type letters, words and commands are left out.
  */
-const HD_COMBOS: ComboDef[] = [
+const HD_BASE_COMBOS: ComboDef[] = [
   chord('ndash', 'RBC RBI', tapHold(kp('–'), kp('—')), ['base']),
   chord('tilde', 'RBC RBM', kp('~'), ['base']),
   chord('underscore', 'RBI RBR', kp('_'), ['base']),
@@ -446,6 +506,9 @@ const HD_COMBOS: ComboDef[] = [
   chord('macron', 'RHM RHP', tapHold({ kind: 'none' }, kp('ō')), ['base']),
   chord('oe', 'RHM RBM', tapHold(macro('œu'), kp('œ')), ['base']),
   chord('ae', 'RHI RBI', kp('æ'), ['base']),
+];
+const HD_COMBOS: ComboDef[] = [
+  ...HD_BASE_COMBOS,
   ...(
     [
       ['RHI RHM', '('],
@@ -829,12 +892,33 @@ export const SMALL_DEFS: ClassicDef[] = [
     link: 'https://rafaelromao.github.io/romak',
   },
   {
+    id: 'hands-down-neu',
+    name: 'Hands Down Neu',
+    author: 'Alan Reiser',
+    rows: "w f m p v # . ' / j\nr s n t b , a e i h\nx c l d g - u o y k",
+    thumbs: 'bspc ⇧ space ret',
+    special: {
+      ...HD_SHIFT_PAIRS,
+      // Neu's apostrophe shifts to a double quote, not to `>`.
+      "'": { kind: 'kp', symbol: "'", shifted: '"' },
+      '⇧': { kind: 'hold_tap', tap: NOTHING, hold: { kind: 'mod', mod: 'LSHIFT' } },
+    },
+    shift: { key: 'L0', kind: 'hold' },
+    combos: [{ keys: 'f p', types: 'q' }, { keys: 's t', types: 'z' }, ...HD_BASE_COMBOS],
+    layers: HD_LAYERS.filter((layer) => layer.id !== 'numpad'),
+    holds: { L1: 'num', R0: 'sym', RHC: 'num' },
+    homeRowMods: HD_MODS,
+    description: "Hands Down Neu, with its author's Symbols and Numbers.",
+    link: HANDS_DOWN,
+    note: 'Letters from layouts/hd/nu-config.h, layers from moutis_layers.h and combos from moutis_combo_def.c.',
+  },
+  {
     id: 'hands-down-gold',
     name: 'Hands Down Gold',
     author: 'Alan Reiser',
     rows: 'j g m p v # . / " \'\nr s n d b , a e i h\nx f l c w - u o y k',
     thumbs: 'bspc t space ret',
-    special: COMMON,
+    special: HD_SHIFT_PAIRS,
     combos: [{ keys: 'g p', types: 'q' }, { keys: 's d', types: 'z' }, ...HD_COMBOS],
     layers: HD_LAYERS,
     holds: { L1: 'num', R0: 'sym', LHC: 'numpad', RHC: 'num' },
@@ -850,7 +934,7 @@ export const SMALL_DEFS: ClassicDef[] = [
     author: 'Alan Reiser',
     rows: 'v w g m j # . / " \'\ns n t h k , a e i c\nf p d l x - u o y b',
     thumbs: 'bspc r space ret',
-    special: COMMON,
+    special: HD_SHIFT_PAIRS,
     combos: [{ keys: 'w m', types: 'q' }, { keys: 'n h', types: 'z' }, ...HD_COMBOS],
     layers: HD_LAYERS,
     holds: { L1: 'num', R0: 'sym', LHC: 'numpad', LBP: 'num' },
@@ -866,7 +950,7 @@ export const SMALL_DEFS: ClassicDef[] = [
     author: 'Alan Reiser',
     rows: 'x w m g j # . / " \'\ns c n t k , a e i h\nb p l d v - u o y f',
     thumbs: 'bspc r space ret',
-    special: COMMON,
+    special: HD_SHIFT_PAIRS,
     combos: [{ keys: 'w g', types: 'q' }, { keys: 'c t', types: 'z' }, ...HD_COMBOS],
     layers: HD_LAYERS,
     holds: { L1: 'num', R0: 'sym', LHC: 'numpad', RHC: 'num' },

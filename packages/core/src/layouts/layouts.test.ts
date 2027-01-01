@@ -3,7 +3,8 @@ import { getGeometryPreset } from '../geometry/presets.js';
 import { layoutLanguageCoverage, producibleSymbols } from '../lang/coverage.js';
 import { layoutCategory } from '../layout/categories.js';
 import { compileLayout } from '../layout/compile.js';
-import type { Binding } from '../layout/types.js';
+import type { Binding, Layout } from '../layout/types.js';
+import { Machine } from '../sim/machine.js';
 import { explain } from '../sim/resolver.js';
 import {
   BUNDLED_LAYOUTS,
@@ -86,6 +87,258 @@ describe('Romak numbers and symbols', () => {
       expect(keys('=')).toEqual(['R0:hold_press', 'RTM:tap', 'R0:hold_release']);
       expect(keys('{')).toEqual(['L0:hold_press', 'LTM:tap', 'L0:hold_release']);
       expect(keys('@')).toEqual(['R0:hold_press', 'LHP:tap', 'R0:hold_release']);
+    },
+  );
+});
+
+/**
+ * The four Hands Down layouts hold a mark and its shifted twin on the same physical key, as the
+ * author's keymaps do: the base-layer binding of each key is a `kp` carrying both halves. A pair
+ * the analysis types with Shift must be authored on the key, not left to the host's locale.
+ */
+describe('Hands Down physical shift pairs', () => {
+  /** A binding with its hold tap unwrapped, as a base-layer thumb holding a layer keeps its tap. */
+  const typed = (b: Binding): Binding => (b.kind === 'hold_tap' ? b.tap : b);
+
+  const PAIRS: readonly (readonly [string, string, string, string])[] = [
+    ['Hands Down Neu', 'RTC', '#', '$'],
+    ['Hands Down Neu', 'RTI', '.', ':'],
+    ['Hands Down Neu', 'RTM', "'", '"'],
+    ['Hands Down Neu', 'RTR', '/', '*'],
+    ['Hands Down Neu', 'RHC', ',', ';'],
+    ['Hands Down Neu', 'RBC', '-', '+'],
+    ['Hands Down Gold', 'RTC', '#', '$'],
+    ['Hands Down Gold', 'RTI', '.', ':'],
+    ['Hands Down Gold', 'RTM', '/', '*'],
+    ['Hands Down Gold', 'RTR', '"', '<'],
+    ['Hands Down Gold', 'RTP', "'", '>'],
+    ['Hands Down Gold', 'RHC', ',', ';'],
+    ['Hands Down Gold', 'RBC', '-', '+'],
+    ['Hands Down Promethium', 'RTC', '#', '$'],
+    ['Hands Down Promethium', 'RTI', '.', ':'],
+    ['Hands Down Promethium', 'RTM', '/', '*'],
+    ['Hands Down Promethium', 'RTR', '"', '<'],
+    ['Hands Down Promethium', 'RTP', "'", '>'],
+    ['Hands Down Promethium', 'RHC', ',', ';'],
+    ['Hands Down Promethium', 'RBC', '-', '+'],
+    ['Hands Down Vibranium', 'RTC', '#', '$'],
+    ['Hands Down Vibranium', 'RTI', '.', ':'],
+    ['Hands Down Vibranium', 'RTM', '/', '*'],
+    ['Hands Down Vibranium', 'RTR', '"', '<'],
+    ['Hands Down Vibranium', 'RTP', "'", '>'],
+    ['Hands Down Vibranium', 'RHC', ',', ';'],
+    ['Hands Down Vibranium', 'RBC', '-', '+'],
+  ];
+
+  it.each(PAIRS)('%s holds %s and %s together on %s', (_name, key, symbol, shifted) => {
+    const layout = BUNDLED_LAYOUTS.find((l) => l.name === _name);
+    expect(layout, _name).toBeDefined();
+    const binding = typed(layout!.layers[0].bindings[key]);
+    expect(binding).toMatchObject({ kind: 'kp', symbol, shifted });
+  });
+
+  /**
+   * The pairs above are what the binding says. These are what the keyboard types: with a Shift
+   * held, Neu's apostrophe key produces a double quote instead of the shared firmware's `>`.
+   */
+  describe('types them at the press', () => {
+    const OPTS = { caseMode: 'fold', crossWord: 'reset' } as const;
+    const layout = (id: string) => {
+      const found = BUNDLED_LAYOUTS.find((l) => l.id === id);
+      if (!found) throw new Error(`no bundled layout ${id}`);
+      return compileLayout(found);
+    };
+
+    it('types Neu’s double quote with its apostrophe key', () => {
+      const compiled = layout('hands-down-neu');
+      const steps = explain(compiled, '"', OPTS).steps;
+      expect(steps.find((s) => s.symbols === '"')?.key).toBe('RTM');
+    });
+  });
+});
+
+describe('Hands Down physical shifts', () => {
+  // The pair, then the key that holds it: base on tap, shifted with a physical home-row Shift.
+  const neuPairs: [string, string, string][] = [
+    ['RTC', '#', '$'],
+    ['RTI', '.', ':'],
+    ['RTM', "'", '"'],
+    ['RTR', '/', '*'],
+    ['RHC', ',', ';'],
+    ['RBC', '-', '+'],
+  ];
+  const siblingPairs: [string, string, string][] = [
+    ['RTC', '#', '$'],
+    ['RTI', '.', ':'],
+    ['RTM', '/', '*'],
+    ['RTR', '"', '<'],
+    ['RTP', "'", '>'],
+    ['RHC', ',', ';'],
+    ['RBC', '-', '+'],
+  ];
+  const cases: [string, [string, string, string][]][] = [
+    ['hands-down-neu', neuPairs],
+    ['hands-down-gold', siblingPairs],
+    ['hands-down-promethium', siblingPairs],
+    ['hands-down-vibranium', siblingPairs],
+  ];
+
+  function machineFor(layout: Layout) {
+    const compiled = compileLayout(layout);
+    const m = new Machine(compiled);
+    const pos = (id: string) => compiled.keyIndex.get(id)!;
+    const tap = (id: string) => m.perform({ type: 'tap', pos: pos(id) })[0];
+    const hold = (id: string) => m.perform({ type: 'hold_press', pos: pos(id) })[0];
+    return { compiled, m, pos, tap, hold };
+  }
+
+  for (const [layoutId, pairs] of cases) {
+    it(`${layoutId} types each pair base and shifted`, () => {
+      const layout = bundledLayout(layoutId)!;
+      for (const [key, base, shifted] of pairs) {
+        // Fresh machine per press: unshifted tap.
+        expect(machineFor(layout).tap(key).symbols).toBe(base);
+        // Fresh machine per press: each physical home-row modifier, both LSHIFT.
+        for (const mod of ['LHI', 'RHI']) {
+          const { hold, tap } = machineFor(layout);
+          hold(mod);
+          expect(tap(key).symbols).toBe(shifted);
+        }
+      }
+    });
+  }
+});
+
+/**
+ * The author's layers carry the family's Shift pairs on their own keys, as the current firmware
+ * draws them: with a physical Shift held, a mark on Numbers types its shifted twin — `/` as `*`,
+ * `-` as `+`, `,` as `;`, `.` as `:` — and the thumb of the other hand stays free while the left
+ * thumb holds Numbers. On Symbols, `/` and `-` are the firmware's keypad keys KC_PSLS and KC_PMNS:
+ * Shift does not shift them, and they type themselves with or without a Shift held.
+ */
+describe('Hands Down layer shifts', () => {
+  const ids = [
+    'hands-down-neu',
+    'hands-down-gold',
+    'hands-down-promethium',
+    'hands-down-vibranium',
+  ];
+
+  function machineFor(layout: Layout) {
+    const compiled = compileLayout(layout);
+    const m = new Machine(compiled);
+    const pos = (id: string) => compiled.keyIndex.get(id)!;
+    const tap = (id: string) => m.perform({ type: 'tap', pos: pos(id) })[0];
+    const hold = (id: string) => m.perform({ type: 'hold_press', pos: pos(id) })[0];
+    return { compiled, m, pos, tap, hold };
+  }
+
+  it.each(ids)('%s types keypad punctuation on its Symbols layer', (id) => {
+    const layout = bundledLayout(id)!;
+    // The author's firmware draws these two keys as the keypad's KC_PSLS and KC_PMNS, which have no
+    // shifted twin: `/` stays `/` and `-` stays `-`, with a Shift held or not.
+    for (const [key, symbol] of [
+      ['RHC', '/'],
+      ['RHI', '='],
+      ['RHM', '*'],
+      ['RHR', '+'],
+      ['RHP', '-'],
+    ] as const) {
+      // Fresh machine per press: Symbols held on the right inner thumb, no Shift.
+      const plain = machineFor(layout);
+      plain.hold('R0');
+      expect(plain.tap(key).symbols).toBe(symbol);
+      // Fresh machine per press: Shift first, as the home-row mods live on the base layer only, and
+      // holding LHI after the layer would press the layer's binding there instead of Shift.
+      const { hold, tap } = machineFor(layout);
+      hold('LHI');
+      hold('R0');
+      expect(tap(key).symbols).toBe(symbol);
+    }
+  });
+
+  it.each(ids)('%s types the shifted pairs of its Numbers layer with a Shift held', (id) => {
+    const { hold, tap } = machineFor(bundledLayout(id)!);
+    // Shift first: the home-row mods live on the base layer only, and holding LHI after the layer
+    // would press the layer's binding there instead of Shift.
+    hold('LHI');
+    hold('L1'); // Numbers, held on the Backspace thumb
+    // RTC is `/` and RTP is `-` on the top row; RBC is `,`; R1 is `.` on the right outer thumb.
+    expect(tap('RTC').symbols).toBe('*');
+    expect(tap('RTP').symbols).toBe('+');
+    expect(tap('RBC').symbols).toBe(';');
+    expect(tap('R1').symbols).toBe(':');
+  });
+
+  it.each(ids)('%s leaves the right thumb free while its left thumb holds Numbers', (id) => {
+    const { hold, tap } = machineFor(bundledLayout(id)!);
+    hold('L1');
+    // The hand of the held thumb is the one blocked; the other hand's thumb is not.
+    expect(tap('R1').symbols).toBe('.');
+  });
+
+  it.each(ids)('%s types the regular Numbers keys without Shift', (id) => {
+    const { hold, tap } = machineFor(bundledLayout(id)!);
+    hold('L1');
+    for (const [key, symbol] of [
+      ['RTC', '/'],
+      ['RTP', '-'],
+      ['RBC', ','],
+      ['R1', '.'],
+    ]) {
+      expect(tap(key).symbols).toBe(symbol);
+    }
+  });
+
+  it('Neu types regular Numbers pairs using its comma hold', () => {
+    for (const [key, plain, shifted] of [
+      ['RTC', '/', '*'],
+      ['RTP', '-', '+'],
+      ['RBC', ',', ';'],
+      ['R1', '.', ':'],
+    ]) {
+      const normal = machineFor(bundledLayout('hands-down-neu')!);
+      normal.hold('RHC');
+      expect(normal.tap(key).symbols).toBe(plain);
+      const modified = machineFor(bundledLayout('hands-down-neu')!);
+      modified.hold('LHI');
+      modified.hold('RHC');
+      expect(modified.tap(key).symbols).toBe(shifted);
+    }
+  });
+
+  // The siblings carry a Numpad, held on LHC: its keypad punctuation has no shifted twin, so a
+  // Shift held before the layer leaves every one of the four keys typing itself.
+  it.each(['hands-down-gold', 'hands-down-promethium', 'hands-down-vibranium'])(
+    '%s keeps keypad punctuation unchanged on Numpad',
+    (id) => {
+      const layout = bundledLayout(id)!;
+      for (const [key, symbol] of [
+        ['RTC', '/'],
+        ['RTP', '-'],
+        ['RBC', ','],
+        ['R1', '.'],
+        ['RTI', '7'],
+        ['RTM', '8'],
+        ['RTR', '9'],
+        ['RHI', '4'],
+        ['RHM', '5'],
+        ['RHR', '6'],
+        ['RBI', '1'],
+        ['RBM', '2'],
+        ['RBR', '3'],
+      ] as const) {
+        // Fresh machine per press: Numpad held on LHC, no Shift.
+        const plain = machineFor(layout);
+        plain.hold('LHC');
+        expect(plain.tap(key).symbols).toBe(symbol);
+        // Fresh machine per press: LHI held before LHC, as the home-row mods live on the base
+        // layer only, and holding LHI after the layer would press the layer's binding there.
+        const { hold, tap } = machineFor(layout);
+        hold('LHI');
+        hold('LHC');
+        expect(tap(key).symbols).toBe(symbol);
+      }
     },
   );
 });
@@ -419,7 +672,6 @@ describe('layouts as their authors designed them', () => {
         'focal',
         'gallium',
         'graphite',
-        'hands-down-neu',
         'nerps',
         'night',
         'nordrassil',
@@ -486,8 +738,8 @@ describe('layouts as their authors designed them', () => {
         })
         .join(' ');
     const SOURCES: Record<string, [string, string, string]> = {
-      // The Hands Down site's grid, whose eleventh column holds `z` and `j`: it has no `;`.
-      'hands-down-neu': ['w f m p v / . q " \'', 'r s n t b , a e i h', 'x c l d g - u o y k'],
+      // The author's firmware (nu-config.h): its top row carries `# . ' / j`, not the site's `q " '`.
+      'hands-down-neu': ["w f m p v # . ' / j", 'r s n t b , a e i h', 'x c l d g - u o y k'],
       // The grid on the author's site.
       night: ['b f l k q p g o u .', 'n s h t m y c a e i', "x v j d z ' w / ; ,"],
       // The author's own page: its last key is free, and holds `_`.
@@ -509,18 +761,53 @@ describe('layouts as their authors designed them', () => {
     }
   });
 
-  it("put Hands Down Neu's z and j, from its eleventh column, and Aptmak's e on a right thumb", () => {
-    const thumbsOf = (id: string) => {
-      const layout = bundledLayout(id) as (typeof BUNDLED_LAYOUTS)[number];
-      return Object.fromEntries(
-        thumbKeys(layout).map((k) => {
-          const b = typed(layout.layers[0].bindings[k]);
-          return [k, b?.kind === 'kp' ? b.symbol : undefined];
-        }),
-      );
+  it('gives Neu the thumbs its firmware draws, holding Numbers, Shift and Symbols, and Aptmak its e', () => {
+    const neu = bundledLayout('hands-down-neu')!;
+    const base = neu.layers[0].bindings;
+    // Backspace holds Numbers and taps nothing, the Shift thumb holds Shift and taps nothing,
+    // space holds Symbols and keeps its tap, Enter taps nothing; z and j are no longer thumbs.
+    expect(thumbKeys(neu).sort()).toEqual(['L0', 'L1', 'R0', 'R1']);
+    expect([base.L1, base.L0, base.R0, base.R1]).toEqual([
+      { kind: 'hold_tap', tap: { kind: 'none' }, hold: { kind: 'mo', layer: 'num' } },
+      { kind: 'hold_tap', tap: { kind: 'none' }, hold: { kind: 'mod', mod: 'LSHIFT' } },
+      { kind: 'hold_tap', tap: { kind: 'kp', symbol: ' ' }, hold: { kind: 'mo', layer: 'sym' } },
+      { kind: 'trans' },
+    ]);
+    expect(neu.keys.shift).toEqual({ key: 'L0', kind: 'hold' });
+    const aptmak = bundledLayout('aptmak')!;
+    expect(thumbKeys(aptmak).sort()).toEqual(['L1', 'R0']);
+    expect(typed(aptmak.layers[0].bindings.L1)).toEqual({ kind: 'kp', symbol: ' ' });
+    expect(typed(aptmak.layers[0].bindings.R0)).toEqual({ kind: 'kp', symbol: 'e' });
+  });
+
+  it('has the Neu firmware top row its author draws on the keyboard', () => {
+    const layout = bundledLayout('hands-down-neu')!;
+    const topRow = ['LTP', 'LTR', 'LTM', 'LTI', 'LTC', 'RTC', 'RTI', 'RTM', 'RTR', 'RTP'].map((k) =>
+      typed(layout.layers[0].bindings[k]),
+    );
+    expect(topRow.map((b) => (b?.kind === 'kp' ? b.symbol : undefined))).toEqual([
+      'w',
+      'f',
+      'm',
+      'p',
+      'v',
+      '#',
+      '.',
+      "'",
+      '/',
+      'j',
+    ]);
+  });
+
+  it('has the Neu firmware layers and its q and z combos', () => {
+    const layout = bundledLayout('hands-down-neu')!;
+    expect(layout.layers.map((l) => l.id)).toEqual(['base', 'sym', 'num']);
+    const chordOf = (keys: string) => {
+      const combo = (layout.combos ?? []).find((c) => c.keys.join(' ') === keys);
+      const b = combo ? typed(combo.binding) : undefined;
+      return b?.kind === 'kp' ? b.symbol : undefined;
     };
-    expect(thumbsOf('hands-down-neu')).toEqual({ L1: ' ', L0: 'z', R0: 'j' });
-    expect(thumbsOf('aptmak')).toStrictEqual({ L1: ' ', R0: 'e' });
+    expect([chordOf('LTR LTI'), chordOf('LHR LHI')]).toEqual(['q', 'z']);
   });
 
   it('give Night and Dusk the thumbs their author draws: r left, space right, and Night its Shifts', () => {
@@ -548,7 +835,7 @@ describe('layouts as their authors designed them', () => {
 
   it('keep the mark their author has where another layout would put a Repeat key', () => {
     const at = (id: string, key: string) => typed(bundledLayout(id)?.layers[0].bindings[key]);
-    expect(at('hands-down-neu', 'RTC')).toEqual({ kind: 'kp', symbol: '/' });
+    expect(at('hands-down-neu', 'RTC')).toEqual({ kind: 'kp', symbol: '#', shifted: '$' });
     expect(at('engram', 'RBC')).toEqual({ kind: 'kp', symbol: '?' });
     expect(at('sunlight', 'RBC')).toEqual({ kind: 'kp', symbol: '=' });
   });
