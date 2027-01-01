@@ -222,7 +222,7 @@ export const CLASSIC_DEFS: ClassicDef[] = [
     id: 'nerps',
     name: 'Nerps',
     author: 'Smudge',
-    rows: "x l d p v z k o u ;\nn r t s g y h e i a\nj m c w q b f ' , .",
+    rows: "x l d p g z k o u ;\nn r t s w y h e i a\nq j m c v b f ' , .",
     link: 'https://www.reddit.com/r/KeyboardLayouts/comments/tpwyjc/',
     note: "Its author is Smudge in the Layouts Doc, in Gallium's README and in cmini.",
   },

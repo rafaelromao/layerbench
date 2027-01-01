@@ -746,8 +746,8 @@ describe('layouts as their authors designed them', () => {
       dusk: ["x f d p q j ' o u .", 'n s t c y m h a e i', 'b v k g w z l _ / ,'],
       // Its ortho form: `'` is the right pinky key of the top row, and there is no `;`.
       canary: ["w l y p b z f o u '", 'c r s t g m n e i a', 'q j v d k x h / , .'],
-      // The Layouts Doc's angle-mod rows, with `q` on the bottom row and no `-`.
-      nerps: ['x l d p v z k o u ;', 'n r t s g y h e i a', "j m c w q b f ' , ."],
+      // The column-staggered linked post's rows.
+      nerps: ['x l d p g z k o u ;', 'n r t s w y h e i a', "q j m c v b f ' , ."],
       // Its README draws no `q` or `z`: they are on the inner bottom keys, as cmini has them, and the
       // pinky bottom keys have nothing.
       aptmak: ["v w f p b j l u y '", 'r s t h k x n a i o', '· c g d q z m , . ·'],
