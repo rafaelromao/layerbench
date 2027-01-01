@@ -136,6 +136,24 @@ describe('Enthium authored Shift', () => {
 });
 
 /**
+ * Magic Sturdy's author gives the period a shifted twin of its own, `?`, on the key the period
+ * rests on: the base-layer RBR key carries `.` and `?` as a pair, so the resolver types `?` with
+ * the author's custom Shift and `.` stays `.`.
+ */
+describe('Magic Sturdy shifted period', () => {
+  it('carries . and ? on the base RBR key, types ? with Shift and keeps . as .', () => {
+    const layout = bundledLayout('magic-sturdy')!;
+    const base = layout.layers.find((layer) => layer.id === 'base')!.bindings;
+    expect(base.RBR).toEqual({ kind: 'kp', symbol: '.', shifted: '?' });
+
+    const compiled = compileLayout(layout);
+    const OPTS = { caseMode: 'fold', crossWord: 'reset' } as const;
+    expect(explain(compiled, '?', OPTS).steps.map((s) => s.symbols).join('')).toBe('?');
+    expect(explain(compiled, '.', OPTS).steps.map((s) => s.symbols).join('')).toBe('.');
+  });
+});
+
+/**
  * The four Hands Down layouts hold a mark and its shifted twin on the same physical key, as the
  * author's keymaps do: the base-layer binding of each key is a `kp` carrying both halves. A pair
  * the analysis types with Shift must be authored on the key, not left to the host's locale.

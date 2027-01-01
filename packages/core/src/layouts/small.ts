@@ -1043,7 +1043,14 @@ export const SMALL_DEFS: ClassicDef[] = [
     author: 'Ikcelaks, as Pascal Getreuer types it',
     rows: "v m l c p b ★ u o q\ns t r d y f n e a i\nx k j g w z h , . '",
     thumbs: 'unds space ⟲ esc',
-    special: { ...COMMON, '★': STURDY_ADAPTIVE, '⟲': REPEAT, unds: kp('_') },
+    // The author's keymap gives the period a shifted twin of its own, `?`, on the key it rests on.
+    special: {
+      ...COMMON,
+      '★': STURDY_ADAPTIVE,
+      '⟲': REPEAT,
+      unds: kp('_'),
+      '.': { kind: 'kp', symbol: '.', shifted: '?' },
+    },
     layers: [
       { id: 'sym', name: 'Symbols', byKey: STURDY_SYMBOLS },
       { id: 'num', name: 'Numbers', byKey: STURDY_NUMBERS },
