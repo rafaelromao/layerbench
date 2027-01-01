@@ -99,11 +99,11 @@ export const BANDS: Record<string, Bands> = {
   // See docs/research/directional-roll-bands.md.
   roll_in: {
     direction: 'higher_is_better',
-    bounds: [21.05, 23.3, 24.7, 25.65, 26.15, 28.05, 30.05, 33.2],
+    bounds: [21.05, 23.05, 23.8, 24.9, 26.25, 27.8, 29.4, 32.2],
   },
   roll_out: {
     direction: 'higher_is_better',
-    bounds: [13.95, 15.2, 16.5, 19.85, 21.5, 22.9, 24.25, 25],
+    bounds: [13.45, 15.45, 17.6, 20.95, 21.35, 22.9, 24.3, 25.7],
   },
   in_out: { direction: 'higher_is_better', bounds: [0.8, 1.2, 1.7, 2.1, 2.6, 3.0, 3.5, 3.9, 4.4] },
   sfb: {
@@ -171,17 +171,7 @@ export const BANDS: Record<string, Bands> = {
 };
 
 const NO_THUMBS: Predicate = { any_thumb: false };
-/**
- * Presses of finger keys only, none of them a space: what the trigram categories (alternation,
- * rolls, one-hand rolls, redirects), hand balance and the shares of keys a finger reaches (pinky
- * off, home row, inner column) are read on, and what they are a share of. The Doc's numbers are of
- * thirty finger keys, space disregarded (§16.4), and its rulers are drawn on them. A thumb press, a
- * letter, a one-shot tap, a held layer, Repeat or the space bar, is a press the hand makes but
- * neither a roll, a change of hands nor a redirect, so a trigram with one is left out of both the
- * count and the total: a tap does not pass for a good trigram, nor thin out the bad ones, and a
- * letter on a thumb does not count as a bad one. Where the space bar or a thumb letter sits would
- * otherwise decide hand balance, and taps and spaces would thin out pinky off.
- */
+/** Hand balance and finger reach are measured on non-space finger keys alone. */
 export const FINGER_PRESSES: Predicate = {
   all: [NO_THUMBS, { none: [{ any_key_kind: 'space' }] }],
 };
@@ -241,11 +231,16 @@ export function scissorWhere(rows: number): Predicate {
   };
 }
 
-/** A two-key roll on one hand plus a key on the other, in either order, fingers alone. */
+export const TRIGRAM_PRESSES: Predicate = {
+  trigram_key: true,
+};
+const OF_TRIGRAMS: Rule['aggregate_opts'] = { of: TRIGRAM_PRESSES };
+
+/** A two-key roll on one hand plus a key on the other, in either order. */
 export function rollWhere(direction: Direction): Predicate {
   return {
     all: [
-      FINGER_PRESSES,
+      TRIGRAM_PRESSES,
       {
         any: [
           {
@@ -268,9 +263,9 @@ export function rollWhere(direction: Direction): Predicate {
   };
 }
 
-/** The hand changes on every key, fingers alone. */
+/** The hand changes on every key. */
 export function alternationWhere(): Predicate {
-  return { all: [{ hand_pattern: 'aba' }, FINGER_PRESSES] };
+  return { all: [{ hand_pattern: 'aba' }, TRIGRAM_PRESSES] };
 }
 
 /** What a rule read on the fingers' presses is a share of, as `FINGER_PRESSES` says. */
@@ -281,9 +276,9 @@ function byFingers(where: Predicate): Predicate {
   return { all: [where, FINGER_PRESSES] };
 }
 
-/** One hand, changing direction, fingers alone. */
+/** One hand, changing direction. */
 export function redirectWhere(): Predicate {
-  return { all: [{ hand_pattern: 'aaa' }, { changes_direction: true }, FINGER_PRESSES] };
+  return { all: [{ hand_pattern: 'aaa' }, { changes_direction: true }, TRIGRAM_PRESSES] };
 }
 
 export function bigramRules(): Rule[] {
@@ -414,53 +409,50 @@ export function skipgramRules(): Rule[] {
 export function trigramRules(): Rule[] {
   return [
     rule('alternation', 'Alternation', 'trigram', {
-      description:
-        'Hand changes on every key (L R L / R L R): a share of the trigrams typed by fingers alone, no thumb or space.',
+      description: 'Hand changes on every key (L R L / R L R).',
       ngram: { n: 3 },
       where: alternationWhere(),
       aggregate: 'percent_of_ngrams',
-      aggregate_opts: OF_FINGERS,
+      aggregate_opts: OF_TRIGRAMS,
       bands: BANDS.alt,
       score: { weight: 0.5 },
     }),
     rule('alt_sfs', 'Alternation with SFS', 'trigram', {
-      description:
-        'Alternating trigram whose outer keys share a finger, of the trigrams typed by fingers alone.',
+      description: 'Alternating trigram whose outer keys share a finger.',
       ngram: { n: 3 },
       where: {
         all: [
           { hand_pattern: 'aba' },
-          FINGER_PRESSES,
+          TRIGRAM_PRESSES,
           { same_finger: true, at: [0, 2] },
           { same_key: false, at: [0, 2] },
         ],
       },
       aggregate: 'percent_of_ngrams',
-      aggregate_opts: OF_FINGERS,
+      aggregate_opts: OF_TRIGRAMS,
     }),
     rule('roll_in', 'Inward rolls', 'trigram', {
       description:
-        'Two keys on one hand moving toward the index, then the other hand (or vice versa), of the trigrams typed by fingers alone.',
+        'Two keys on one hand moving toward the thumb, then the other hand (or vice versa).',
       ngram: { n: 3 },
       where: rollWhere('inward'),
       aggregate: 'percent_of_ngrams',
-      aggregate_opts: OF_FINGERS,
+      aggregate_opts: OF_TRIGRAMS,
       bands: BANDS.roll_in,
     }),
     rule('roll_out', 'Outward rolls', 'trigram', {
       ngram: { n: 3 },
       where: rollWhere('outward'),
       aggregate: 'percent_of_ngrams',
-      aggregate_opts: OF_FINGERS,
+      aggregate_opts: OF_TRIGRAMS,
       bands: BANDS.roll_out,
     }),
     rule('rolls', 'Rolls (in + out)', 'trigram', {
-      description:
-        'Two-key rolls on one hand plus a key on the other hand: a share of the trigrams typed by fingers alone, no thumb or space.',
+      description: 'Two-key rolls on one hand plus a key on the other hand.',
       ngram: { n: 3 },
       where: { any: [rollWhere('inward'), rollWhere('outward')] },
       aggregate: 'percent_of_ngrams',
-      aggregate_opts: OF_FINGERS,
+      aggregate_opts: OF_TRIGRAMS,
       bands: BANDS.roll,
       score: { weight: 0.5 },
     }),
@@ -473,50 +465,48 @@ export function trigramRules(): Rule[] {
     }),
     rule('onehand_in', 'One-hand inward (3rolls)', 'trigram', {
       ngram: { n: 3 },
-      where: { all: [{ hand_pattern: 'aaa' }, { direction: 'inward' }, FINGER_PRESSES] },
+      where: { all: [{ hand_pattern: 'aaa' }, { direction: 'inward' }, TRIGRAM_PRESSES] },
       aggregate: 'percent_of_ngrams',
-      aggregate_opts: OF_FINGERS,
+      aggregate_opts: OF_TRIGRAMS,
     }),
     rule('onehand_out', 'One-hand outward (3rolls)', 'trigram', {
       ngram: { n: 3 },
-      where: { all: [{ hand_pattern: 'aaa' }, { direction: 'outward' }, FINGER_PRESSES] },
+      where: { all: [{ hand_pattern: 'aaa' }, { direction: 'outward' }, TRIGRAM_PRESSES] },
       aggregate: 'percent_of_ngrams',
-      aggregate_opts: OF_FINGERS,
+      aggregate_opts: OF_TRIGRAMS,
     }),
     rule('onehand', 'One-hand rolls (3rolls)', 'trigram', {
       description:
-        'All three keys on one hand, moving the same way at both steps, inward or outward: a share of the trigrams typed by fingers alone, no thumb or space.',
+        'All three keys on one hand, moving the same way at both steps, inward or outward.',
       ngram: { n: 3 },
       where: {
         all: [
           { hand_pattern: 'aaa' },
           { any: [{ direction: 'inward' }, { direction: 'outward' }] },
-          FINGER_PRESSES,
+          TRIGRAM_PRESSES,
         ],
       },
       aggregate: 'percent_of_ngrams',
-      aggregate_opts: OF_FINGERS,
+      aggregate_opts: OF_TRIGRAMS,
       bands: BANDS.onehand,
     }),
     rule('redirect', 'Redirects', 'trigram', {
-      description:
-        'One-handed trigram that changes direction: a share of the trigrams typed by fingers alone, no thumb or space.',
+      description: 'One-handed trigram that changes direction.',
       ngram: { n: 3 },
       where: redirectWhere(),
       aggregate: 'percent_of_ngrams',
-      aggregate_opts: OF_FINGERS,
+      aggregate_opts: OF_TRIGRAMS,
       bands: BANDS.redir,
       score: { weight: 1.0 },
     }),
     rule('weak_redirect', 'Weak redirects', 'trigram', {
-      description:
-        'Redirects that do not involve an index finger, of the trigrams typed by fingers alone.',
+      description: 'Redirects involving neither an index finger nor a thumb.',
       ngram: { n: 3 },
       where: {
         all: [redirectWhere(), { none: [{ includes_finger_name: { in: ['index', 'thumb'] } }] }],
       },
       aggregate: 'percent_of_ngrams',
-      aggregate_opts: OF_FINGERS,
+      aggregate_opts: OF_TRIGRAMS,
     }),
   ];
 }

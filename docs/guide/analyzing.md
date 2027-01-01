@@ -150,11 +150,12 @@ Layouts are compared on the text, not on their presses. The pair rules are a sha
 pairs the text has, SFB of the letters it has, and Effort is per character typed, so a layout's layer taps, holds
 and one-shots, which can never be a same-finger letter pair, do not make it look better than it
 types: each adds its cost to Effort but no keystroke. A layout typing each character with one press
-gets the same numbers either way. Alternation, rolls, one-hand rolls and redirects are shares of
-the trigrams the fingers type: a trigram with a thumb press in it, a letter, a tap or the space bar,
-is none of them, and is not in what they are a share of either, so a tap between two letters does
-not pass for a good trigram nor thin out the bad ones, and a letter on a thumb does not count as a
-bad one. Hand balance, pinky off, home row and inner column count the finger keys alone.
+gets the same numbers either way. Alternation, rolls, one-hand rolls and redirects use the same
+three-press sequences. A thumb that types a letter directly counts with its hand. For example,
+in PolyGLoT’s `ent`, the right thumb types E, then the left pinky and index roll inward on N and T.
+Turn **Space** on to include the space key with the hand that presses it. A layer or modifier
+press that types nothing breaks the sequence, as do Repeat, Magic and macros on a thumb.
+The affected trigrams drop out of both the count and the total. Hand balance, pinky off, home row and inner column count the finger keys alone.
 
 **Total Hand Balance** shows each hand’s share of all simulated presses. It includes thumb letters,
 layer keys and Repeat, plus spaces when **Space** is on. Each combo counts once, split equally

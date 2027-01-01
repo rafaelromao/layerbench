@@ -227,9 +227,10 @@ The analyzers:
 
 ### Onehand
 
-`onehand_in + onehand_out` is the trigrams typed by fingers alone (no thumb or space,
-`FINGER_PRESSES`) that stay on one hand and move the same way at both steps by finger rank
-(`pairDirection`, `rules/attrs.ts`), as a share of those trigrams. On a layout whose thumbs type only
+`onehand_in + onehand_out` measures eligible trigrams that stay on one hand and move
+in the same direction at both steps by finger rank (`pairDirection`, `rules/attrs.ts`).
+The calibration below predates #559, which includes direct thumb letters and optional
+spaces. With Space off on a layout whose thumbs type only
 space that is Genkey's and keysolve's onehands, and the numbers agree. keysolve's classifier, run on
 the same text the engine typed (the first 100,000 letters of the English sample, words apart):
 

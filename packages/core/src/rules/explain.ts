@@ -3,7 +3,7 @@
  * package's index: whatever the index exports is in the app's first load, and these words are not
  * needed until a card's **?** is pressed.
  */
-import { catalogRule, FINGER_PRESSES } from './catalog.js';
+import { catalogRule, FINGER_PRESSES, TRIGRAM_PRESSES } from './catalog.js';
 import { sameFingerPairs } from './predicates.js';
 import { hasPresetDescription, wordedAs } from './references.js';
 import {
@@ -119,6 +119,9 @@ function apart(rule: Rule): string {
 function countedOver(rule: Rule): string {
   const n = keysOf(rule);
   const of = rule.aggregate_opts?.of;
+  if (n === 3 && sameJson(of, TRIGRAM_PRESSES)) {
+    return 'typing trigrams, including direct thumb letters and spaces when Space is on. Layer and modifier actions break the sequence';
+  }
   const fingers = sameJson(of, FINGER_PRESSES);
   if (of && !fingers) return `the ${SEQUENCES[n][1]} its rule counts over`;
   switch (n) {
@@ -420,9 +423,8 @@ const UNDESCRIBED: Readonly<Record<string, string>> = {
   lss: 'Two keys with one key between them, by adjacent fingers ≥ 2U apart horizontally, or semi-adjacent fingers ≥ 3.5U apart.',
   fss: 'Two keys with one key between them, two rows apart, with the finger that prefers being higher below the other.',
   hss: 'Two keys with one key between them, one row apart, with the finger that prefers being higher below the other.',
-  roll_out:
-    'Two keys on one hand moving toward the pinky, then the other hand (or vice versa), of the trigrams typed by fingers alone.',
-  onehand_in: 'All three keys on one hand, moving toward the index finger at both steps.',
+  roll_out: 'Two keys on one hand moving toward the pinky, then the other hand (or vice versa).',
+  onehand_in: 'All three keys on one hand, moving toward the thumb at both steps.',
   onehand_out: 'All three keys on one hand, moving toward the pinky at both steps.',
 };
 

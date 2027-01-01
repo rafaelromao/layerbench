@@ -134,12 +134,12 @@ const UNDER: Record<string, Record<string, Cited>> = {
       ['Doc', '§8.1 Alts, rolls, 3rolls & redir — the shared concept'],
       ['Doc', '§16.1 Rolls & redirects — the shared concept'],
       ['Doc', '§13.4'],
-      ['glossary', 'a share of the trigrams the fingers type'],
+      ['glossary', 'direct thumb letters, optional spaces'],
     ],
     weak_redirect: [
       ['keyboard_svg.js', 'three different fingers, none an index'],
       ['Doc', '§8.9 “Weak” redirects — the shared concept'],
-      ['glossary', 'a share of the trigrams the fingers type'],
+      ['glossary', 'direct thumb letters, optional spaces'],
     ],
     effort: [
       ['keyboard_svg.js', 'per-key grid'],
@@ -312,10 +312,7 @@ describe('rule references', () => {
     }
   });
 
-  it('cites LayerBench’s thumb rule under every rule read on the fingers’ presses', () => {
-    // Every trigram category is a share of the trigrams the fingers type, no thumb or space, and
-    // hand balance, pinky off, home row and inner column are read on the finger keys' presses.
-    // Neither is the Doc's, which counts a space thumb with its hand when it counts space (§16.4.2).
+  it('cites the distinct thumb policies for trigrams and finger usage', () => {
     for (const set of [{ id: undefined, rules: catalogRules() }, ...PRESET_IDS.map(getPreset)]) {
       for (const r of set.rules) {
         const where = JSON.stringify(r.where ?? null);
@@ -326,7 +323,7 @@ describe('rule references', () => {
         const locators = ruleReferences(r.id, set.id).map((ref) => ref.locator ?? '');
         const cited =
           r.family === 'trigram'
-            ? 'a share of the trigrams the fingers type'
+            ? 'direct thumb letters, optional spaces'
             : 'read on the finger keys’ presses';
         expect(
           locators.some((l) => l.includes(cited)),

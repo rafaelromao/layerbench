@@ -32,7 +32,7 @@ describe('a metric card’s ?', () => {
     const dialog = within(screen.getByRole('dialog', { name: 'About Redirects' }));
     expect(dialog.getByText(/^One-handed trigram that changes direction/)).toBeInTheDocument();
     expect(
-      dialog.getByText(/percentage of the trigrams typed by fingers alone/),
+      dialog.getByText(/including direct thumb letters and spaces when Space is on/),
     ).toBeInTheDocument();
     expect(dialog.getByText(/counts for the finger that ends it/)).toBeInTheDocument();
   });

@@ -163,6 +163,12 @@ function leaf(
       return keys.every((k) => inSet(k.col, value));
     case 'is_thumb':
       return keys.every((k) => k.thumb === value);
+    case 'trigram_key':
+      return keys.every(
+        (k) =>
+          (k.output !== 'silent' && (!k.thumb || k.output === 'letter' || k.output === 'space')) ===
+          value,
+      );
     case 'any_thumb':
       return keys.some((k) => k.thumb) === value;
     case 'is_home':

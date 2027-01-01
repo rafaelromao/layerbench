@@ -79,9 +79,10 @@ otherwise rewrite it for nothing.
   the space, in either universe; Effort by its characters, space included. Single-key and trigram
   rules are shares of what was pressed, but for a rule that names the n-grams it counts over
   (`aggregate_opts.of`): every trigram category (alternation, rolls, one-hand rolls, redirects) is
-  a share of the trigrams typed by fingers alone, no thumb press or space in them, and hand balance,
-  pinky off, home row and inner column count and divide by the finger keys' presses alone, so the
-  `no_space` and `with_space` cells give the same numbers for them. `src/rules/engine.test.ts` pins every
+  a share of consecutive typing trigrams. Direct thumb letters count, and spaces count in
+  `with_space`. Silent actions and indirect thumb presses break a sequence. Hand balance, pinky off,
+  home row and inner column still use only non-space finger presses in both universes.
+  `src/rules/engine.test.ts` pins every
   denominator.
 - **Item lists are deterministic.** Where counts tie at the top-50 cutoff the order is fixed, and the
   suite compares item lists exactly.

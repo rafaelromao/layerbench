@@ -183,7 +183,7 @@ describe('what the number is said to be', () => {
       'A percentage of all the presses the analysis counts.',
     );
     expect(inPreset(layoutsDoc(), 'redirect')).toBe(
-      'A percentage of the trigrams typed by fingers alone, no thumb or space in them.',
+      'A percentage of typing trigrams, including direct thumb letters and spaces when Space is on. Layer and modifier actions break the sequence.',
     );
     expect(inPreset(layoutsDoc(), 'pinky_off')).toBe(
       'A percentage of the finger keys’ presses, no thumb or space among them.',
