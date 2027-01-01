@@ -28,7 +28,7 @@ import { SUBMIT_BASE, type SubmitResult } from './submit.js';
 /**
  * Changes to the Library, as pull requests the App opens: a change anyone signed in proposes to a
  * bundled or community layout, and a maintainer's delete or bundle. A bundled layout is code and
- * documents on main, so its pull request carries a request (`.library/request.json`) that CI
+ * documents on develop, so its pull request carries a request (`.library/request.json`) that CI
  * applies on the branch; a community layout is one file on `layerbench-data`, so its pull request
  * changes that file. Merging is the maintainer's acceptance. Everything sent is untrusted: checked
  * as the app checks it before GitHub is asked anything, and none of its text reaches a pull request
@@ -43,7 +43,8 @@ export interface Target {
   id: string;
 }
 
-const MAIN = 'main';
+/** The branch a change to a bundled layout goes into: it reaches the app with the next release. */
+const LIBRARY_BASE = 'develop';
 
 /**
  * The longest id a target may have, for its id goes into paths and branch names. Not the 64 of a
@@ -97,7 +98,7 @@ const tooMany = (gh: GitHub, login: string, branch: string) =>
   overLimit(gh, proposals(login), branch, 'changes proposed');
 
 /**
- * A pull request into main that carries a request for CI to apply. A delete or bundle asked again
+ * A pull request into develop that carries a request for CI to apply. A delete or bundle asked again
  * while its pull request is open is answered with it, unchanged: CI has applied the request there,
  * and the same one again it would refuse. `asked` is the action as it was asked for, which is what
  * the request says.
@@ -114,14 +115,14 @@ async function requestPull(
   const branch = branchOf(request.action);
   if (request.action !== 'change') {
     const open =
-      (await openPull(gh, MAIN, branch)) ??
+      (await openPull(gh, LIBRARY_BASE, branch)) ??
       // One opened before #402, when bundling was called promote.
-      (request.action === 'bundle' ? await openPull(gh, MAIN, branchOf('promote')) : null);
+      (request.action === 'bundle' ? await openPull(gh, LIBRARY_BASE, branchOf('promote')) : null);
     if (open) return { status: 200, answer: { url: open, reused: true, unchanged: true } };
   }
   const changes: FileChange[] = [[LIBRARY_REQUEST, requestText({ ...request, action: asked })]];
   const { url, reused } = await openOrUpdate(gh, {
-    base: MAIN,
+    base: LIBRARY_BASE,
     branch,
     changes,
     message: `${pull.commit}\n\nAsked by @${login} with LayerBench.`,
@@ -129,7 +130,7 @@ async function requestPull(
     body: [
       `${what}, asked by @${login} with LayerBench.`,
       '',
-      `The \`library-edit\` workflow applies \`${LIBRARY_REQUEST}\` on this branch, writes the bundled layouts' Efforts and the goldens again and pushes the result, and CI then checks it. Merging it changes the Library with the next deploy.`,
+      `The \`library-edit\` workflow applies \`${LIBRARY_REQUEST}\` on this branch, writes the bundled layouts' Efforts and the goldens again and pushes the result, and CI then checks it. Merging it changes the Library with the next release.`,
     ].join('\n'),
   });
   return reused ? { status: 200, answer: { url, reused } } : { status: 201, answer: { url } };
@@ -248,8 +249,7 @@ export function remove(gh: GitHub, target: Target, login: string): Promise<Submi
 /**
  * A custom or community layout bundled with the app, as a maintainer asks, already checked. The
  * request keeps the word it was asked in, as CI applies it with the code its branch is made from,
- * which is main's. This server is deployed before the main that reads `bundle`; until that is
- * merged, the app asks with `promote`, and `promote` is all main reads.
+ * which is develop's. A page built before #402 asks with `promote`, which that code reads too.
  */
 export function bundle(
   gh: GitHub,
@@ -273,7 +273,7 @@ export function bundle(
     }
     const moved =
       target.kind === 'community'
-        ? ` from the community; once deployed, CI deletes \`${communityFile(id)}\`, so the Library lists it once`
+        ? ` from the community; once released, CI deletes \`${communityFile(id)}\`, so the Library lists it once`
         : '';
     return requestPull(
       gh,

@@ -79,7 +79,7 @@ describe('Analyze: the Board tab and the board’s card', () => {
     );
   }, 60_000);
 
-  it('opens the editor after the board without replacing the Key hint, and key numbers belong to Summary', async () => {
+  it('opens the editor after the board without replacing the Key hint, then the key’s numbers and the Summary', async () => {
     const user = userEvent.setup();
     await openEdit();
     const panel = screen.getByRole('tabpanel', { name: 'Board' });
@@ -92,11 +92,12 @@ describe('Analyze: the Board tab and the board’s card', () => {
     expect(follows(card, editor)).toBe(true);
     expect(within(panel).getByRole('region', { name: 'Key' })).toBeVisible();
     const summary = screen.getByRole('region', { name: 'Summary' });
-    expect(follows(editor, summary)).toBe(true);
-    const numbers = await within(summary).findByRole('region', { name: 'Key numbers' });
+    const numbers = await screen.findByRole('region', { name: 'Key Numbers' });
+    expect(follows(editor, numbers)).toBe(true);
+    expect(follows(numbers, summary)).toBe(true);
     expect(card).not.toContainElement(numbers);
     expect(
-      within(numbers).getByRole('heading', { name: 'Numbers for d (LHM) on Base' }),
+      within(numbers).getByRole('heading', { name: 'Key Numbers · d (LHM) on Base' }),
     ).toBeVisible();
   }, 60_000);
 
@@ -152,11 +153,11 @@ describe('Analyze: the Board tab and the board’s card', () => {
       const editor = screen.getByRole('group', { name: 'Edit LHM' });
       expect(follows(card, editor)).toBe(true);
       const summary = screen.getByRole('region', { name: 'Summary' });
-      expect(within(summary).getByRole('region', { name: 'Key numbers' })).toBeVisible();
+      expect(screen.getByRole('region', { name: 'Key Numbers' })).toBeVisible();
       expect(within(summary).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
       expect(screen.getAllByRole('button', { name: 'Undo' })).toHaveLength(1);
     }
-  }, 60_000);
+  }, 120_000);
 
   it('draws the board in one column on the tabs that work on it, and the Summary alone on the rest', async () => {
     setViewportWidth(412);

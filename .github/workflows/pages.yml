@@ -5,9 +5,10 @@ name: pages
 # a repository variable APP_ORIGIN with the app's address, https://layerbench.github.io, which the
 # page's links into the app are rewritten to.
 on:
+  # A push to main is a release, with everything merged since the last one. No path filter: GitHub
+  # looks at the first 300 files a push changes and no further, and a release may change more.
   push:
     branches: [main]
-    paths: ['docs/site/**', 'worker/analytics/landing.mjs', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -49,7 +50,7 @@ jobs:
           VITE_ANALYTICS_ORIGIN: ${{ vars.VITE_ANALYTICS_ORIGIN }}
           LANDING_WEB_ANALYTICS_TOKEN: ${{ vars.LANDING_WEB_ANALYTICS_TOKEN }}
         run: node worker/analytics/landing.mjs _site/index.html
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: _site
 

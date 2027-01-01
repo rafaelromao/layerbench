@@ -1,6 +1,6 @@
 name: pr-title
 
-# The title of a pull request into main is what a merge puts in main's history, and what Release
+# The title of a pull request into develop is what a merge puts in its history, and what Release
 # Please reads the next version and the changelog from, so it must be a Conventional Commits header
 # with a type and scope from the lists in packages/core/src/convention/pr-title.ts (CONTRIBUTING.md
 # has the rule). It runs again when the title is edited, which a pull request's own checks do not:
@@ -8,7 +8,7 @@ name: pr-title
 # layouts' (layerbench-data), is not released from, so is left alone.
 on:
   pull_request:
-    branches: [main]
+    branches: [develop]
     types: [opened, edited, synchronize, reopened]
 
 permissions:
@@ -26,8 +26,8 @@ jobs:
         with:
           persist-credentials: false
       # No version here: the action reads `packageManager` from package.json.
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm

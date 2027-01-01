@@ -1,4 +1,12 @@
+import { APP_ORIGIN } from '../contract/deployment.js';
+
 export const API = 'https://api.github.com';
+
+/**
+ * Whether this build is of a site other than production, as staging is. Whoever signs in to both has
+ * one GitHub account, so what is kept there, and what is remembered of it, is told apart by this.
+ */
+export const OTHER_SITE = (import.meta.env.VITE_PUBLIC_ORIGIN || APP_ORIGIN) !== APP_ORIGIN;
 
 /**
  * How long a request to GitHub has to answer. One that never did would leave a save, or the

@@ -64,8 +64,8 @@ jobs:
           exit 1
       # No version here: the action reads `packageManager` from package.json, and specifying both
       # makes it fail with "Multiple versions of pnpm specified".
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -101,8 +101,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -110,29 +110,28 @@ jobs:
       - run: pnpm --filter "$PACKAGE" run "$SCRIPT"
         env:
           PACKAGE: ${{ matrix.package }}
-          SCRIPT: ${{ github.event_name == 'push' && 'test:coverage' || 'test' }}
+          SCRIPT: ${{ (github.event_name == 'push' || startsWith(github.head_ref, 'release-please--')) && 'test:coverage' || 'test' }}
 
   # The end-to-end checks (`apps/web/e2e`, README → Develop): layout, sizes and focus in a real
   # browser, at two phone sizes and a desk's, against the dev server, then the production build's
   # deferred views. They take many minutes (one desk check alone may take fifteen), so they run on
-  # two kinds of pull request alone. One is into `develop`, where the changes of the next release
-  # gather, so that a change that breaks a check is found on its own pull request and not on the
-  # release's. The other is the one Release Please keeps open. Its branch is
-  # `release-please--branches--main…`, and the GitHub App opens it, so its checks run. A run checks
-  # the pull request merged into `main` as it was when Release Please last pushed to it, and a
-  # change it writes no line for (a refactor, a dependency) pushes nothing: close the pull request
-  # and reopen it to check `main` as it is now (CONTRIBUTING.md → Releases). No ruleset requires
-  # this job: a red run says not to merge yet.
+  # pull requests into `develop` alone, where the changes of the next release gather, so that a change
+  # that breaks a check is found on its own pull request. The one Release Please keeps open is one of
+  # them, and the GitHub App opens it, so its checks run. A run of that one checks it merged into
+  # `develop` as it was when Release Please last pushed to it, and a change it writes no line for (a
+  # refactor, a dependency) pushes nothing: close the pull request and reopen it to check `develop` as
+  # it is now (CONTRIBUTING.md → Releases). No ruleset requires this job: a red run says not to merge
+  # yet.
   e2e:
-    if: github.event_name == 'pull_request' && (github.base_ref == 'develop' || startsWith(github.head_ref, 'release-please--'))
+    if: github.event_name == 'pull_request' && github.base_ref == 'develop'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm
@@ -171,8 +170,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: pnpm

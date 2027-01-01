@@ -98,7 +98,7 @@ export function KeyStatsButton(props: KeyStatsProps) {
           setOpen(true);
         }}
       >
-        Key metrics
+        Key Numbers
       </button>
       {open && <KeyStatsDialog {...props} onClose={() => setOpen(false)} />}
     </>

@@ -13,11 +13,11 @@ heading in **Compare**, and opens a popup. In **Compare** the popup lists both l
 under its layout and the layer its board shows, so one is read against the other. It lists the keys
 of the layer the board is showing when you open it; **Close**, **Escape** or a tap beside it closes
 it. In **Analyze**, the editor tabs, key hint and **A word, typed** are above the board.
-On a wide desktop, the board is on the left and the selected key or combo's editor is on the
-right. On a compact desktop, the board takes the full width, with the editor below it. The
-**Summary** spans the page under both, with **Undo**, **Redo** and the last change together. When
-a key is selected, its numbers appear on the right of the Summary; the layout's numbers are on
-the left. Without a selected key, the layout's numbers fill the Summary. On a phone the editor
+On a desktop, the board takes the page's width, with the **Summary** under it, which holds **Undo**,
+**Redo** and the last change too. Select a key or a combo and its editor opens on the right, from the
+top of the board down. The board makes room for it, and under the board, as wide as it, come the
+selected key's **Key Numbers** and then the **Summary**, which stay where they are however long the
+editor gets. On a phone the editor
 and Summary remain in the board's card and selecting a key brings its editor into view.
 In **Compare**, the Summary is in each layout's card.
 
@@ -75,9 +75,13 @@ from the shared finger's physical combo member.
 
 ### Sorting and comparing
 
-**Library**, where the site opens, sorts every layout by Effort, by SFB, by name or by home row,
-and shows both numbers on each card with their badges, all scored on the same sample of the same
-text. Sorted by Effort, the order is that of one model of the work the fingers do (see [Effort and
+**Library**, where the site opens, shows Effort and SFB on every scored card. Under **Sort by**,
+choose **More** to rank layouts by any other metric in the current rule set. Its value appears
+beside Effort and SFB until you choose **Effort**, **SFB**, **Name** or **Home row**. For example,
+**Home row usage** puts the highest percentages first. **Home row** sorts by letters instead.
+Ties go by name, and layouts without a value come last.
+
+All layouts are scored on the same sample of the same text. Sorted by Effort, the order is that of one model of the work the fingers do (see [Effort and
 SFB](#effort-and-sfb)), and holds for that text and those rules: choose another rule set, here or in
 **Rules**, and the list is ranked again by it. By home
 row, layouts go in the alphabetical order of the letters their base layer types on the home row,
@@ -444,9 +448,9 @@ text opens on English news, in every view.
 
 ## A key's numbers
 
-Select a key and a section of its own opens on the right of **Summary**, headed by the
+Select a key and **Key Numbers** opens under the board, above the **Summary**, headed by the
 key’s binding, position and layer: what the key adds to the analysis there. On a phone, or a tablet held upright, it is a
-popup instead, which **Key metrics**, at the right of the **Summary** heading, opens. Either has:
+popup instead, which **Key Numbers**, at the right of the **Summary** heading, opens. Either has:
 
 - its share of the presses, the one its tooltip on the board gives (see [Heat](#heat)), and how many
   were made to reach a layer;
@@ -592,7 +596,7 @@ the badge of **Effort** or **SFB**, on a Library card, in the summary, on its ca
 
 ## The rulers
 
-Effort and SFB are the two numbers a layout is ranked by, and the two whose badge leads here. Each
+Effort and SFB are the two numbers every scored Library card shows. Their badges lead here. Each
 rule set draws them as follows.
 
 ### The Layouts Doc rule set

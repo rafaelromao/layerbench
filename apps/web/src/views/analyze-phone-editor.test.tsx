@@ -70,13 +70,13 @@ describe('Analyze on a phone, with a key selected', () => {
     useSession.setState({ collapsedGroups: ['analyze.keyNumbers'] });
     const user = userEvent.setup();
     await openMagicRomak();
-    expect(screen.queryByRole('button', { name: 'Key metrics' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Key Numbers' })).toBeNull();
     await user.click(svgKey('R0'));
     // With the metrics, and not among what edits the key.
-    const button = await within(summary()).findByRole('button', { name: 'Key metrics' });
-    expect(within(await inspector('R0')).queryByRole('button', { name: 'Key metrics' })).toBeNull();
+    const button = await within(summary()).findByRole('button', { name: 'Key Numbers' });
+    expect(within(await inspector('R0')).queryByRole('button', { name: 'Key Numbers' })).toBeNull();
     expect(button).toHaveAttribute('aria-haspopup', 'dialog');
-    expect(screen.queryByRole('region', { name: 'Key numbers' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Key Numbers' })).toBeNull();
     expect(screen.queryByRole('list', { name: /^Parts of / })).toBeNull();
 
     await user.click(button);
@@ -100,7 +100,7 @@ describe('Analyze on a phone, with a key selected', () => {
     await openEdit();
     await user.click(key('Key LHM: d'));
     await user.click(within(summary()).getByRole('button', { name: 'Summary' }));
-    await user.click(within(summary()).getByRole('button', { name: 'Key metrics' }));
+    await user.click(within(summary()).getByRole('button', { name: 'Key Numbers' }));
     expect(await screen.findByRole('dialog', { name: /^Key metrics/ })).toBeInTheDocument();
   }, 60_000);
 
@@ -115,26 +115,26 @@ describe('Analyze on a phone, with a key selected', () => {
     });
     await user.click(await screen.findByRole('button', { name: /^Key LHM: d/ }));
     expect(await inspector('LHM')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Key metrics' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Key Numbers' })).toBeNull();
   }, 60_000);
 
   it('has no button for the numbers of one key while several are selected', async () => {
     const user = userEvent.setup();
     await openEdit();
     await user.click(key('Key LHM: d'));
-    expect(await screen.findByRole('button', { name: 'Key metrics' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Key Numbers' })).toBeInTheDocument();
     await user.keyboard('{Shift>}');
     await user.click(key('Key LHI: f'));
     await user.keyboard('{/Shift}');
     expect(await screen.findByRole('group', { name: 'Edit 2 keys' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Key metrics' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Key Numbers' })).toBeNull();
   }, 60_000);
 
   it('keeps the key selected when Escape is pressed in the popup', async () => {
     const user = userEvent.setup();
     await openEdit();
     await user.click(key('Key LHM: d'));
-    await user.click(await screen.findByRole('button', { name: 'Key metrics' }));
+    await user.click(await screen.findByRole('button', { name: 'Key Numbers' }));
     const popup = await screen.findByRole('dialog', { name: /^Key metrics/ });
     expect(within(popup).getByRole('button', { name: 'Close' })).toHaveFocus();
     // The browser closes the dialog, which jsdom does not; the editor under it has an Escape of its
@@ -147,7 +147,7 @@ describe('Analyze on a phone, with a key selected', () => {
     const user = userEvent.setup();
     await openMagicRomak();
     await user.click(svgKey('R0'));
-    await user.click(await screen.findByRole('button', { name: 'Key metrics' }));
+    await user.click(await screen.findByRole('button', { name: 'Key Numbers' }));
     const popup = await screen.findByRole('dialog', { name: /^Key metrics/ });
     await user.click(await within(popup).findByRole('button', { name: / board$/ }));
     const next = await screen.findByRole('dialog', { name: /pressed for/ });
@@ -158,7 +158,7 @@ describe('Analyze on a phone, with a key selected', () => {
 
   /** Tap the first n-gram of the first number that lists any, in LHM's popup. */
   async function tapNgram(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(await screen.findByRole('button', { name: 'Key metrics' }));
+    await user.click(await screen.findByRole('button', { name: 'Key Numbers' }));
     const popup = await screen.findByRole('dialog', { name: /^Key metrics/ });
     const parts = within(popup).getByRole('list', { name: /^Parts of LHM on / });
     await user.click((await within(parts).findAllByRole('button', { expanded: false }))[0]);
@@ -212,7 +212,7 @@ describe('Analyze on a phone, with a key selected', () => {
     const user = userEvent.setup();
     await openMagicRomak();
     await user.click(svgKey('R0'));
-    await user.click(await screen.findByRole('button', { name: 'Key metrics' }));
+    await user.click(await screen.findByRole('button', { name: 'Key Numbers' }));
     const popup = await screen.findByRole('dialog', { name: /^Key metrics/ });
     await user.click(within(popup).getByRole('button', { name: /^Every number/ }));
     const parts = within(popup).getByRole('list', { name: /^Parts of R0 on / });
@@ -248,26 +248,32 @@ describe('Analyze, as wide as a tablet', () => {
       await user.click(key('Key LHM: d'));
       const editor = await inspector('LHM');
       expect(card().contains(editor)).toBe(inCard);
-      expect(screen.queryAllByRole('button', { name: 'Key metrics' })).toHaveLength(inCard ? 1 : 0);
-      expect(screen.queryAllByRole('region', { name: 'Key numbers' })).toHaveLength(inCard ? 0 : 1);
+      expect(screen.queryAllByRole('button', { name: 'Key Numbers' })).toHaveLength(inCard ? 1 : 0);
+      expect(screen.queryAllByRole('region', { name: 'Key Numbers' })).toHaveLength(inCard ? 0 : 1);
     },
     60_000,
   );
 });
 
 describe('Analyze at a desk, with a key selected', () => {
-  it("keeps the editor outside the board's card and the key's numbers in Summary", async () => {
+  it("has the editor, the key's numbers and the Summary after the board, each in a card of its own", async () => {
     const user = userEvent.setup();
     await openEdit();
+    const summary = screen.getByRole('region', { name: 'Summary' });
+    // With nothing selected, nothing stands in for the editor: the board and the Summary are all.
+    const grid = card().parentElement as HTMLElement;
+    expect(grid).toContainElement(summary);
+    expect(grid.children).toHaveLength(2);
+    expect(within(grid).queryByText(/to edit it/)).toBeNull();
     await user.click(key('Key LHM: d'));
     const editor = await inspector('LHM');
     expect(card()).not.toContainElement(editor);
-    const numbers = await screen.findByRole('region', { name: 'Key numbers' });
+    const numbers = await screen.findByRole('region', { name: 'Key Numbers' });
     expect(follows(boardArea(), numbers)).toBe(true);
     expect(card()).not.toContainElement(numbers);
-    expect(screen.getByRole('region', { name: 'Summary' })).toContainElement(numbers);
-    // The Summary follows the board and editor.
-    expect(follows(editor, screen.getByRole('region', { name: 'Summary' }))).toBe(true);
-    expect(screen.queryByRole('button', { name: 'Key metrics' })).toBeNull();
+    expect(summary).not.toContainElement(numbers);
+    expect(follows(editor, numbers)).toBe(true);
+    expect(follows(numbers, summary)).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Key Numbers' })).toBeNull();
   }, 60_000);
 });

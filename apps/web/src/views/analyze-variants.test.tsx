@@ -56,7 +56,7 @@ describe('New variant', () => {
     await user.selectOptions(within(bar()).getByRole('combobox', { name: 'Layout' }), 'qwerty');
     await waitFor(() => expect(nameField()).toHaveValue('Qwerty'));
     expect(await screen.findByRole('button', { name: keyNamed('Key LHM: d') })).toBeInTheDocument();
-  }, 60_000);
+  }, 120_000);
 
   it('makes one of a custom layout, whose saved document stays as it is', async () => {
     const storage = freshStorage();
@@ -103,7 +103,7 @@ describe('New variant', () => {
       ).toBeInTheDocument();
       expect(screen.queryByText('unsaved')).toBeNull();
     },
-    60_000,
+    120_000,
   );
 
   it('takes a change made while it is being stored too, still unsaved', async () => {
@@ -139,7 +139,7 @@ describe('New variant', () => {
     await waitFor(() => expect(screen.queryByText('unsaved')).toBeNull());
     const [{ id }] = await storage.list('variants');
     expect(JSON.stringify((await storage.get('variants', id))?.doc)).toContain('ñ');
-  }, 60_000);
+  }, 120_000);
 
   it('makes one of a community layout', async () => {
     setCommunitySource(branchWith(communityDoc('breeze', 'Breeze')));

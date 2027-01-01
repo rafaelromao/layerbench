@@ -40,7 +40,7 @@ for numbers that compare with its. What LayerBench takes from each source, and w
 Tap or click a key on the board, in **Analyze**. The editor beside it (under it, on a phone) shows
 what the key does, with a row of tiles (*Symbol*, *Layer*, *Tap-hold*, *Adaptive* and more) to make
 it something else; what it adds to the numbers is under the board, or
-behind the **Key metrics** button by the **Summary** on a phone.
+behind the **Key Numbers** button by the **Summary** on a phone.
 
 Drag a key onto another to swap them. Layers can be renamed, reordered, duplicated and removed.
 [Editing a layout](editing.md) has the details.

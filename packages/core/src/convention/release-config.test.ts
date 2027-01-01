@@ -129,7 +129,7 @@ describe('the convention and Release Please', () => {
     expect(Object.keys(config.packages)).toEqual(['.']);
     expect(Object.keys(manifest)).toEqual(['.']);
     expect(root['release-type']).toBe('node');
-    // The release pull request's title is `chore(main): release X.Y.Z`, which `pr-title.ts` accepts
+    // The release pull request's title is `chore(develop): release X.Y.Z`, which `pr-title.ts` accepts
     // as it is; a component in it would change it.
     expect(root['include-component-in-tag']).toBe(false);
     expect(config['bootstrap-sha']).toMatch(/^[0-9a-f]{40}$/);

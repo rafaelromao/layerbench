@@ -3,10 +3,16 @@
 How the code is built and checked is in the [README](README.md#develop). This is how a change is
 named and how it reaches a release.
 
+A pull request goes into `develop`, the default branch, and each merge there is deployed to
+[staging](README.md#staging). `main` is the last release: publishing one moves it forward to the
+release's tag, which deploys the app. Nothing else changes `main`, a fix that cannot wait included: it
+goes into `develop` and is released with what is there, so `develop` is kept fit to release and work
+that is not ready stays on its branch.
+
 ## Pull request titles
 
-The title of a pull request into `main` is a [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
-header. A merge puts it in `main`'s history, and [Release Please](#releases) reads the next
+The title of a pull request into `develop` is a [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
+header. A merge puts it in `develop`'s history, and [Release Please](#releases) reads the next
 version and the changelog from it. A check, `pr-title`, fails a pull request whose title does not
 follow it, and runs again when the title is edited.
 
@@ -68,8 +74,8 @@ chore(deps): bump vitest
 ```
 
 If the check fails, edit the title on GitHub. It runs again as soon as the title changes; no push is
-needed, and re-running the failed run would read the title it had then. A pull request into `main`
-does not merge until the check passes: the repository's ruleset for `main` requires
+needed, and re-running the failed run would read the title it had then. A pull request into `develop`
+does not merge until the check passes: the repository's ruleset for `develop` requires
 `pr-title / title`, beside CI's build and tests ([Merging](#merging)). GitHub starts no
 `pull_request` workflow for a pull request that has a merge conflict, so one is neither checked nor
 merged until the conflict is gone.
@@ -84,16 +90,17 @@ changes or takes out is a fix.
 
 | Asked | Into | Title |
 |---|---|---|
-| Change a layout that comes with the app | `main` | `fix(library): change <id>` |
-| Delete one | `main` | `fix(library): delete <id>` |
-| Bundle a custom or community layout with the app | `main` | `feat(library): bundle <id>` |
+| Change a layout that comes with the app | `develop` | `fix(library): change <id>` |
+| Delete one | `develop` | `fix(library): delete <id>` |
+| Bundle a custom or community layout with the app | `develop` | `feat(library): bundle <id>` |
 | Change a community layout | `layerbench-data` | `fix(community): change <id>` |
 | Delete one | `layerbench-data` | `fix(community): delete <id>` |
 | Submit a layout | `layerbench-data` | `feat(community): add <id>` |
 
 The sign-in server is deployed by hand (README → Setting up sign-in), so one deployed before this
-rule goes on opening pull requests into `main` with the old titles, as `Library: change enthium`,
-until it is deployed again. The `library-edit` workflow does not wait for that: it titles the pull
+rule goes on opening pull requests with the old titles, as `Library: change enthium`, and one deployed
+before `develop` took them goes on opening them into `main`, until it is deployed again: change the
+base of one of those to `develop` on GitHub. The `library-edit` workflow does not wait for that: it titles the pull
 request as the table says, from the request, before it applies it, unless the title it has follows
 the check already, in which case a person's own is kept. The check runs again within a minute or so
 of the pull request being opened, once the workflow has installed what it needs; failing to title
@@ -103,13 +110,13 @@ edited. And CI does not fail a pull request for the request still being on its b
 
 The commits the server and the `library-edit` workflow make on those branches are `chore`, so a
 merge counts the change once, by the title. A title edited on GitHub is held to the same check as any
-other, for a pull request into `main`; community layouts, in `layerbench-data`, are not released
+other, for a pull request into `develop`; community layouts, in `layerbench-data`, are not released
 from and are not checked.
 
 ### Merging
 
-Squash a pull request, so `main` has one commit for each change and that commit's header is the
-title. A squash is the only merge `main` takes, and it takes just the pull request's title, with no
+Squash a pull request, so `develop` has one commit for each change and that commit's header is the
+title. A squash is the only merge `develop` takes, and it takes just the pull request's title, with no
 body: Release Please reads a body too, and a line of the description that reads as `fix: …`, or a
 `BREAKING CHANGE:` footer, would add a changelog line or a version the title does not have.
 
@@ -119,35 +126,43 @@ Two settings of the repository hold this, each set by an owner:
   title** (`squash_merge_commit_title: PR_TITLE` and `squash_merge_commit_message: BLANK` in the
   REST API). With GitHub's default, a pull request of one commit is squashed under that commit's own
   title.
-- **Settings**, **Rules**, **Rulesets**: the ruleset `main`, made from `.github/rulesets/main.json`.
-  It holds the default branch to pull requests, merged by a squash only, and only once the title's
-  check and CI's build and tests have passed on the last commit: the check runs named `title`,
-  `build`, `test (@layerbench/core)`, `test (@layerbench/web)` and `test (@layerbench/worker)`, from
-  GitHub Actions. It does not ask for a branch up to date with `main`, nor for an approval, as GitHub
-  does not count an author's own, and no one bypasses it. Merge commits and rebase merges stay on for
-  the repository, for the pull requests into `layerbench-data`, which nothing is released from.
+- **Settings**, **Rules**, **Rulesets**: three rulesets, each made from its file in
+  `.github/rulesets`.
+  - `develop.json` holds `develop` to pull requests, merged by a squash only, and only once the
+    title's check and CI's build and tests have passed on the last commit: the check runs named
+    `title`, `build`, `test (@layerbench/core)`, `test (@layerbench/web)` and
+    `test (@layerbench/worker)`, from GitHub Actions. It does not ask for a branch up to date with
+    `develop`, nor for an approval, as GitHub does not count an author's own, and no one bypasses it.
+  - `main.json` lets only a deploy key change `main`, the one a release moves it with
+    ([Releases](#releases)). No one merges into `main`, an owner included.
+  - `default.json` keeps both from being deleted or force pushed, by anyone, that key included.
 
-Those checks are the jobs of `pr-title.yml` and `ci.yml` that run on every pull request into `main`,
-and `merge-ruleset.test.ts` fails until the file names them all. A required check that is never
+  Merge commits and rebase merges stay on for the repository, for the pull requests into
+  `layerbench-data`, which nothing is released from.
+
+Those checks are the jobs of `pr-title.yml` and `ci.yml` that run on every pull request into
+`develop`, and `merge-ruleset.test.ts` fails until the file names them all. A required check that is never
 reported stops the merge, so neither workflow has a path filter. A job with a condition, as `e2e`, is
 not required: where it is skipped, its check would count as passed.
 
-When the file changes, apply it again, with an owner's token (`gh` fills `{owner}` and `{repo}`
+When a file changes, apply them again, with an owner's token (`gh` fills `{owner}` and `{repo}`
 from the clone's remote):
 
 ```sh
 gh api -X PATCH repos/{owner}/{repo} -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=BLANK
-id=$(gh api repos/{owner}/{repo}/rulesets --jq '.[] | select(.name == "main") | .id')
-if [ -n "$id" ]; then
-  gh api -X PUT "repos/{owner}/{repo}/rulesets/$id" --input .github/rulesets/main.json
-else
-  gh api -X POST repos/{owner}/{repo}/rulesets --input .github/rulesets/main.json
-fi
+for name in default develop main; do
+  id=$(gh api repos/{owner}/{repo}/rulesets --jq ".[] | select(.name == \"$name\") | .id")
+  if [ -n "$id" ]; then
+    gh api -X PUT "repos/{owner}/{repo}/rulesets/$id" --input ".github/rulesets/$name.json"
+  else
+    gh api -X POST repos/{owner}/{repo}/rulesets --input ".github/rulesets/$name.json"
+  fi
+done
 ```
 
-Apply a file that only adds a check once that check's job is on `main`. A pull request that renames a
-required job, or takes a package out of the tests, does not report the old name, which `main` still
-asks for: apply its file just before merging it. An open pull request whose checks last ran before a
+Apply a file that only adds a check once that check's job is on `develop`. A pull request that renames
+a required job, or takes a package out of the tests, does not report the old name, which `develop`
+still asks for: apply its file just before merging it. An open pull request whose checks last ran before a
 name was added does not report that one: push to it, or close it and reopen it.
 
 Release Please also reads a merge commit, by the title in its body, but it does not read a title with
@@ -164,7 +179,7 @@ Use an exact release tag, not a moving major tag, and update every use of the sa
 version and SHA. The `actions/*` actions must each have one version throughout the workflows.
 
 Dependabot looks for those updates every week, as [`.github/dependabot.yml`](.github/dependabot.yml)
-says: one pull request into `main` for each action with a newer release, changing its SHA and its
+says: one pull request into `develop` for each action with a newer release, changing its SHA and its
 version comment in every workflow, those of `data-branch/.github/workflows` included. Its title, for
 instance `chore(deps): bump actions/checkout across 2 directories`, is one `pr-title` accepts. Review
 and merge it like any other pull request, with its SHA checked against the release's tag, as below.
@@ -190,11 +205,11 @@ versions, and that Dependabot reads both folders and writes titles `pr-title` ac
 
 ## Releases
 
-`.github/workflows/release-please.yml` runs on every push to `main`, but runs Release Please only if
+`.github/workflows/release-please.yml` runs on every push to `develop`, but runs Release Please only if
 the commit subjects since the latest version tag include a feature, fix, performance gain, revert,
 breaking change or release pull request. It checks the full unreleased history, not only the latest
 push, so a later housekeeping push can recover a release run replaced while queued. Release Please
-keeps one pull request open, titled `chore(main): release X.Y.Z`, that sets the version in the
+keeps one pull request open, titled `chore(develop): release X.Y.Z`, that sets the version in the
 `package.json` files (the root, and
 `packages/core`, `packages/corpora`, `apps/web` and `worker`, which share it), writes
 `CHANGELOG.md` from GitHub-generated release notes, and updates `.release-please-manifest.json`. GitHub groups notes by
@@ -204,15 +219,42 @@ appear under Other Changes. [`.github/release.yml`](.github/release.yml) keeps t
 Changes, Features, Bug Fixes, Performance Improvements, Reverts and Other Changes categories, and
 excludes the types hidden by `changelog-sections`. Release Please runs for a feature, fix, performance gain,
 revert, breaking change, or its own release pull request; non-breaking docs, tests and workflow-only
-changes do not create releases. Merging the release pull request tags `vX.Y.Z` and publishes a
-GitHub release. The release pull request also runs the end-to-end checks (`e2e` in
-`.github/workflows/ci.yml`, README → Develop), in a real browser, which takes many minutes, as every
-pull request into `develop` does; no other pull request into `main` runs them. On the release's, a
-run checks it merged into `main` as `main` was when Release Please last pushed to it, and a change
-it writes no changelog line for (a refactor, a dependency) pushes nothing to it: before merging the
-release, close the pull request and reopen it to check `main` as it is now (re-running the old run
-checks the old merge). The ruleset does not require `e2e`: a red `e2e` is a reason not to merge the
-release yet, not a lock.
+changes do not create releases, so what they change of the guide or the landing page is published with
+the next one.
+
+Merging the release pull request is the go-ahead for production. It tags `vX.Y.Z` and publishes a
+GitHub release; then the workflow's `promote` job moves `main` forward to the tag, and `ci` deploys
+`main` as it does on any push to it. It moves to the tag, not to `develop`, which may have more by
+then. Before merging it, look at staging, which has `develop` as it is, and at the pull request's
+checks: it runs the end-to-end ones (`e2e` in `.github/workflows/ci.yml`, README → Develop), in a real
+browser, which takes many minutes, as every pull request into `develop` does, and the tests with their
+coverage gate, which is otherwise checked only on `main`, once the release is out. A run checks it
+merged into `develop` as `develop` was when Release Please last pushed to it, and a change it writes no
+changelog line for (a refactor, a dependency) pushes nothing to it: close the pull request and reopen
+it to check `develop` as it is now (re-running the old run checks the old merge). No ruleset requires
+`e2e`: a red `e2e` is a reason not to merge the release yet, not a lock.
+
+The release is public before it is deployed. If the promotion fails, `main` stays on the release
+before: fix what the run says and run the workflow again from `develop`, which promotes the last tag
+when `main` does not have it. If the deploy fails, run `ci`'s failed jobs again. The sign-in Worker is
+deployed by hand (README → Setting up sign-in), so do it when a release changes it.
+
+`promote` pushes with a deploy key of its own, the only thing `main`'s ruleset lets through: a push
+made with the job token would start no workflow, and the GitHub App's key is the sign-in Worker's too.
+Set up once, in the `release` environment, which only `develop` may use:
+
+```sh
+ssh-keygen -t ed25519 -N "" -C "layerbench release" -f lb-release
+gh repo deploy-key add lb-release.pub --title "release to main" --allow-write
+echo '{"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}' |
+  gh api -X PUT repos/{owner}/{repo}/environments/release --input -
+gh api -X POST repos/{owner}/{repo}/environments/release/deployment-branch-policies -f name=develop
+gh secret set RELEASE_DEPLOY_KEY --env release < lb-release
+rm lb-release lb-release.pub
+```
+
+The ruleset lets through any deploy key of this repository that can write, so it should have no other.
+
 Publishing a merged release PR and opening the next release PR are separate action calls: after
 publishing, the workflow refreshes tags and only opens the next PR for release-worthy commits after
 the new tag. This prevents housekeeping commits merged after a release from creating another PR.
@@ -220,8 +262,7 @@ For the first public release, the workflow prepends [`docs/releases/0.3.0.md`](d
 to the generated notes; dispatch the workflow to retry that edit if publishing succeeded but the
 notes update failed. A manual dispatch only reconciles the existing release notes; it does not run
 Release Please or create a release from housekeeping changes. There is one version for the whole
-repository, and it is not the app's: the app is deployed on every push to `main`, as before, and does
-not read it.
+repository, and the app does not read it.
 
 - Do not edit the release pull request's title: Release Please finds the pull request it merged by
   it, and builds the release's notes from its body.

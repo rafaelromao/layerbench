@@ -17,6 +17,23 @@ describe('the last ranking, kept in this browser', () => {
     expect(recall('pt').summaries.size).toBe(0);
   });
 
+  it('keeps old and extended scores but drops an unreadable metric', () => {
+    const current = { ...SUMMARY, metrics: { rolls: [42, 'percent'] } };
+    localStorage.setItem(
+      'layerbench:ranking',
+      JSON.stringify({
+        en: {
+          summaries: {
+            old: SUMMARY,
+            current,
+            bad: { ...SUMMARY, metrics: { rolls: ['high', 'percent'] } },
+          },
+        },
+      }),
+    );
+    expect(Object.fromEntries(recall('en').summaries)).toEqual({ old: SUMMARY, current });
+  });
+
   it('drops what is kept under the `s:` key of a custom layout', () => {
     localStorage.setItem(
       'layerbench:ranking',

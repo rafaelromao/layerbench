@@ -170,9 +170,9 @@ export interface WorkbenchProps {
 
 /**
  * Analyze, with the layout open for editing: the board, the selected key's editor, its numbers
- * under the board (in a popup on a phone), the panels, and every number of the analysis, which
- * follows each edit. A swap shows an estimate at once, re-scored from the tables already typed,
- * until the layout as edited is typed afresh.
+ * between the board and the Summary (in a popup on a phone), the panels, and every number of the
+ * analysis, which follows each edit. A swap shows an estimate at once, re-scored from the tables
+ * already typed, until the layout as edited is typed afresh.
  */
 export function Workbench({
   session,
@@ -1444,9 +1444,11 @@ export function Workbench({
   // strip of combos, to pick a combo's keys on, and Special Behaviors under its own, to show the key
   // or combo picked; the other tabs have none.
   const showBoard = !stacked || onBoard || state.panel === 'combos' || state.panel === 'behaviors';
+  /** Something is selected, so there is an editor of it, and at a desk a place for it. */
+  const editing = state.selected !== null || state.combo !== null;
   /**
-   * The editor of the key, the keys or the combo selected: beside the board at a wide desk, below
-   * it at a compact desk, and inside the board's card on a phone, before Summary. It
+   * The editor of the key, the keys or the combo selected: beside the board and the numbers under it
+   * at a desk, and inside the board's card on a phone, before Summary. It
    * is drawn afresh when the window crosses from one to the other, as a tablet turned on its side
    * does: the selection and every edit made stay, and a field still being typed in starts over.
    */
@@ -1661,8 +1663,26 @@ export function Workbench({
   const undoRedo = (
     <UndoRedo canUndo={state.past.length > 0} canRedo={state.future.length > 0} onUndo={undo} />
   );
+  // The selected key's numbers at a desk, a card of their own; a phone has them in a popup.
+  const keyNumbers = !stacked && keyStatsOf && (
+    // Escape in the key's numbers does what it does in the editor itself.
+    <section
+      className="lb-edit-keynumbers lb-card"
+      aria-label="Key Numbers"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented || cancelWaiting(e)) return;
+        if (state.selected === null) return;
+        e.preventDefault();
+        const keyId = state.selected;
+        send({ type: 'deselect' });
+        focusKey(keyId);
+      }}
+    >
+      <KeyStats {...keyStatsOf} />
+    </section>
+  );
   // On a phone the Summary sits in the Board card, as the legend does, or in a card of its own on the
-  // tabs that draw no board; at a desk it spans the workspace below the board and editor.
+  // tabs that draw no board; at a desk it is a card under the board, as wide as it.
   const summary = (
     <SummaryCard
       // The selected key's numbers, where the page has no section for them: one key's alone.
@@ -1678,28 +1698,6 @@ export function Workbench({
               revealOutline();
             }}
           />
-        )
-      }
-      keyNumbers={
-        !stacked &&
-        keyStatsOf && (
-          // Escape in the key's numbers does what it does in the editor itself.
-          <section
-            className="lb-edit-keynumbers card bg-base-100 border border-base-300 min-w-0"
-            aria-label="Key numbers"
-            onKeyDown={(e) => {
-              if (e.key !== 'Escape' || e.defaultPrevented || cancelWaiting(e)) return;
-              if (state.selected === null) return;
-              e.preventDefault();
-              const keyId = state.selected;
-              send({ type: 'deselect' });
-              focusKey(keyId);
-            }}
-          >
-            <div className="card-body gap-2 p-3 sm:p-4 min-w-0">
-              <KeyStats {...keyStatsOf} />
-            </div>
-          </section>
         )
       }
       standalone={!stacked}
@@ -1918,7 +1916,7 @@ export function Workbench({
       {editorCard}
 
       {showBoard && (
-        <div className="lb-edit-grid">
+        <div className={`lb-edit-grid ${editing ? 'lb-edit-grid-editing' : ''}`}>
           <section
             className="lb-edit-board card bg-base-100 border border-base-300 min-w-0"
             aria-label="Board"
@@ -2105,21 +2103,15 @@ export function Workbench({
               {stacked && summary}
             </div>
           </section>
+          {!stacked && editing && <div className="lb-edit-editor-slot min-w-0">{editor}</div>}
           {!stacked && (
-            <div className="lb-edit-editor-slot min-w-0">
-              {state.selected === null && state.combo === null ? (
-                <div className="lb-card text-sm opacity-70">
-                  Select a key on the board to edit it.
-                </div>
-              ) : (
-                editor
-              )}
+            <div className="lb-edit-figures min-w-0">
+              {keyNumbers}
+              {summary}
             </div>
           )}
         </div>
       )}
-
-      {!stacked && summary}
 
       {!showBoard && (
         <div className="card bg-base-100 border border-base-300 min-w-0">
@@ -2172,12 +2164,11 @@ export function Workbench({
 /**
  * The numbers up front, what they are of, the languages the layout is for (a chip puts the page on
  * a language's text, which the line above them names), and how much of the text the layout cannot
- * type: the characters themselves wait in the missing-keys tray under the board. It spans the
- * workspace at a desk, with the key's numbers beside the layout's, and is in the board's card on a phone.
+ * type: the characters themselves wait in the missing-keys tray under the board. It is a card under
+ * the board at a desk, after the selected key's numbers, and is in the board's card on a phone.
  */
 function SummaryCard({
   keyMetrics,
-  keyNumbers,
   standalone,
   shown,
   provisional,
@@ -2198,8 +2189,6 @@ function SummaryCard({
 }: {
   /** The button of the selected key's numbers, at the right of the heading, if there is one. */
   keyMetrics: ReactNode;
-  /** The selected key’s numbers on desktop, alongside the overall metrics. */
-  keyNumbers: ReactNode;
   standalone: boolean;
   shown: ReportDTO | null;
   provisional: boolean;
@@ -2256,107 +2245,98 @@ function SummaryCard({
           </>
         }
       >
-        <div className={`lb-summary-columns ${keyNumbers ? 'lb-summary-with-key' : ''}`}>
-          <div className="flex flex-col gap-3 min-w-0">
-            <div>
-              <p className="font-mono text-xs opacity-60">
-                {params.universe === 'with_space' ? 'with space' : 'no space'} ·{' '}
-                {params.caseMode === 'model' ? 'shift modeled' : 'case folded'} ·{' '}
-                {params.sample.toLocaleString('en-US')} symbols of {corpusName}
+        <div className="flex flex-col gap-3 min-w-0">
+          <div>
+            <p className="font-mono text-xs opacity-60">
+              {params.universe === 'with_space' ? 'with space' : 'no space'} ·{' '}
+              {params.caseMode === 'model' ? 'shift modeled' : 'case folded'} ·{' '}
+              {params.sample.toLocaleString('en-US')} symbols of {corpusName}
+            </p>
+          </div>
+
+          {/* A chip puts the page on its language's text. */}
+          <div className="flex items-center gap-2 min-w-0">
+            <LanguageChips coverage={languages} text={params} onText={onText} className="flex-1" />
+            {historyControls}
+          </div>
+          {history}
+
+          {stale && progress && progress.total > 0 && (
+            <progress
+              className="progress progress-primary w-full h-1"
+              value={progress.done}
+              max={progress.total}
+              aria-label="Analysis progress"
+            />
+          )}
+
+          {shown ? (
+            <>
+              {/* Over the numbers, where the ratings are missed. */}
+              <NotRated missing={lettersLacked} />
+              {details && <p className="text-xs opacity-70">Tap a number for its details.</p>}
+              <SummaryStrip
+                results={shown.results}
+                onSelect={onSelect}
+                popup={details !== null}
+                others={others ? { id: OTHER_DETAILS, count: others.length } : null}
+                ruler={ruler}
+              />
+              {shown.score.enabled && shown.score.value !== null && (
+                <p className="text-sm">
+                  Composite score: <span className="font-mono">{shown.score.value.toFixed(1)}</span>{' '}
+                  / 100
+                </p>
+              )}
+            </>
+          ) : failed ? null : (
+            <div className="flex items-center gap-3 py-6">
+              <span className="loading loading-dots loading-md" />
+              <p className="text-sm opacity-70 flex-1">
+                Simulating {params.sample.toLocaleString('en-US')} symbols of {corpusName}…
               </p>
             </div>
+          )}
 
-            {/* A chip puts the page on its language's text. */}
-            <div className="flex items-center gap-2 min-w-0">
-              <LanguageChips
-                coverage={languages}
-                text={params}
-                onText={onText}
-                className="flex-1"
-              />
-              {historyControls}
-            </div>
-            {history}
+          <LanguageGaps languages={gaps} />
 
-            {stale && progress && progress.total > 0 && (
-              <progress
-                className="progress progress-primary w-full h-1"
-                value={progress.done}
-                max={progress.total}
-                aria-label="Analysis progress"
-              />
-            )}
-
-            {shown ? (
-              <>
-                {/* Over the numbers, where the ratings are missed. */}
-                <NotRated missing={lettersLacked} />
-                {details && <p className="text-xs opacity-70">Tap a number for its details.</p>}
-                <SummaryStrip
-                  results={shown.results}
-                  onSelect={onSelect}
-                  popup={details !== null}
-                  others={others ? { id: OTHER_DETAILS, count: others.length } : null}
-                  ruler={ruler}
-                />
-                {shown.score.enabled && shown.score.value !== null && (
-                  <p className="text-sm">
-                    Composite score:{' '}
-                    <span className="font-mono">{shown.score.value.toFixed(1)}</span> / 100
-                  </p>
-                )}
-              </>
-            ) : failed ? null : (
-              <div className="flex items-center gap-3 py-6">
-                <span className="loading loading-dots loading-md" />
-                <p className="text-sm opacity-70 flex-1">
-                  Simulating {params.sample.toLocaleString('en-US')} symbols of {corpusName}…
+          {shown && (
+            <div className="space-y-1 text-xs">
+              {shown.coverage.unproducible.length === 0 ? (
+                <p>
+                  <span className="badge badge-success badge-sm">
+                    every character in the text can be typed
+                  </span>
                 </p>
-              </div>
-            )}
-
-            <LanguageGaps languages={gaps} />
-
-            {shown && (
-              <div className="space-y-1 text-xs">
-                {shown.coverage.unproducible.length === 0 ? (
-                  <p>
-                    <span className="badge badge-success badge-sm">
-                      every character in the text can be typed
-                    </span>
-                  </p>
-                ) : (
-                  <>
-                    <h3 className="font-semibold">
-                      Cannot type {shown.coverage.unproducible.length} character
-                      {shown.coverage.unproducible.length === 1 ? '' : 's'} of the text
-                    </h3>
-                    <p className="opacity-70">
-                      Each one ends the word it is in, so the numbers leave those words out. They
-                      wait in the missing-keys tray under the board, to be put on keys.
-                    </p>
-                  </>
-                )}
-                {shown.coverage.softDropped.length > 0 && (
+              ) : (
+                <>
+                  <h3 className="font-semibold">
+                    Cannot type {shown.coverage.unproducible.length} character
+                    {shown.coverage.unproducible.length === 1 ? '' : 's'} of the text
+                  </h3>
                   <p className="opacity-70">
-                    Punctuation skipped:{' '}
-                    {shown.coverage.softDropped.map(([sym, n], i) => (
-                      <span key={sym} className="font-mono">
-                        {i > 0 && ' '}
-                        {charLabel(sym)} ×{n.toLocaleString('en-US')}
-                      </span>
-                    ))}
+                    Each one ends the word it is in, so the numbers leave those words out. They wait
+                    in the missing-keys tray under the board, to be put on keys.
                   </p>
-                )}
-                <p className="font-mono opacity-60">
-                  {shown.stats.keystrokes.toLocaleString('en-US')} keystrokes ·{' '}
-                  {shown.stats.words.toLocaleString('en-US')} words · {Math.round(shown.elapsedMs)}{' '}
-                  ms
+                </>
+              )}
+              {shown.coverage.softDropped.length > 0 && (
+                <p className="opacity-70">
+                  Punctuation skipped:{' '}
+                  {shown.coverage.softDropped.map(([sym, n], i) => (
+                    <span key={sym} className="font-mono">
+                      {i > 0 && ' '}
+                      {charLabel(sym)} ×{n.toLocaleString('en-US')}
+                    </span>
+                  ))}
                 </p>
-              </div>
-            )}
-          </div>
-          {keyNumbers}
+              )}
+              <p className="font-mono opacity-60">
+                {shown.stats.keystrokes.toLocaleString('en-US')} keystrokes ·{' '}
+                {shown.stats.words.toLocaleString('en-US')} words · {Math.round(shown.elapsedMs)} ms
+              </p>
+            </div>
+          )}
         </div>
       </Collapsible>
     </section>
