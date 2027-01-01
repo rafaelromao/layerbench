@@ -658,7 +658,7 @@ const RSTHD_SYMBOLS = drawn('3x6+3', [
   '▽ < > [ ] ∅ ∅ : ▽ { } ▽',
   '▽ ! @ # $ % ^ & * ( ) ▽',
   '▽ ▽ ~ _ " | ? + ▽ ▽ ▽ ▽',
-  '∅ ∅ ∅ ∅ ∅ ∅',
+  '▽ ▽ ▽ ∅ ∅ ∅',
 ]);
 
 /**
@@ -984,8 +984,8 @@ export const SMALL_DEFS: ClassicDef[] = [
     thumbs: 'bspc ∅ e space ret ∅',
     special: { ...COMMON, ls: { kind: 'mod', mod: 'LSHIFT' }, rs: { kind: 'mod', mod: 'RSHIFT' } },
     layers: [
-      { id: 'num', name: 'Numbers', byKey: RSTHD_NUMBERS },
       { id: 'sym', name: 'Symbols', byKey: RSTHD_SYMBOLS },
+      { id: 'num', name: 'Numbers', byKey: RSTHD_NUMBERS },
     ],
     // His keymap holds its layers on the lower key of the inner column of each hand's thumb
     // cluster: its Numpad on the left, its Special layer on the right. Here that is the inner thumb

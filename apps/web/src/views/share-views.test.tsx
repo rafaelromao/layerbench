@@ -1611,8 +1611,8 @@ describe('Analyze and Compare share links', () => {
     expect(target.searchParams.get('layout')).toBe('magic-romak');
     expect(target.searchParams.get('b')).toBe('rsthd');
     expect(target.searchParams.get('layerA')).toBe('1');
-    // RSTHD's layers are Base, Numbers and Symbols: Symbols is the third, index 2.
-    expect(target.searchParams.get('layerB')).toBe('2');
+    // RSTHD's layers are Base, Symbols and Numbers: Symbols is the second, index 1.
+    expect(target.searchParams.get('layerB')).toBe('1');
     expect(target.searchParams.has('layer')).toBe(false);
     source.unmount();
 
@@ -1764,7 +1764,7 @@ describe('Analyze and Compare share links', () => {
       renderRoute(
         analyze
           ? `/analyze?layout=magic-romak&layer=1&${settings}&sample=10000&heat=effort`
-          : `/compare?layout=magic-romak&b=rsthd&layerA=1&layerB=2&${settings}&sample=10000&heat=effort`,
+          : `/compare?layout=magic-romak&b=rsthd&layerA=1&layerB=1&${settings}&sample=10000&heat=effort`,
         { client: new RecordingClient(), storage: new MemoryStorage() },
       );
       if (analyze) {
@@ -1790,6 +1790,25 @@ describe('Analyze and Compare share links', () => {
     },
     60_000,
   );
+
+  it('opens RSTHD’s published links on its Symbols layer', async () => {
+    const analyze = renderRoute('/analyze?layer=1&layout=rsthd&share=1', {
+      client: new RecordingClient(),
+      storage: new MemoryStorage(),
+    });
+    await screen.findByRole('region', { name: 'Layout' }, { timeout: 25_000 });
+    await waitFor(() => expect(shownLayer()).toBe('Symbols'));
+    analyze.unmount();
+
+    renderRoute('/compare?b=rsthd&layerA=1&layerB=1&layout=rsthd&share=1', {
+      client: new RecordingClient(),
+      storage: new MemoryStorage(),
+    });
+    await screen.findByRole('group', { name: 'Layers of A' }, { timeout: 25_000 });
+    await screen.findByRole('group', { name: 'Layers of B' });
+    await waitFor(() => expect(shownLayer('Layers of A')).toBe('Symbols'));
+    expect(shownLayer('Layers of B')).toBe('Symbols');
+  }, 60_000);
 
   it('opens a shared edit with its layer on the reader’s own defaults, whatever the sender chose', async () => {
     const user = userEvent.setup();
@@ -1857,7 +1876,7 @@ describe('Analyze and Compare share links', () => {
     } as Layout)}`;
     const href = await viewHref({
       route: 'compare',
-      search: { layout: 'magic-romak', b: custom, layerA: '1', layerB: '2', share: '1' },
+      search: { layout: 'magic-romak', b: custom, layerA: '1', layerB: '1', share: '1' },
     });
     const link = new URL(href);
     const reader = renderRoute(`${link.pathname}${link.search}${link.hash}`, {

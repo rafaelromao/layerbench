@@ -13,6 +13,7 @@ import { LANGUAGE_PROFILES } from '../lang/profiles.js';
 import { compileLayout } from '../layout/compile.js';
 import type { Binding, Layout } from '../layout/types.js';
 import { blockedThumbs, reachKeys } from '../sim/activators.js';
+import { Machine } from '../sim/machine.js';
 import { explain } from '../sim/resolver.js';
 import { CLASSIC_DEFS, CLASSIC_LAYOUTS, classicLayout } from './classic.js';
 import { BUNDLED_LAYOUTS, bundledLayout, SMALL_DEFS, SMALL_LAYOUTS } from './index.js';
@@ -1174,6 +1175,30 @@ describe('RSTHD 42-key base', () => {
     // The thumbs of the hand holding the layer are busy holding it, and stay absent.
     for (const id of ['R0', 'R1', 'R2']) expect(sym[id]).toBeUndefined();
     for (const id of ['L0', 'L1', 'L2']) expect(num[id]).toBeUndefined();
+    // The free left thumbs of Symbols show the base layer through, the e of the inner one among
+    // them: only the right hand is busy holding the layer.
+    for (const id of ['L0', 'L1', 'L2']) expect(sym[id]).toEqual({ kind: 'trans' });
+  });
+
+  it('keeps the published Symbols layer index for share links', () => {
+    const rsthd = bundledLayout('rsthd') as Layout;
+    expect(rsthd.layers.map((l) => l.id)).toContain('base');
+    expect(rsthd.layers.slice(1).map((l) => l.id)).toEqual(['sym', 'num']);
+    const compiled = compileLayout(rsthd);
+    expect(compiled.layerIndex.get('sym')).toBe(1);
+    expect(compiled.layerIndex.get('num')).toBe(2);
+  });
+
+  it('types the e of the left inner thumb while Symbols is held on the right', () => {
+    // With Symbols held on R0, the left thumb's transparency shows the base layer's e through it.
+    const rsthd = bundledLayout('rsthd') as Layout;
+    const compiled = compileLayout(rsthd);
+    const sim = new Machine(compiled);
+    sim.perform({ type: 'hold_press', pos: compiled.keyIndex.get('R0')! });
+    expect(sim.isLayerActive(compiled.layerIndex.get('sym')!)).toBe(true);
+    const tap = sim.perform({ type: 'tap', pos: compiled.keyIndex.get('L0')! });
+    expect(tap[0].symbols).toBe('e');
+    sim.perform({ type: 'hold_release', pos: compiled.keyIndex.get('R0')! });
   });
 });
 
