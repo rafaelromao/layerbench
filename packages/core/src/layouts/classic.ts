@@ -265,10 +265,10 @@ export const CLASSIC_DEFS: ClassicDef[] = [
     id: 'aptmak',
     name: 'Aptmak',
     author: 'Apsu',
-    rows: "v w f p b j l u y '\nr s t h k x n a i o\n∅ c g d q z m , . ∅",
+    rows: "v w f p b j l u y '\nr s t h k x n a i o\n; c g d q z m , . /",
     // Twenty-five letters plus `e` on the right thumb, as its README draws it: a sub-30 alpha block.
-    // The bottom row has no pinky keys, and its README draws no `q` or `z`: they are on the inner
-    // bottom keys, as cmini has them.
+    // Its README draws no `q` or `z`: they are on the inner bottom keys, and the pinky bottom keys
+    // carry the marks `;` and `/`, as cmini has them.
     thumbs: 'space ∅ e',
     special: { '∅': null },
     description: 'Aptmak: e on the right thumb, so the alphas fit in twenty-five keys.',

@@ -618,7 +618,7 @@ const TYPES: Record<string, string> = {
   engram: '"\',-.?',
   sunlight: ',-./;=',
   snth: "',./=",
-  aptmak: "',.",
+  aptmak: "',./;",
   bird: "',.",
   'bird-30': "',./",
   nordrassil: "',-./;",

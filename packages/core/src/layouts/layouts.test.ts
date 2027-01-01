@@ -824,8 +824,8 @@ describe('layouts as their authors designed them', () => {
       // The column-staggered linked post's rows.
       nerps: ['x l d p g z k o u ;', 'n r t s w y h e i a', "q j m c v b f ' , ."],
       // Its README draws no `q` or `z`: they are on the inner bottom keys, as cmini has them, and the
-      // pinky bottom keys have nothing.
-      aptmak: ["v w f p b j l u y '", 'r s t h k x n a i o', '· c g d q z m , . ·'],
+      // pinky bottom keys carry the marks `;` and `/`.
+      aptmak: ["v w f p b j l u y '", 'r s t h k x n a i o', '; c g d q z m , . /'],
     };
     for (const [id, rows] of Object.entries(SOURCES)) {
       const layout = bundledLayout(id) as (typeof BUNDLED_LAYOUTS)[number];
