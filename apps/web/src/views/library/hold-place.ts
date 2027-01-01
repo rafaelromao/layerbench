@@ -50,6 +50,23 @@ export function useHoldPlace(): (card: HTMLElement | null) => void {
     stop.current = null;
   }, []);
 
+  /** Brings the held card back to where the hold left it on the screen, and reads back where the
+   * window stopped: a window at the end of its range stops short of it. */
+  const keep = useCallback(() => {
+    const now = held.current;
+    if (now === null) return;
+    if (!now.card.isConnected) {
+      release();
+      return;
+    }
+    const moved = now.card.getBoundingClientRect().top - now.top;
+    if (Math.abs(moved) < NEGLIGIBLE) return;
+    // Instantly, whatever the page's scroll-behavior: a smooth scroll would show the jump.
+    window.scrollTo({ left: window.scrollX, top: window.scrollY + moved, behavior: 'instant' });
+    // Read back, not the `top` asked for: a window at the end of its range stops short of it.
+    left.current = window.scrollY;
+  }, [release]);
+
   const hold = useCallback(
     (card: HTMLElement | null) => {
       release();
@@ -69,31 +86,43 @@ export function useHoldPlace(): (card: HTMLElement | null) => void {
       const anchoring = root.getPropertyValue('overflow-anchor');
       root.setProperty('overflow-anchor', 'none');
 
+      // A render of the host is not the only way the card moves: the page can change height
+      // around it with none. The shell's `StillWorking` alert mounts and unmounts above the
+      // library, moving the card under it. The browser reports that as a resize of the body,
+      // after layout and before paint, so the same correction runs on that notice too. An
+      // environment without it is left to the host's own renders.
+      let observer: ResizeObserver | null = null;
+      if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(keep);
+        observer.observe(document.body);
+      }
+
+      // ResizeObserver runs after animation-frame callbacks. Watch the shell's child list too,
+      // so an alert appearing beside `main` is corrected before those callbacks measure the card.
+      // A card outside `main` is left to resize notices and the host's own renders.
+      const around = card.closest('main')?.parentElement ?? null;
+      let mutations: MutationObserver | null = null;
+      if (around !== null && typeof MutationObserver !== 'undefined') {
+        mutations = new MutationObserver(keep);
+        mutations.observe(around, { childList: true });
+      }
+
       stop.current = () => {
         for (const type of TAKEN_OVER) window.removeEventListener(type, release);
         window.removeEventListener('scroll', onScroll);
+        observer?.disconnect();
+        mutations?.disconnect();
         if (anchoring === '') root.removeProperty('overflow-anchor');
         else root.setProperty('overflow-anchor', anchoring);
       };
     },
-    [release],
+    [release, keep],
   );
 
   // Every commit of the host, with no dependencies: a re-sort and a card changing its height are
   // both a render, and neither can be told from the other here.
   useLayoutEffect(() => {
-    const now = held.current;
-    if (now === null) return;
-    if (!now.card.isConnected) {
-      release();
-      return;
-    }
-    const moved = now.card.getBoundingClientRect().top - now.top;
-    if (Math.abs(moved) < NEGLIGIBLE) return;
-    // Instantly, whatever the page's scroll-behavior: a smooth scroll would show the jump.
-    window.scrollTo({ left: window.scrollX, top: window.scrollY + moved, behavior: 'instant' });
-    // Read back, not the `top` asked for: a window at the end of its range stops short of it.
-    left.current = window.scrollY;
+    keep();
   });
 
   useEffect(() => release, [release]);

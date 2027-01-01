@@ -183,7 +183,57 @@ test('heatmaps colour the cards in every measure, and the page never scrolls sid
   }
 });
 
-async function expectCardHeld(page: Page, firstVisit: boolean): Promise<void> {
+/**
+ * What the test does around the chip press. `'banner'` stands in for the shell's global
+ * `StillWorking` alert: a plain `role="status"` alert is put above `main` and taken away again, so
+ * the page changes height around the held card with no render of the Library to correct it.
+ */
+type Mode = 'banner';
+
+/** The banner, the one sibling of `main#main` that is a `role="status"` alert of the banner's kind. */
+const bannerLocator = (page: Page) => page.locator('#test-external-banner');
+
+/**
+ * Two `requestAnimationFrame` callbacks: the first after the change is laid out and the observer
+ * that holds the card has scrolled for it, the second with the page at rest, so the next change
+ * starts from a page the observer has already corrected.
+ */
+async function twoFrames(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
+  );
+}
+
+/** Mounts the banner above the Library, as the shell's `StillWorking` alert does, and waits the
+ * observer out. */
+async function showBanner(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const main = document.querySelector('main#main');
+    if (main === null) throw new Error('the page has no main#main');
+    const banner = document.createElement('div');
+    banner.id = 'test-external-banner';
+    banner.className = 'alert alert-warning';
+    banner.setAttribute('role', 'status');
+    banner.textContent = 'Still working. This can take a while.';
+    main.before(banner);
+  });
+  await expect(bannerLocator(page)).toBeVisible();
+  await twoFrames(page);
+}
+
+/** Takes the banner away again, and waits the observer out. */
+async function hideBanner(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    document.getElementById('test-external-banner')?.remove();
+  });
+  await expect(bannerLocator(page)).toHaveCount(0);
+  await twoFrames(page);
+}
+
+async function expectCardHeld(page: Page, firstVisit: boolean, mode?: Mode): Promise<void> {
   await page.goto('/library?corpus=en-general&sample=10000');
   await expect(page.getByText(/^Lower is better for both/)).toBeVisible({ timeout: 120_000 });
 
@@ -246,6 +296,16 @@ async function expectCardHeld(page: Page, firstVisit: boolean): Promise<void> {
   // as each score lands and when it is done.
   await expect(page.getByText(/^Scoring layouts on a sample/)).toBeVisible();
   await expect(page.getByText(/^Lower is better for both/)).toBeVisible({ timeout: 120_000 });
+  if (mode === 'banner') {
+    const canScroll = await page.evaluate(
+      () =>
+        window.scrollY > 1 &&
+        window.scrollY < document.documentElement.scrollHeight - window.innerHeight - 1,
+    );
+    expect(canScroll, 'the held card is away from the scroll limits').toBe(true);
+    await showBanner(page);
+    await hideBanner(page);
+  }
   await page.waitForTimeout(500);
 
   const { worst, travelled } = await held.evaluate(() => {
@@ -268,6 +328,13 @@ test('a card stays where it is on the screen while its language chip ranks the l
 }) => {
   test.slow();
   await expectCardHeld(page, false);
+});
+
+test('an external status banner above the Library appears and disappears while a card is held', async ({
+  page,
+}) => {
+  test.slow();
+  await expectCardHeld(page, false, 'banner');
 });
 
 test.describe('first visit with analytics consent', () => {

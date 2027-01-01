@@ -24,6 +24,36 @@ function page() {
   return { state, scrollTo, card };
 }
 
+/** Stands in for the browser's ResizeObserver, which jsdom does not have: `fire` delivers a
+ * resize the way the browser does, after layout and before paint. */
+class StubResizeObserver {
+  static instances: StubResizeObserver[] = [];
+  readonly targets: Element[] = [];
+  disconnected = false;
+  private readonly callback: ResizeObserverCallback;
+  constructor(callback: ResizeObserverCallback) {
+    this.callback = callback;
+    StubResizeObserver.instances.push(this);
+  }
+  observe(target: Element): void {
+    this.targets.push(target);
+  }
+  unobserve(target: Element): void {
+    const at = this.targets.indexOf(target);
+    if (at !== -1) this.targets.splice(at, 1);
+  }
+  disconnect(): void {
+    this.disconnected = true;
+    this.targets.length = 0;
+  }
+  fire(): void {
+    this.callback([], this as unknown as ResizeObserver);
+  }
+}
+
+/** The one made most recently. */
+const lastObserver = () => StubResizeObserver.instances[StubResizeObserver.instances.length - 1];
+
 let world: ReturnType<typeof page>;
 const own = {
   scrollY: Object.getOwnPropertyDescriptor(window, 'scrollY'),
@@ -39,6 +69,7 @@ afterEach(() => {
   document.body.replaceChildren();
   document.documentElement.style.removeProperty('overflow-anchor');
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   // Back to jsdom's own: the properties above were defined on the window itself.
   for (const name of ['scrollY', 'scrollX'] as const) {
     const was = own[name];
@@ -264,5 +295,122 @@ describe('a card held in place while the list is sorted again', () => {
     for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'resize', 'scroll']) {
       expect(removed).toContain(type);
     }
+  });
+});
+
+describe('a card held in place when the page changes height around it, with no render', () => {
+  beforeEach(() => {
+    StubResizeObserver.instances = [];
+    vi.stubGlobal('ResizeObserver', StubResizeObserver);
+  });
+
+  it('keeps the card where it was when the body grows and shrinks around it', () => {
+    // The shell's `StillWorking` alert mounts above the library: the body grows 62px and the
+    // card, below it, is 62px further down the page. No render of the host happens.
+    const card = world.card(200);
+    const { result } = renderHook(() => useHoldPlace());
+    result.current(card);
+    const observer = lastObserver();
+    expect(observer.targets).toEqual([document.body]);
+
+    card.place.at += 62;
+    observer.fire();
+    expect(world.scrollTo).toHaveBeenCalledTimes(1);
+    expect(world.scrollTo).toHaveBeenLastCalledWith({ left: 0, top: 62, behavior: 'instant' });
+    // On the screen where it was.
+    expect(card.getBoundingClientRect().top).toBe(200);
+
+    // And when the alert unmounts and the body shrinks back by the same 62px.
+    card.place.at -= 62;
+    observer.fire();
+    expect(world.scrollTo).toHaveBeenCalledTimes(2);
+    expect(world.scrollTo).toHaveBeenLastCalledWith({ left: 0, top: 0, behavior: 'instant' });
+    expect(card.getBoundingClientRect().top).toBe(200);
+  });
+
+  it('stops observing the body when the hold ends', () => {
+    const card = world.card(200);
+    const { result } = renderHook(() => useHoldPlace());
+    result.current(card);
+    const observer = lastObserver();
+
+    result.current(null);
+    expect(observer.disconnected).toBe(true);
+
+    // A resize that comes late does nothing.
+    card.place.at = 520;
+    observer.fire();
+    expect(world.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('stops observing the body when the reader takes the page back or leaves the page', () => {
+    const card = world.card(200);
+    const { result, unmount } = renderHook(() => useHoldPlace());
+    result.current(card);
+    const first = lastObserver();
+
+    window.dispatchEvent(new Event('wheel'));
+    expect(first.disconnected).toBe(true);
+
+    // Holding again observes the body again, with the hold of its own.
+    result.current(card);
+    const second = lastObserver();
+    expect(second).not.toBe(first);
+    expect(second.disconnected).toBe(false);
+
+    unmount();
+    expect(second.disconnected).toBe(true);
+  });
+});
+
+describe('a card held in place when an alert mounts and unmounts beside the main it is in', () => {
+  /** The shell around the library: the `main` the cards are in, and the alert beside it. */
+  function shell() {
+    const root = document.createElement('div');
+    const main = document.createElement('main');
+    main.id = 'main';
+    root.append(main);
+    document.body.append(root);
+    return { root, main };
+  }
+
+  it('keeps the card where it was when the alert mounts and unmounts, with no render', async () => {
+    const { root, main } = shell();
+    const card = document.createElement('article');
+    const place = { at: 200 };
+    card.getBoundingClientRect = () => ({ top: place.at - world.state.scrollY }) as DOMRect;
+    main.append(card);
+
+    const { result } = renderHook(() => useHoldPlace());
+    result.current(card);
+
+    // The alert mounts above the library: the card is 62px further down the page, and the shell
+    // around `main` gains a child. No render of the host happens.
+    place.at += 62;
+    const alert = document.createElement('div');
+    root.insertBefore(alert, main);
+    await Promise.resolve();
+
+    expect(world.scrollTo).toHaveBeenCalledTimes(1);
+    expect(world.scrollTo).toHaveBeenLastCalledWith({ left: 0, top: 62, behavior: 'instant' });
+    // On the screen where it was.
+    expect(card.getBoundingClientRect().top).toBe(200);
+
+    // And when the alert unmounts and the card comes back up by the same 62px.
+    place.at -= 62;
+    alert.remove();
+    await Promise.resolve();
+    expect(world.scrollTo).toHaveBeenCalledTimes(2);
+    expect(world.scrollTo).toHaveBeenLastCalledWith({ left: 0, top: 0, behavior: 'instant' });
+    expect(card.getBoundingClientRect().top).toBe(200);
+
+    // The reader takes the page back: a late alert moving the card adjusts nothing.
+    window.dispatchEvent(new Event('wheel'));
+    place.at = 520;
+    const late = document.createElement('div');
+    root.appendChild(late);
+    await Promise.resolve();
+    expect(world.scrollTo).toHaveBeenCalledTimes(2);
+    expect(card.getBoundingClientRect().top).toBe(520);
   });
 });
