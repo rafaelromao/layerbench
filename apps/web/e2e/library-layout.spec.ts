@@ -47,6 +47,31 @@ async function expectSkipsBelow(page: Page, { oneRow }: { oneRow: boolean }): Pr
   expect(await overflow(page)).toBeLessThanOrEqual(0);
 }
 
+test('More metrics opens on click or tap before a metric is selected', async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto('/library?sample=10000');
+  const more = page.getByRole('combobox', { name: 'More metrics' });
+  const effort = page.getByRole('radio', { name: 'Effort', exact: true });
+  await expect(effort).toBeChecked();
+
+  // selectOption alone bypasses hit testing, so it can pass even when CSS blocks the picker.
+  if (isMobile) await more.tap({ timeout: 10_000 });
+  else await more.click({ timeout: 10_000 });
+  await expect(more.and(page.locator(':open'))).toBeAttached();
+  await page.keyboard.press('Escape');
+  await expect(effort).toBeChecked();
+  await expect(more).toHaveValue('');
+
+  await page.keyboard.press('ArrowDown');
+  await expect(more).not.toHaveValue('');
+  const chips = page.locator('article').first().locator('dl dt');
+  await expect(chips).toHaveCount(3, { timeout: 30_000 });
+  await effort.click();
+  await expect(chips).toHaveCount(2);
+});
+
 test.describe('on a phone', () => {
   test.skip(({ isMobile }) => !isMobile, 'phone layout only');
 

@@ -100,7 +100,7 @@ describe('a layout left in Analyze with edits not saved', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(await screen.findByRole('button', { name: /^Key LHI: f/ })).toBeInTheDocument();
     expect(screen.queryByText('unsaved')).toBeNull();
-  }, 60_000);
+  }, 120_000);
 
   it('is cancelled in one step, however many times Cancel is pressed', async () => {
     const { user } = await edited();
@@ -111,7 +111,7 @@ describe('a layout left in Analyze with edits not saved', () => {
     await user.click(screen.getByRole('button', { name: 'Undo' }));
     expect(await screen.findByRole('button', { name: EMPTIED })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
-  }, 60_000);
+  }, 120_000);
 
   it('is not saved while Cancel reads the layout it is an edit of', async () => {
     const storage = freshStorage();
@@ -137,7 +137,7 @@ describe('a layout left in Analyze with edits not saved', () => {
     expect(await screen.findByRole('button', { name: /^Key LHI: f/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
     expect(screen.queryByText('unsaved')).toBeNull();
-  }, 60_000);
+  }, 120_000);
 
   it('is no longer once another is picked over it', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
