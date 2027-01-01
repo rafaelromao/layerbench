@@ -717,7 +717,6 @@ describe('layouts as their authors designed them', () => {
       'canary',
       'nerps',
       'sturdy',
-      'aptv3',
       'recurva',
       'focal',
       'bird-30',
@@ -726,6 +725,60 @@ describe('layouts as their authors designed them', () => {
       expect([id, thumbKeys(layout)]).toEqual([id, ['L1']]);
       expect(layout.layers[0].bindings.L1).toEqual({ kind: 'kp', symbol: ' ' });
     }
+  });
+
+  it('gives APTv3 the thumbs its board draws, space on the left outer one', () => {
+    const aptv3 = bundledLayout('aptv3')!;
+    expect(thumbKeys(aptv3)).toEqual(['L2']);
+    expect(aptv3.layers[0].bindings.L2).toEqual({ kind: 'kp', symbol: ' ' });
+  });
+
+  it('puts APTv3 on its 3x6+3 board, its home row where the geometry draws it', () => {
+    const aptv3 = bundledLayout('aptv3')!;
+    expect(aptv3.geometry).toEqual({ preset: '3x6+3' });
+    expect(aptv3.layers).toHaveLength(1);
+    // The home row in the order its geometry lays it out: the outer column empty, then r s t h k
+    // on the left hand and j n e a i ; on the right.
+    const symbol = (id: string) => {
+      const b = typed(aptv3.layers[0].bindings[id]);
+      return b?.kind === 'kp' ? b.symbol : '·';
+    };
+    expect(getGeometryPreset('3x6+3').textRows[1].map(symbol)).toEqual([
+      '·',
+      'r',
+      's',
+      't',
+      'h',
+      'k',
+      'j',
+      'n',
+      'e',
+      'a',
+      'i',
+      ';',
+    ]);
+  });
+
+  it('puts APTv3 on its top row where the geometry draws it, its last key empty', () => {
+    const aptv3 = bundledLayout('aptv3')!;
+    const symbol = (id: string) => {
+      const b = typed(aptv3.layers[0].bindings[id]);
+      return b?.kind === 'kp' ? b.symbol : '·';
+    };
+    expect(getGeometryPreset('3x6+3').textRows[0].map(symbol)).toEqual([
+      '·',
+      'w',
+      'g',
+      'd',
+      'f',
+      'b',
+      'q',
+      'l',
+      'u',
+      'o',
+      'y',
+      '·',
+    ]);
   });
 
   it("have the letters and marks their authors' sources draw, a key their source leaves empty empty", () => {

@@ -609,7 +609,7 @@ const TYPES: Record<string, string> = {
   gallium: "',.;",
   canary: "',./",
   sturdy: "',.;",
-  aptv3: "',./",
+  aptv3: "',./;",
   night: '\',./;":<>?',
   dusk: "',./_",
   recurva: "',.;",

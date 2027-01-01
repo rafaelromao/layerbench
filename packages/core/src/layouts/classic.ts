@@ -174,7 +174,9 @@ export const CLASSIC_DEFS: ClassicDef[] = [
     id: 'aptv3',
     name: 'APTv3',
     author: 'Apsu',
-    rows: "w g d f b q l u o y\nr s t h k j n e a i\nx c m p v z , . ' /",
+    geometry: '3x6+3',
+    special: { '∅': null },
+    rows: "∅ w g d f b q l u o y ∅\n∅ r s t h k j n e a i ;\n∅ x c m p v z , . ' / ∅",
   },
   {
     id: 'night',
