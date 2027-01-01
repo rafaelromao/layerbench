@@ -716,7 +716,6 @@ describe('layouts as their authors designed them', () => {
       'gallium',
       'canary',
       'nerps',
-      'sturdy',
       'recurva',
       'focal',
       'bird-30',
@@ -778,6 +777,29 @@ describe('layouts as their authors designed them', () => {
       'o',
       'y',
       '·',
+    ]);
+  });
+
+  it('gives Sturdy the thumb its board draws, space on the left outer one', () => {
+    const sturdy = bundledLayout('sturdy')!;
+    expect(thumbKeys(sturdy)).toEqual(['L2']);
+    expect(sturdy.layers[0].bindings.L2).toEqual({ kind: 'kp', symbol: ' ' });
+  });
+
+  it('puts Sturdy on its 3x6+3 board, its rows where the geometry draws them', () => {
+    const sturdy = bundledLayout('sturdy')!;
+    expect(sturdy.geometry).toEqual({ preset: '3x6+3' });
+    expect(sturdy.layers).toHaveLength(1);
+    // Each row in the order its geometry lays it out, the outer column empty on all three, and
+    // the outermost key of the top and bottom rows empty too.
+    const symbol = (id: string) => {
+      const b = typed(sturdy.layers[0].bindings[id]);
+      return b?.kind === 'kp' ? b.symbol : '·';
+    };
+    expect(getGeometryPreset('3x6+3').textRows.map((row) => row.map(symbol))).toEqual([
+      ['·', 'v', 'm', 'l', 'c', 'p', 'x', 'f', 'o', 'u', 'j', '·'],
+      ['·', 's', 't', 'r', 'd', 'y', '.', 'n', 'a', 'e', 'i', '-'],
+      ['·', 'z', 'k', 'q', 'g', 'w', 'b', 'h', "'", ';', ',', '·'],
     ]);
   });
 

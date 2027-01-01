@@ -608,7 +608,7 @@ const TYPES: Record<string, string> = {
   graphite: "'-./",
   gallium: "',.;",
   canary: "',./",
-  sturdy: "',.;",
+  sturdy: "',-.;",
   aptv3: "',./;",
   night: '\',./;":<>?',
   dusk: "',./_",

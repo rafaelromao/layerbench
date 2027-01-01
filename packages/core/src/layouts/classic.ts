@@ -168,7 +168,9 @@ export const CLASSIC_DEFS: ClassicDef[] = [
     id: 'sturdy',
     name: 'Sturdy',
     author: 'Oxey',
-    rows: "v m l c p x f o u j\ns t r d y . n a e i\nz k q g w b h ' ; ,",
+    geometry: '3x6+3',
+    special: { '∅': null },
+    rows: "∅ v m l c p x f o u j ∅\n∅ s t r d y . n a e i -\n∅ z k q g w b h ' ; , ∅",
   },
   {
     id: 'aptv3',
