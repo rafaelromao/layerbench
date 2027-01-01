@@ -132,6 +132,10 @@ applies it; `Escape` leaves the key as it was. Starting with `&` lists the behav
 A layer can be named by its name or by its number as ZMK counts them. A trailing
 `tag:name` gives the key a tag that adaptive keys can match on. Under the default `symbols` host
 locale a keycode becomes the symbol it types: `&kp N1` is `1`, and shifted `!`.
+On a symbol layout with Shift, the Shifted symbol field of a mark or digit hints at its US pair,
+where the layout does not type that character itself.
+The hint is not saved as part of the key, and the board draws only the pair the layout writes.
+Write a Shifted symbol to override the pair, even the same symbol to leave it unchanged by Shift.
 
 Some keys hold more than this syntax can write, such as an adaptive key's branches or a tap-hold
 with its own timing. For those the field starts empty and says so; the controls above still edit all
@@ -431,14 +435,14 @@ with `ñ` `ç` `ä` `ö` `ü`.
 |---|---|---|---|
 | Romak | Alpha 2, Ç extension, Numbers, Symbols | the right inner thumb, one-shot; `ç` on Alpha 2; space held, the Alpha 2 thumb held | £ § « » ı ¿ ¡ ß œ æ ñ ä ö ü |
 | Magic Romak | Alpha 2, Ç extension, Numbers, Symbols | the right inner thumb, one-shot; `ç` on Alpha 2; space held, the Alpha 2 thumb held | £ § « » ı ¿ ¡ ß œ æ |
-| Magic Sturdy | Symbols, Numbers | `t` or `a` held, `n` held | € £ § ª º ° `?` « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
+| Magic Sturdy | Symbols, Numbers | `t` or `a` held, `n` held | € £ § ª º ° « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 | Enthium | Numbers, Symbols | L1 (Tab in its keymap) held, `r` held | `&` `(` `)` € £ § ª º ° « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 | Hands Down Gold, Promethium, Vibranium | Symbols, Numbers, Numpad | space held; L1 (Backspace in its keymap) or `,` (`f` on Promethium) held; `b` (`k`) held | `\` ª º « » ı ¿ ¡ ß |
 | RSTHD | Symbols | `e` and space held, the lower thumb key of each hand in its keymap | `0`-`9` `'` `=` `\` `` ` `` € £ § ª º ° « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 | T-34 | Swedish, Numbers, Symbols, Specials | `l ( )` toggles it; both inner thumbs, a num word; `t h` or `n a` held; R1, one-shot | € £ § ª º ° « » ı ¿ ¡ ß œ æ |
 | Finch | Symbols and numbers | `e` held | € £ § ª º ° `~` `^` `"` `?` « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 | Cem Aksoylar's Colemak-DH | Symbols | the right inner thumb held | `{` `}` `\|` € £ § ª º ° `~` `"` `<` `>` `:` `?` « » ı ¡ ß œ æ ñ ç ä ö ü |
-| Ben Vallack Piano | Alpha 2, Symbols 1 and 2, Numbers, Alpha 2 shifted | R1, one-shot; middle fingers held, ring fingers held, pinkies held; R0, one-shot | € § ª º ° `_` « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
+| Ben Vallack Piano | Alpha 2, Symbols 1 and 2, Numbers, Alpha 2 shifted | R1, one-shot; middle fingers held, ring fingers held, pinkies held; R0, one-shot | € § ª º ° « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 
 Their authors' combos type more. Magic Sturdy's type `\` and `;`. Hands Down's type the marks with
 no key and the dead keys `´` `` ` `` `^` `¨` `~` on the base layer, each held for a second mark or

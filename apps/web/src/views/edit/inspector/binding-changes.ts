@@ -304,7 +304,7 @@ const readers: { [K in KindOfKey]: Reader<K> } = {
       symbol: symbolText(b),
       shifted: b.shifted ?? '',
       tag: b.tag ?? '',
-      shiftedByDefault: (b.symbol ?? '').toUpperCase(),
+      shiftedByDefault: ctx.assumedPairs?.get(b.symbol ?? '') ?? (b.symbol ?? '').toUpperCase(),
     };
     return {
       view,

@@ -122,10 +122,11 @@ describe('a custom copy of Qwerty', () => {
     ]);
   });
 
-  it('is Special with a macro, a mod morph or an alt repeat on a key', () => {
+  it('is Special with a macro, a non-Shift mod morph or an alt repeat on a key', () => {
     const keys: [Binding, string][] = [
       [{ kind: 'macro', symbols: 'qu' }, 'macro'],
-      [{ kind: 'mod_morph', mods: ['LSHIFT'], default: kp('a'), morphed: kp('b') }, 'mod_morph'],
+      [{ kind: 'mod_morph', mods: ['LALT'], default: kp('a'), morphed: kp('b') }, 'mod_morph'],
+      [{ kind: 'mod_morph', mods: ['LCTRL'], default: kp('a'), morphed: kp('b') }, 'mod_morph'],
       [{ kind: 'adaptive', default: { kind: 'key_repeat' } }, 'alt_repeat'],
     ];
     for (const [b, feature] of keys) {
@@ -133,6 +134,83 @@ describe('a custom copy of Qwerty', () => {
       expect(layoutCategory(l)).toBe('special');
       expect(specialFeatures(l).map((f) => f.feature)).toEqual([feature]);
     }
+  });
+
+  it('lists a Shift pair morph without making the layout Special', () => {
+    for (const mods of [['LSHIFT'], ['RSHIFT'], ['LSHIFT', 'RSHIFT']] as const) {
+      const l = withKey('LHP', {
+        kind: 'mod_morph',
+        mods: [...mods],
+        default: kp(','),
+        morphed: kp('?'),
+      });
+      expect(specialFeatures(l).map((f) => f.feature)).toEqual(['mod_morph']);
+      expect(layoutCategory(l)).toBe('standard');
+    }
+  });
+
+  it('reads a Shift pair written in keycodes by what its host types', () => {
+    const code = (keycode: string): Binding => ({ kind: 'kp', keycode });
+    const morph = (plain: string, changed: string): Binding => ({
+      kind: 'mod_morph',
+      mods: ['LSHIFT'],
+      default: code(plain),
+      morphed: code(changed),
+    });
+    for (const hostLocale of ['us', 'us-intl', 'abnt2'] as const) {
+      const category = (b: Binding) => layoutCategory({ ...withKey('LHP', b), hostLocale });
+      expect(category(morph('COMMA', 'DOT')), hostLocale).toBe('standard');
+      expect(category(morph('COMMA', 'QMARK')), hostLocale).toBe('standard');
+      // Escape types no character, and Ctrl with C is a shortcut.
+      expect(category(morph('COMMA', 'ESC')), hostLocale).toBe('special');
+      expect(category(morph('COMMA', 'LC(C)')), hostLocale).toBe('special');
+    }
+    for (const hostLocale of ['us-intl', 'abnt2'] as const) {
+      const dead = hostLocale === 'abnt2' ? 'LBKT' : 'SQT';
+      const l = { ...withKey('LHP', morph('COMMA', dead)), hostLocale };
+      expect(layoutCategory(l), hostLocale).toBe('special');
+    }
+  });
+
+  it('takes no account of a Shifted symbol no Shift can reach in a Shift pair morph', () => {
+    const morph = (mods: ['LSHIFT'] | ['LSHIFT', 'RSHIFT'], shifted: string): Binding => ({
+      kind: 'mod_morph',
+      mods,
+      default: { kind: 'kp', symbol: ',', shifted },
+      morphed: { kind: 'kp', symbol: '?', shifted: '/' },
+    });
+    // Both Shifts change it, so `<` is never typed; `,` for `,` says Shift does nothing.
+    expect(layoutCategory(withKey('LHP', morph(['LSHIFT', 'RSHIFT'], '<')))).toBe('standard');
+    expect(layoutCategory(withKey('LHP', morph(['LSHIFT'], ',')))).toBe('standard');
+  });
+
+  it('keeps morphs with other modifiers or macro branches Special', () => {
+    const morphs: Binding[] = [
+      { kind: 'mod_morph', mods: ['LSHIFT', 'LCTRL'], default: kp(','), morphed: kp('?') },
+      {
+        kind: 'mod_morph',
+        mods: ['LSHIFT'],
+        default: kp(','),
+        morphed: { kind: 'macro', symbols: '?' },
+      },
+      {
+        kind: 'mod_morph',
+        mods: ['LSHIFT'],
+        default: { kind: 'macro', symbols: ',' },
+        morphed: kp('?'),
+      },
+    ];
+    for (const morph of morphs) expect(layoutCategory(withKey('LHP', morph))).toBe('special');
+  });
+
+  it('counts a Shift Morph whose part has its own shifted output as Special', () => {
+    const l = withKey('LHP', {
+      kind: 'mod_morph',
+      mods: ['LSHIFT'],
+      default: { kind: 'kp', symbol: ',', shifted: '<' },
+      morphed: kp('?'),
+    });
+    expect(layoutCategory(l)).toBe('special');
   });
 
   it('is Special with a feature inside a tap-hold, a layer-tap, a morph or a tap dance', () => {

@@ -64,6 +64,11 @@ const US_BASE: Record<string, [string, string]> = {
   SPC: [' ', ' '],
 };
 
+/** US Shift pairs for digits and marks, not letters or space. */
+export const US_SHIFT_PAIRS: ReadonlyMap<string, string> = new Map(
+  Object.values(US_BASE).filter(([plain, shifted]) => plain !== shifted && !/^[a-z]$/i.test(plain)),
+);
+
 const US_ALIASES: Record<string, string> = {
   APOS: 'SQT',
   APOSTROPHE: 'SQT',
@@ -303,8 +308,14 @@ export function composeDeadKey(deadKey: string, next: string): string {
 }
 
 /** Uppercase a symbol string for shift application in `symbols` mode. */
-export function shiftSymbol(symbol: string, explicitShifted?: string): string {
+export function shiftSymbol(
+  symbol: string,
+  explicitShifted?: string,
+  pairs?: ReadonlyMap<string, string>,
+): string {
   if (explicitShifted !== undefined) return explicitShifted;
+  const paired = pairs?.get(symbol);
+  if (paired !== undefined) return paired;
   const upper = symbol.toUpperCase();
   return upper;
 }

@@ -1,5 +1,7 @@
+import { parseKeycode, translateKeycode } from '../host/locale.js';
 import { DEFAULT_LAYER_ID_LIST, hasDefaultLayers } from '../layouts/templates.js';
 import { buildGeometry } from './compile.js';
+import { isShiftMod } from './parts.js';
 import type { Binding, LayerDef, Layout } from './types.js';
 
 /**
@@ -260,6 +262,31 @@ export function specialFeatures(layout: Layout): SpecialFeature[] {
  * Physical size has no bearing on the category.
  */
 export function layoutCategory(layout: Layout): LayoutCategory {
-  if (specialFeatures(layout).length > 0 || alphaLayers(layout).length > 1) return 'special';
+  const host = layout.hostLocale ?? 'symbols';
+  /** Whether a binding types one plain character: by its symbol, or by what its host types. */
+  const plain = (b: Binding, shiftReaches: boolean): boolean => {
+    let typed: string | undefined;
+    // A Shifted symbol Shift cannot reach here, or the symbol itself, gives no second character.
+    const one = (symbol: string | undefined, shifted: string | undefined) =>
+      !shiftReaches || shifted === undefined || shifted === symbol;
+    if (b.kind === 'unicode' && one(b.symbol, b.shiftedSymbol)) typed = b.symbol;
+    else if (b.kind === 'kp' && one(b.symbol, b.shifted)) {
+      if (host === 'symbols' || b.keycode === undefined) typed = b.symbol;
+      else if (!parseKeycode(b.keycode).mods.some((m) => !/SHIFT|RALT/.test(m))) {
+        const result = translateKeycode(host, b.keycode);
+        if (result && !result.deadKey) typed = result.symbol;
+      }
+    }
+    return typed !== undefined && [...typed].length === 1;
+  };
+  const shiftPair = (b: Binding) =>
+    b.kind === 'mod_morph' &&
+    b.mods.length > 0 &&
+    b.mods.every(isShiftMod) &&
+    // Another Shift than the morph's still shifts its plain part; its changed part is what Shift gives.
+    plain(b.default, b.mods.length < 2) &&
+    plain(b.morphed, false);
+  if (specialFeatures(layout).some((f) => !shiftPair(f.binding)) || alphaLayers(layout).length > 1)
+    return 'special';
   return thumbAlphas(layout).length > 0 ? 'thumb_alpha' : 'standard';
 }

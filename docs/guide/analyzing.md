@@ -226,11 +226,12 @@ this order, and the first that fits is the category:
 1. **Special**: a layout with an adaptive key, a macro, an alt repeat or a mod morph, on a key or on
    a combo, or with more than one alpha layer. A sentence space, which changes with the key
    before it as an adaptive key does, makes a layout Special too. So does a shift key that starts
-   caps word, which is a mod morph.
+   caps word, which is a mod morph. A mod morph that only changes one plain character to another
+   with Shift alone does not make a layout Special; it remains listed in **Special Behaviors**.
 2. **Thumb Alpha**: a layout that is not Special, but where a thumb key types a letter on an alpha
    layer.
-3. **Standard**: a layout that is neither: no special feature, no letter on a thumb, at most one
-   alpha layer.
+3. **Standard**: a layout that is neither: no special feature except a Shift-pair Morph, no letter
+   on a thumb, at most one alpha layer.
 
 Key count plays no part in the category. QWERTY is Standard on both ANSI and ISO.
 
@@ -376,6 +377,14 @@ press weighed as part of the word; where the layout has no key that gives Shift,
 With **Shift** off, capitals in the text become lowercase. Shift and other modifiers are still
 pressed and counted when needed to type a distinct symbol (such as `!` or `@`), a lowercase letter,
 or a shifted dead-key accent. An uppercase-only output cannot type a lowercase letter.
+A layout written in symbols with a Shift key is also assumed to have the US Shift pairs for
+marks and digits, such as `'` and `"` or `1` and `!`, for the characters it does not type
+itself. A key, layer, macro or combo that types the character comes first, wherever it works:
+the pair is typed only where none of the layout's own ways can type it, as after a letter that
+changes an adaptive key, or behind a one-way layer. Turning those ways off in a typing path
+does not bring the pair back. A key's own Shifted symbol or Shift Morph wins on that key, and a
+Morph naming only one Shift leaves the other with the pair. The assumed characters type
+themselves, not as dead keys. Layouts written in keycodes follow their chosen host instead.
 **Space** keeps the space key in. Both are among the feature switches, in **Settings**. **Counts**
 says what of the text is counted: letters only, the default, or numbers and symbols as well. The
 symbols are those a symbol layer carries and those the bundled texts use. Curly quotes, German's

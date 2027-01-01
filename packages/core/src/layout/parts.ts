@@ -1,4 +1,4 @@
-import { type Binding, type Mod, modsMet } from './types.js';
+import { type Binding, type Layout, type Mod, modsMet } from './types.js';
 
 /** The bindings that choose one of their parts rather than act themselves. */
 export type Chooser =
@@ -98,4 +98,36 @@ function chosen(b: Binding, how: Choosing): Binding | null {
     default:
       return null;
   }
+}
+
+/** Either Shift, the left or the right one. */
+export const isShiftMod = (mod: Mod) => mod === 'LSHIFT' || mod === 'RSHIFT';
+
+/** Whether a modifier is a Shift, and nothing else held with it. */
+export const isShift = (b: { mod: Mod; also?: Mod[] }) => isShiftMod(b.mod) && !b.also?.length;
+
+/**
+ * How many presses give Shift, on any layer, as `shiftWaysOffered` finds them: each key that taps
+ * it as a one-shot, each that holds it (a key that does both, twice), each typing combo that taps
+ * it; a key that does it on several layers once. With two or more, which one a capital is typed
+ * with is a choice of the word.
+ */
+export function shiftKeysOffered(layout: Pick<Layout, 'layers' | 'combos'>): number {
+  const presses = new Set<string>();
+  for (const layer of layout.layers) {
+    for (const [key, b] of Object.entries(layer.bindings)) {
+      const tap = partOf(b);
+      if (tap.kind === 'sk' && isShift(tap)) presses.add(`${key} tap`);
+      if (tap.kind === 'mod' && isShift(tap)) presses.add(`${key} hold`);
+      const held = heldPart(b);
+      if (held?.kind === 'mod' && isShift(held)) presses.add(`${key} hold`);
+    }
+  }
+  let combos = 0;
+  for (const combo of layout.combos ?? []) {
+    if (combo.role === 'command') continue;
+    const tap = partOf(combo.binding);
+    if (tap.kind === 'sk' && isShift(tap)) combos++;
+  }
+  return presses.size + combos;
 }
