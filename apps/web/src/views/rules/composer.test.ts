@@ -415,9 +415,7 @@ describe('describing a rule', () => {
   it('says what a share is of when a rule counts over some n-grams alone', () => {
     const rules = catalogRules();
     const rolls = rules.find((r) => r.id === 'rolls')!;
-    expect(describeAggregate(rolls)).toBe(
-      'percent_of_ngrams of all(any_thumb=false none(any_key_kind="space"))',
-    );
+    expect(describeAggregate(rolls)).toBe('percent_of_ngrams of trigram_key=true');
     expect(describeAggregate(rules.find((r) => r.id === 'sfb')!)).toBe('percent_of_symbols');
     expect(describeAggregate({ id: 'bare' })).toBe('percent_of_ngrams');
   });
