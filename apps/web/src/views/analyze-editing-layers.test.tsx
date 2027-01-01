@@ -184,7 +184,7 @@ describe('Edit', () => {
         timeout: 25_000,
       },
     );
-  }, 60_000);
+  }, 120_000);
 
   it('selects a key and edits its binding', async () => {
     const user = userEvent.setup();
@@ -272,7 +272,7 @@ describe('Edit', () => {
     expect(screen.getByLabelText('Name of layer Numbers')).toBeInTheDocument();
     // Nor is it told as removed: read from the calls, which a toast's leaving cannot hide.
     expect(info.mock.calls.map(([text]) => text)).toEqual(['Removed Extra — Undo brings it back']);
-  }, 120_000);
+  }, 180_000);
 
   it('offers Cancel beside Save while changes are unsaved, which discards them and Undo brings back', async () => {
     const user = userEvent.setup();

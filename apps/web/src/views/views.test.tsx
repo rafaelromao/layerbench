@@ -742,7 +742,13 @@ describe('Corpus', () => {
     await saveNotes(user, 'a zebra puzzles over pizza, quizzes and jazz. '.repeat(60));
     await waitFor(async () => expect(await size()).not.toBe(first));
     await go('Library');
-    await waitFor(() => expect(qwertyEffort()).not.toBe(before), { timeout: 50_000 });
+    // Only Qwerty's card is watched, as `rankingSays` watches one line: the engine shares this thread,
+    // and a query by role over the whole page after every change to it leaves the ranking no time.
+    const card = screen.getByRole('heading', { name: 'Qwerty' }).closest('article') as HTMLElement;
+    const effortOnCard = () =>
+      within(card).getByText('Effort', { selector: 'dt' }).nextElementSibling?.textContent;
+    await waitFor(() => expect(effortOnCard()).not.toBe(before), { timeout: 50_000 });
+    expect(qwertyEffort()).toBe(effortOnCard());
   }, 150_000);
 
   it('leaves nothing marked as not sent once a text saved signed in is in the account', async () => {

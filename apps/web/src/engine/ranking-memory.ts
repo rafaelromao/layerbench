@@ -40,6 +40,13 @@ export function isSummary(value: unknown): value is LayoutSummary {
   if (!value || typeof value !== 'object') return false;
   const o = value as Record<string, unknown>;
   const num = (v: unknown) => v === null || typeof v === 'number';
+  if (o.metrics !== undefined) {
+    if (!o.metrics || typeof o.metrics !== 'object' || Array.isArray(o.metrics)) return false;
+    for (const pair of Object.values(o.metrics)) {
+      if (!Array.isArray(pair) || pair.length !== 2 || !num(pair[0]) || typeof pair[1] !== 'string')
+        return false;
+    }
+  }
   return num(o.effort) && num(o.sfb) && typeof o.skipped === 'number' && Array.isArray(o.missing);
 }
 

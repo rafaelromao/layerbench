@@ -367,6 +367,36 @@ describe('the order of the list', () => {
   const order = (key: SortKey, summaries = new Map<string, LayoutSummary>()) =>
     [...ALL].sort(compareBy(key, summaries)).map((l) => l.name);
 
+  it('orders usage and travel by their numbers, with ties by name and missing scores last', () => {
+    const scores = new Map<string, LayoutSummary>();
+    for (const [layout, value] of [
+      [QWERTY_ROW, 0],
+      [BIRD_30, 20],
+      [BIRD, 20],
+      [DVORAK, null],
+    ] as const) {
+      scores.set(layout.key, {
+        ...summary(50, 1),
+        metrics: { home_row: [value, 'percent'], finger_travel: [value, 'distance'] },
+      });
+    }
+    scores.set(EMPTY.key, summary(50, 1)); // A ranking saved before additional metrics.
+    expect(order('metric:home_row', scores)).toEqual([
+      'Bird',
+      'Bird 30',
+      'Qwerty',
+      'An empty board',
+      'Being read',
+      'Dvorak',
+    ]);
+    expect(order('metric:finger_travel', scores).slice(0, 3)).toEqual([
+      'Qwerty',
+      'Bird',
+      'Bird 30',
+    ]);
+    expect(order('home_row', scores)[0]).toBe('Dvorak');
+  });
+
   it('puts layouts in the order of their home-row letters, ties by name, one with none last', () => {
     expect(order('home_row')).toEqual([
       'Dvorak',
