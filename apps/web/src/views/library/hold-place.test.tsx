@@ -531,26 +531,121 @@ describe('a card held in place when an alert mounts and unmounts beside the main
     expect(card.getBoundingClientRect().top).toBe(200);
   });
 
-  it('lets go when the window ends just short of the maximum scroll', async () => {
-    const { card, place, alert } = bottomedOutCard();
+  it.each([
+    ['observer first', false],
+    ['scroll event first', true],
+  ])(
+    'keeps holding when the window ends a fraction short of the new bottom, %s',
+    async (_name, scrollFirst) => {
+      const { root, main, card, place, alert } = bottomedOutCard();
+      const { result } = renderHook(() => useHoldPlace());
+      result.current(card);
+
+      // The alert unmounts and the card comes up 62.4px, and the browser clamps the window at the
+      // new bottom of 438 a fraction short of it, at 437.6: the card barely moves, and the window's
+      // new place is the clamp's, not the reader's, whichever notice comes first.
+      place.at = 637.6;
+      pageHeight(438);
+      world.state.scrollY = 437.6;
+      alert.remove();
+
+      if (scrollFirst) {
+        window.dispatchEvent(new Event('scroll'));
+        await Promise.resolve();
+      } else {
+        await Promise.resolve();
+        window.dispatchEvent(new Event('scroll'));
+      }
+
+      // The page grows back and the card moves down again: it is held to the place it was first seen
+      // in, from where the window now is.
+      root.insertBefore(alert, main);
+      place.at = 700;
+      pageHeight(500);
+      await Promise.resolve();
+      expect(world.scrollTo).toHaveBeenLastCalledWith({ left: 0, top: 500, behavior: 'instant' });
+      expect(card.getBoundingClientRect().top).toBeCloseTo(200);
+    },
+  );
+
+  it.each([
+    ['a rerender of the host', false],
+    ['a resize notice of the body', true],
+  ])(
+    'keeps holding when the window ends a fraction short of the new bottom and the page grows back, corrected by %s',
+    async (_name, viaObserver) => {
+      // The correction comes from the host's render or from the body's ResizeObserver, not from
+      // the alert's mutation: the stubbed observer stands in for the browser's.
+      StubResizeObserver.instances = [];
+      vi.stubGlobal('ResizeObserver', StubResizeObserver);
+      const { root, main, card, place, alert } = bottomedOutCard();
+      const { result, rerender } = renderHook(() => useHoldPlace());
+      result.current(card);
+      const observer = lastObserver();
+      expect(observer.targets).toEqual([document.body]);
+
+      // The alert unmounts and the card comes up 62.4px, and the browser clamps the window at the
+      // new bottom of 438 a fraction short of it, at 437.6. The clamp's scroll comes before any
+      // notice of the change: the scroll event is dispatched, and no observer has fired or been
+      // awaited yet.
+      place.at = 637.6;
+      pageHeight(438);
+      world.state.scrollY = 437.6;
+      alert.remove();
+      window.dispatchEvent(new Event('scroll'));
+
+      // The page grows back and the card moves down again: it is held to the place it was first
+      // seen in, from where the window now is.
+      root.insertBefore(alert, main);
+      place.at = 700;
+      pageHeight(500);
+
+      if (viaObserver) observer.fire();
+      else rerender();
+      await Promise.resolve();
+
+      expect(world.scrollTo).toHaveBeenCalledTimes(1);
+      expect(world.scrollTo).toHaveBeenLastCalledWith({ left: 0, top: 500, behavior: 'instant' });
+      expect(card.getBoundingClientRect().top).toBe(200);
+    },
+  );
+
+  it('lets go when the reader scrolls up from the bottom of a range that has not changed', () => {
+    const { card, place } = bottomedOutCard();
     const { result, rerender } = renderHook(() => useHoldPlace());
     result.current(card);
 
-    // The alert unmounts and the card comes up 62px, but the window ends 0.4px short of the new
-    // bottom of 438: that is not the clamp, and the card barely moves, so the hold reads the
-    // window's new place as the reader's own scroll.
-    place.at = 638;
-    pageHeight(438);
-    world.state.scrollY = 437.6;
-    alert.remove();
-    await Promise.resolve();
+    // The reader drags the window 10px up from the bottom of a range that has not changed: no
+    // shrink, so no clamp to accept — a scroll of the reader's own.
+    world.state.scrollY = 490;
+    window.dispatchEvent(new Event('scroll'));
 
+    place.at = 900;
+    rerender();
     expect(world.scrollTo).not.toHaveBeenCalled();
+    expect(card.getBoundingClientRect().top).toBe(410);
+  });
+
+  it('lets go when the reader scrolls inside a range that grew and shrank again around the hold', () => {
+    const { card, place } = bottomedOutCard();
+    const { result, rerender } = renderHook(() => useHoldPlace());
+    result.current(card);
+
+    // The page grows to a bottom of 560 and shrinks to 520 with no scroll of anyone's: the hold
+    // sees the window unchanged and takes the new bottom as the range.
+    pageHeight(560);
+    rerender();
+    pageHeight(520);
+    rerender();
+
+    // The reader scrolls to 519.6, inside the new bottom: a scroll of the reader's own, however
+    // the range got there.
+    world.state.scrollY = 519.6;
     window.dispatchEvent(new Event('scroll'));
 
     place.at = 999;
     rerender();
     expect(world.scrollTo).not.toHaveBeenCalled();
-    expect(card.getBoundingClientRect().top).toBe(999 - 437.6);
+    expect(card.getBoundingClientRect().top).toBe(479.4);
   });
 });
