@@ -610,6 +610,89 @@ describe('a card held in place when an alert mounts and unmounts beside the main
     },
   );
 
+  /** What can be first to notice that the alert has gone and the window was clamped. */
+  const NOTICES = [
+    'the scroll event',
+    "the shell's child list",
+    'a resize of the body',
+    'a commit of the host',
+  ] as const;
+
+  // Chromium rounds the page's height and the viewport's each on its own, and zoomed out snaps the
+  // window to device pixels wider than a CSS pixel: the clamp can land either side of the bound.
+  it.each(
+    NOTICES.flatMap((notice) =>
+      [
+        { off: 0.9, scale: 1 },
+        { off: -0.9, scale: 1 },
+        { off: 1.25, scale: 0.8 },
+        { off: -1.25, scale: 0.8 },
+        { off: 2, scale: 0.5 },
+      ].map((rounding) => ({ notice, ...rounding })),
+    ),
+  )(
+    'keeps holding a clamp $off px from the bound at scale $scale, noticed first by $notice',
+    async ({ notice, off, scale }) => {
+      vi.stubGlobal('devicePixelRatio', scale);
+      StubResizeObserver.instances = [];
+      vi.stubGlobal('ResizeObserver', StubResizeObserver);
+      const { card, place, alert } = bottomedOutCard();
+      const { result, rerender } = renderHook(() => useHoldPlace());
+      result.current(card);
+
+      // The alert unmounts and the window is clamped: the card stays where it was on the screen.
+      place.at = 638 + off;
+      pageHeight(438);
+      world.state.scrollY = 438 + off;
+      alert.remove();
+      // All but the child list are told before its notice, which waits for a microtask.
+      if (notice === 'the scroll event') window.dispatchEvent(new Event('scroll'));
+      if (notice === 'a resize of the body') lastObserver().fire();
+      if (notice === 'a commit of the host') rerender();
+      await Promise.resolve();
+      window.dispatchEvent(new Event('scroll'));
+
+      // Ranked 300px higher: the hold still has the card and brings it back.
+      place.at -= 300;
+      rerender();
+      expect(world.scrollTo).toHaveBeenCalledTimes(1);
+      expect(card.getBoundingClientRect().top).toBeCloseTo(200);
+    },
+  );
+
+  it('lets go on input of the reader after a clamp', async () => {
+    const { card, place, alert } = bottomedOutCard();
+    const { result, rerender } = renderHook(() => useHoldPlace());
+    result.current(card);
+
+    place.at = 638;
+    pageHeight(438);
+    world.state.scrollY = 438;
+    alert.remove();
+    await Promise.resolve();
+    window.dispatchEvent(new Event('wheel'));
+
+    place.at = 338;
+    rerender();
+    expect(world.scrollTo).not.toHaveBeenCalled();
+    expect(card.getBoundingClientRect().top).toBe(-100);
+  });
+
+  it('lets go when the window ends well short of a bound that shrank', () => {
+    const { card, place } = bottomedOutCard();
+    const { result, rerender } = renderHook(() => useHoldPlace());
+    result.current(card);
+
+    // The page shrinks to a bottom of 438 and the window is 3px above it: no clamp lands there.
+    pageHeight(438);
+    world.state.scrollY = 435;
+    window.dispatchEvent(new Event('scroll'));
+
+    place.at = 900;
+    rerender();
+    expect(world.scrollTo).not.toHaveBeenCalled();
+  });
+
   it('lets go when the reader scrolls up from the bottom of a range that has not changed', () => {
     const { card, place } = bottomedOutCard();
     const { result, rerender } = renderHook(() => useHoldPlace());

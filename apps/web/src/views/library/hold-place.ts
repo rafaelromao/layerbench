@@ -15,6 +15,15 @@ function bottom(): number {
   return Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
 }
 
+/**
+ * How far from `bottom()` the browser may clamp the window. The page's height and the viewport's
+ * are each rounded on their own, and zoomed out the window snaps to device pixels wider than a CSS
+ * pixel: the larger of the two pixels, and the browser's rounding on top.
+ */
+function clampSlack(): number {
+  return Math.max(1, 1 / window.devicePixelRatio) + NEGLIGIBLE;
+}
+
 interface Held {
   card: HTMLElement;
   /** Where the card's top was on the screen when it was held, which is where it is kept. */
@@ -64,8 +73,8 @@ export function useHoldPlace(): (card: HTMLElement | null) => void {
    *
    * A scroll more than `SCROLLED_AWAY` from the last accepted one is the reader's, and releases —
    * unless it is a clamp: the page shrank between the two scrolls (the old range above the new,
-   * and the window past where it can now reach), the window moved upward, and it ended within half
-   * a pixel of the new bottom. An alert unmounting above the held card shrinks the page, and the
+   * and the window past where it can now reach), the window moved upward, and it ended within
+   * `clampSlack()` of the new bottom. An alert unmounting above the held card shrinks the page, and the
    * browser clamps the window at the new bottom with no input from the reader: that scroll is the
    * browser's, not the reader's, so the hold stays, and takes the clamp's place — however short of
    * it the window ends — as the one it left the window at.
@@ -85,7 +94,7 @@ export function useHoldPlace(): (card: HTMLElement | null) => void {
         y < left.current &&
         max < range.current &&
         left.current > max &&
-        Math.abs(y - max) <= NEGLIGIBLE
+        Math.abs(y - max) <= clampSlack()
       ) {
         left.current = y;
         range.current = max;
