@@ -650,7 +650,7 @@ them the progression of the Doc's SFB bounds (0.525, 0.625, 0.735, 0.875, 1.075,
 by about half from the fourth) at the same relative places, rounded to whole numbers: narrow where
 the layouts cluster, wide where only the worst are. The SFB ruler above leaves 1.375 out, its *mid
 high* running to 1.825, and Effort's keeps it, so the two are not step for step the same. On the
-English news sample, 100,000 symbols, the layouts that come with the app run from Finch's 70.6 to
+English news sample, 100,000 symbols, the layouts that come with the app run from Finch's 70.7 to
 Qwerty's 123.6: Aptmak, at 73.4, is *low*, Colemak-DH, at 76.0, *mid low*, Colemak, at 77.6, *mid*,
 Romak, at 83.9, *mid high*, Dvorak, at 92.0, *high*, and only Qwerty is *max*. Another text or sample
 moves them a little.

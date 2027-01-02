@@ -367,18 +367,28 @@ const tapHold = (tap: Binding, hold: Binding): Binding => ({ kind: 'hold_tap', t
  * Symbols held on `t` and `a`, Numbers on `n`. His board's outer columns and top row are past these
  * keys. `→` is his arrow key; his user name, a macro on Symbols' right outer thumb, is left out.
  */
-const STURDY_SYMBOLS = drawn('3x5+2', [
-  '` < > - | ^ { } $ →',
-  '! * / = & # ( ) ; "',
-  "~ + [ ] % @ : , . '",
-  '▽ ▽ ▽ ∅',
-]);
-const STURDY_NUMBERS = drawn('3x5+2', [
-  '/ 9 8 7 * ∅ ∅ [ ] ∅',
-  '- 3 2 1 + ∅ ∅ e ∅ ∅',
-  'x 6 5 4 % ∅ ∅ , . ∅',
-  '▽ ▽ 0 ∅',
-]);
+/** The author gives the period a shifted twin of its own, `?`, on the key the period rests on. */
+const STURDY_PERIOD: Binding = { kind: 'kp', symbol: '.', shifted: '?' };
+const STURDY_SYMBOLS = drawn(
+  '3x5+2',
+  [
+    '` < > - | ^ { } $ →',
+    '! * / = & # ( ) ; "',
+    "~ + [ ] % @ : , . '",
+    '▽ ▽ ▽ ∅',
+  ],
+  { '.': STURDY_PERIOD },
+);
+const STURDY_NUMBERS = drawn(
+  '3x5+2',
+  [
+    '/ 9 8 7 * ∅ ∅ [ ] ∅',
+    '- 3 2 1 + ∅ ∅ e ∅ ∅',
+    'x 6 5 4 % ∅ ∅ , . ∅',
+    '▽ ▽ 0 ∅',
+  ],
+  { '.': STURDY_PERIOD },
+);
 
 /**
  * His home row mods, and Ctrl and Gui on the bottom row: the left modifiers on both hands, as the
@@ -1049,7 +1059,7 @@ export const SMALL_DEFS: ClassicDef[] = [
       '★': STURDY_ADAPTIVE,
       '⟲': REPEAT,
       unds: kp('_'),
-      '.': { kind: 'kp', symbol: '.', shifted: '?' },
+      '.': STURDY_PERIOD,
     },
     layers: [
       { id: 'sym', name: 'Symbols', byKey: STURDY_SYMBOLS },

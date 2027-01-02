@@ -141,7 +141,18 @@ describe('Enthium authored Shift', () => {
  * the author's custom Shift and `.` stays `.`.
  */
 describe('Magic Sturdy shifted period', () => {
-  it('carries . and ? on the base RBR key, types ? with Shift and keeps . as .', () => {
+  /** The period's shifted twin on the key the period rests on, on every layer that has it. */
+  it.each(['base', 'sym', 'num'])('carries . and ? on the %s RBR key', (layerId) => {
+    const layout = bundledLayout('magic-sturdy')!;
+    const compiled = compileLayout(layout);
+    const layer = compiled.layers.find((l) => l.id === layerId);
+    expect(layer, layerId).toBeDefined();
+    const pos = compiled.keyIndex.get('RBR');
+    expect(pos, layerId).toBeDefined();
+    expect(layer!.bindings[pos!], layerId).toEqual({ kind: 'kp', symbol: '.', shifted: '?' });
+  });
+
+  it('types ? with Shift and keeps . as . on the base RBR key', () => {
     const layout = bundledLayout('magic-sturdy')!;
     const base = layout.layers.find((layer) => layer.id === 'base')!.bindings;
     expect(base.RBR).toEqual({ kind: 'kp', symbol: '.', shifted: '?' });
@@ -158,6 +169,26 @@ describe('Magic Sturdy shifted period', () => {
         .steps.map((s) => s.symbols)
         .join(''),
     ).toBe('.');
+  });
+
+  /** The physical presses each layer reaches Shift with: the home-row Shift, and the layer hold. */
+  const SHIFTS = { base: ['LHM'], sym: ['LHM', 'LHR'], num: ['LHM', 'RHI'] } as const;
+
+  it.each(['base', 'sym', 'num'])('the Machine types ? on RBR with the %s Shift held', (layerId) => {
+    const compiled = compileLayout(bundledLayout('magic-sturdy')!);
+    const machine = new Machine(compiled);
+    const pos = (id: string) => compiled.keyIndex.get(id)!;
+    for (const key of SHIFTS[layerId]) machine.perform({ type: 'hold_press', pos: pos(key) });
+    expect(machine.perform({ type: 'tap', pos: pos('RBR') })[0].symbols).toBe('?');
+  });
+
+  it.each(['base', 'sym', 'num'])('the Machine types . on RBR with no Shift on the %s', (layerId) => {
+    const compiled = compileLayout(bundledLayout('magic-sturdy')!);
+    const machine = new Machine(compiled);
+    const pos = (id: string) => compiled.keyIndex.get(id)!;
+    for (const key of SHIFTS[layerId].slice(1))
+      machine.perform({ type: 'hold_press', pos: pos(key) });
+    expect(machine.perform({ type: 'tap', pos: pos('RBR') })[0].symbols).toBe('.');
   });
 });
 
