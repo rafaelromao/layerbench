@@ -493,6 +493,44 @@ describe('a card held in place when an alert mounts and unmounts beside the main
     expect(card.getBoundingClientRect().top).toBe(899);
   });
 
+  it('keeps holding when the page shrinks below the viewport and the window clamps to 0', async () => {
+    const { root, main } = shell();
+    const card = document.createElement('article');
+    const place = { at: 700 };
+    card.getBoundingClientRect = () => ({ top: place.at - world.state.scrollY }) as DOMRect;
+    const alert = document.createElement('div');
+    root.insertBefore(alert, main);
+    main.append(card);
+    // The window is scrolled 500 down a page that scrolls to 500.
+    pageHeight(500);
+    world.state.scrollY = 500;
+
+    const { result, rerender } = renderHook(() => useHoldPlace());
+    result.current(card);
+
+    // The alert unmounts and the page shrinks below the viewport: the browser clamps the window
+    // at 0, and the card keeps the place it had on the screen.
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      configurable: true,
+      value: 300,
+    });
+    place.at = 200;
+    world.state.scrollY = 0;
+    alert.remove();
+    await Promise.resolve();
+
+    // The browser reports the clamp's scroll: it is not the reader's, and the hold stays.
+    window.dispatchEvent(new Event('scroll'));
+
+    // The page grows back and the card moves down again: it is held to the place it was first
+    // seen in, from where the window now is.
+    pageHeight(500);
+    place.at = 700;
+    rerender();
+    expect(world.scrollTo).toHaveBeenLastCalledWith({ left: 0, top: 500, behavior: 'instant' });
+    expect(card.getBoundingClientRect().top).toBe(200);
+  });
+
   it('lets go when the window ends just short of the maximum scroll', async () => {
     const { card, place, alert } = bottomedOutCard();
     const { result, rerender } = renderHook(() => useHoldPlace());

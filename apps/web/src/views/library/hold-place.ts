@@ -65,7 +65,8 @@ export function useHoldPlace(): (card: HTMLElement | null) => void {
       // the page shrank around it (an alert unmounted above it): that scroll is the browser's,
       // not the reader's, so the hold stays — and must not read the scroll it reports as the
       // reader's. Only a window at the very bottom, below where the hold left it, is that clamp.
-      const bottom = document.documentElement.scrollHeight - window.innerHeight;
+      // A page shorter than the viewport has no bottom of its own: the clamp is to 0.
+      const bottom = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
       if (window.scrollY === bottom && window.scrollY < left.current) left.current = window.scrollY;
       return;
     }
