@@ -59,7 +59,7 @@ const EXPECTED: Record<LayoutCategory, string[]> = {
     // Its Alpha 2 and Ç extension type `qu`, `ç`, `ão` and `ões` as macros.
     'romak',
   ],
-  thumb_alpha: ['bird', 'night', 'dusk', 'snth', 'engram', 'sunlight', 'aptmak', 'rsthd'],
+  thumb_alpha: ['night', 'dusk', 'snth', 'engram', 'sunlight', 'aptmak', 'rsthd'],
   standard: [
     'qwerty',
     'dvorak',
@@ -73,6 +73,7 @@ const EXPECTED: Record<LayoutCategory, string[]> = {
     'aptv3',
     'recurva',
     'focal',
+    'bird',
     'bird-30',
     'caksoylar',
   ],

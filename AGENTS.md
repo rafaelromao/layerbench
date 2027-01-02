@@ -41,8 +41,8 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   letters and marks of the base layer, the thumbs (a space key on the outer left thumb where the
   source leaves them to a space bar), the combos, and the layers the author's keymap defines past
   the letters. Romak, Magic Romak, Magic Sturdy, Enthium, Hands Down Neu, Gold, Promethium and
-  Vibranium, RSTHD, T-34, Finch, Cem Aksoylar's Colemak-DH and Ben Vallack Piano define layers: they
-  get no default layer and no Accents combo. Numbers and Symbols are written in `layers` by the ids
+  Vibranium, RSTHD, T-34, Finch, Cem Aksoylar's Colemak-DH, Ben Vallack Piano and Bird define layers:
+  they get no default layer and no Accents combo. Numbers and Symbols are written in `layers` by the ids
   `num` and `sym`, the keys that hold them in `holds` (a document holds them on those keys' own
   bindings), and the author's combos for symbols, digits and accents in `combos`; `drawn` in
   `small.ts` lays a layer out as the author draws it. Copy only
@@ -69,8 +69,10 @@ rule here moves a key, and keep `templates.test.ts` asserting each rule.
   each regular punctuation mark and its shifted twin on the same physical key (`HD_SHIFT_PAIRS` in
   `small.ts`); Neu's apostrophe alone shifts to `"` rather than to `>`. Keypad usages on Symbols
   and Numpad retain their own output under Shift rather than taking the regular-key pairs or US
-  fallback. Bird's source defines
-  no layer; Uno's keymap has its
+  fallback. Bird has its author's Symbols and Numbers, no default layer or Accents combo:
+  its four thumbs are transparent Edit, space, held Shift, held Symbols; Symbols L1
+  reaches Numbers while Symbols is held; its combos are c+l=v, w+m=z and m+g=q, and
+  same-finger ring, middle, index top+home bracket combos on all layers. Uno's keymap has its
   digits on a number row
   and a layer of function keys, which type nothing the analysis counts; Nordrassil's author
   publishes the rest of the keymap outside its repository. RSTHD's Numbers is its author's Numpad
