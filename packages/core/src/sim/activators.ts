@@ -881,7 +881,6 @@ function layerPaths(
         // A gated hold can be pressed before its gate, then become active when the gate comes on.
         // This matters when the gate would hide the key, or is a one-shot consumed by a later press.
         if (
-          final &&
           route.gate !== undefined &&
           route.mode === 'hold' &&
           !route.chord?.length &&

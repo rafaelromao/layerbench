@@ -575,11 +575,22 @@ export class Machine {
       ctx.leaf = 'tap_dance';
       ctx.outer = 'tap_dance';
     } else if (this.comboAvailable(comboIdx)) this.run(c.binding, ctx);
-    // A held chord is let go in the same action: nothing it held stays down.
+    // A held chord is let go in the same action: nothing it held stays down. An `mo` hold whose
+    // gate is shut claims no reach, as a gated hold's press does: the held entry's requiresLayer
+    // is checked against the mask after this chord, taken before the release.
+    const gated = hold ? this.state.held.get(c.pos) : undefined;
     if (hold) this.state.held.delete(c.pos);
     // As on a key, the chords before a tap dance's last leave one-shots and the rest as they were.
     const wasted = taps === 0 ? false : this.postStep(ctx, armedBefore, stickyBefore, layer);
     this.recomputeMask();
+    let reaches = reachedBy(ctx);
+    if (
+      gated !== undefined &&
+      gated.layer === reaches &&
+      gated.requiresLayer !== undefined &&
+      (gated.requiresLayer === null || (this.mask & (1 << gated.requiresLayer)) === 0)
+    )
+      reaches = null;
     return {
       kind: 'chord',
       pos: c.pos,
@@ -590,7 +601,7 @@ export class Machine {
       // Named as a key with its binding would be: what it types, else the layer or accent it gives.
       label: labelFor(this.compiled, ctx, c.binding, layer) || c.id,
       leafKind: ctx.leaf,
-      reaches: reachedBy(ctx),
+      reaches,
       wastedOneShot: wasted,
       underHold: heldBefore,
       ...(ctx.byPair && { byPair: true }),

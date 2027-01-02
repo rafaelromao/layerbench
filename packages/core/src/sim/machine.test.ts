@@ -637,6 +637,39 @@ describe('Machine — complex combos', () => {
   });
 });
 
+it('gated combo reach: a held chord of a gated mo claims no reach with the gate off, the target with it on', () => {
+  const layout = mini(
+    [
+      { id: 'base', bindings: { LHP: { kind: 'tog', layer: 'gate' } } },
+      { id: 'gate', bindings: {} },
+      { id: 'target', bindings: {} },
+    ],
+    {
+      combos: [
+        {
+          id: 'gated-mo',
+          keys: ['RHP', 'RHR'],
+          binding: { kind: 'mo', layer: 'target', requiresLayer: 'gate' },
+        },
+      ],
+    },
+  );
+  const { m, tap, compiled } = machineFor(layout);
+  const target = compiled.layerIndex.get('target')!;
+  const combo = compiled.combos.findIndex((c) => c.id === 'gated-mo');
+
+  // Gate off: the chord's gated mo stays down and reaches nothing, as a gated hold's press does.
+  const off = m.perform({ type: 'chord', combo, hold: true })[0];
+  expect(off.reaches).toBeNull();
+  expect(m.isLayerActive(target)).toBe(false);
+
+  // Gate on: the held chord reaches the target, and is let go in the same action.
+  tap('LHP');
+  const on = m.perform({ type: 'chord', combo, hold: true })[0];
+  expect(on.reaches).toBe(target);
+  expect(m.isLayerActive(target)).toBe(false);
+});
+
 describe('Machine — a tap dance under a one-shot layer', () => {
   const kp = (symbol: string) => ({ kind: 'kp' as const, symbol });
   const dance = { kind: 'tap_dance' as const, bindings: [kp('1'), kp('2')] };

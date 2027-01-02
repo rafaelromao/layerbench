@@ -251,6 +251,32 @@ describe('the keys that reach a layer', () => {
     expect(marked.find((k) => keyId(c, k.pos) === 'R1')).toMatchObject({ how: 'tapped' });
   });
 
+  it('does not block either thumb when a gated hold can precede a one-shot gate', () => {
+    const c = compileLayout(
+      board(
+        [
+          {
+            id: 'base',
+            bindings: {
+              L0: { kind: 'mo', layer: 'up' },
+              R1: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
+              R0: { kind: 'sl', layer: 'gate' },
+              LHM: { kind: 'tog', layer: 'other' },
+            },
+          },
+          { id: 'gate', bindings: { '*': { kind: 'trans' } } },
+          { id: 'up', bindings: { '*': { kind: 'trans' } } },
+          { id: 'other', bindings: { '*': { kind: 'trans' } } },
+          { id: 'both', bindings: { '*': { kind: 'trans' } } },
+        ],
+        { conditionalLayers: [{ if: ['up', 'other'], then: 'both' }] },
+      ),
+    );
+    expect(blockedThumbs(c, layerOf(c, 'up'))).toEqual([]);
+    expect(blockedThumbs(c, layerOf(c, 'both'))).toEqual([]);
+    expect(marks(c, 'up')).toEqual(['L0 held', 'R0 tapped', 'R1 held']);
+  });
+
   it('reads a tap dance inside a branch by the same taps, as the machine does, and a held one once', () => {
     const sl = (layer: string): Binding => ({ kind: 'sl', layer });
     const td = (...bindings: Binding[]): Binding => ({ kind: 'tap_dance', bindings });
@@ -653,11 +679,16 @@ describe('the thumb keys a held thumb blocks', () => {
             id: 'base',
             bindings: {
               L0: { kind: 'mo', layer: 'up' },
-              R0: gate,
+              R1: gate,
+            },
+          },
+          {
+            id: 'gate',
+            bindings: {
+              '*': { kind: 'trans' },
               R1: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
             },
           },
-          { id: 'gate', bindings: { '*': { kind: 'trans' } } },
           { id: 'up', bindings: { '*': { kind: 'trans' } } },
         ]),
       );
