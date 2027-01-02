@@ -367,18 +367,18 @@ const tapHold = (tap: Binding, hold: Binding): Binding => ({ kind: 'hold_tap', t
  * Symbols held on `t` and `a`, Numbers on `n`. His board's outer columns and top row are past these
  * keys. `→` is his arrow key; his user name, a macro on Symbols' right outer thumb, is left out.
  */
-const STURDY_SYMBOLS = drawn('3x5+2', [
-  '` < > - | ^ { } $ →',
-  '! * / = & # ( ) ; "',
-  "~ + [ ] % @ : , . '",
-  '▽ ▽ ▽ ∅',
-]);
-const STURDY_NUMBERS = drawn('3x5+2', [
-  '/ 9 8 7 * ∅ ∅ [ ] ∅',
-  '- 3 2 1 + ∅ ∅ e ∅ ∅',
-  'x 6 5 4 % ∅ ∅ , . ∅',
-  '▽ ▽ 0 ∅',
-]);
+/** The author gives the period a shifted twin of its own, `?`, on the key the period rests on. */
+const STURDY_PERIOD: Binding = { kind: 'kp', symbol: '.', shifted: '?' };
+const STURDY_SYMBOLS = drawn(
+  '3x5+2',
+  ['` < > - | ^ { } $ →', '! * / = & # ( ) ; "', "~ + [ ] % @ : , . '", '▽ ▽ ▽ ∅'],
+  { '.': STURDY_PERIOD },
+);
+const STURDY_NUMBERS = drawn(
+  '3x5+2',
+  ['/ 9 8 7 * ∅ ∅ [ ] ∅', '- 3 2 1 + ∅ ∅ e ∅ ∅', 'x 6 5 4 % ∅ ∅ , . ∅', '▽ ▽ 0 ∅'],
+  { '.': STURDY_PERIOD },
+);
 
 /**
  * His home row mods, and Ctrl and Gui on the bottom row: the left modifiers on both hands, as the
@@ -584,6 +584,8 @@ const T34_SWEDISH = drawn('3x5+2', [
  * and the one that toggles Swedish.
  */
 const T34_COMBOS: ComboDef[] = [
+  chord('shift-left', 'LBI LBC', { kind: 'sk', mod: 'LSHIFT' }),
+  chord('shift-right', 'RBC RBI', { kind: 'sk', mod: 'LSHIFT' }),
   chord('equal', 'RTI RTM', kp('=')),
   chord('double-quote', 'LHR LHI', kp('"')),
   chord('quote', 'RHI RHR', kp("'")),
@@ -703,6 +705,8 @@ const FINCH_COMBOS: ComboDef[] = [
   chord('slash', 'RBR RBM', kp('/'), ['base', 'sym']),
   chord('backslash', 'RBM RBI', kp('\\'), ['base', 'sym']),
   chord('backtick', 'RTM RTI', kp('`'), ['base', 'sym']),
+  chord('shift-left', 'LHR LHM', { kind: 'sk', mod: 'LSHIFT' }),
+  chord('shift-right', 'RHM RHR', { kind: 'sk', mod: 'LSHIFT' }),
 ];
 
 // ---------------------------------------------------------------- Cem Aksoylar's Colemak-DH
@@ -1039,7 +1043,14 @@ export const SMALL_DEFS: ClassicDef[] = [
     author: 'Ikcelaks, as Pascal Getreuer types it',
     rows: "v m l c p b ★ u o q\ns t r d y f n e a i\nx k j g w z h , . '",
     thumbs: 'unds space ⟲ esc',
-    special: { ...COMMON, '★': STURDY_ADAPTIVE, '⟲': REPEAT, unds: kp('_') },
+    // The author's keymap gives the period a shifted twin of its own, `?`, on the key it rests on.
+    special: {
+      ...COMMON,
+      '★': STURDY_ADAPTIVE,
+      '⟲': REPEAT,
+      unds: kp('_'),
+      '.': STURDY_PERIOD,
+    },
     layers: [
       { id: 'sym', name: 'Symbols', byKey: STURDY_SYMBOLS },
       { id: 'num', name: 'Numbers', byKey: STURDY_NUMBERS },
@@ -1080,6 +1091,16 @@ export const SMALL_DEFS: ClassicDef[] = [
       ...FINCH_COMBOS,
     ],
     layers: [{ id: 'sym', name: 'Symbols and numbers', byKey: FINCH_SYMBOLS }],
+    homeRowMods: {
+      LHP: 'LSHIFT',
+      LHR: 'LCTRL',
+      LHM: 'LALT',
+      LHI: 'LGUI',
+      RHP: 'LSHIFT',
+      RHR: 'LCTRL',
+      RHM: 'LALT',
+      RHI: 'LGUI',
+    },
     holds: { R0: 'sym' },
     description:
       "Finch on its native twenty-six-key board: e on a thumb; v, z, j and qu on chords; its keymap's symbols and numbers layer. Its adaptive swaps are not modelled.",
@@ -1093,7 +1114,22 @@ export const SMALL_DEFS: ClassicDef[] = [
     geometry: '23332+2',
     rows: "q w f p l u y '\na r s t b k n e i o\nx c d g m h , .",
     thumbs: 'esc space sym ret',
-    special: { ...COMMON, sym: tapHold(NOTHING, { kind: 'mo', layer: 'sym' }) },
+    special: {
+      ...COMMON,
+      sym: tapHold(NOTHING, { kind: 'mo', layer: 'sym' }),
+      ret: tapHold(NOTHING, { kind: 'mod', mod: 'LSHIFT' }),
+    },
+    homeRowMods: {
+      LHP: 'LCTRL',
+      LHR: 'LGUI',
+      LHM: 'LALT',
+      LHI: 'LSHIFT',
+      RHP: 'LCTRL',
+      RHR: 'LGUI',
+      RHM: 'LALT',
+      RHI: 'LSHIFT',
+    },
+    shift: { key: 'R1', kind: 'hold' },
     combos: [
       { keys: 'w f', types: 'q' },
       { keys: 'f p', types: 'j' },

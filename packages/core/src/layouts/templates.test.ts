@@ -587,8 +587,8 @@ const UNTYPED: Record<string, string> = {
   't-34': '€£§ªº°«»ı¿¡ßœæ',
   'magic-sturdy': '€£§ªº°«»ı¿¡ßœæñçäöü',
   enthium: '&()€£§ªº°«»ı¿¡ßœæñçäöü',
-  finch: '€£§ªº°~^"?«»ı¿¡ßœæñçäöü',
-  caksoylar: '{}|€£§ªº°~"<>:?«»ı¡ßœæñçäöü',
+  finch: '€£§ªº°«»ı¿¡ßœæñçäöü',
+  caksoylar: '€£§ªº°«»ı¡ßœæñçäöü',
   'ben-vallack-piano': '€§ªº°«»ı¿¡ßœæñçäöü',
 };
 
@@ -1271,7 +1271,7 @@ describe("home row mods: held only where an author's keymap holds them", () => {
     },
   );
 
-  it('are given by the definitions of Magic Sturdy, the four Hands Down and Ben Vallack Piano only', () => {
+  it('are given by the definitions of Magic Sturdy, the four Hands Down, Ben Vallack Piano, Finch and Cem Aksoylar’s Colemak-DH', () => {
     expect(
       [...CLASSIC_DEFS, ...SMALL_DEFS]
         .filter((d) => d.homeRowMods !== undefined)
@@ -1281,6 +1281,8 @@ describe("home row mods: held only where an author's keymap holds them", () => {
       // Those still written in code: one a change made a document holds what its file says.
       [
         'ben-vallack-piano',
+        'caksoylar',
+        'finch',
         'hands-down-gold',
         'hands-down-neu',
         'hands-down-promethium',
@@ -1673,7 +1675,8 @@ describe('keys the analysis does not simulate', () => {
   it("are transparent, as a key left unset is: T-34's Shortcuts, Escape, Enter, Tab", () => {
     expect(base('t-34').L1).toEqual(trans);
     expect(base('magic-sturdy').R1).toEqual(trans);
-    expect([base('caksoylar').L1, base('caksoylar').R1]).toEqual([trans, trans]);
+    // Cem Aksoylar's Colemak-DH holds Shift on its right outer thumb now, tested in layouts.test.ts.
+    expect(base('caksoylar').L1).toEqual(trans);
     expect(base('enthium').R1).toEqual(trans);
   });
 

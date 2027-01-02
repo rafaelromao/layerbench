@@ -20,6 +20,8 @@ const magicRomak = bundledLayout('magic-romak')!;
 
 const romak = bundledLayout('romak')!;
 
+const enthium = bundledLayout('enthium')!;
+
 const ALPHABET = [...'abcdefghijklmnopqrstuvwxyz'];
 
 /**
@@ -87,6 +89,127 @@ describe('Romak numbers and symbols', () => {
       expect(keys('=')).toEqual(['R0:hold_press', 'RTM:tap', 'R0:hold_release']);
       expect(keys('{')).toEqual(['L0:hold_press', 'LTM:tap', 'L0:hold_release']);
       expect(keys('@')).toEqual(['R0:hold_press', 'LHP:tap', 'R0:hold_release']);
+    },
+  );
+});
+
+/**
+ * Enthium carries a Shift of its own, as its author's keymap does: the outer bottom pinkies press
+ * it as a one-shot and hold it as a modifier, both index fingers hold it while keeping the letter
+ * they tap, and the left middle key holds Control.
+ */
+describe('Enthium authored Shift', () => {
+  const base = enthium.layers.find((layer) => layer.id === 'base')!.bindings;
+
+  it('presses and holds Shift on the outer bottom pinkies', () => {
+    for (const key of ['LBO', 'RBO'] as const) {
+      expect(base[key], key).toEqual({
+        kind: 'hold_tap',
+        tap: { kind: 'sk', mod: 'LSHIFT' },
+        hold: { kind: 'mod', mod: 'LSHIFT' },
+      });
+    }
+  });
+
+  it('holds Shift on both index fingers and Control on the left middle, keeping their letters', () => {
+    for (const [key, letter, mod] of [
+      ['LHI', 'a', 'LSHIFT'],
+      ['LHM', 'e', 'LCTRL'],
+      ['RHI', 'h', 'LSHIFT'],
+    ] as const) {
+      const binding = base[key];
+      expect(binding?.kind, key).toBe('hold_tap');
+      expect(binding?.kind === 'hold_tap' ? binding.hold : undefined, key).toEqual({
+        kind: 'mod',
+        mod,
+      });
+      expect(tapOf(binding), key).toEqual({ kind: 'kp', symbol: letter });
+    }
+  });
+
+  it('types Q on LTP with either index finger holding Shift, and q with none held', () => {
+    const compiled = compileLayout(enthium);
+    const keyOf = (key: string) => compiled.keyIndex.get(key)!;
+    const typedWith = (hold: string | null) => {
+      const machine = new Machine(compiled);
+      if (hold !== null) machine.perform({ type: 'hold_press', pos: keyOf(hold) });
+      const symbols = machine.perform({ type: 'tap', pos: keyOf('LTP') })[0].symbols;
+      if (hold !== null) machine.perform({ type: 'hold_release', pos: keyOf(hold) });
+      return symbols;
+    };
+    expect(typedWith('LHI')).toBe('Q');
+    expect(typedWith('RHI')).toBe('Q');
+    expect(typedWith(null)).toBe('q');
+  });
+
+  it('types a capital A with the model case', () => {
+    const compiled = compileLayout(enthium);
+    const typed = explain(compiled, 'A', { caseMode: 'model', crossWord: 'reset' })
+      .steps.map((step) => step.symbols)
+      .join('');
+    expect(typed).toBe('A');
+  });
+});
+
+/**
+ * Magic Sturdy's author gives the period a shifted twin of its own, `?`, on the key the period
+ * rests on: the base-layer RBR key carries `.` and `?` as a pair, so the resolver types `?` with
+ * the author's custom Shift and `.` stays `.`.
+ */
+describe('Magic Sturdy shifted period', () => {
+  /** The period's shifted twin on the key the period rests on, on every layer that has it. */
+  it.each(['base', 'sym', 'num'])('carries . and ? on the %s RBR key', (layerId) => {
+    const layout = bundledLayout('magic-sturdy')!;
+    const compiled = compileLayout(layout);
+    const layer = compiled.layers.find((l) => l.id === layerId);
+    expect(layer, layerId).toBeDefined();
+    const pos = compiled.keyIndex.get('RBR');
+    expect(pos, layerId).toBeDefined();
+    expect(layer!.bindings[pos!], layerId).toEqual({ kind: 'kp', symbol: '.', shifted: '?' });
+  });
+
+  it('types ? with Shift and keeps . as . on the base RBR key', () => {
+    const layout = bundledLayout('magic-sturdy')!;
+    const base = layout.layers.find((layer) => layer.id === 'base')!.bindings;
+    expect(base.RBR).toEqual({ kind: 'kp', symbol: '.', shifted: '?' });
+
+    const compiled = compileLayout(layout);
+    const OPTS = { caseMode: 'fold', crossWord: 'reset' } as const;
+    expect(
+      explain(compiled, '?', OPTS)
+        .steps.map((s) => s.symbols)
+        .join(''),
+    ).toBe('?');
+    expect(
+      explain(compiled, '.', OPTS)
+        .steps.map((s) => s.symbols)
+        .join(''),
+    ).toBe('.');
+  });
+
+  /** The physical presses each layer reaches Shift with: the home-row Shift, and the layer hold. */
+  const SHIFTS = { base: ['LHM'], sym: ['LHM', 'LHR'], num: ['LHM', 'RHI'] } as const;
+
+  it.each(['base', 'sym', 'num'] as const)(
+    'the Machine types ? on RBR with the %s Shift held',
+    (layerId) => {
+      const compiled = compileLayout(bundledLayout('magic-sturdy')!);
+      const machine = new Machine(compiled);
+      const pos = (id: string) => compiled.keyIndex.get(id)!;
+      for (const key of SHIFTS[layerId]) machine.perform({ type: 'hold_press', pos: pos(key) });
+      expect(machine.perform({ type: 'tap', pos: pos('RBR') })[0].symbols).toBe('?');
+    },
+  );
+
+  it.each(['base', 'sym', 'num'] as const)(
+    'the Machine types . on RBR with no Shift on the %s',
+    (layerId) => {
+      const compiled = compileLayout(bundledLayout('magic-sturdy')!);
+      const machine = new Machine(compiled);
+      const pos = (id: string) => compiled.keyIndex.get(id)!;
+      for (const key of SHIFTS[layerId].slice(1))
+        machine.perform({ type: 'hold_press', pos: pos(key) });
+      expect(machine.perform({ type: 'tap', pos: pos('RBR') })[0].symbols).toBe('.');
     },
   );
 });
@@ -509,6 +632,71 @@ describe('small-board layouts', () => {
     if (!found) throw new Error(`no bundled layout ${id}`);
     return found;
   };
+  it('Cem holds authored Shift', () => {
+    const bindings = layout('caksoylar').layers[0].bindings;
+    // LHI and RHI hold LSHIFT and keep their taps: t on the left, n on the right.
+    for (const [key, tap] of [
+      ['LHI', 't'],
+      ['RHI', 'n'],
+    ] as const) {
+      const binding = bindings[key];
+      expect(binding?.kind).toBe('hold_tap');
+      if (binding?.kind !== 'hold_tap') continue;
+      expect(binding.hold).toEqual({ kind: 'mod', mod: 'LSHIFT' });
+      expect(binding.tap).toEqual({ kind: 'kp', symbol: tap });
+    }
+    // The right outer thumb holds LSHIFT with no tap of its own.
+    expect(bindings.R1).toEqual({
+      kind: 'hold_tap',
+      tap: { kind: 'none' },
+      hold: { kind: 'mod', mod: 'LSHIFT' },
+    });
+    // Shift on those keys makes '?' and '"' producible.
+    const producible = producibleSymbols(compileLayout(layout('caksoylar')));
+    expect(producible.has('?')).toBe(true);
+    expect(producible.has('"')).toBe(true);
+  });
+
+  it('Finch holds authored modifiers', () => {
+    const bindings = layout('finch').layers[0].bindings;
+    // The author's home-row modifiers, held on each key with its tap preserved: left LSHIFT,
+    // LCTRL, LALT, LGUI from the pinky in, mirrored right, the right Shift normalized to LSHIFT.
+    for (const [key, mod, tap] of [
+      ['LHP', 'LSHIFT', 'c'],
+      ['LHR', 'LCTRL', 'r'],
+      ['LHM', 'LALT', 's'],
+      ['LHI', 'LGUI', 't'],
+      ['RHP', 'LSHIFT', 'u'],
+      ['RHR', 'LCTRL', 'i'],
+      ['RHM', 'LALT', 'a'],
+      ['RHI', 'LGUI', 'n'],
+    ] as const) {
+      const binding = bindings[key];
+      expect(binding?.kind, key).toBe('hold_tap');
+      if (binding?.kind !== 'hold_tap') continue;
+      expect(binding.hold, key).toEqual({ kind: 'mod', mod });
+      expect(binding.tap, key).toEqual({ kind: 'kp', symbol: tap });
+    }
+    // The author's Shift combos: one-shot LSHIFT on each hand's inner home pair, unrestricted by
+    // layer.
+    const combos = layout('finch').combos ?? [];
+    for (const keys of [
+      ['LHR', 'LHM'],
+      ['RHM', 'RHR'],
+    ] as const) {
+      const combo = combos.find(
+        (c) => c.keys.length === 2 && keys.every((k) => c.keys.includes(k)),
+      );
+      expect(combo, keys.join('+')).toBeDefined();
+      expect(combo?.binding, keys.join('+')).toEqual({ kind: 'sk', mod: 'LSHIFT' });
+      expect(combo?.layers, keys.join('+')).toBeUndefined();
+    }
+    // Shift on those keys makes '?' and '"' producible.
+    const producible = producibleSymbols(compileLayout(layout('finch')));
+    expect(producible.has('?')).toBe(true);
+    expect(producible.has('"')).toBe(true);
+  });
+
   // A thumb that also holds a layer still types its letter when tapped.
   const keyOf = (id: string, symbol: string) =>
     Object.entries(layout(id).layers[0].bindings).find(([, b]) => {
@@ -924,5 +1112,36 @@ describe('layouts as their authors designed them', () => {
         .map((s) => s.key);
     expect(keys('book')).toEqual(['LBC', 'RTR', 'RTR', 'RHM']);
     expect(keys('é')).toEqual([]);
+  });
+});
+
+/**
+ * T-34's author holds Shift on two combos (`combos.def` of the treeman keymap): the left hand's
+ * bottom row inner pair and the right hand's bottom row outer pair. The combo fires on every
+ * layer, and its Shift makes the next key a capital.
+ */
+describe('T-34 shift combos', () => {
+  it('hold LSHIFT on the author\u2019s two bottom-row combos, on every layer', () => {
+    const t34 = bundledLayout('t-34')!;
+    const compiled = compileLayout(t34);
+    // Base-layer bottom row `, v g d b / l ( ) _` on the 3x5+2 geometry: the left inner two
+    // (d, b) and the right outer two (/, l).
+    for (const keys of [
+      ['LBI', 'LBC'],
+      ['RBC', 'RBI'],
+    ] as const) {
+      const combo = t34.combos?.find((c) => c.keys.join(' ') === keys.join(' '));
+      expect(combo, keys.join(' ')).toBeDefined();
+      expect(combo!.binding).toMatchObject({ kind: 'sk', mod: 'LSHIFT' });
+      // No layer restriction: the combo fires on every layer.
+      expect(combo!.layers).toBeUndefined();
+    }
+    // The capital the left combo's Shift gives: d under it is A. producibleSymbols enumerates
+    // lowercase only, so the resolver is asked instead: the model case of `A` types through.
+    expect(
+      explain(compiled, 'A', { caseMode: 'model', crossWord: 'reset' })
+        .steps.map((s) => s.symbols)
+        .join(''),
+    ).toBe('A');
   });
 });
