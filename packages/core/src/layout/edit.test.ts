@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { bundledLayout } from '../layouts/index.js';
 import { enumerateProducers } from '../sim/producers.js';
-import { compileLayout } from './compile.js';
+import { compileLayout, referencedLayers } from './compile.js';
 import { applyEdit, type Edit, type EditOutcome, freeCondition } from './edit.js';
 import { addableKeys, geometryWithKeys, keysInUse } from './geometry-edit.js';
-import { keyBinding } from './ops.js';
+import { changeLayerId, keyBinding, mapLayerTargets } from './ops.js';
 import type { Binding, Layout } from './types.js';
 
 const kp = (symbol: string): Binding => ({ kind: 'kp', symbol });
@@ -390,6 +390,44 @@ describe("a layer's id", () => {
     expect(applyEdit(linked, { kind: 'setLayerId', layer: 'base', id: 'base' }).status).toBe(
       'unchanged',
     );
+  });
+});
+
+describe('gated layer references', () => {
+  it("count a gated hold's prerequisite, keep it when mapping, and follow it through a rename", () => {
+    const gated: Binding = { kind: 'mo', layer: 'num', requiresLayer: 'sym' };
+    expect(referencedLayers(gated, new Set(), true)).toEqual(new Set(['num', 'sym']));
+    expect(referencedLayers(gated, new Set(), false)).toEqual(new Set(['num']));
+    // A gated hold whose prerequisite maps to no layer maps to nothing.
+    expect(mapLayerTargets(gated, (id) => (id === 'num' ? 'num' : undefined))).toBeNull();
+    // Renaming the layer under a nested gated hold renames its prerequisite too.
+    const withHold: Layout = {
+      format: 'layerbench/layout@1',
+      name: 'Gated',
+      geometry: { preset: '3x5+2' },
+      keys: { space: 'L0' },
+      layers: [
+        {
+          id: 'base',
+          name: 'Base',
+          bindings: {
+            L0: {
+              kind: 'hold_tap',
+              tap: kp(' '),
+              hold: { kind: 'mo', layer: 'num', requiresLayer: 'sym' },
+            },
+          },
+        },
+        { id: 'num', name: 'Numbers', bindings: {} },
+        { id: 'sym', name: 'Symbols', bindings: {} },
+      ],
+    };
+    const renamed = changeLayerId(withHold, 'sym', 'symbols');
+    expect(renamed.layers[0].bindings.L0).toEqual({
+      kind: 'hold_tap',
+      tap: kp(' '),
+      hold: { kind: 'mo', layer: 'num', requiresLayer: 'symbols' },
+    });
   });
 });
 

@@ -357,8 +357,13 @@ export const CLASSIC_DEFS: ClassicDef[] = [
           RBI: '|',
           RBM: '<',
           RBR: '>',
-          // Numbers is reachable only from Symbols: the base layer holds none of it.
-          L1: { kind: 'hold_tap', tap: NOTHING, hold: { kind: 'mo', layer: 'num' } },
+          // Numbers is reachable only from Symbols: the base layer holds none of it, and the hold
+          // counts only while Symbols itself is held.
+          L1: {
+            kind: 'hold_tap',
+            tap: NOTHING,
+            hold: { kind: 'mo', layer: 'num', requiresLayer: 'sym' },
+          },
         },
       },
       // Numbers is reached from Symbols' L1, and types the digits and the comma and the dot the

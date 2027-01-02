@@ -121,6 +121,98 @@ describe('Romak acceptance traces', () => {
   });
 });
 
+describe('gated momentary holds in the resolver', () => {
+  it('brings a gated mo’s gate on first, and types the target’s x through it', () => {
+    const layout: Layout = {
+      format: 'layerbench/layout@1',
+      name: 'gated',
+      geometry: { preset: '3x5+2' },
+      keys: { space: 'L0' },
+      layers: [
+        {
+          id: 'base',
+          bindings: {
+            LHP: { kind: 'tog', layer: 'gate' },
+            LHR: { kind: 'mo', layer: 'target', requiresLayer: 'gate' },
+            L0: { kind: 'kp', symbol: ' ' },
+          },
+        },
+        { id: 'gate', bindings: {} },
+        { id: 'target', bindings: { LTI: { kind: 'kp', symbol: 'x' } } },
+      ],
+    };
+    const t = trace(layout, 'x');
+    expect(t.out).toBe('x');
+    // The prerequisite is pressed as an activation before the gated hold, and the hold brings
+    // the target on for the key that types the x.
+    expect(t.steps.some((s) => s.keyKind === 'layer_tap' && s.key === 'LHP')).toBe(true);
+    const gateAt = t.keys.indexOf('LHP');
+    expect(gateAt).toBeGreaterThanOrEqual(0);
+    expect(t.keys.indexOf('LHR')).toBeGreaterThan(gateAt);
+  });
+
+  it('gated hold before gate: the hold is pressed before the gate when the gate hides the mo', () => {
+    const layout: Layout = {
+      format: 'layerbench/layout@1',
+      name: 'gated-hold-first',
+      geometry: { preset: '3x5+2' },
+      keys: { space: 'L0' },
+      layers: [
+        {
+          id: 'base',
+          bindings: {
+            LHP: { kind: 'lt', layer: 'gate', tap: { kind: 'none' } },
+            LHR: { kind: 'mo', layer: 'target', requiresLayer: 'gate' },
+            L0: { kind: 'kp', symbol: ' ' },
+          },
+        },
+        // The gate's own LHR is a nontransparent different key: activating the gate first would
+        // hide the base's gated mo under it.
+        { id: 'gate', bindings: { LHR: { kind: 'kp', symbol: 'z' } } },
+        { id: 'target', bindings: { LTI: { kind: 'kp', symbol: 'x' } } },
+      ],
+    };
+    const t = trace(layout, 'x');
+    // The gated hold must be pressed before its gate is activated, so the hold lands on the
+    // base's mo binding rather than on the gate's own LHR.
+    const holdAt = t.keys.indexOf('LHR');
+    expect(holdAt).toBeGreaterThanOrEqual(0);
+    const gateAt = t.keys.indexOf('LHP');
+    expect(gateAt).toBeGreaterThanOrEqual(0);
+    expect(holdAt).toBeLessThan(gateAt);
+    expect(t.out).toBe('x');
+  });
+
+  it('gated hold before gate when one of the gate’s activators shares the hold’s key: the other is used', () => {
+    const layout: Layout = {
+      format: 'layerbench/layout@1',
+      name: 'gated-two-gate-activators',
+      geometry: { preset: '3x5+2' },
+      keys: { space: 'L0' },
+      layers: [
+        {
+          id: 'base',
+          bindings: {
+            LHP: { kind: 'tog', layer: 'gate' },
+            LHR: { kind: 'mo', layer: 'target', requiresLayer: 'gate' },
+            L0: { kind: 'kp', symbol: ' ' },
+          },
+        },
+        // Another way onto the gate, at the gated hold’s own key, on a layer nothing reaches.
+        { id: 'alt', bindings: { LHR: { kind: 'tog', layer: 'gate' } } },
+        // The gate’s own LHR is a nontransparent different key: activating the gate first would
+        // hide the base’s gated mo under it.
+        { id: 'gate', bindings: { LHR: { kind: 'kp', symbol: 'z' } } },
+        { id: 'target', bindings: { LTI: { kind: 'kp', symbol: 'x' } } },
+      ],
+    };
+    const t = trace(layout, 'x');
+    // The gate has two activators: LHP, and one at the hold’s own key on `alt`. Sharing the key
+    // does not make the hold-first ordering impossible — LHP still brings the gate on.
+    expect(t.out).toBe('x');
+  });
+});
+
 describe('simulate — tables and coverage', () => {
   it('unproducible symbols are reported and act as boundaries', () => {
     const compiled = compileLayout(magicRomak);

@@ -213,6 +213,10 @@ export function referencedLayers(
 ): Set<string> {
   switch (b.kind) {
     case 'mo':
+      out.add(b.layer);
+      // A gated hold tests its prerequisite; it does not bring it on, as a layer morph's `layers`.
+      if (tested && b.requiresLayer !== undefined) out.add(b.requiresLayer);
+      break;
     case 'sl':
     case 'tog':
     case 'to':

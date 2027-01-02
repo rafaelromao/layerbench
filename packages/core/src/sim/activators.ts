@@ -22,6 +22,8 @@ export interface ActivatorCandidate {
   kind?: string;
   /** How many times it is tapped, for a tap dance's later branch. Absent for once. */
   taps?: number;
+  /** A gated `mo`: the layer index its hold needs on first, from the binding's `requiresLayer`. */
+  requiresLayer?: number;
 }
 
 interface LayerTarget {
@@ -31,6 +33,8 @@ interface LayerTarget {
   requiredMods?: ModChoice[];
   /** A tap dance's branch past its first: the taps that choose it. */
   taps?: number;
+  /** A gated `mo`: the layer index its hold needs on first, resolved from the binding. */
+  requiresLayer?: number;
 }
 
 /**
@@ -95,7 +99,7 @@ function collectLayerTargets(
 ): void {
   if (depth > 8) return;
   const li = (id: string) => compiled.layerIndex.get(id);
-  const push = (target: number | undefined, kind: string) => {
+  const push = (target: number | undefined, kind: string, requiresLayer?: number) => {
     if (target === undefined) return;
     // A part no modifiers held can choose is no way in.
     const requiredMods = heldChoices(path);
@@ -106,6 +110,7 @@ function collectLayerTargets(
       kind,
       ...(requiredMods.length ? { requiredMods } : {}),
       ...(taps !== undefined && taps > 1 ? { taps } : {}),
+      ...(requiresLayer !== undefined ? { requiresLayer } : {}),
     });
   };
   const next = (x: Binding, p = path, arm = holdArm, t = taps) =>
@@ -118,7 +123,9 @@ function collectLayerTargets(
       if (mode === 'tap' || holdArm) push(li(b.layer), b.kind);
       return;
     case 'mo':
-      if (mode === 'hold') push(li(b.layer), 'mo');
+      // compileLayout refuses a gate it does not know, so one resolves to a layer index.
+      if (mode === 'hold')
+        push(li(b.layer), 'mo', b.requiresLayer === undefined ? undefined : li(b.requiresLayer));
       return;
     case 'lt':
       if (mode === 'hold') push(li(b.layer), 'lt');
@@ -194,6 +201,7 @@ export function discoverActivators(
             requiredMods: t.requiredMods,
             kind: t.kind,
             ...(t.taps ? { taps: t.taps } : {}),
+            ...(t.requiresLayer !== undefined ? { requiresLayer: t.requiresLayer } : {}),
           });
           activators.set(t.target, list);
         }
@@ -224,6 +232,7 @@ export function discoverActivators(
             combo: combo.idx,
             kind: t.kind,
             ...(t.taps ? { taps: t.taps } : {}),
+            ...(t.requiresLayer !== undefined ? { requiresLayer: t.requiresLayer } : {}),
           });
           activators.set(t.target, list);
         }
@@ -263,6 +272,7 @@ export function discoverActivators(
         requiredMods: d.requires?.mods?.map((m) => [m]) ?? existing?.requiredMods,
         ...(existing?.kind ? { kind: existing.kind } : {}),
         ...(existing?.taps ? { taps: existing.taps } : {}),
+        ...(existing?.requiresLayer !== undefined ? { requiresLayer: existing.requiresLayer } : {}),
       };
       if (d.from && d.from !== '*') cand.from = c.layerIndex.get(d.from);
       list.unshift(cand);
@@ -367,6 +377,11 @@ export interface ReachRoute {
   taps?: number;
   /** For a layer that comes on with others: the one this press brings on, and the rest it needs. */
   through?: { layer: number; with: number[] };
+  /**
+   * A gated `mo`: the hold turns the layer on only while this layer is already on. The gate is a
+   * layer the planner must bring on first, held on a key of its own, like a conditional layer's.
+   */
+  gate?: number;
   /** A combo's key: the other keys pressed together with it. */
   chord?: number[];
 }
@@ -411,7 +426,7 @@ function extraRoutes(
 ): void {
   if (depth > 8) return;
   const reaches = (layer: string) => c.layerIndex.get(layer) === target;
-  const reach = (m: 'tap' | 'hold') => {
+  const reach = (m: 'tap' | 'hold', gate?: number) => {
     // A part no modifiers held can choose is no way in.
     const mods = heldChoices(ctx.path ?? NO_PATH);
     if (mods === null) return;
@@ -423,6 +438,7 @@ function extraRoutes(
       ...(ctx.after ? { after: ctx.after } : {}),
       ...(ctx.afterSentence ? { afterSentence: true } : {}),
       ...(ctx.taps ? { taps: ctx.taps } : {}),
+      ...(gate !== undefined ? { gate } : {}),
     });
   };
   const next = (x: Binding, m: 'tap' | 'hold', more: Partial<Extra> = {}) =>
@@ -437,7 +453,11 @@ function extraRoutes(
       if ((mode === 'tap' || ctx.holdArm) && reaches(b.layer)) reach(mode);
       return;
     case 'mo':
-      if (ctx.extra && mode === 'hold' && reaches(b.layer)) reach('hold');
+      if (ctx.extra && mode === 'hold' && reaches(b.layer))
+        reach(
+          'hold',
+          b.requiresLayer === undefined ? undefined : c.layerIndex.get(b.requiresLayer),
+        );
       return;
     case 'lt':
       if (mode === 'hold') {
@@ -539,6 +559,7 @@ function directRoutes(
       via: a.viaLayer,
       ...(a.requiredMods?.length ? { mods: a.requiredMods } : {}),
       ...(a.taps ? { taps: a.taps } : {}),
+      ...(a.requiresLayer !== undefined ? { gate: a.requiresLayer } : {}),
     };
     if (a.combo === undefined) {
       add(a.pos, route);
@@ -573,6 +594,7 @@ function directRoutes(
       ...(a.from !== undefined ? { from: a.from } : {}),
       ...(a.requiredMods?.length ? { mods: a.requiredMods } : {}),
       ...(a.taps ? { taps: a.taps } : {}),
+      ...(a.requiresLayer !== undefined ? { gate: a.requiresLayer } : {}),
     });
   }
   c.layers.forEach((l, via) => {
@@ -634,6 +656,23 @@ export function reachKeys(
     }
   } else {
     byPos = directRoutes(c, layer, declared);
+    const gated = [...byPos.entries()].flatMap(([pos, routes]) =>
+      routes.filter((route) => route.gate !== undefined).map((route) => ({ pos, route })),
+    );
+    for (const { route } of gated) {
+      const gate = route.gate!;
+      const prerequisites = reachKeys(c, gate, declared, new Set([...seen, layer]));
+      if (!prerequisites.length) continue;
+      route.through = { layer, with: [gate] };
+      for (const key of prerequisites) {
+        const list = byPos.get(key.pos) ?? [];
+        for (const r of key.routes) {
+          const routed: ReachRoute = { ...r, through: { layer: gate, with: [layer] } };
+          if (!list.some((existing) => sameRoute(existing, routed))) list.push(routed);
+        }
+        byPos.set(key.pos, list);
+      }
+    }
   }
   return [...byPos.entries()]
     .filter(([, routes]) => routes.length > 0)
@@ -702,35 +741,170 @@ function holdOf(
  * where several sets of layers bring it on, a hand is holding only if it is in each set.
  */
 export function blockedThumbs(c: CompiledLayout, layer: number): number[] {
-  // Each set of layers that brings the layer on, and the ways onto each layer of the set.
-  const sets = new Map<string, Map<number, { pos: number; route: ReachRoute }[]>>();
-  for (const k of reachKeys(c, layer))
-    for (const route of k.routes) {
-      const through = route.through?.layer ?? layer;
-      const set = route.through ? [through, ...route.through.with].sort().join() : '';
-      const ways = sets.get(set) ?? new Map();
-      ways.set(through, [...(ways.get(through) ?? []), { pos: k.pos, route }]);
-      sets.set(set, ways);
+  if (layer <= 0 || layer >= c.layers.length) return [];
+  // Display routes flatten prerequisites into `through`. Blocking instead needs whole paths:
+  // each prerequisite must be reachable together, without pressing a key already held.
+  type Held = { layer: number; gate?: number };
+  type Path = { persistent: Set<number>; shots: Set<number>; held: Map<number, Held> };
+  const candidates = discoverActivators(c, c.layout.activators ?? {});
+  const routes = new Map<number, Map<number, ReachRoute[]>>();
+  const direct = (target: number) => {
+    let found = routes.get(target);
+    if (!found) {
+      found = directRoutes(c, target, c.layout.activators ?? {});
+      routes.set(target, found);
     }
-  const holdingIn = (ways: Map<number, { pos: number; route: ReachRoute }[]>) => {
-    const hands = new Set<string>();
-    for (const [through, routes] of ways)
-      for (const hand of ['L', 'R'])
-        if (
-          routes.every(
-            ({ pos, route }) =>
-              route.mode === 'hold' &&
-              !route.chord?.length &&
-              c.keys[pos]?.thumb &&
-              c.keys[pos].hand === hand &&
-              holdOf(c, c.layers[route.via].bindings[pos], through) === 'held',
-          )
-        )
-          hands.add(hand);
-    return hands;
+    return found;
   };
-  const each = [...sets.values()].map(holdingIn);
-  const holding = new Set(['L', 'R'].filter((h) => each.length > 0 && each.every((x) => x.has(h))));
+  const unique = (paths: Path[]) => {
+    const seen = new Set<string>();
+    return paths.filter((p) => {
+      const key = JSON.stringify([
+        [...p.persistent].sort((a, b) => a - b),
+        [...p.shots].sort((a, b) => a - b),
+        [...p.held].sort(([a], [b]) => a - b),
+      ]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  };
+  const active = (p: Path) => {
+    const layers = new Set([0, ...p.persistent, ...p.shots]);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const hold of p.held.values()) {
+        if ((hold.gate === undefined || layers.has(hold.gate)) && !layers.has(hold.layer)) {
+          layers.add(hold.layer);
+          changed = true;
+        }
+      }
+      for (const cond of c.conditionalLayers) {
+        const needs = c.layers.filter((l) => (cond.ifMask & (1 << l.idx)) !== 0);
+        if (!layers.has(cond.then) && needs.every((l) => layers.has(l.idx))) {
+          layers.add(cond.then);
+          changed = true;
+        }
+      }
+    }
+    return layers;
+  };
+  const reach = (target: number, path: Path, visiting: ReadonlySet<number>): Path[] => {
+    if (target === 0 || active(path).has(target)) return [path];
+    if (visiting.has(target)) return [];
+    const next = new Set([...visiting, target]);
+    const conditions = c.conditionalLayers.filter((x) => x.then === target);
+    const requirements = new Map<string, Path[]>();
+    const requireAll = (needs: number[], initial: Path): Path[] => {
+      if (!needs.length) return [initial];
+      const key = JSON.stringify([
+        needs,
+        [...initial.persistent].sort((a, b) => a - b),
+        [...initial.shots].sort((a, b) => a - b),
+        [...initial.held].sort(([a], [b]) => a - b),
+      ]);
+      const cached = requirements.get(key);
+      if (cached) return cached;
+      // Either prerequisite can be brought on first; one may depend on the other.
+      const result = unique(
+        needs.flatMap((need, i) =>
+          reach(need, initial, next).flatMap((p) =>
+            requireAll(
+              needs.filter((_, j) => i !== j),
+              p,
+            ),
+          ),
+        ),
+      );
+      requirements.set(key, result);
+      return result;
+    };
+    if (conditions.length) {
+      return unique(
+        conditions.flatMap((cond) => {
+          const needs = c.layers.map((l) => l.idx).filter((i) => (cond.ifMask & (1 << i)) !== 0);
+          return requireAll(needs, path).filter((p) => active(p).has(target));
+        }),
+      );
+    }
+    const results: Path[] = [];
+    for (const [pos, options] of direct(target)) {
+      for (const route of options) {
+        const needs = [
+          ...new Set([
+            route.via,
+            ...(route.from === undefined ? [] : [route.from]),
+            ...(route.gate === undefined ? [] : [route.gate]),
+          ]),
+        ].filter((i) => i !== 0);
+        for (const p of requireAll(needs, path)) {
+          const keys = [pos, ...(route.chord ?? [])];
+          if (keys.some((key) => p.held.has(key)) || !needs.every((i) => active(p).has(i)))
+            continue;
+          const held = new Map(p.held);
+          const persistent = new Set(p.persistent);
+          const shots = new Set<number>();
+          const candidate = (candidates.get(target) ?? []).find(
+            (a) =>
+              (a.combo === undefined ? a.pos === pos : c.combos[a.combo].keys.includes(pos)) &&
+              a.viaLayer === route.via &&
+              a.mode === route.mode &&
+              a.taps === route.taps &&
+              a.requiresLayer === route.gate &&
+              JSON.stringify(a.requiredMods ?? []) === JSON.stringify(route.mods ?? []),
+          );
+          const kind = candidate?.kind;
+          if (
+            route.mode === 'hold' &&
+            !route.chord?.length &&
+            holdOf(c, c.layers[route.via].bindings[pos], target) === 'held'
+          ) {
+            held.set(pos, {
+              layer: target,
+              ...(route.gate === undefined ? {} : { gate: route.gate }),
+            });
+          } else if (kind === 'to') {
+            held.clear();
+            persistent.clear();
+            persistent.add(target);
+          } else if (kind === 'sl') {
+            shots.add(target);
+          } else {
+            persistent.add(target);
+          }
+          const result = { persistent, shots, held };
+          // A source hold may be released after a toggle or one-shot fires. Keep every subset that
+          // still reaches the target, including holds needed by nested gates and conditions.
+          const releases = [...held.keys()].reduce<Path[]>(
+            (paths, key) =>
+              paths.flatMap((p) => {
+                const remaining = new Map(p.held);
+                remaining.delete(key);
+                return [p, { ...p, held: remaining }];
+              }),
+            [result],
+          );
+          results.push(...releases.filter((p) => active(p).has(target)));
+        }
+      }
+    }
+    return unique(results);
+  };
+  const paths = reach(
+    layer,
+    { persistent: new Set(), shots: new Set(), held: new Map() },
+    new Set(),
+  );
+  const holding = new Set(
+    ['L', 'R'].filter(
+      (hand) =>
+        paths.length > 0 &&
+        paths.every((p) =>
+          [...p.held.keys()].some((pos) => c.keys[pos]?.thumb && c.keys[pos].hand === hand),
+        ),
+    ),
+  );
   return c.keys.flatMap((k, pos) => (k.thumb && holding.has(k.hand) ? [pos] : []));
 }
 

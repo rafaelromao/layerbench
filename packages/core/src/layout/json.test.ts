@@ -187,6 +187,48 @@ describe('a layer morph in the document', () => {
   });
 });
 
+describe('a gate on a layer hold in the document', () => {
+  const gated = (hold: Layout['layers'][number]['bindings'][string]): Layout => ({
+    format: 'layerbench/layout@1',
+    name: 'Gated',
+    geometry: { preset: '3x5+2' },
+    keys: { space: 'L0' },
+    layers: [
+      {
+        id: 'base',
+        bindings: {
+          LBR: { kind: 'hold_tap', tap: { kind: 'kp', symbol: 's' }, hold },
+        },
+      },
+    ],
+  });
+  const holdOf = (doc: ReturnType<typeof toCanonicalJson>) =>
+    (doc.layers as { bindings: Record<string, Record<string, unknown>> }[])[0].bindings.LBR.hold;
+
+  it('writes a hold that needs another layer held too, and reads it back through parse and serialize', () => {
+    const gate: Binding = { kind: 'mo', layer: 'num', requiresLayer: 'sym' };
+    const doc = toCanonicalJson(gated(gate));
+    expect(holdOf(doc)).toEqual(gate);
+    const parsed = safeParseLayout(JSON.parse(JSON.stringify(doc)));
+    expect(parsed.ok, parsed.ok ? '' : parsed.error).toBe(true);
+    if (!parsed.ok) return;
+    const b = parsed.layout.layers[0].bindings.LBR;
+    expect(b.kind === 'hold_tap' && b.hold).toEqual(gate);
+    expect(toCanonicalJson(parsed.layout)).toEqual(doc);
+  });
+
+  it('writes a plain hold and a `to` with no gate', () => {
+    expect(holdOf(toCanonicalJson(gated({ kind: 'mo', layer: 'num' })))).toEqual({
+      kind: 'mo',
+      layer: 'num',
+    });
+    expect(holdOf(toCanonicalJson(gated({ kind: 'to', layer: 'sym' })))).toEqual({
+      kind: 'to',
+      layer: 'sym',
+    });
+  });
+});
+
 describe('features in a document', () => {
   const shiftShift = {
     kind: 'mod_morph',

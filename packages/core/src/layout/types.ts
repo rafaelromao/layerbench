@@ -70,7 +70,7 @@ export type Binding =
   | { kind: 'kp'; symbol?: string; keycode?: string; shifted?: string; tag?: string }
   | { kind: 'trans' }
   | { kind: 'none' }
-  | { kind: 'mo'; layer: string }
+  | { kind: 'mo'; layer: string; requiresLayer?: string }
   | { kind: 'lt'; layer: string; tap: Binding }
   | {
       kind: 'sl';

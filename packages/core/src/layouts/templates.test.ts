@@ -99,7 +99,7 @@ describe("Bird's author keymap: its thumbs, its layers and its combos", () => {
       L1: {
         kind: 'hold_tap',
         tap: { kind: 'none' },
-        hold: { kind: 'mo', layer: 'num' },
+        hold: { kind: 'mo', layer: 'num', requiresLayer: 'sym' },
       },
     });
     // Numbers is reachable only from Symbols: the base layer holds none of it.
@@ -187,6 +187,53 @@ describe("Bird's author keymap: its thumbs, its layers and its combos", () => {
     expect(reach('sym')).toEqual(['R1']);
     expect(reach('num')).toContain('L1');
     expect(trace(bird, '7').out).toBe('7');
+  });
+
+  it('Bird Numbers blocks both held thumbs', () => {
+    const bird = bundledLayout('bird') as Layout;
+    const compiled = compileLayout(bird);
+    const numIdx = compiled.layerIndex.get('num')!;
+    // Reaching Numbers holds Symbols on R1 and Numbers' own hold on L1: every thumb of both hands
+    // is busy, so Numbers blocks L0, L1, R0 and R1.
+    expect(
+      blockedThumbs(compiled, numIdx)
+        .map((pos) => compiled.keys[pos].id)
+        .sort(),
+    ).toEqual(['L0', 'L1', 'R0', 'R1']);
+    // The reach report marks both holds, R1 and L1, as the way onto Numbers: both `held`.
+    const reach = reachKeys(compiled, numIdx);
+    const howOf = (id: string) => reach.find((k) => compiled.keys[k.pos].id === id)?.how;
+    expect(howOf('R1')).toBe('held');
+    expect(howOf('L1')).toBe('held');
+  });
+
+  it('Bird Numbers follows both thumb holds', () => {
+    const bird = bundledLayout('bird') as Layout;
+    const compiled = compileLayout(bird);
+    const numLayer = compiled.layerIndex.get('num')!;
+    const r1 = compiled.keyIndex.get('R1')!;
+    const l1 = compiled.keyIndex.get('L1')!;
+    const rhi = compiled.keyIndex.get('RHI')!;
+    // Both holds down: Numbers is up and RHI types 7.
+    const both = new Machine(compiled);
+    both.perform({ type: 'hold_press', pos: r1 });
+    both.perform({ type: 'hold_press', pos: l1 });
+    expect(both.isLayerActive(numLayer)).toBe(true);
+    expect(both.perform({ type: 'tap', pos: rhi })[0].symbols).toBe('7');
+    // Symbols released first, Numbers' hold still down: Numbers goes inactive and RHI types h.
+    const symFirst = new Machine(compiled);
+    symFirst.perform({ type: 'hold_press', pos: r1 });
+    symFirst.perform({ type: 'hold_press', pos: l1 });
+    symFirst.perform({ type: 'hold_release', pos: r1 });
+    expect(symFirst.isLayerActive(numLayer)).toBe(false);
+    expect(symFirst.perform({ type: 'tap', pos: rhi })[0].symbols).toBe('h');
+    // Numbers' hold released first, Symbols still down: RHI no longer types 7 (transparent to base h).
+    const numFirst = new Machine(compiled);
+    numFirst.perform({ type: 'hold_press', pos: r1 });
+    numFirst.perform({ type: 'hold_press', pos: l1 });
+    numFirst.perform({ type: 'hold_release', pos: l1 });
+    expect(numFirst.isLayerActive(numLayer)).toBe(false);
+    expect(numFirst.perform({ type: 'tap', pos: rhi })[0].symbols).toBe('h');
   });
 
   it('Bird authors alpha combos', () => {
