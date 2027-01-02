@@ -96,6 +96,11 @@ and dead key.
 [Special keys](special-keys.md) explains each of them. On a phone they wait under **More**, which
 then shows the kind chosen from them.
 
+A momentary layer key has **Only while this key’s layer is on too**. Ticked, its layer is on only
+while the key is held and the layer the key is on stays on: let go of that one, and the layer goes
+with it, and comes back if it does. Pressing the key spends a one-shot layer, so a key on one holds
+nothing.
+
 A kind that needs a ZMK module says so under its controls, and links the module;
 [In ZMK](special-keys.md#in-zmk) lists what ZMK runs each kind with.
 
@@ -440,6 +445,7 @@ with `ñ` `ç` `ä` `ö` `ü`.
 | Hands Down Neu | Symbols, Numbers | space held; L1 (Backspace in its keymap) or comma held | `\` ª º « » ı ¿ ¡ ß |
 | Hands Down Gold, Promethium, Vibranium | Symbols, Numbers, Numpad | space held; L1 (Backspace in its keymap) or `,` (`f` on Promethium) held; `b` (`k`) held | `\` ª º « » ı ¿ ¡ ß |
 | RSTHD | Numbers, Symbols | `e` held for Numbers, space held for Symbols | `\` `` ` `` € £ § ª º ° « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
+| Bird | Symbols, Numbers | right outer thumb held; left outer thumb held on Symbols | ¡ £ § ª « ° º » ¿ ß ä æ ç ñ ö ü ı œ € |
 | T-34 | Swedish, Numbers, Symbols, Specials | `l ( )` toggles it; both inner thumbs, a num word; `t h` or `n a` held; R1, one-shot | € £ § ª º ° « » ı ¿ ¡ ß œ æ |
 | Finch | Symbols and numbers | `e` held | € £ § ª º ° `~` `^` `"` `?` « » ı ¿ ¡ ß œ æ ñ ç ä ö ü |
 | Cem Aksoylar's Colemak-DH | Symbols | the right inner thumb held | `{` `}` `\|` € £ § ª º ° `~` `"` `<` `>` `:` `?` « » ı ¡ ß œ æ ñ ç ä ö ü |
@@ -464,6 +470,10 @@ Symbols; each still types when tapped. Numbers follows its author's numpad one r
 columns. On the 42-key board the base layer also has `=` and `'` on the right outer column and
 Shift on both outer bottom keys. The number row, the numpad's function keys and the dot below `3`
 are outside what is copied.
+
+Bird's right outer thumb holds Symbols; holding its left outer thumb as well reaches Numbers.
+Its inner thumbs are space and Shift. On Base, `c l`, `w m` and `m g` type `v`, `z` and `q`;
+the top and home keys of each ring, middle and index finger form bracket combos on every layer.
 
 The other layouts are their letters and marks alone, as their sources have them, each on the board
 LayerBench has it on. Their

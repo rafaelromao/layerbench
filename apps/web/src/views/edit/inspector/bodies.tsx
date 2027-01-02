@@ -374,6 +374,17 @@ function LayerBody({ scope, fields: { view, set }, onChange, name }: BodyProps<'
         />
         <Note>{LAYER_HINT[view.mode]}</Note>
         {inMacro && view.mode === 'mo' && <HeldInMacro />}
+        {!inMacro && view.mode === 'mo' && (
+          <label className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              className="checkbox checkbox-xs"
+              checked={view.whileSource ?? false}
+              onChange={(e) => onChange(set.whileSource(e.target.checked))}
+            />
+            Only while this key’s layer is on too
+          </label>
+        )}
         <ModuleNote module={bindingModule(view.mode)} />
       </Row>
     </div>

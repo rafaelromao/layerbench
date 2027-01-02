@@ -187,6 +187,28 @@ describe('a layer morph in the document', () => {
   });
 });
 
+describe('a layer held only while its key’s layer is on, in the document', () => {
+  it('is written, and read back', () => {
+    const hold: Binding = { kind: 'mo', layer: 'num', whileSource: true };
+    const doc = toCanonicalJson({
+      format: 'layerbench/layout@1',
+      name: 'Chained',
+      geometry: { preset: '3x5+2' },
+      keys: { space: 'L0' },
+      layers: [
+        { id: 'base', bindings: {} },
+        { id: 'sym', bindings: { L1: hold } },
+        { id: 'num', bindings: {} },
+      ],
+    });
+    const parsed = safeParseLayout(JSON.parse(JSON.stringify(doc)));
+    expect(parsed.ok, parsed.ok ? '' : parsed.error).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.layout.layers[1].bindings.L1).toEqual(hold);
+    expect(toCanonicalJson(parsed.layout)).toEqual(doc);
+  });
+});
+
 describe('features in a document', () => {
   const shiftShift = {
     kind: 'mod_morph',

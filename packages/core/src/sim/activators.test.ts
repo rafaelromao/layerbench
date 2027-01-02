@@ -615,3 +615,56 @@ describe('the macro a reach key is known by', () => {
     expect(describeReach(c, 1, key)).toBe('tapped from base by the x macro to reach up');
   });
 });
+
+describe('a layer held only while the key’s own layer stays on', () => {
+  const trans = (id: string, bindings: Record<string, Binding> = {}) => ({
+    id,
+    bindings: { '*': { kind: 'trans' } as Binding, ...bindings },
+  });
+  const held = (layer: string): Binding => ({ kind: 'mo', layer, whileSource: true });
+
+  it('blocks the thumbs that hold the key’s layer too, all the way down', () => {
+    const c = compileLayout(
+      board([
+        { id: 'base', bindings: { R1: { kind: 'mo', layer: 'one' } } },
+        trans('one', { LHM: held('two') }),
+        trans('two', { L1: held('three') }),
+        trans('three'),
+      ]),
+    );
+    const blocked = (id: string) =>
+      blockedThumbs(c, layerOf(c, id))
+        .map((p) => keyId(c, p))
+        .sort();
+    // A finger holds `two`, but only a thumb held keeps `one`, and so `two`, on.
+    expect(blocked('two')).toEqual(['R0', 'R1']);
+    expect(blocked('three')).toEqual(['L0', 'L1', 'R0', 'R1']);
+    // The board marks the key on its own layer, as for any layer held from another.
+    expect(marks(c, 'two')).toEqual(['LHM held']);
+  });
+
+  it('marks no way in down a chain that starts at a one-shot', () => {
+    const c = compileLayout(
+      board([
+        { id: 'base', bindings: { R1: { kind: 'sl', layer: 'one' } } },
+        trans('one', { LHM: held('two') }),
+        trans('two', { L1: held('three') }),
+        trans('three'),
+      ]),
+    );
+    expect(marks(c, 'three')).toEqual([]);
+    expect(blockedThumbs(c, layerOf(c, 'three'))).toEqual([]);
+  });
+
+  it('marks no way in from a layer only a one-shot brings on', () => {
+    const c = compileLayout(
+      board([
+        { id: 'base', bindings: { R1: { kind: 'sl', layer: 'one' } } },
+        trans('one', { LHM: held('two') }),
+        trans('two'),
+      ]),
+    );
+    expect(marks(c, 'two')).toEqual([]);
+    expect(blockedThumbs(c, layerOf(c, 'two'))).toEqual([]);
+  });
+});

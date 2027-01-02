@@ -39,6 +39,8 @@ export function bindingToJson(b: Binding): Record<string, unknown> {
       extra = { symbol: b.symbol, keycode: b.keycode, shifted: b.shifted, tag: b.tag };
       break;
     case 'mo':
+      extra = { layer: b.layer, whileSource: b.whileSource };
+      break;
     case 'to':
       extra = { layer: b.layer };
       break;

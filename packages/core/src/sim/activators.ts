@@ -635,6 +635,18 @@ export function reachKeys(
   } else {
     byPos = directRoutes(c, layer, declared);
   }
+  // A `whileSource` hold on a layer that does not stay on never comes on.
+  let lasting: ReadonlySet<number> | undefined;
+  for (const [pos, routes] of byPos)
+    byPos.set(
+      pos,
+      routes.filter((r) => {
+        const b = c.layers[r.via].bindings[pos];
+        if (holdOf(c, b, r.through?.layer ?? layer) !== 'held on') return true;
+        lasting ??= lastingLayers(c, declared);
+        return lasting.has(r.via);
+      }),
+    );
   return [...byPos.entries()]
     .filter(([, routes]) => routes.length > 0)
     .sort(([a], [b]) => a - b)
@@ -646,7 +658,41 @@ export function reachKeys(
 }
 
 /**
- * How a held key brings `target` on: `held` while it stays down, as `mo` and `lt` do, `let go` when
+ * The layers that stay on past the press that brought them, the ones a `whileSource` hold can be
+ * tied to: not one only a one-shot brings on, which the hold's own press spends, nor one held
+ * from such a layer. A layer with no key of its own, as a conditional one, counts.
+ */
+function lastingLayers(
+  c: CompiledLayout,
+  declared: Record<string, ActivatorDef[]>,
+): ReadonlySet<number> {
+  const ways = discoverActivators(c, declared);
+  const lasting = new Set(c.layers.map((l) => l.idx).filter((i) => !ways.get(i)?.length));
+  lasting.add(0);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const [layer, list] of ways) {
+      if (lasting.has(layer)) continue;
+      const stays = list.some(
+        (w) =>
+          w.kind !== 'sl' &&
+          (w.mode !== 'hold' ||
+            w.combo !== undefined ||
+            lasting.has(w.viaLayer) ||
+            holdOf(c, c.layers[w.viaLayer].bindings[w.pos], layer) !== 'held on'),
+      );
+      if (stays) {
+        lasting.add(layer);
+        grew = true;
+      }
+    }
+  }
+  return lasting;
+}
+
+/**
+ * How a held key brings `target` on: `held` while it stays down, as `mo` and `lt` do, `held on` when
+ * it does only while its own layer stays on too (`whileSource`), `let go` when
  * it arms, toggles or switches to it and comes up again, or `none`. A morph whose parts differ is
  * `let go` if any part is, the thumb being free for that part.
  */
@@ -655,15 +701,16 @@ function holdOf(
   b: Binding,
   target: number,
   depth = 0,
-): 'held' | 'let go' | 'none' {
+): 'held' | 'held on' | 'let go' | 'none' {
   if (depth > 8) return 'none';
   const reaches = (layer: string) => c.layerIndex.get(layer) === target;
   const either = (...parts: Binding[]) => {
     const hows = parts.map((x) => holdOf(c, x, target, depth + 1));
-    return hows.includes('let go') ? 'let go' : hows.includes('held') ? 'held' : 'none';
+    return (['let go', 'held on', 'held'] as const).find((how) => hows.includes(how)) ?? 'none';
   };
   switch (b.kind) {
     case 'mo':
+      return !reaches(b.layer) ? 'none' : b.whileSource ? 'held on' : 'held';
     case 'lt':
       return reaches(b.layer) ? 'held' : 'none';
     case 'sl':
@@ -699,9 +746,24 @@ function holdOf(
  * the layer holds one of its thumb keys down, as `mo` and `lt` do; a key that arms, toggles or
  * switches to the layer is let go. A layer that comes on with others together holds each of
  * theirs, so with Numbers held by one thumb and Symbols by the other, Extras has no thumb free;
- * where several sets of layers bring it on, a hand is holding only if it is in each set.
+ * where several sets of layers bring it on, a hand is holding only if it is in each set. A
+ * `whileSource` hold keeps its key's layer on, so what holds that one holds this one too.
  */
 export function blockedThumbs(c: CompiledLayout, layer: number): number[] {
+  const holding = holdingHands(c, layer, new Map());
+  return c.keys.flatMap((k, pos) => (k.thumb && holding.has(k.hand) ? [pos] : []));
+}
+
+/** The hands a thumb of which is holding a key down to keep the layer on (`blockedThumbs`). */
+function holdingHands(
+  c: CompiledLayout,
+  layer: number,
+  known: Map<number, Set<string>>,
+): Set<string> {
+  const done = known.get(layer);
+  if (done) return done;
+  // Empty while being worked out, so layers that hold each other end.
+  known.set(layer, new Set());
   // Each set of layers that brings the layer on, and the ways onto each layer of the set.
   const sets = new Map<string, Map<number, { pos: number; route: ReachRoute }[]>>();
   for (const k of reachKeys(c, layer))
@@ -717,21 +779,23 @@ export function blockedThumbs(c: CompiledLayout, layer: number): number[] {
     for (const [through, routes] of ways)
       for (const hand of ['L', 'R'])
         if (
-          routes.every(
-            ({ pos, route }) =>
-              route.mode === 'hold' &&
-              !route.chord?.length &&
-              c.keys[pos]?.thumb &&
-              c.keys[pos].hand === hand &&
-              holdOf(c, c.layers[route.via].bindings[pos], through) === 'held',
-          )
+          routes.every(({ pos, route }) => {
+            if (route.mode !== 'hold' || route.chord?.length) return false;
+            const how = holdOf(c, c.layers[route.via].bindings[pos], through);
+            if (how !== 'held' && how !== 'held on') return false;
+            return (
+              (c.keys[pos]?.thumb && c.keys[pos].hand === hand) ||
+              (how === 'held on' && holdingHands(c, route.via, known).has(hand))
+            );
+          })
         )
           hands.add(hand);
     return hands;
   };
   const each = [...sets.values()].map(holdingIn);
   const holding = new Set(['L', 'R'].filter((h) => each.length > 0 && each.every((x) => x.has(h))));
-  return c.keys.flatMap((k, pos) => (k.thumb && holding.has(k.hand) ? [pos] : []));
+  known.set(layer, holding);
+  return holding;
 }
 
 /** The text a key's macro types, found on its Plain part: what a reader knows it by. */

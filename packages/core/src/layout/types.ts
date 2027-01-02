@@ -70,7 +70,8 @@ export type Binding =
   | { kind: 'kp'; symbol?: string; keycode?: string; shifted?: string; tag?: string }
   | { kind: 'trans' }
   | { kind: 'none' }
-  | { kind: 'mo'; layer: string }
+  /** `whileSource`: the layer is on only while the layer this key is on stays on, too. */
+  | { kind: 'mo'; layer: string; whileSource?: boolean }
   | { kind: 'lt'; layer: string; tap: Binding }
   | {
       kind: 'sl';

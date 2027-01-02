@@ -159,6 +159,27 @@ describe('a morph that turns shift into caps word', () => {
   });
 });
 
+describe('a momentary layer held only while its key’s layer is on', () => {
+  const name = 'Only while this key’s layer is on too';
+
+  it('is ticked and unticked on the key', async () => {
+    const onChange = vi.fn();
+    const plain: Binding = { kind: 'mo', layer: 'num' };
+    const tied: Binding = { kind: 'mo', layer: 'num', whileSource: true };
+    const { rerender } = render(<BindingEditor scope={scope} value={plain} onChange={onChange} />);
+    await userEvent.click(screen.getByRole('checkbox', { name }));
+    expect(onChange).toHaveBeenLastCalledWith(tied);
+    rerender(<BindingEditor scope={scope} value={tied} onChange={onChange} />);
+    await userEvent.click(screen.getByRole('checkbox', { name }));
+    expect(onChange).toHaveBeenLastCalledWith(plain);
+  });
+
+  it('is not offered for a one-shot layer', () => {
+    render(<BindingEditor scope={scope} value={{ kind: 'sl', layer: 'num' }} onChange={vi.fn()} />);
+    expect(screen.queryByRole('checkbox', { name })).not.toBeInTheDocument();
+  });
+});
+
 describe('the Shifted symbol a layout is assumed to have', () => {
   const pairs: EditorScope = {
     compiled,

@@ -91,8 +91,9 @@ interface Shapes {
   };
   layer: {
     binding: Of<LayerMode>;
-    view: { layer: string; mode: LayerMode };
-    set: { layer: Change<string>; mode: Change<LayerMode> };
+    /** `whileSource`: an `mo` held only while its key's layer is on; no other mode has it. */
+    view: { layer: string; mode: LayerMode; whileSource?: boolean };
+    set: { layer: Change<string>; mode: Change<LayerMode>; whileSource: Change<boolean> };
   };
   modifier: {
     binding: Of<ModMode>;
@@ -316,9 +317,17 @@ const readers: { [K in KindOfKey]: Reader<K> } = {
     };
   },
   layer: (b) => ({
-    view: { layer: b.layer, mode: b.kind },
+    view: {
+      layer: b.layer,
+      mode: b.kind,
+      whileSource: b.kind === 'mo' ? b.whileSource : undefined,
+    },
     set: {
       layer: change(b, (layer: string) => ({ ...b, layer })),
+      whileSource: change(b, (on: boolean) => {
+        if (b.kind !== 'mo') return b;
+        return on ? { ...b, whileSource: true } : { kind: b.kind, layer: b.layer };
+      }),
       // The options belong to one way of coming on, so another way starts afresh.
       mode: change(b, (mode: LayerMode) => (mode === b.kind ? b : { kind: mode, layer: b.layer })),
     },

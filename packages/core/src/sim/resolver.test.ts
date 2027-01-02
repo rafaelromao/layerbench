@@ -121,6 +121,30 @@ describe('Romak acceptance traces', () => {
   });
 });
 
+describe('a layer held only while the key’s own layer stays on', () => {
+  const layout = (gate: Binding): Layout => ({
+    format: 'layerbench/layout@1',
+    name: 'chained',
+    geometry: { preset: '3x5+2' },
+    keys: { space: 'L0' },
+    layers: [
+      { id: 'base', bindings: { LHP: gate, L0: { kind: 'kp', symbol: ' ' } } },
+      { id: 'gate', bindings: { LHR: { kind: 'mo', layer: 'target', whileSource: true } } },
+      { id: 'target', bindings: { LTI: { kind: 'kp', symbol: 'x' } } },
+    ],
+  });
+
+  it('types through both holds, the first still down', () => {
+    const t = trace(layout({ kind: 'mo', layer: 'gate' }), 'x');
+    expect(t.out).toBe('x');
+    expect(t.keys).toEqual(['LHP', 'LHR', 'LTI']);
+  });
+
+  it('types nothing through a one-shot, as the keyboard would not', () => {
+    expect(trace(layout({ kind: 'sl', layer: 'gate' }), 'x').out).toBe('');
+  });
+});
+
 describe('simulate — tables and coverage', () => {
   it('unproducible symbols are reported and act as boundaries', () => {
     const compiled = compileLayout(magicRomak);

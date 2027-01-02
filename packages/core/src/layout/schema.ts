@@ -70,7 +70,7 @@ export const BindingSchema: z.ZodType<unknown> = z.lazy(() =>
         }),
         z.object({ kind: z.literal('trans') }),
         z.object({ kind: z.literal('none') }),
-        z.object({ kind: z.literal('mo'), layer: z.string() }),
+        z.object({ kind: z.literal('mo'), layer: z.string(), whileSource: z.boolean().optional() }),
         z.object({ kind: z.literal('lt'), layer: z.string(), tap: BindingSchema }),
         z.object({
           kind: z.literal('sl'),

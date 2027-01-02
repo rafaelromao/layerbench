@@ -661,7 +661,6 @@ describe('layouts as their authors designed them', () => {
       inCode([
         'aptmak',
         'aptv3',
-        'bird',
         'bird-30',
         'canary',
         'colemak',

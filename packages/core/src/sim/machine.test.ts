@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileLayout } from '../layout/compile.js';
-import type { Layout } from '../layout/types.js';
+import type { Binding, Layout } from '../layout/types.js';
 import { bundledLayout } from '../layouts/index.js';
 import { Machine } from './machine.js';
 
@@ -849,5 +849,66 @@ describe('Machine — a hold of several modifiers', () => {
     release('LBR');
     expect([...m.activeMods()]).toEqual([]);
     expect(tap('LHP').symbols).toBe('a');
+  });
+});
+
+describe('Machine — a layer held only while the key’s own layer stays on', () => {
+  const chained = (gate: Binding, extra: Partial<Layout> = {}) =>
+    mini(
+      [
+        {
+          id: 'base',
+          bindings: { LHP: gate, L0: { kind: 'kp', symbol: ' ' } },
+        },
+        { id: 'gate', bindings: { LHR: { kind: 'mo', layer: 'target', whileSource: true } } },
+        { id: 'target', bindings: {} },
+      ],
+      extra,
+    );
+
+  it('drops the layer when the key’s own layer goes, and brings it back with it', () => {
+    const { compiled, m, hold, release } = machineFor(chained({ kind: 'mo', layer: 'gate' }));
+    const target = compiled.layerIndex.get('target')!;
+    hold('LHP');
+    expect(hold('LHR').reaches).toBe(target);
+    expect(m.isLayerActive(target)).toBe(true);
+    release('LHP');
+    expect(m.isLayerActive(target)).toBe(false);
+    hold('LHP');
+    expect(m.isLayerActive(target)).toBe(true);
+    release('LHR');
+    expect(m.isLayerActive(target)).toBe(false);
+  });
+
+  it('reaches nothing from a one-shot layer, which the press itself spends', () => {
+    const { compiled, m, tap, hold } = machineFor(chained({ kind: 'sl', layer: 'gate' }));
+    const target = compiled.layerIndex.get('target')!;
+    tap('LHP');
+    expect(hold('LHR').reaches).toBeNull();
+    expect(m.isLayerActive(target)).toBe(false);
+    // Arming it again does not revive the hold: the press that spent it left nothing to hold.
+    tap('LHP');
+    expect(m.isLayerActive(target)).toBe(false);
+  });
+
+  it('holds the same way from a held chord, which is let go in the same action', () => {
+    const { compiled, m } = machineFor(
+      chained(
+        { kind: 'mo', layer: 'gate' },
+        {
+          combos: [
+            {
+              id: 'c',
+              keys: ['RHP', 'RHR'],
+              binding: { kind: 'mo', layer: 'target', whileSource: true },
+            },
+          ],
+        },
+      ),
+    );
+    const target = compiled.layerIndex.get('target')!;
+    const [event] = m.perform({ type: 'chord', combo: 0, hold: true });
+    expect(event.reaches).toBe(target);
+    expect(m.isLayerActive(target)).toBe(false);
   });
 });

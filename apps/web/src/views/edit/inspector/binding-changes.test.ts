@@ -178,6 +178,19 @@ describe('what each kind of key shows, and what its controls change', () => {
     expect(modifier.set.acts('sk')).toBe(sticky);
   });
 
+  it('ties a held layer to its key’s layer, which no other way of coming on does', () => {
+    const plain: Binding = { kind: 'mo', layer: 'num' };
+    const tied: Binding = { kind: 'mo', layer: 'num', whileSource: true };
+    expect(fieldsOf('layer', plain).set.whileSource(true)).toEqual(tied);
+    const layer = fieldsOf('layer', tied);
+    expect(layer.view.whileSource).toBe(true);
+    expect(layer.set.whileSource(false)).toEqual(plain);
+    expect(layer.set.layer('sym')).toEqual({ ...tied, layer: 'sym' });
+    expect(layer.set.mode('sl')).toEqual({ kind: 'sl', layer: 'num' });
+    const oneShot: Binding = { kind: 'sl', layer: 'num' };
+    expect(fieldsOf('layer', oneShot).set.whileSource(true)).toBe(oneShot);
+  });
+
   it('holds other modifiers with a held one, as ZMK holds Shift with Gui for LS(LGUI)', () => {
     const gui = fieldsOf('modifier', { kind: 'mod', mod: 'LGUI' });
     expect(gui.view.also).toEqual([]);

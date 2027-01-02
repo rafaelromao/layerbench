@@ -281,9 +281,113 @@ export const CLASSIC_DEFS: ClassicDef[] = [
     // Twenty-six keys: the pinky loses its bottom key and the inner index its top one.
     geometry: '23332+2',
     rows: "x c l f y o u '\nr s n t p k h e i a\nw m g b j d , .",
-    // The twenty-six-key block has no room for `q`, `v` or `z`; the keymap reaches them another
-    // way, and on a thumb they are at least reachable and visible.
-    thumbs: 'space q v z',
+    // The author's thumbs: space on the left inner one, Shift held on the right inner one, and
+    // Symbols held on the right outer one; the left outer one types nothing.
+    thumbs: '∅ space ⇧ ∅',
+    special: {
+      '∅': TRANSPARENT,
+      '⇧': { kind: 'hold_tap', tap: NOTHING, hold: { kind: 'mod', mod: 'LSHIFT' } },
+    },
+    holds: { R1: 'sym' },
+    combos: [
+      { keys: 'c l', types: 'v' },
+      { keys: 'w m', types: 'z' },
+      { keys: 'm g', types: 'q' },
+      {
+        id: '{',
+        keys: ['LTR', 'LHR'],
+        binding: { kind: 'kp', symbol: '{' },
+        layers: ['base', 'sym', 'num'],
+      },
+      {
+        id: '}',
+        keys: ['RTR', 'RHR'],
+        binding: { kind: 'kp', symbol: '}' },
+        layers: ['base', 'sym', 'num'],
+      },
+      {
+        id: '(',
+        keys: ['LTM', 'LHM'],
+        binding: { kind: 'kp', symbol: '(' },
+        layers: ['base', 'sym', 'num'],
+      },
+      {
+        id: ')',
+        keys: ['RTM', 'RHM'],
+        binding: { kind: 'kp', symbol: ')' },
+        layers: ['base', 'sym', 'num'],
+      },
+      {
+        id: '[',
+        keys: ['LTI', 'LHI'],
+        binding: { kind: 'kp', symbol: '[' },
+        layers: ['base', 'sym', 'num'],
+      },
+      {
+        id: ']',
+        keys: ['RTI', 'RHI'],
+        binding: { kind: 'kp', symbol: ']' },
+        layers: ['base', 'sym', 'num'],
+      },
+    ],
+    layers: [
+      {
+        id: 'sym',
+        name: 'Symbols',
+        byKey: {
+          LTP: '!',
+          LTR: '@',
+          LTM: '#',
+          LTI: '$',
+          LHC: '%',
+          RHC: '^',
+          RTI: '&',
+          RTM: ';',
+          RTR: ':',
+          RTP: '?',
+          LHP: '~',
+          LHR: '=',
+          LHM: '+',
+          LHI: '*',
+          LBC: '`',
+          RBC: '\\',
+          LBR: '_',
+          LBM: '-',
+          LBI: '/',
+          RBI: '|',
+          RBM: '<',
+          RBR: '>',
+          // Numbers is reachable only from Symbols: the base layer holds none of it, and the hold
+          // counts only while Symbols itself is held.
+          L1: {
+            kind: 'hold_tap',
+            tap: NOTHING,
+            hold: { kind: 'mo', layer: 'num', whileSource: true },
+          },
+        },
+      },
+      // Numbers is reached from Symbols' L1, and types the digits and the comma and the dot the
+      // author's keymap has on them; its thumbs are space, Shift and the Symbols hold.
+      {
+        id: 'num',
+        name: 'Numbers',
+        byKey: {
+          LHP: '1',
+          LHR: '2',
+          LHM: '3',
+          LHI: '4',
+          LBC: '5',
+          RBC: '6',
+          RHI: '7',
+          RHM: '8',
+          RHR: '9',
+          RHP: '0',
+          RBM: ',',
+          RBR: '.',
+        },
+      },
+    ],
+    shift: { key: 'R0', kind: 'hold' },
     description: 'Bird on its native twenty-six-key board, in the Hands Down family.',
     link: 'https://github.com/jcmkk3/bird-layout',
   },

@@ -43,6 +43,229 @@ import {
   withNewLayoutDefaults,
 } from './templates.js';
 
+describe("Bird's author keymap: its thumbs, its layers and its combos", () => {
+  it('Bird authors thumbs', () => {
+    const bird = bundledLayout('bird') as Layout;
+    const base = bird.layers[0].bindings;
+    expect(base.L1).toEqual({ kind: 'trans' });
+    expect(base.L0).toEqual({ kind: 'kp', symbol: ' ' });
+    expect(base.R0).toEqual({
+      kind: 'hold_tap',
+      tap: { kind: 'none' },
+      hold: { kind: 'mod', mod: 'LSHIFT' },
+    });
+    expect(base.R1).toEqual({
+      kind: 'hold_tap',
+      tap: { kind: 'none' },
+      hold: { kind: 'mo', layer: 'sym' },
+    });
+    expect(bird.keys.shift).toEqual({ key: 'R0', kind: 'hold' });
+    // The held Shift on R0 types capitals.
+    const shift = explain(compileLayout(bird), 'A', {
+      caseMode: 'model',
+      crossWord: 'reset',
+    });
+    expect(shift.steps.map((s) => s.symbols).join('')).toBe('A');
+    const presses = shift.steps.filter((s) => s.kind !== 'hold_release');
+    expect(presses.map((s) => s.key)).toContain('R0');
+  });
+  it('Bird authors Symbols', () => {
+    const bird = bundledLayout('bird') as Layout;
+    const sym = bird.layers.find((layer) => layer.id === 'sym');
+    expect(sym?.bindings).toEqual({
+      LTP: { kind: 'kp', symbol: '!' },
+      LTR: { kind: 'kp', symbol: '@' },
+      LTM: { kind: 'kp', symbol: '#' },
+      LTI: { kind: 'kp', symbol: '$' },
+      LHC: { kind: 'kp', symbol: '%' },
+      RHC: { kind: 'kp', symbol: '^' },
+      RTI: { kind: 'kp', symbol: '&' },
+      RTM: { kind: 'kp', symbol: ';' },
+      RTR: { kind: 'kp', symbol: ':' },
+      RTP: { kind: 'kp', symbol: '?' },
+      LHP: { kind: 'kp', symbol: '~' },
+      LHR: { kind: 'kp', symbol: '=' },
+      LHM: { kind: 'kp', symbol: '+' },
+      LHI: { kind: 'kp', symbol: '*' },
+      LBC: { kind: 'kp', symbol: '`' },
+      RBC: { kind: 'kp', symbol: '\\' },
+      LBR: { kind: 'kp', symbol: '_' },
+      LBM: { kind: 'kp', symbol: '-' },
+      LBI: { kind: 'kp', symbol: '/' },
+      RBI: { kind: 'kp', symbol: '|' },
+      RBM: { kind: 'kp', symbol: '<' },
+      RBR: { kind: 'kp', symbol: '>' },
+      L1: {
+        kind: 'hold_tap',
+        tap: { kind: 'none' },
+        hold: { kind: 'mo', layer: 'num', whileSource: true },
+      },
+    });
+    // Numbers is reachable only from Symbols: the base layer holds none of it.
+    expect(bird.layers[0].bindings.L1).toEqual({ kind: 'trans' });
+    expect(sym?.bindings.R0).toBeUndefined();
+    expect(sym?.bindings.R1).toBeUndefined();
+  });
+  it('Bird authors bracket combos', () => {
+    const bird = bundledLayout('bird') as Layout;
+    const byPair = new Map((bird.combos ?? []).map((c) => [c.keys.join('+'), c]));
+    const brackets: Array<[string, string]> = [
+      ['LTR+LHR', '{'],
+      ['RTR+RHR', '}'],
+      ['LTM+LHM', '('],
+      ['RTM+RHM', ')'],
+      ['LTI+LHI', '['],
+      ['RTI+RHI', ']'],
+    ];
+    for (const [pair, symbol] of brackets) {
+      const combo = byPair.get(pair);
+      expect(combo?.binding).toEqual({ kind: 'kp', symbol });
+      expect(combo?.layers).toEqual(['base', 'sym', 'num']);
+    }
+
+    // The analysis types each chord in all three layers the combos span: in base, with Symbols held
+    // on R1, and with Numbers held on Symbols' L1 while Symbols is held on R1.
+    const compiled = compileLayout(bird);
+    const sim = new Machine(compiled);
+    const symLayer = compiled.layerIndex.get('sym')!;
+    const numLayer = compiled.layerIndex.get('num')!;
+    const r1 = compiled.keyIndex.get('R1')!;
+    const l1 = compiled.keyIndex.get('L1')!;
+    for (const [, symbol] of brackets) {
+      const comboIdx = compiled.combos.findIndex(
+        (cc) => cc.binding.kind === 'kp' && cc.binding.symbol === symbol,
+      );
+      expect(comboIdx).toBeGreaterThanOrEqual(0);
+      // Base: the chord alone types its bracket.
+      expect(sim.perform({ type: 'chord', combo: comboIdx })[0].symbols).toBe(symbol);
+      // Symbols held on R1: the chord types it under the hold.
+      sim.perform({ type: 'hold_press', pos: r1 });
+      expect(sim.isLayerActive(symLayer)).toBe(true);
+      expect(sim.perform({ type: 'chord', combo: comboIdx })[0].symbols).toBe(symbol);
+      sim.perform({ type: 'hold_release', pos: r1 });
+      // Numbers held on Symbols' L1 while Symbols is held on R1.
+      sim.perform({ type: 'hold_press', pos: r1 });
+      sim.perform({ type: 'hold_press', pos: l1 });
+      expect(sim.isLayerActive(numLayer)).toBe(true);
+      expect(sim.perform({ type: 'chord', combo: comboIdx })[0].symbols).toBe(symbol);
+      sim.perform({ type: 'hold_release', pos: l1 });
+      sim.perform({ type: 'hold_release', pos: r1 });
+    }
+  });
+  it('Bird authors Numbers', () => {
+    const bird = bundledLayout('bird') as Layout;
+    const num = bird.layers.find((layer) => layer.id === 'num');
+    expect(num?.bindings).toEqual({
+      LHP: { kind: 'kp', symbol: '1' },
+      LHR: { kind: 'kp', symbol: '2' },
+      LHM: { kind: 'kp', symbol: '3' },
+      LHI: { kind: 'kp', symbol: '4' },
+      LBC: { kind: 'kp', symbol: '5' },
+      RBC: { kind: 'kp', symbol: '6' },
+      RHI: { kind: 'kp', symbol: '7' },
+      RHM: { kind: 'kp', symbol: '8' },
+      RHR: { kind: 'kp', symbol: '9' },
+      RHP: { kind: 'kp', symbol: '0' },
+      RBM: { kind: 'kp', symbol: ',' },
+      RBR: { kind: 'kp', symbol: '.' },
+    });
+    // The author's thumbs are space, Shift and the Symbols hold: Numbers types on no thumb.
+    expect(num?.bindings.L0).toBeUndefined();
+    expect(num?.bindings.L1).toBeUndefined();
+    expect(num?.bindings.R0).toBeUndefined();
+    expect(num?.bindings.R1).toBeUndefined();
+    // Numbers is reached from Symbols' L1; the base layer holds none of it.
+    expect(bird.layers[0].bindings.L1).toEqual({ kind: 'trans' });
+    // The Symbols hold and the sym L1 hold reach Numbers, and the resolver types a digit with both
+    // held in turn.
+    const compiled = compileLayout(bird);
+    const reach = (id: string) =>
+      reachKeys(compiled, compiled.layerIndex.get(id) as number).map(
+        (k) => compiled.keys[k.pos].id,
+      );
+    expect(reach('sym')).toEqual(['R1']);
+    expect(reach('num')).toEqual(['L1']);
+    expect(trace(bird, '7').out).toBe('7');
+  });
+
+  it('Bird Numbers blocks both held thumbs', () => {
+    const bird = bundledLayout('bird') as Layout;
+    const compiled = compileLayout(bird);
+    const numIdx = compiled.layerIndex.get('num')!;
+    // Reaching Numbers holds Symbols on R1 and Numbers' own hold on L1: every thumb of both hands
+    // is busy, so Numbers blocks L0, L1, R0 and R1.
+    expect(
+      blockedThumbs(compiled, numIdx)
+        .map((pos) => compiled.keys[pos].id)
+        .sort(),
+    ).toEqual(['L0', 'L1', 'R0', 'R1']);
+    // The board marks L1, held on Symbols, as the way onto Numbers.
+    expect(reachKeys(compiled, numIdx).map((k) => `${compiled.keys[k.pos].id} ${k.how}`)).toEqual([
+      'L1 held',
+    ]);
+  });
+
+  it('Bird Numbers follows both thumb holds', () => {
+    const bird = bundledLayout('bird') as Layout;
+    const compiled = compileLayout(bird);
+    const numLayer = compiled.layerIndex.get('num')!;
+    const r1 = compiled.keyIndex.get('R1')!;
+    const l1 = compiled.keyIndex.get('L1')!;
+    const rhi = compiled.keyIndex.get('RHI')!;
+    // Both holds down: Numbers is up and RHI types 7.
+    const both = new Machine(compiled);
+    both.perform({ type: 'hold_press', pos: r1 });
+    both.perform({ type: 'hold_press', pos: l1 });
+    expect(both.isLayerActive(numLayer)).toBe(true);
+    expect(both.perform({ type: 'tap', pos: rhi })[0].symbols).toBe('7');
+    // Symbols released first, Numbers' hold still down: Numbers goes inactive and RHI types h.
+    const symFirst = new Machine(compiled);
+    symFirst.perform({ type: 'hold_press', pos: r1 });
+    symFirst.perform({ type: 'hold_press', pos: l1 });
+    symFirst.perform({ type: 'hold_release', pos: r1 });
+    expect(symFirst.isLayerActive(numLayer)).toBe(false);
+    expect(symFirst.perform({ type: 'tap', pos: rhi })[0].symbols).toBe('h');
+    // Numbers' hold released first, Symbols still down: RHI no longer types 7 (transparent to base h).
+    const numFirst = new Machine(compiled);
+    numFirst.perform({ type: 'hold_press', pos: r1 });
+    numFirst.perform({ type: 'hold_press', pos: l1 });
+    numFirst.perform({ type: 'hold_release', pos: l1 });
+    expect(numFirst.isLayerActive(numLayer)).toBe(false);
+    expect(numFirst.perform({ type: 'tap', pos: rhi })[0].symbols).toBe('h');
+  });
+
+  it('Bird authors alpha combos', () => {
+    const bird = bundledLayout('bird') as Layout;
+    const base = bird.layers[0].bindings;
+    const idOf = (symbol: string) =>
+      Object.entries(base).find(
+        ([, binding]) => binding.kind === 'kp' && binding.symbol === symbol,
+      )![0];
+    const [c, l, w, m, g] = ['c', 'l', 'w', 'm', 'g'].map(idOf);
+    const baseId = bird.layers[0].id;
+    const combo = (symbol: string, keys: [string, string]) => ({
+      id: symbol,
+      keys: [...keys],
+      binding: { kind: 'kp' as const, symbol },
+      layers: [baseId],
+    });
+    expect(bird.combos).toContainEqual(combo('v', [c, l]));
+    expect(bird.combos).toContainEqual(combo('z', [w, m]));
+    expect(bird.combos).toContainEqual(combo('q', [m, g]));
+
+    // The analysis types them: pressing the chord of each combo types its letter.
+    const compiled = compileLayout(bird);
+    const sim = new Machine(compiled);
+    for (const symbol of ['v', 'z', 'q'] as const) {
+      const comboIdx = compiled.combos.findIndex(
+        (cc) => cc.binding.kind === 'kp' && cc.binding.symbol === symbol,
+      );
+      expect(comboIdx).toBeGreaterThanOrEqual(0);
+      expect(sim.perform({ type: 'chord', combo: comboIdx })[0].symbols).toBe(symbol);
+    }
+  });
+});
+
 const magicRomak = bundledLayout('magic-romak')!;
 
 /** Each layout written in code as its definition builds it, before its home row mods. */
@@ -590,6 +813,7 @@ const UNTYPED: Record<string, string> = {
   finch: '€£§ªº°~^"?«»ı¿¡ßœæñçäöü',
   caksoylar: '{}|€£§ªº°~"<>:?«»ı¡ßœæñçäöü',
   'ben-vallack-piano': '€§ªº°«»ı¿¡ßœæñçäöü',
+  bird: '¡£§ª«°º»¿ßäæçñöüıœ€',
 };
 
 /** A language's letters and marks, all of them: what a layout with no accent of its own lacks. */
@@ -621,7 +845,6 @@ const TYPES: Record<string, string> = {
   sunlight: ',-./;=',
   snth: "',./=",
   aptmak: "',./;",
-  bird: "',.",
   'bird-30': "',./",
   nordrassil: "',-./;",
   uno: "',-./",
@@ -666,6 +889,7 @@ const LACKS: Record<string, Record<string, string[][]>> = {
   finch: ACCENTLESS,
   caksoylar: { ...ACCENTLESS, es: [everyLetter('es')[0], [], ['¡']] },
   'ben-vallack-piano': ACCENTLESS,
+  bird: ACCENTLESS,
 };
 
 /**
@@ -988,7 +1212,7 @@ describe('layouts whose sources define no layer that types: their letters, thumb
   const base = (id: string) => layout(id).layers[0].bindings;
   const kp = (symbol: string): Binding => ({ kind: 'kp', symbol });
 
-  it.each(['bird', 'nordrassil', 'uno'])(
+  it.each(['nordrassil', 'uno'])(
     '%s has one layer, no combo and no key that holds a layer',
     (id) => {
       expect(layout(id).layers.map((l) => l.id)).toEqual(['base']);
@@ -999,15 +1223,6 @@ describe('layouts whose sources define no layer that types: their letters, thumb
         expect([id, kind, kinds.has(kind as Binding['kind'])]).toEqual([id, kind, false]);
     },
   );
-
-  it('give Bird space and q, v and z on its four thumbs', () => {
-    expect([base('bird').L1, base('bird').L0, base('bird').R0, base('bird').R1]).toEqual([
-      kp(' '),
-      kp('q'),
-      kp('v'),
-      kp('z'),
-    ]);
-  });
 
   it("gives Nordrassil space, an arcane key on each hand's inner thumb and t on the right", () => {
     const b = base('nordrassil');
