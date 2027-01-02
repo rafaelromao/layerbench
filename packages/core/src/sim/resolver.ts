@@ -191,6 +191,8 @@ export class Simulator {
   private readonly standIns = new Map<KeyEvent, KeyEvent[]>();
   private readonly userPaths = new Map<string, TypingPathEntry[]>();
   private readonly plannerHolds = new Set<number>();
+  /** Keys that must remain held while a prerequisite layer is reached. */
+  private readonly protectedHolds = new Set<number>();
   /** Conditional layers being brought on by their conditions, outermost first. */
   private readonly conditionsOpen = new Set<number>();
   /**
@@ -564,20 +566,25 @@ export class Simulator {
         for (const p of holdsBefore) this.plannerHolds.add(p);
       };
       if (this.directOnly || this.activate(gate, events, depth + 1, next)) {
-        const pressed = this.pressKey(cand, events);
+        const occupied =
+          cand.combo === undefined
+            ? m.state.held.has(cand.pos)
+            : this.compiled.combos[cand.combo].keys.some((pos) => m.state.held.has(pos));
+        const pressed = occupied ? null : this.pressKey(cand, events);
         if (pressed) return pressed;
         rollback();
       }
       if (!this.directOnly) {
         const held = this.pressKey(cand, events);
-        if (
-          held &&
-          m.state.held.has(cand.pos) &&
-          this.activate(gate, events, depth + 1, next) &&
-          m.isLayerActive(gate) &&
-          m.state.held.has(cand.pos)
-        ) {
-          return held;
+        if (held && m.state.held.has(cand.pos)) {
+          this.protectedHolds.add(cand.pos);
+          let activated: boolean;
+          try {
+            activated = this.activate(gate, events, depth + 1, next);
+          } finally {
+            this.protectedHolds.delete(cand.pos);
+          }
+          if (activated && m.isLayerActive(gate) && m.state.held.has(cand.pos)) return held;
         }
       }
       rollback();
@@ -594,12 +601,13 @@ export class Simulator {
     if (this.reachOnly && this.outOfReach(cand.pos, this.plannerHolds)) return null;
     // A key already held cannot be pressed again: the gate may have been brought on by a way
     // that holds it. The candidate is refused so the caller tries another way.
-    if (m.state.held.has(cand.pos)) return null;
+    if (this.protectedHolds.has(cand.pos)) return null;
     if (cand.combo !== undefined) {
       // A combo's keys pressed together, on a layer it fires on, typing nothing.
       if (!m.comboAvailable(cand.combo)) return null;
       // A combo is refused whole when any of its keys is already held.
-      if (this.compiled.combos[cand.combo].keys.some((pos) => m.state.held.has(pos))) return null;
+      if (this.compiled.combos[cand.combo].keys.some((pos) => this.protectedHolds.has(pos)))
+        return null;
       const evs = m.perform({
         type: 'chord',
         combo: cand.combo,
