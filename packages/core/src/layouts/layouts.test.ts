@@ -174,22 +174,28 @@ describe('Magic Sturdy shifted period', () => {
   /** The physical presses each layer reaches Shift with: the home-row Shift, and the layer hold. */
   const SHIFTS = { base: ['LHM'], sym: ['LHM', 'LHR'], num: ['LHM', 'RHI'] } as const;
 
-  it.each(['base', 'sym', 'num'] as const)('the Machine types ? on RBR with the %s Shift held', (layerId) => {
-    const compiled = compileLayout(bundledLayout('magic-sturdy')!);
-    const machine = new Machine(compiled);
-    const pos = (id: string) => compiled.keyIndex.get(id)!;
-    for (const key of SHIFTS[layerId]) machine.perform({ type: 'hold_press', pos: pos(key) });
-    expect(machine.perform({ type: 'tap', pos: pos('RBR') })[0].symbols).toBe('?');
-  });
+  it.each(['base', 'sym', 'num'] as const)(
+    'the Machine types ? on RBR with the %s Shift held',
+    (layerId) => {
+      const compiled = compileLayout(bundledLayout('magic-sturdy')!);
+      const machine = new Machine(compiled);
+      const pos = (id: string) => compiled.keyIndex.get(id)!;
+      for (const key of SHIFTS[layerId]) machine.perform({ type: 'hold_press', pos: pos(key) });
+      expect(machine.perform({ type: 'tap', pos: pos('RBR') })[0].symbols).toBe('?');
+    },
+  );
 
-  it.each(['base', 'sym', 'num'] as const)('the Machine types . on RBR with no Shift on the %s', (layerId) => {
-    const compiled = compileLayout(bundledLayout('magic-sturdy')!);
-    const machine = new Machine(compiled);
-    const pos = (id: string) => compiled.keyIndex.get(id)!;
-    for (const key of SHIFTS[layerId].slice(1))
-      machine.perform({ type: 'hold_press', pos: pos(key) });
-    expect(machine.perform({ type: 'tap', pos: pos('RBR') })[0].symbols).toBe('.');
-  });
+  it.each(['base', 'sym', 'num'] as const)(
+    'the Machine types . on RBR with no Shift on the %s',
+    (layerId) => {
+      const compiled = compileLayout(bundledLayout('magic-sturdy')!);
+      const machine = new Machine(compiled);
+      const pos = (id: string) => compiled.keyIndex.get(id)!;
+      for (const key of SHIFTS[layerId].slice(1))
+        machine.perform({ type: 'hold_press', pos: pos(key) });
+      expect(machine.perform({ type: 'tap', pos: pos('RBR') })[0].symbols).toBe('.');
+    },
+  );
 });
 
 /**

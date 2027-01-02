@@ -371,22 +371,12 @@ const tapHold = (tap: Binding, hold: Binding): Binding => ({ kind: 'hold_tap', t
 const STURDY_PERIOD: Binding = { kind: 'kp', symbol: '.', shifted: '?' };
 const STURDY_SYMBOLS = drawn(
   '3x5+2',
-  [
-    '` < > - | ^ { } $ →',
-    '! * / = & # ( ) ; "',
-    "~ + [ ] % @ : , . '",
-    '▽ ▽ ▽ ∅',
-  ],
+  ['` < > - | ^ { } $ →', '! * / = & # ( ) ; "', "~ + [ ] % @ : , . '", '▽ ▽ ▽ ∅'],
   { '.': STURDY_PERIOD },
 );
 const STURDY_NUMBERS = drawn(
   '3x5+2',
-  [
-    '/ 9 8 7 * ∅ ∅ [ ] ∅',
-    '- 3 2 1 + ∅ ∅ e ∅ ∅',
-    'x 6 5 4 % ∅ ∅ , . ∅',
-    '▽ ▽ 0 ∅',
-  ],
+  ['/ 9 8 7 * ∅ ∅ [ ] ∅', '- 3 2 1 + ∅ ∅ e ∅ ∅', 'x 6 5 4 % ∅ ∅ , . ∅', '▽ ▽ 0 ∅'],
   { '.': STURDY_PERIOD },
 );
 
