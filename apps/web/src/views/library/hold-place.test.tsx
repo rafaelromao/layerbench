@@ -364,6 +364,47 @@ describe('a card held in place when the page changes height around it, with no r
 });
 
 describe('a card held in place when an alert mounts and unmounts beside the main it is in', () => {
+  const original = {
+    scrollHeight: Object.getOwnPropertyDescriptor(document.documentElement, 'scrollHeight'),
+    innerHeight: Object.getOwnPropertyDescriptor(window, 'innerHeight'),
+  };
+
+  afterEach(() => {
+    // The stand-ins for the page's own height go away with the tests.
+    for (const [target, name] of [
+      [document.documentElement, 'scrollHeight'],
+      [window, 'innerHeight'],
+    ] as const) {
+      const was = original[name];
+      if (was) Object.defineProperty(target, name, was);
+      else Reflect.deleteProperty(target, name);
+    }
+  });
+
+  /** The page scrolls to `max` at most. */
+  function pageHeight(max: number) {
+    Object.defineProperty(document.documentElement, 'scrollHeight', {
+      configurable: true,
+      value: max + 1000,
+    });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 1000 });
+  }
+
+  /** A card in the shell, on the screen 200px down, with the alert mounted above it. */
+  function bottomedOutCard() {
+    const { root, main } = shell();
+    const card = document.createElement('article');
+    const place = { at: 700 };
+    card.getBoundingClientRect = () => ({ top: place.at - world.state.scrollY }) as DOMRect;
+    const alert = document.createElement('div');
+    root.insertBefore(alert, main);
+    main.append(card);
+    // The window is at the bottom of the page's scroll: the page is 1500 tall and scrolls to 500.
+    pageHeight(500);
+    world.state.scrollY = 500;
+    return { root, main, card, place, alert };
+  }
+
   /** The shell around the library: the `main` the cards are in, and the alert beside it. */
   function shell() {
     const root = document.createElement('div');
@@ -412,5 +453,66 @@ describe('a card held in place when an alert mounts and unmounts beside the main
     await Promise.resolve();
     expect(world.scrollTo).toHaveBeenCalledTimes(2);
     expect(card.getBoundingClientRect().top).toBe(520);
+  });
+
+  it('keeps holding when the browser clamps the window at the bottom as the alert unmounts', async () => {
+    const { root, main, card, place, alert } = bottomedOutCard();
+    const { result, rerender } = renderHook(() => useHoldPlace());
+    result.current(card);
+
+    // The alert unmounts: the page shrinks by 62px and the card comes up 62px, and the browser
+    // clamps the window at the new bottom of 438 — the card stays on the screen where it was,
+    // and the window moves with no input from the reader.
+    place.at = 638;
+    pageHeight(438);
+    world.state.scrollY = 438;
+    alert.remove();
+    await Promise.resolve();
+
+    // The card is where it was, and the hold moved no window of its own.
+    expect(world.scrollTo).not.toHaveBeenCalled();
+    expect(card.getBoundingClientRect().top).toBe(200);
+
+    // The browser reports the scroll the clamp made: it is not the reader's, and the hold stays.
+    window.dispatchEvent(new Event('scroll'));
+
+    // And the next move is compensated from where the window is now, not from the old bottom.
+    root.insertBefore(alert, main);
+    place.at = 700;
+    pageHeight(500);
+    await Promise.resolve();
+    expect(world.scrollTo).toHaveBeenLastCalledWith({ left: 0, top: 500, behavior: 'instant' });
+    expect(card.getBoundingClientRect().top).toBe(200);
+
+    // A scroll of the reader's own still lets go.
+    world.state.scrollY = 100;
+    window.dispatchEvent(new Event('scroll'));
+    place.at = 999;
+    rerender();
+    expect(world.scrollTo).toHaveBeenCalledTimes(1);
+    expect(card.getBoundingClientRect().top).toBe(899);
+  });
+
+  it('lets go when the window ends just short of the maximum scroll', async () => {
+    const { card, place, alert } = bottomedOutCard();
+    const { result, rerender } = renderHook(() => useHoldPlace());
+    result.current(card);
+
+    // The alert unmounts and the card comes up 62px, but the window ends 0.4px short of the new
+    // bottom of 438: that is not the clamp, and the card barely moves, so the hold reads the
+    // window's new place as the reader's own scroll.
+    place.at = 638;
+    pageHeight(438);
+    world.state.scrollY = 437.6;
+    alert.remove();
+    await Promise.resolve();
+
+    expect(world.scrollTo).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event('scroll'));
+
+    place.at = 999;
+    rerender();
+    expect(world.scrollTo).not.toHaveBeenCalled();
+    expect(card.getBoundingClientRect().top).toBe(999 - 437.6);
   });
 });

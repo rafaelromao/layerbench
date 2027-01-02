@@ -60,7 +60,15 @@ export function useHoldPlace(): (card: HTMLElement | null) => void {
       return;
     }
     const moved = now.card.getBoundingClientRect().top - now.top;
-    if (Math.abs(moved) < NEGLIGIBLE) return;
+    if (Math.abs(moved) < NEGLIGIBLE) {
+      // The card did not move, but the browser clamped the window at the bottom of its range as
+      // the page shrank around it (an alert unmounted above it): that scroll is the browser's,
+      // not the reader's, so the hold stays — and must not read the scroll it reports as the
+      // reader's. Only a window at the very bottom, below where the hold left it, is that clamp.
+      const bottom = document.documentElement.scrollHeight - window.innerHeight;
+      if (window.scrollY === bottom && window.scrollY < left.current) left.current = window.scrollY;
+      return;
+    }
     // Instantly, whatever the page's scroll-behavior: a smooth scroll would show the jump.
     window.scrollTo({ left: window.scrollX, top: window.scrollY + moved, behavior: 'instant' });
     // Read back, not the `top` asked for: a window at the end of its range stops short of it.
