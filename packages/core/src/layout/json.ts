@@ -39,8 +39,7 @@ export function bindingToJson(b: Binding): Record<string, unknown> {
       extra = { symbol: b.symbol, keycode: b.keycode, shifted: b.shifted, tag: b.tag };
       break;
     case 'mo':
-      // A gate on another layer held too; `compact` drops it when absent.
-      extra = { layer: b.layer, requiresLayer: b.requiresLayer };
+      extra = { layer: b.layer, whileSource: b.whileSource };
       break;
     case 'to':
       extra = { layer: b.layer };

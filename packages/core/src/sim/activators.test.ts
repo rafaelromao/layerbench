@@ -81,202 +81,6 @@ describe('the keys that reach a layer', () => {
     expect(key.routes.find((r) => r.declared)?.taps).toBeUndefined();
   });
 
-  it('carries a gated mo’s gate as the candidate’s requiresLayer, and none for a plain one', () => {
-    const c = compileLayout(
-      board([
-        {
-          id: 'base',
-          bindings: {
-            LHI: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
-            LHP: { kind: 'mo', layer: 'other' },
-          },
-        },
-        { id: 'gate', bindings: { '*': { kind: 'trans' } } },
-        { id: 'up', bindings: { '*': { kind: 'trans' } } },
-        { id: 'other', bindings: { '*': { kind: 'trans' } } },
-      ]),
-    );
-    const [gated] = discoverActivators(c, {}).get(layerOf(c, 'up')) ?? [];
-    expect(gated).toMatchObject({ mode: 'hold', kind: 'mo', viaLayer: 0 });
-    expect(gated?.requiresLayer).toBe(layerOf(c, 'gate'));
-    const [plain] = discoverActivators(c, {}).get(layerOf(c, 'other')) ?? [];
-    expect(plain).toMatchObject({ mode: 'hold', kind: 'mo', viaLayer: 0 });
-    expect(plain?.requiresLayer).toBeUndefined();
-  });
-
-  it('reports a gated mo’s gate as the route’s gate, and none for a plain one', () => {
-    const c = compileLayout(
-      board([
-        {
-          id: 'base',
-          bindings: {
-            LHI: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
-            LHP: { kind: 'mo', layer: 'other' },
-            RHI: { kind: 'mo', layer: 'gate' },
-          },
-        },
-        { id: 'gate', bindings: { '*': { kind: 'trans' } } },
-        { id: 'up', bindings: { '*': { kind: 'trans' } } },
-        { id: 'other', bindings: { '*': { kind: 'trans' } } },
-      ]),
-    );
-    const up = layerOf(c, 'up');
-    const gated = reachKeys(c, up)
-      .flatMap((k) => k.routes)
-      .find((r) => r.mode === 'hold' && r.via === 0);
-    expect(gated).toMatchObject({ gate: layerOf(c, 'gate') });
-    const other = layerOf(c, 'other');
-    const plain = reachKeys(c, other)
-      .flatMap((k) => k.routes)
-      .find((r) => r.mode === 'hold' && r.via === 0);
-    expect(plain).not.toHaveProperty('gate');
-  });
-
-  it('omits unreachable gated routes without losing other routes on the same key', () => {
-    const c = compileLayout(
-      board([
-        {
-          id: 'base',
-          bindings: {
-            LHI: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
-            LHM: {
-              kind: 'hold_tap',
-              tap: { kind: 'sl', layer: 'up' },
-              hold: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
-            },
-          },
-        },
-        { id: 'gate', bindings: { '*': { kind: 'trans' } } },
-        { id: 'up', bindings: { '*': { kind: 'trans' } } },
-      ]),
-    );
-    const marked = reachKeys(c, layerOf(c, 'up'));
-    expect(marked.map((k) => keyId(c, k.pos))).toEqual(['LHM']);
-    expect(marked[0]).toMatchObject({ how: 'tapped', routes: [{ mode: 'tap' }] });
-    expect(marked[0].routes).toHaveLength(1);
-  });
-
-  it('omits gated routes whose prerequisites form a cycle', () => {
-    const c = compileLayout(
-      board([
-        {
-          id: 'base',
-          bindings: {
-            LHI: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
-            LHM: { kind: 'mo', layer: 'gate', requiresLayer: 'up' },
-          },
-        },
-        { id: 'gate', bindings: { '*': { kind: 'trans' } } },
-        { id: 'up', bindings: { '*': { kind: 'trans' } } },
-      ]),
-    );
-    expect(reachKeys(c, layerOf(c, 'up'))).toEqual([]);
-  });
-
-  it('rejects a gated hold when its source or gate already holds the same key', () => {
-    const make = (gate: Binding) =>
-      compileLayout(
-        board([
-          { id: 'base', bindings: { R1: gate } },
-          {
-            id: 'gate',
-            bindings: { R1: { kind: 'mo', layer: 'up', requiresLayer: 'gate' } },
-          },
-          { id: 'up', bindings: { '*': { kind: 'trans' } } },
-        ]),
-      );
-    const held = make({ kind: 'mo', layer: 'gate' });
-    expect(reachKeys(held, layerOf(held, 'up'))).toEqual([]);
-    const toggled = make({ kind: 'tog', layer: 'gate' });
-    expect(reachKeys(toggled, layerOf(toggled, 'up'))).not.toEqual([]);
-    const alternative = compileLayout(
-      board([
-        {
-          id: 'base',
-          bindings: { L1: { kind: 'mo', layer: 'gate' }, R1: { kind: 'mo', layer: 'gate' } },
-        },
-        { id: 'gate', bindings: { R1: { kind: 'mo', layer: 'up', requiresLayer: 'gate' } } },
-        { id: 'up', bindings: { '*': { kind: 'trans' } } },
-      ]),
-    );
-    const marked = reachKeys(alternative, layerOf(alternative, 'up'));
-    expect(marked.map((k) => keyId(alternative, k.pos))).toEqual(['L1', 'R1']);
-    expect(marked.find((k) => keyId(alternative, k.pos) === 'R1')?.routes).toHaveLength(1);
-    const oneShot = compileLayout(
-      board([
-        {
-          id: 'base',
-          bindings: {
-            L1: { kind: 'sl', layer: 'gate' },
-            R1: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
-          },
-        },
-        { id: 'gate', bindings: { '*': { kind: 'trans' } } },
-        { id: 'up', bindings: { '*': { kind: 'trans' } } },
-      ]),
-    );
-    // Hold first, then arm the one-shot gate.
-    expect(reachKeys(oneShot, layerOf(oneShot, 'up')).map((k) => keyId(oneShot, k.pos))).toEqual([
-      'L1',
-      'R1',
-    ]);
-  });
-
-  it('marks the keys that bring a gated mo’s gate on, beside the gated key', () => {
-    const c = compileLayout(
-      board([
-        {
-          id: 'base',
-          bindings: {
-            // Numbers-style: held to reach up, but only with the gate layer on.
-            L0: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
-            // Held, brings the gate on; the other key toggles it.
-            L1: { kind: 'lt', layer: 'gate', tap: { kind: 'none' } },
-            R1: { kind: 'tog', layer: 'gate' },
-          },
-        },
-        { id: 'gate', bindings: { '*': { kind: 'trans' } } },
-        { id: 'up', bindings: { '*': { kind: 'trans' } } },
-      ]),
-    );
-    const up = layerOf(c, 'up');
-    const marked = reachKeys(c, up);
-    // The gated key itself, held.
-    expect(marked.find((k) => keyId(c, k.pos) === 'L0')).toMatchObject({
-      how: 'held',
-      routes: [{ mode: 'hold', gate: layerOf(c, 'gate') }],
-    });
-    // The gate's own way in: held, L1 marks as held; a toggle, R1 marks as tapped, not held.
-    expect(marked.find((k) => keyId(c, k.pos) === 'L1')).toMatchObject({ how: 'held' });
-    expect(marked.find((k) => keyId(c, k.pos) === 'R1')).toMatchObject({ how: 'tapped' });
-  });
-
-  it('does not block either thumb when a gated hold can precede a one-shot gate', () => {
-    const c = compileLayout(
-      board(
-        [
-          {
-            id: 'base',
-            bindings: {
-              L0: { kind: 'mo', layer: 'up' },
-              R1: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
-              R0: { kind: 'sl', layer: 'gate' },
-              LHM: { kind: 'tog', layer: 'other' },
-            },
-          },
-          { id: 'gate', bindings: { '*': { kind: 'trans' } } },
-          { id: 'up', bindings: { '*': { kind: 'trans' } } },
-          { id: 'other', bindings: { '*': { kind: 'trans' } } },
-          { id: 'both', bindings: { '*': { kind: 'trans' } } },
-        ],
-        { conditionalLayers: [{ if: ['up', 'other'], then: 'both' }] },
-      ),
-    );
-    expect(blockedThumbs(c, layerOf(c, 'up'))).toEqual([]);
-    expect(blockedThumbs(c, layerOf(c, 'both'))).toEqual([]);
-    expect(marks(c, 'up')).toEqual(['L0 held', 'R0 tapped', 'R1 held']);
-  });
-
   it('reads a tap dance inside a branch by the same taps, as the machine does, and a held one once', () => {
     const sl = (layer: string): Binding => ({ kind: 'sl', layer });
     const td = (...bindings: Binding[]): Binding => ({ kind: 'tap_dance', bindings });
@@ -600,115 +404,6 @@ describe('the thumb keys a held thumb blocks', () => {
   const blocked = (c: typeof magic, layer: string) =>
     blockedThumbs(c, layerOf(c, layer)).map((p) => keyId(c, p));
 
-  it('ignores gated alternatives with unreachable gates or conflicting held keys', () => {
-    const c = compileLayout(
-      board([
-        {
-          id: 'base',
-          bindings: {
-            L0: { kind: 'mo', layer: 'up' },
-            R0: { kind: 'mo', layer: 'up', requiresLayer: 'missing' },
-            R1: { kind: 'mo', layer: 'gate' },
-          },
-        },
-        {
-          id: 'gate',
-          bindings: {
-            '*': { kind: 'trans' },
-            R1: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
-          },
-        },
-        { id: 'missing', bindings: { '*': { kind: 'trans' } } },
-        { id: 'up', bindings: { '*': { kind: 'trans' } } },
-      ]),
-    );
-    expect(blocked(c, 'up').sort()).toEqual(['L0', 'L1']);
-  });
-
-  it('keeps all mandatory holds through nested gates, but not a toggled or one-shot gate', () => {
-    for (const kind of ['tog', 'sl'] as const) {
-      const c = compileLayout(
-        board([
-          {
-            id: 'base',
-            bindings: {
-              L0: { kind: 'mo', layer: 'first' },
-              R0: { kind: 'mo', layer: 'second', requiresLayer: 'first' },
-              LHM: { kind, layer: 'third' },
-              RHM: { kind: 'mo', layer: 'up', requiresLayer: 'second' },
-            },
-          },
-          { id: 'first', bindings: { '*': { kind: 'trans' } } },
-          { id: 'second', bindings: { '*': { kind: 'trans' } } },
-          { id: 'third', bindings: { '*': { kind: 'trans' } } },
-          { id: 'up', bindings: { '*': { kind: 'trans' } } },
-        ]),
-      );
-      expect(blocked(c, 'up').sort()).toEqual(['L0', 'L1', 'R0', 'R1']);
-      expect(blocked(c, 'third')).toEqual([]);
-    }
-  });
-
-  it('rejects cyclic source and gate dependencies as alternatives', () => {
-    const c = compileLayout(
-      board([
-        {
-          id: 'base',
-          bindings: {
-            L0: { kind: 'mo', layer: 'up' },
-            R0: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
-          },
-        },
-        { id: 'gate', bindings: { '*': { kind: 'trans' }, RHM: { kind: 'mo', layer: 'source' } } },
-        { id: 'source', bindings: { '*': { kind: 'trans' }, LHM: { kind: 'mo', layer: 'gate' } } },
-        { id: 'up', bindings: { '*': { kind: 'trans' } } },
-      ]),
-    );
-    expect(blocked(c, 'up').sort()).toEqual(['L0', 'L1']);
-    expect(blocked(c, 'gate')).toEqual([]);
-  });
-
-  it('consumes one-shot gates and clears holds on a switch before judging a path', () => {
-    for (const gate of [
-      { kind: 'sl', layer: 'gate' },
-      { kind: 'to', layer: 'gate' },
-    ] as const) {
-      const c = compileLayout(
-        board([
-          {
-            id: 'base',
-            bindings: {
-              L0: { kind: 'mo', layer: 'up' },
-              R1: gate,
-            },
-          },
-          {
-            id: 'gate',
-            bindings: {
-              '*': { kind: 'trans' },
-              R1: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
-            },
-          },
-          { id: 'up', bindings: { '*': { kind: 'trans' } } },
-        ]),
-      );
-      expect(blocked(c, 'up').sort()).toEqual(gate.kind === 'sl' ? ['L0', 'L1'] : []);
-    }
-  });
-
-  it('releases a source hold after a toggle or one-shot reaches the target', () => {
-    for (const kind of ['tog', 'sl'] as const) {
-      const c = compileLayout(
-        board([
-          { id: 'base', bindings: { L0: { kind: 'mo', layer: 'source' } } },
-          { id: 'source', bindings: { '*': { kind: 'trans' }, RHM: { kind, layer: 'up' } } },
-          { id: 'up', bindings: { '*': { kind: 'trans' } } },
-        ]),
-      );
-      expect(blocked(c, 'up')).toEqual([]);
-    }
-  });
-
   it("are the holding hand's on a layer one thumb holds, and every thumb on one both hold", () => {
     expect(blocked(magic, 'alpha1')).toEqual([]);
     expect(blocked(magic, 'num').sort()).toEqual(['L0', 'L1']);
@@ -918,5 +613,58 @@ describe('the macro a reach key is known by', () => {
     );
     const [key] = reachKeys(c, 1);
     expect(describeReach(c, 1, key)).toBe('tapped from base by the x macro to reach up');
+  });
+});
+
+describe('a layer held only while the key’s own layer stays on', () => {
+  const trans = (id: string, bindings: Record<string, Binding> = {}) => ({
+    id,
+    bindings: { '*': { kind: 'trans' } as Binding, ...bindings },
+  });
+  const held = (layer: string): Binding => ({ kind: 'mo', layer, whileSource: true });
+
+  it('blocks the thumbs that hold the key’s layer too, all the way down', () => {
+    const c = compileLayout(
+      board([
+        { id: 'base', bindings: { R1: { kind: 'mo', layer: 'one' } } },
+        trans('one', { LHM: held('two') }),
+        trans('two', { L1: held('three') }),
+        trans('three'),
+      ]),
+    );
+    const blocked = (id: string) =>
+      blockedThumbs(c, layerOf(c, id))
+        .map((p) => keyId(c, p))
+        .sort();
+    // A finger holds `two`, but only a thumb held keeps `one`, and so `two`, on.
+    expect(blocked('two')).toEqual(['R0', 'R1']);
+    expect(blocked('three')).toEqual(['L0', 'L1', 'R0', 'R1']);
+    // The board marks the key on its own layer, as for any layer held from another.
+    expect(marks(c, 'two')).toEqual(['LHM held']);
+  });
+
+  it('marks no way in down a chain that starts at a one-shot', () => {
+    const c = compileLayout(
+      board([
+        { id: 'base', bindings: { R1: { kind: 'sl', layer: 'one' } } },
+        trans('one', { LHM: held('two') }),
+        trans('two', { L1: held('three') }),
+        trans('three'),
+      ]),
+    );
+    expect(marks(c, 'three')).toEqual([]);
+    expect(blockedThumbs(c, layerOf(c, 'three'))).toEqual([]);
+  });
+
+  it('marks no way in from a layer only a one-shot brings on', () => {
+    const c = compileLayout(
+      board([
+        { id: 'base', bindings: { R1: { kind: 'sl', layer: 'one' } } },
+        trans('one', { LHM: held('two') }),
+        trans('two'),
+      ]),
+    );
+    expect(marks(c, 'two')).toEqual([]);
+    expect(blockedThumbs(c, layerOf(c, 'two'))).toEqual([]);
   });
 });

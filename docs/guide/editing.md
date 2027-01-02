@@ -96,11 +96,10 @@ and dead key.
 [Special keys](special-keys.md) explains each of them. On a phone they wait under **More**, which
 then shows the kind chosen from them.
 
-A momentary layer key has an optional **Only while** control. Name a layer there and the momentary
-layer comes on only while that one is on, for the whole hold, not just its first key. Left unset, the
-key holds as it always does. If the named layer switches off while the key stays held and comes back
-on, the momentary layer comes back with it. The hold of a tap-hold has the same control, the hold
-being a layer key like any other.
+A momentary layer key has **Only while this key’s layer is on too**. Ticked, its layer is on only
+while the key is held and the layer the key is on stays on: let go of that one, and the layer goes
+with it, and comes back if it does. Pressing the key spends a one-shot layer, so a key on one holds
+nothing.
 
 A kind that needs a ZMK module says so under its controls, and links the module;
 [In ZMK](special-keys.md#in-zmk) lists what ZMK runs each kind with.

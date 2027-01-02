@@ -77,11 +77,10 @@ interface StickyMod {
 interface HeldEntry {
   layer?: number;
   /**
-   * On an `mo` hold that declares `requiresLayer`: the layer index it holds only while that layer
-   * is active. The hold stays down either way; its layer joins the mask only when the prerequisite
-   * is up, and leaves again when the prerequisite is released.
+   * On an `mo` hold with `whileSource`: the layer the key was on. The hold stays down either way;
+   * its layer is on only while that one is.
    */
-  requiresLayer?: number | null;
+  source?: number;
   mod?: Mod;
   /** The modifiers held with `mod`. */
   also?: Mod[];
@@ -219,12 +218,7 @@ export class MachineState {
     }
     for (const [pos, entry] of s.held) {
       const h = this.held.get(pos);
-      if (
-        !h ||
-        h.layer !== entry.layer ||
-        h.mod !== entry.mod ||
-        h.requiresLayer !== entry.requiresLayer
-      )
+      if (!h || h.layer !== entry.layer || h.mod !== entry.mod || h.source !== entry.source)
         return false;
       if (!sameList(h.also ?? [], entry.also ?? [])) return false;
     }
@@ -247,12 +241,7 @@ export class MachineState {
     let m = 0;
     for (const h of this.held.values()) {
       if (h.layer === undefined) continue;
-      if (
-        h.requiresLayer === undefined ||
-        (h.requiresLayer !== null && (activeMask & (1 << h.requiresLayer)) !== 0)
-      ) {
-        m |= 1 << h.layer;
-      }
+      if (h.source === undefined || activeMask & (1 << h.source)) m |= 1 << h.layer;
     }
     return m;
   }
@@ -276,6 +265,8 @@ const PART_CHOOSERS: ReadonlySet<BindingKind> = new Set([
 interface ExecContext {
   mode: 'tap' | 'hold';
   pos: number;
+  /** The layer the pressed binding is on. */
+  source: number;
   taps: number;
   out: string[];
   /**
@@ -393,21 +384,36 @@ export class Machine {
 
   recomputeMask(): void {
     const s = this.state;
-    let m = 1 | s.persistentMask | s.heldLayerMask();
-    for (const o of s.oneShots) m |= 1 << o.layer;
-    if (s.autoLayer) m |= 1 << s.autoLayer.layer;
-    const c = this.compiled;
-    const base = m & ~c.conditionalThenMask;
-    m = base;
+    let m = 0;
+    // A `whileSource` hold counts once its key's layer is on, which may take the rounds before.
     for (let iter = 0; iter < 33; iter++) {
-      let next = base | (s.heldLayerMask(m) & ~c.conditionalThenMask);
-      for (const cl of c.conditionalLayers) {
-        if ((m & cl.ifMask) === cl.ifMask) next |= 1 << cl.then;
-      }
+      const next = this.maskGiven(s.heldLayerMask(m));
       if (next === m) break;
       m = next;
     }
     this.mask = m;
+  }
+
+  /** The active layers with these ones held. */
+  private maskGiven(held: number): number {
+    const s = this.state;
+    let m = 1 | s.persistentMask | held;
+    for (const o of s.oneShots) m |= 1 << o.layer;
+    if (s.autoLayer) m |= 1 << s.autoLayer.layer;
+    const c = this.compiled;
+    if (c.conditionalLayers.length) {
+      m &= ~c.conditionalThenMask;
+      for (let iter = 0; iter < 33; iter++) {
+        let next = m;
+        for (const cl of c.conditionalLayers) {
+          if ((next & cl.ifMask) === cl.ifMask) next |= 1 << cl.then;
+          else next &= ~(1 << cl.then);
+        }
+        if (next === m) break;
+        m = next;
+      }
+    }
+    return m;
   }
 
   highestActiveLayer(mask = this.mask): number {
@@ -462,10 +468,11 @@ export class Machine {
     }
   }
 
-  private newContext(mode: 'tap' | 'hold', pos: number, taps: number): ExecContext {
+  private newContext(mode: 'tap' | 'hold', pos: number, source: number, taps: number): ExecContext {
     return {
       mode,
       pos,
+      source,
       taps,
       out: [],
       drawn: [],
@@ -489,7 +496,7 @@ export class Machine {
     const maskAtPress = this.mask;
     const heldBefore = this.state.heldLayerMask(this.mask);
     const { binding, layer } = this.resolve(pos, maskAtPress);
-    const ctx = this.newContext(mode, pos, taps);
+    const ctx = this.newContext(mode, pos, layer, taps);
     if (taps === 0) {
       // Intermediate tap of a tap-dance: no behavior runs yet.
       ctx.leaf = 'tap_dance';
@@ -501,21 +508,8 @@ export class Machine {
     // they were, for the binding the last tap runs.
     const wasted = taps === 0 ? false : this.postStep(ctx, armedBefore, stickyBefore, layer);
     this.recomputeMask();
-    // An `mo` hold whose gate is shut claims no reach: its layer joins the mask only while the
-    // layer it requires is active, judged against the mask after this press, whatever else the
-    // press left active. The hold entry stays down either way, so a later activation of the
-    // prerequisite still reaches the target.
-    let reaches = reachedBy(ctx);
-    if (mode === 'hold' && reaches !== null) {
-      const held = this.state.held.get(pos);
-      if (
-        held !== undefined &&
-        held.layer === reaches &&
-        held.requiresLayer !== undefined &&
-        (held.requiresLayer === null || (this.mask & (1 << held.requiresLayer)) === 0)
-      )
-        reaches = null;
-    }
+    const spent = this.spent(this.state.held.get(pos));
+    if (spent) this.state.held.set(pos, {});
     return {
       kind: mode === 'hold' ? 'hold_press' : 'tap',
       pos,
@@ -524,11 +518,19 @@ export class Machine {
       keyKind: classify(ctx, mode),
       label: labelFor(this.compiled, ctx, binding, layer),
       leafKind: ctx.leaf,
-      reaches,
+      reaches: spent ? null : reachedBy(ctx),
       wastedOneShot: wasted,
       underHold: heldBefore,
       ...(ctx.byPair && { byPair: true }),
     };
+  }
+
+  /**
+   * Whether the press of a `whileSource` hold spent its own key's layer, a one-shot: it then holds
+   * no layer, however that one comes back.
+   */
+  private spent(held: HeldEntry | undefined): boolean {
+    return held?.source !== undefined && !this.isLayerActive(held.source);
   }
 
   private release(pos: number): KeyEvent {
@@ -569,28 +571,18 @@ export class Machine {
     const stickyBefore = this.state.stickyMods.slice();
     const heldBefore = this.state.heldLayerMask(this.mask);
     const layer = this.highestActiveLayer();
-    const ctx = this.newContext(hold ? 'hold' : 'tap', c.pos, taps);
+    const ctx = this.newContext(hold ? 'hold' : 'tap', c.pos, layer, taps);
     if (taps === 0) {
       // Intermediate chord of a tap dance: no behavior runs yet.
       ctx.leaf = 'tap_dance';
       ctx.outer = 'tap_dance';
     } else if (this.comboAvailable(comboIdx)) this.run(c.binding, ctx);
-    // A held chord is let go in the same action: nothing it held stays down. An `mo` hold whose
-    // gate is shut claims no reach, as a gated hold's press does: the held entry's requiresLayer
-    // is checked against the mask after this chord, taken before the release.
-    const gated = hold ? this.state.held.get(c.pos) : undefined;
+    // A held chord is let go in the same action: nothing it held stays down.
+    const held = hold ? this.state.held.get(c.pos) : undefined;
     if (hold) this.state.held.delete(c.pos);
     // As on a key, the chords before a tap dance's last leave one-shots and the rest as they were.
     const wasted = taps === 0 ? false : this.postStep(ctx, armedBefore, stickyBefore, layer);
     this.recomputeMask();
-    let reaches = reachedBy(ctx);
-    if (
-      gated !== undefined &&
-      gated.layer === reaches &&
-      gated.requiresLayer !== undefined &&
-      (gated.requiresLayer === null || (this.mask & (1 << gated.requiresLayer)) === 0)
-    )
-      reaches = null;
     return {
       kind: 'chord',
       pos: c.pos,
@@ -601,7 +593,7 @@ export class Machine {
       // Named as a key with its binding would be: what it types, else the layer or accent it gives.
       label: labelFor(this.compiled, ctx, c.binding, layer) || c.id,
       leafKind: ctx.leaf,
-      reaches,
+      reaches: this.spent(held) ? null : reachedBy(ctx),
       wastedOneShot: wasted,
       underHold: heldBefore,
       ...(ctx.byPair && { byPair: true }),
@@ -828,18 +820,10 @@ export class Machine {
           ctx.leaf = 'mo';
           if (ctx.mode === 'hold') {
             ctx.reaches = this.layerIdx(b.layer);
-            // An `mo` that requires a layer stays held either way, but its layer joins the mask
-            // only while the layer it names is active. An unknown name never opens the gate.
-            const required =
-              b.requiresLayer === undefined
-                ? undefined
-                : (this.compiled.layerIndex.get(b.requiresLayer) ?? null);
-            this.state.held.set(
-              ctx.pos,
-              required === undefined
-                ? { layer: ctx.reaches }
-                : { layer: ctx.reaches, requiresLayer: required },
-            );
+            this.state.held.set(ctx.pos, {
+              layer: ctx.reaches,
+              ...(b.whileSource && { source: ctx.source }),
+            });
           }
           return;
         case 'lt':

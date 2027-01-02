@@ -191,8 +191,6 @@ export class Simulator {
   private readonly standIns = new Map<KeyEvent, KeyEvent[]>();
   private readonly userPaths = new Map<string, TypingPathEntry[]>();
   private readonly plannerHolds = new Set<number>();
-  /** Keys that must remain held while a prerequisite layer is reached. */
-  private readonly protectedHolds = new Set<number>();
   /** Conditional layers being brought on by their conditions, outermost first. */
   private readonly conditionsOpen = new Set<number>();
   /**
@@ -539,6 +537,7 @@ export class Simulator {
     depth: number,
   ): LayerPress | null {
     const m = this.machine;
+    const press: LayerPress = { tapped: null, before: null, kind: null };
     if (cand.requiredMods?.length) {
       const keys = cand.combo === undefined ? [cand.pos] : this.compiled.combos[cand.combo].keys;
       if (!this.ensureMods(cand.requiredMods, events, modHolds, new Set(keys))) return null;
@@ -548,66 +547,11 @@ export class Simulator {
       const next = { pos: cand.pos, layer: cand.viaLayer };
       if (this.directOnly || !this.activate(cand.viaLayer, events, depth + 1, next)) return null;
     }
-    // A gated `mo` presses only while its gate is on: the gate is brought on first, for the
-    // candidate's own press. When the gate hides the candidate's key, the hold is pressed first,
-    // while the gate is still down, and the gate brought up after it: the hold's layer joins the
-    // mask once the gate is up. The board is put back when neither ordering can press the key.
-    if (cand.requiresLayer !== undefined && !m.isLayerActive(cand.requiresLayer)) {
-      const gate = cand.requiresLayer;
-      const snap = m.state.snapshot();
-      const startLen = events.length;
-      const holdsBefore = new Set(this.plannerHolds);
-      const next = { pos: cand.pos, layer: cand.viaLayer };
-      const rollback = () => {
-        m.state.restore(snap);
-        m.recomputeMask();
-        events.length = startLen;
-        this.plannerHolds.clear();
-        for (const p of holdsBefore) this.plannerHolds.add(p);
-      };
-      if (this.directOnly || this.activate(gate, events, depth + 1, next)) {
-        const occupied =
-          cand.combo === undefined
-            ? m.state.held.has(cand.pos)
-            : this.compiled.combos[cand.combo].keys.some((pos) => m.state.held.has(pos));
-        const pressed = occupied ? null : this.pressKey(cand, events);
-        if (pressed) return pressed;
-        rollback();
-      }
-      if (!this.directOnly) {
-        const held = this.pressKey(cand, events);
-        if (held && m.state.held.has(cand.pos)) {
-          this.protectedHolds.add(cand.pos);
-          let activated: boolean;
-          try {
-            activated = this.activate(gate, events, depth + 1, next);
-          } finally {
-            this.protectedHolds.delete(cand.pos);
-          }
-          if (activated && m.isLayerActive(gate) && m.state.held.has(cand.pos)) return held;
-        }
-      }
-      rollback();
-      return null;
-    }
-    return this.pressKey(cand, events);
-  }
-
-  /** Press a way into its layer, on the layers that are on: null when it cannot be pressed here. */
-  private pressKey(cand: ActivatorCandidate, events: KeyEvent[]): LayerPress | null {
-    const m = this.machine;
-    const press: LayerPress = { tapped: null, before: null, kind: null };
     // When a way is tried again by the keys within reach (`byRoutes`), another key may do.
     if (this.reachOnly && this.outOfReach(cand.pos, this.plannerHolds)) return null;
-    // A key already held cannot be pressed again: the gate may have been brought on by a way
-    // that holds it. The candidate is refused so the caller tries another way.
-    if (this.protectedHolds.has(cand.pos)) return null;
     if (cand.combo !== undefined) {
       // A combo's keys pressed together, on a layer it fires on, typing nothing.
       if (!m.comboAvailable(cand.combo)) return null;
-      // A combo is refused whole when any of its keys is already held.
-      if (this.compiled.combos[cand.combo].keys.some((pos) => this.protectedHolds.has(pos)))
-        return null;
       const evs = m.perform({
         type: 'chord',
         combo: cand.combo,

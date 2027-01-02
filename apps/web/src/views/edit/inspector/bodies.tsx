@@ -355,8 +355,6 @@ const LAYER_HINT: Record<LayerMode, string> = {
 
 function LayerBody({ scope, fields: { view, set }, onChange, name }: BodyProps<'layer'>) {
   const inMacro = useContext(MacroStep);
-  // The base layer is on at rest, so waiting on it would gate nothing.
-  const base = scope.compiled.layers.reduce((first, l) => (l.idx < first.idx ? l : first)).id;
   return (
     <div className="space-y-2">
       <Row label="Layer">
@@ -376,25 +374,19 @@ function LayerBody({ scope, fields: { view, set }, onChange, name }: BodyProps<'
         />
         <Note>{LAYER_HINT[view.mode]}</Note>
         {inMacro && view.mode === 'mo' && <HeldInMacro />}
+        {!inMacro && view.mode === 'mo' && (
+          <label className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              className="checkbox checkbox-xs"
+              checked={view.whileSource ?? false}
+              onChange={(e) => onChange(set.whileSource(e.target.checked))}
+            />
+            Only while this key’s layer is on too
+          </label>
+        )}
         <ModuleNote module={bindingModule(view.mode)} />
       </Row>
-      {view.mode === 'mo' && (
-        <Row label="Only while">
-          <LayerChips
-            compiled={scope.compiled}
-            label={named(name, 'Only while layer is on')}
-            value={view.requiresLayer ? [view.requiresLayer] : []}
-            omit={[base, view.layer]}
-            onChange={(layer) =>
-              onChange(set.requiresLayer(layer === view.requiresLayer ? '' : layer))
-            }
-          />
-          <Note>
-            The layer comes on only while that one is on, for the whole hold, not just its first
-            key.
-          </Note>
-        </Row>
-      )}
     </div>
   );
 }

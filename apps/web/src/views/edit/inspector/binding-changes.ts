@@ -91,9 +91,9 @@ interface Shapes {
   };
   layer: {
     binding: Of<LayerMode>;
-    /** `requiresLayer`: the layer an `mo` holds only while it is on, `''` for none or another mode. */
-    view: { layer: string; mode: LayerMode; requiresLayer: string };
-    set: { layer: Change<string>; mode: Change<LayerMode>; requiresLayer: Change<string> };
+    /** `whileSource`: an `mo` held only while its key's layer is on; no other mode has it. */
+    view: { layer: string; mode: LayerMode; whileSource?: boolean };
+    set: { layer: Change<string>; mode: Change<LayerMode>; whileSource: Change<boolean> };
   };
   modifier: {
     binding: Of<ModMode>;
@@ -320,19 +320,14 @@ const readers: { [K in KindOfKey]: Reader<K> } = {
     view: {
       layer: b.layer,
       mode: b.kind,
-      requiresLayer: b.kind === 'mo' ? (b.requiresLayer ?? '') : '',
+      whileSource: b.kind === 'mo' ? b.whileSource : undefined,
     },
     set: {
-      layer: change(b, (layer: string) =>
-        b.kind === 'mo' && b.requiresLayer === layer
-          ? // Gated on the very layer it would then hold, it would never come on, so the gate clears.
-            withOptional({ ...b, layer }, 'requiresLayer', '')
-          : { ...b, layer },
-      ),
-      // The gate belongs to one way of coming on, so another mode leaves no gate behind.
-      requiresLayer: change(b, (requiresLayer: string) =>
-        b.kind === 'mo' ? withOptional(b, 'requiresLayer', requiresLayer) : b,
-      ),
+      layer: change(b, (layer: string) => ({ ...b, layer })),
+      whileSource: change(b, (on: boolean) => {
+        if (b.kind !== 'mo') return b;
+        return on ? { ...b, whileSource: true } : { kind: b.kind, layer: b.layer };
+      }),
       // The options belong to one way of coming on, so another way starts afresh.
       mode: change(b, (mode: LayerMode) => (mode === b.kind ? b : { kind: mode, layer: b.layer })),
     },

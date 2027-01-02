@@ -159,60 +159,24 @@ describe('a morph that turns shift into caps word', () => {
   });
 });
 
-describe('a momentary layer that comes on only while another layer is on', () => {
-  const gatedLayout: Layout = {
-    format: 'layerbench/layout@1',
-    name: 'T',
-    geometry: { preset: '3x5+2' },
-    keys: { space: 'R0' },
-    layers: [
-      { id: 'base', name: 'Base', bindings: {} },
-      { id: 'num', name: 'Num', bindings: {} },
-      { id: 'sym', name: 'Sym', bindings: {} },
-    ],
-  };
-  const gatedCompiled = compileLayout(gatedLayout);
-  const gatedScope: EditorScope = {
-    compiled: gatedCompiled,
-    text: {
-      layers: gatedCompiled.layers.map((l) => ({ id: l.id, name: l.name })),
-      hostLocale: 'symbols',
-    },
-  };
-  const open: Binding = { kind: 'mo', layer: 'num', requiresLayer: '' };
-  const gated: Binding = { kind: 'mo', layer: 'num', requiresLayer: 'sym' };
+describe('a momentary layer held only while its key’s layer is on', () => {
+  const name = 'Only while this key’s layer is on too';
 
-  it('offers the layers it could wait on, neither the base nor the target', () => {
-    render(<BindingEditor scope={gatedScope} value={open} onChange={vi.fn()} />);
-    const gate = within(screen.getByRole('group', { name: 'Only while layer is on' }));
-    expect(gate.queryByRole('button', { name: /Base/ })).not.toBeInTheDocument();
-    expect(gate.queryByRole('button', { name: /Num/ })).not.toBeInTheDocument();
-    expect(gate.getByRole('button', { name: /Sym/ })).toBeInTheDocument();
-    expect(screen.getByText(/whole hold/)).toBeInTheDocument();
+  it('is ticked and unticked on the key', async () => {
+    const onChange = vi.fn();
+    const plain: Binding = { kind: 'mo', layer: 'num' };
+    const tied: Binding = { kind: 'mo', layer: 'num', whileSource: true };
+    const { rerender } = render(<BindingEditor scope={scope} value={plain} onChange={onChange} />);
+    await userEvent.click(screen.getByRole('checkbox', { name }));
+    expect(onChange).toHaveBeenLastCalledWith(tied);
+    rerender(<BindingEditor scope={scope} value={tied} onChange={onChange} />);
+    await userEvent.click(screen.getByRole('checkbox', { name }));
+    expect(onChange).toHaveBeenLastCalledWith(plain);
   });
 
-  it('takes the layer picked as the one it waits on', async () => {
-    const onChange = vi.fn();
-    render(<BindingEditor scope={gatedScope} value={open} onChange={onChange} />);
-    await userEvent.click(
-      within(screen.getByRole('group', { name: 'Only while layer is on' })).getByRole('button', {
-        name: /Sym/,
-      }),
-    );
-    expect(onChange).toHaveBeenLastCalledWith(gated);
-  });
-
-  it('lets go of the layer it waits on when its chip is picked again', async () => {
-    const onChange = vi.fn();
-    render(<BindingEditor scope={gatedScope} value={gated} onChange={onChange} />);
-    const chip = within(screen.getByRole('group', { name: 'Only while layer is on' })).getByRole(
-      'button',
-      { name: /Sym/ },
-    );
-    expect(chip).toHaveAttribute('aria-pressed', 'true');
-    await userEvent.click(chip);
-    // Letting go drops the field, as `withOptional` does.
-    expect(onChange).toHaveBeenLastCalledWith({ kind: 'mo', layer: 'num' });
+  it('is not offered for a one-shot layer', () => {
+    render(<BindingEditor scope={scope} value={{ kind: 'sl', layer: 'num' }} onChange={vi.fn()} />);
+    expect(screen.queryByRole('checkbox', { name })).not.toBeInTheDocument();
   });
 });
 

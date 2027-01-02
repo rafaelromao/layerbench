@@ -362,7 +362,7 @@ export const CLASSIC_DEFS: ClassicDef[] = [
           L1: {
             kind: 'hold_tap',
             tap: NOTHING,
-            hold: { kind: 'mo', layer: 'num', requiresLayer: 'sym' },
+            hold: { kind: 'mo', layer: 'num', whileSource: true },
           },
         },
       },

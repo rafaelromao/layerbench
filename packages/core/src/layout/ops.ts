@@ -237,13 +237,7 @@ export function mapLayerTargets(
   switch (b.kind) {
     case 'kp':
       return keypress ? keypress(b) : b;
-    case 'mo': {
-      const target = layer(b.layer);
-      if (target === undefined) return null;
-      if (b.requiresLayer === undefined) return { ...b, layer: target };
-      const required = layer(b.requiresLayer);
-      return required === undefined ? null : { ...b, layer: target, requiresLayer: required };
-    }
+    case 'mo':
     case 'sl':
     case 'tog':
     case 'to':

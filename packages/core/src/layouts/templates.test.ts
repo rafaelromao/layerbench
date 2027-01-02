@@ -17,7 +17,6 @@ import { Machine } from '../sim/machine.js';
 import { explain } from '../sim/resolver.js';
 import { CLASSIC_DEFS, CLASSIC_LAYOUTS, classicLayout } from './classic.js';
 import { BUNDLED_LAYOUTS, bundledLayout, SMALL_DEFS, SMALL_LAYOUTS } from './index.js';
-
 import {
   ACCENTS,
   accentsCombo,
@@ -99,7 +98,7 @@ describe("Bird's author keymap: its thumbs, its layers and its combos", () => {
       L1: {
         kind: 'hold_tap',
         tap: { kind: 'none' },
-        hold: { kind: 'mo', layer: 'num', requiresLayer: 'sym' },
+        hold: { kind: 'mo', layer: 'num', whileSource: true },
       },
     });
     // Numbers is reachable only from Symbols: the base layer holds none of it.
@@ -185,7 +184,7 @@ describe("Bird's author keymap: its thumbs, its layers and its combos", () => {
         (k) => compiled.keys[k.pos].id,
       );
     expect(reach('sym')).toEqual(['R1']);
-    expect(reach('num')).toContain('L1');
+    expect(reach('num')).toEqual(['L1']);
     expect(trace(bird, '7').out).toBe('7');
   });
 
@@ -200,11 +199,10 @@ describe("Bird's author keymap: its thumbs, its layers and its combos", () => {
         .map((pos) => compiled.keys[pos].id)
         .sort(),
     ).toEqual(['L0', 'L1', 'R0', 'R1']);
-    // The reach report marks both holds, R1 and L1, as the way onto Numbers: both `held`.
-    const reach = reachKeys(compiled, numIdx);
-    const howOf = (id: string) => reach.find((k) => compiled.keys[k.pos].id === id)?.how;
-    expect(howOf('R1')).toBe('held');
-    expect(howOf('L1')).toBe('held');
+    // The board marks L1, held on Symbols, as the way onto Numbers.
+    expect(reachKeys(compiled, numIdx).map((k) => `${compiled.keys[k.pos].id} ${k.how}`)).toEqual([
+      'L1 held',
+    ]);
   });
 
   it('Bird Numbers follows both thumb holds', () => {

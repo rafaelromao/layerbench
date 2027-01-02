@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileLayout } from '../layout/compile.js';
-import type { Layout } from '../layout/types.js';
+import type { Binding, Layout } from '../layout/types.js';
 import { bundledLayout } from '../layouts/index.js';
 import { Machine } from './machine.js';
 
@@ -26,213 +26,6 @@ function machineFor(layout: Layout) {
   const release = (id: string) => m.perform({ type: 'hold_release', pos: pos(id) })[0];
   return { compiled, m, pos, tap, hold, release };
 }
-
-it('gates momentary holds by an active layer from any source', () => {
-  const layout = mini([
-    {
-      id: 'base',
-      bindings: {
-        LHP: { kind: 'tog', layer: 'gate' },
-        LHR: { kind: 'mo', layer: 'target', requiresLayer: 'gate' },
-        LHM: { kind: 'mo', layer: 'target' },
-      },
-    },
-    { id: 'gate', bindings: {} },
-    { id: 'target', bindings: {} },
-  ]);
-  const { compiled, m, tap, hold, release } = machineFor(layout);
-  const target = compiled.layerIndex.get('target')!;
-  const invalid = structuredClone(layout);
-  invalid.layers[0].bindings.LHI = { kind: 'mo', layer: 'target', requiresLayer: 'missing' };
-  expect(() => compileLayout(invalid)).toThrow('unknown layer missing');
-  hold('LHR');
-  expect(m.isLayerActive(target)).toBe(false);
-  tap('LHP');
-  expect(m.isLayerActive(target)).toBe(true);
-  tap('LHP');
-  expect(m.isLayerActive(target)).toBe(false);
-  hold('LHM');
-  expect(m.isLayerActive(target)).toBe(true);
-  release('LHR');
-  expect(m.isLayerActive(target)).toBe(true);
-  release('LHM');
-  expect(m.isLayerActive(target)).toBe(false);
-});
-
-describe('Machine — requiresLayer prerequisites beyond holds and toggles', () => {
-  it('activates through a one-shot layer, and drops again when the one-shot is consumed', () => {
-    const layout = mini([
-      {
-        id: 'base',
-        bindings: {
-          LHP: { kind: 'sl', layer: 'gate' },
-          LHR: { kind: 'mo', layer: 'target', requiresLayer: 'gate' },
-          L0: { kind: 'kp', symbol: ' ' },
-        },
-      },
-      { id: 'gate', bindings: {} },
-      { id: 'target', bindings: {} },
-    ]);
-    const { compiled, m, tap, hold, release } = machineFor(layout);
-    const target = compiled.layerIndex.get('target')!;
-    hold('LHR');
-    expect(m.isLayerActive(target)).toBe(false);
-    tap('LHP'); // the gate, armed as a one-shot, satisfies the prerequisite
-    expect(m.isLayerActive(target)).toBe(true);
-    tap('L0'); // the one-shot is consumed by the next press
-    expect(m.isLayerActive(target)).toBe(false);
-    release('LHR');
-    expect(m.isLayerActive(target)).toBe(false);
-  });
-
-  it('activates through a conditional layer, and drops again when its conditions end', () => {
-    const layout = mini(
-      [
-        {
-          id: 'base',
-          bindings: {
-            LHI: { kind: 'mo', layer: 'one' },
-            LHM: { kind: 'mo', layer: 'two' },
-            LHR: { kind: 'mo', layer: 'target', requiresLayer: 'cond' },
-          },
-        },
-        { id: 'one', bindings: {} },
-        { id: 'two', bindings: {} },
-        { id: 'cond', bindings: {} },
-        { id: 'target', bindings: {} },
-      ],
-      { conditionalLayers: [{ if: ['one', 'two'], then: 'cond' }] },
-    );
-    const { compiled, m, hold, release } = machineFor(layout);
-    const cond = compiled.layerIndex.get('cond')!;
-    const target = compiled.layerIndex.get('target')!;
-    hold('LHI');
-    expect(m.isLayerActive(cond)).toBe(false);
-    expect(m.isLayerActive(target)).toBe(false);
-    hold('LHM'); // both if-layers held: cond is forced on
-    hold('LHR'); // ...and with it the gated hold
-    expect(m.isLayerActive(cond)).toBe(true);
-    expect(m.isLayerActive(target)).toBe(true);
-    release('LHM');
-    expect(m.isLayerActive(cond)).toBe(false);
-    expect(m.isLayerActive(target)).toBe(false);
-  });
-
-  it('leaves a gated hold out when its gate is off, and a second hold of the layer keeps it on', () => {
-    const layout = mini([
-      {
-        id: 'base',
-        bindings: {
-          LHP: { kind: 'tog', layer: 'gate' },
-          LHI: { kind: 'mo', layer: 'target', requiresLayer: 'gate' },
-          LHC: { kind: 'mo', layer: 'target' },
-        },
-      },
-      { id: 'gate', bindings: {} },
-      { id: 'target', bindings: {} },
-    ]);
-    const { compiled, m, tap, hold, release } = machineFor(layout);
-    const target = compiled.layerIndex.get('target')!;
-    hold('LHI'); // gated, and its gate is off
-    expect(m.isLayerActive(target)).toBe(false);
-    hold('LHC'); // the same layer, held without a gate
-    expect(m.isLayerActive(target)).toBe(true);
-    tap('LHP'); // the gate comes on
-    expect(m.isLayerActive(target)).toBe(true);
-    release('LHI'); // the gated hold leaves; the ungated one's contribution stays
-    expect(m.isLayerActive(target)).toBe(true);
-    release('LHC');
-    expect(m.isLayerActive(target)).toBe(false);
-  });
-
-  it("keeps a gated hold's metadata across restore and recomputeMask", () => {
-    const layout = mini([
-      {
-        id: 'base',
-        bindings: {
-          LHP: { kind: 'tog', layer: 'gate' },
-          LHR: { kind: 'mo', layer: 'target', requiresLayer: 'gate' },
-          LTP: { kind: 'kp', symbol: 'x' },
-        },
-      },
-      { id: 'gate', bindings: {} },
-      { id: 'target', bindings: {} },
-    ]);
-    const { compiled, m, tap, hold, release } = machineFor(layout);
-    const target = compiled.layerIndex.get('target')!;
-    tap('LHP'); // gate on
-    hold('LHR'); // the gated hold, held with its gate up
-    expect(m.isLayerActive(target)).toBe(true);
-    const snap = m.state.snapshot();
-    tap('LTP'); // change the state: type
-    tap('LHP'); // gate off
-    tap('LTP'); // type again
-    expect(m.isLayerActive(target)).toBe(false);
-    m.state.restore(snap);
-    m.recomputeMask();
-    expect(m.state.matches(snap)).toBe(true);
-    expect(m.isLayerActive(target)).toBe(true); // the hold is down and gated on, as snapshotted
-    tap('LHP'); // gate off now: only a hold that kept its requiresLayer leaves the mask
-    expect(m.isLayerActive(target)).toBe(false);
-    release('LHR');
-  });
-
-  it('claims no reach for a gated-off hold, and does once its gate is on', () => {
-    const layout = mini([
-      {
-        id: 'base',
-        bindings: {
-          LHP: { kind: 'tog', layer: 'gate' },
-          LHR: { kind: 'mo', layer: 'target', requiresLayer: 'gate' },
-          LHC: { kind: 'mo', layer: 'target' },
-        },
-      },
-      { id: 'gate', bindings: {} },
-      { id: 'target', bindings: {} },
-    ]);
-    const { compiled, m, tap, hold, release } = machineFor(layout);
-    const target = compiled.layerIndex.get('target')!;
-    hold('LHC'); // the target is on, ungated and on its own
-    expect(m.isLayerActive(target)).toBe(true);
-    const off = hold('LHR'); // the gate is off: the hold stays down but reaches nothing
-    expect(off.reaches).toBeNull(); // the target being on by another key gives the gated hold no reach
-    release('LHC');
-    expect(m.isLayerActive(target)).toBe(false); // the gated hold, gate off, does not keep it on
-    tap('LHP'); // the gate comes on after the toggle
-    expect(m.isLayerActive(target)).toBe(true); // the held entry turns the target on
-    release('LHR');
-    expect(m.isLayerActive(target)).toBe(false);
-    const on = hold('LHR'); // the gate is on: the hold reaches the layer it holds
-    expect(on.reaches).toBe(target);
-    release('LHR');
-    expect(m.isLayerActive(target)).toBe(false);
-  });
-
-  it('turns the target off and on again as the prerequisite is released and re-armed, the key held', () => {
-    const layout = mini([
-      {
-        id: 'base',
-        bindings: {
-          LHP: { kind: 'tog', layer: 'gate' },
-          LHR: { kind: 'mo', layer: 'target', requiresLayer: 'gate' },
-        },
-      },
-      { id: 'gate', bindings: {} },
-      { id: 'target', bindings: {} },
-    ]);
-    const { compiled, m, tap, hold, release } = machineFor(layout);
-    const target = compiled.layerIndex.get('target')!;
-    hold('LHR');
-    tap('LHP'); // gate on
-    expect(m.isLayerActive(target)).toBe(true);
-    tap('LHP'); // gate off while the hold is still down
-    expect(m.isLayerActive(target)).toBe(false);
-    tap('LHP'); // gate on again
-    expect(m.isLayerActive(target)).toBe(true);
-    release('LHR');
-    expect(m.isLayerActive(target)).toBe(false);
-  });
-});
 
 describe('Machine — one-shot layers', () => {
   it('sticky layer is consumed by exactly one press', () => {
@@ -635,39 +428,6 @@ describe('Machine — complex combos', () => {
       'h',
     );
   });
-});
-
-it('gated combo reach: a held chord of a gated mo claims no reach with the gate off, the target with it on', () => {
-  const layout = mini(
-    [
-      { id: 'base', bindings: { LHP: { kind: 'tog', layer: 'gate' } } },
-      { id: 'gate', bindings: {} },
-      { id: 'target', bindings: {} },
-    ],
-    {
-      combos: [
-        {
-          id: 'gated-mo',
-          keys: ['RHP', 'RHR'],
-          binding: { kind: 'mo', layer: 'target', requiresLayer: 'gate' },
-        },
-      ],
-    },
-  );
-  const { m, tap, compiled } = machineFor(layout);
-  const target = compiled.layerIndex.get('target')!;
-  const combo = compiled.combos.findIndex((c) => c.id === 'gated-mo');
-
-  // Gate off: the chord's gated mo stays down and reaches nothing, as a gated hold's press does.
-  const off = m.perform({ type: 'chord', combo, hold: true })[0];
-  expect(off.reaches).toBeNull();
-  expect(m.isLayerActive(target)).toBe(false);
-
-  // Gate on: the held chord reaches the target, and is let go in the same action.
-  tap('LHP');
-  const on = m.perform({ type: 'chord', combo, hold: true })[0];
-  expect(on.reaches).toBe(target);
-  expect(m.isLayerActive(target)).toBe(false);
 });
 
 describe('Machine — a tap dance under a one-shot layer', () => {
@@ -1089,5 +849,66 @@ describe('Machine — a hold of several modifiers', () => {
     release('LBR');
     expect([...m.activeMods()]).toEqual([]);
     expect(tap('LHP').symbols).toBe('a');
+  });
+});
+
+describe('Machine — a layer held only while the key’s own layer stays on', () => {
+  const chained = (gate: Binding, extra: Partial<Layout> = {}) =>
+    mini(
+      [
+        {
+          id: 'base',
+          bindings: { LHP: gate, L0: { kind: 'kp', symbol: ' ' } },
+        },
+        { id: 'gate', bindings: { LHR: { kind: 'mo', layer: 'target', whileSource: true } } },
+        { id: 'target', bindings: {} },
+      ],
+      extra,
+    );
+
+  it('drops the layer when the key’s own layer goes, and brings it back with it', () => {
+    const { compiled, m, hold, release } = machineFor(chained({ kind: 'mo', layer: 'gate' }));
+    const target = compiled.layerIndex.get('target')!;
+    hold('LHP');
+    expect(hold('LHR').reaches).toBe(target);
+    expect(m.isLayerActive(target)).toBe(true);
+    release('LHP');
+    expect(m.isLayerActive(target)).toBe(false);
+    hold('LHP');
+    expect(m.isLayerActive(target)).toBe(true);
+    release('LHR');
+    expect(m.isLayerActive(target)).toBe(false);
+  });
+
+  it('reaches nothing from a one-shot layer, which the press itself spends', () => {
+    const { compiled, m, tap, hold } = machineFor(chained({ kind: 'sl', layer: 'gate' }));
+    const target = compiled.layerIndex.get('target')!;
+    tap('LHP');
+    expect(hold('LHR').reaches).toBeNull();
+    expect(m.isLayerActive(target)).toBe(false);
+    // Arming it again does not revive the hold: the press that spent it left nothing to hold.
+    tap('LHP');
+    expect(m.isLayerActive(target)).toBe(false);
+  });
+
+  it('holds the same way from a held chord, which is let go in the same action', () => {
+    const { compiled, m } = machineFor(
+      chained(
+        { kind: 'mo', layer: 'gate' },
+        {
+          combos: [
+            {
+              id: 'c',
+              keys: ['RHP', 'RHR'],
+              binding: { kind: 'mo', layer: 'target', whileSource: true },
+            },
+          ],
+        },
+      ),
+    );
+    const target = compiled.layerIndex.get('target')!;
+    const [event] = m.perform({ type: 'chord', combo: 0, hold: true });
+    expect(event.reaches).toBe(target);
+    expect(m.isLayerActive(target)).toBe(false);
   });
 });

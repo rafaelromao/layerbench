@@ -167,7 +167,7 @@ describe('what each kind of key shows, and what its controls change', () => {
   it("keeps a layer key's options for another layer, and starts afresh another way of coming on", () => {
     const oneShot: Binding = { kind: 'sl', layer: 'alpha2', quickRelease: true };
     const layer = fieldsOf('layer', oneShot);
-    expect(layer.view).toEqual({ layer: 'alpha2', mode: 'sl', requiresLayer: '' });
+    expect(layer.view).toEqual({ layer: 'alpha2', mode: 'sl' });
     expect(layer.set.layer('ccedil')).toEqual({ kind: 'sl', layer: 'ccedil', quickRelease: true });
     expect(layer.set.mode('mo')).toEqual({ kind: 'mo', layer: 'alpha2' });
     expect(layer.set.mode('sl')).toBe(oneShot);
@@ -178,57 +178,17 @@ describe('what each kind of key shows, and what its controls change', () => {
     expect(modifier.set.acts('sk')).toBe(sticky);
   });
 
-  it('shows a held layer key the layer it is only on while another is on, and gates it there', () => {
-    const gated: Binding = { kind: 'mo', layer: 'num', requiresLayer: 'sym' };
-    const layer = fieldsOf('layer', gated);
-    expect(layer.view).toEqual({ layer: 'num', mode: 'mo', requiresLayer: 'sym' });
-    // Changing the layer it holds keeps the gate; clearing the gate keeps the layer.
-    expect(layer.set.layer('ccedil')).toEqual({
-      kind: 'mo',
-      layer: 'ccedil',
-      requiresLayer: 'sym',
-    });
-    expect(layer.set.requiresLayer('')).toEqual({ kind: 'mo', layer: 'num' });
-    expect(layer.set.requiresLayer('sym')).toEqual(gated);
-    // The gate belongs to a held layer key alone: another way of coming on shows and takes no gate.
-    const oneShot: Binding = { kind: 'sl', layer: 'alpha2' };
-    const sticky = fieldsOf('layer', oneShot);
-    expect(sticky.view.requiresLayer).toBe('');
-    expect(sticky.set.requiresLayer('sym')).toBe(oneShot);
-    expect(sticky.set.layer('ccedil')).toEqual({ kind: 'sl', layer: 'ccedil' });
-  });
-
-  it('clears a held layer key’s gate when it is set to hold the very layer it gates on', () => {
-    const gated: Binding = { kind: 'mo', layer: 'num', requiresLayer: 'sym' };
-    const layer = fieldsOf('layer', gated);
-    // Gated on the layer it now holds, it would never come on, so the gate clears.
-    expect(layer.set.layer('sym')).toEqual({ kind: 'mo', layer: 'sym' });
-    // Any other target keeps the gate.
-    expect(layer.set.layer('ccedil')).toEqual({
-      kind: 'mo',
-      layer: 'ccedil',
-      requiresLayer: 'sym',
-    });
-  });
-
-  it('keeps a held layer key its gate through an edit made inside a tap-hold', () => {
-    const gated: Binding = { kind: 'mo', layer: 'num', requiresLayer: 'sym' };
-    const held: Binding = { kind: 'hold_tap', tap: { kind: 'kp', symbol: 'a' }, hold: gated };
-    const taphold = fieldsOf('taphold', held);
-    expect(taphold.view.hold).toEqual(gated);
-    // Editing the tap leaves the hold, gate and all, as it was.
-    expect(taphold.set.tap({ kind: 'kp', symbol: 'b' })).toEqual({
-      kind: 'hold_tap',
-      tap: { kind: 'kp', symbol: 'b' },
-      hold: gated,
-    });
-    // Editing the hold's own layer, through the layer field, keeps the gate too.
-    const layer = fieldsOf('layer', taphold.view.hold);
-    expect(taphold.set.hold(layer.set.layer('ccedil'))).toEqual({
-      kind: 'hold_tap',
-      tap: { kind: 'kp', symbol: 'a' },
-      hold: { kind: 'mo', layer: 'ccedil', requiresLayer: 'sym' },
-    });
+  it('ties a held layer to its key’s layer, which no other way of coming on does', () => {
+    const plain: Binding = { kind: 'mo', layer: 'num' };
+    const tied: Binding = { kind: 'mo', layer: 'num', whileSource: true };
+    expect(fieldsOf('layer', plain).set.whileSource(true)).toEqual(tied);
+    const layer = fieldsOf('layer', tied);
+    expect(layer.view.whileSource).toBe(true);
+    expect(layer.set.whileSource(false)).toEqual(plain);
+    expect(layer.set.layer('sym')).toEqual({ ...tied, layer: 'sym' });
+    expect(layer.set.mode('sl')).toEqual({ kind: 'sl', layer: 'num' });
+    const oneShot: Binding = { kind: 'sl', layer: 'num' };
+    expect(fieldsOf('layer', oneShot).set.whileSource(true)).toBe(oneShot);
   });
 
   it('holds other modifiers with a held one, as ZMK holds Shift with Gui for LS(LGUI)', () => {
