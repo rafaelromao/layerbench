@@ -173,6 +173,55 @@ describe('the keys that reach a layer', () => {
     expect(reachKeys(c, layerOf(c, 'up'))).toEqual([]);
   });
 
+  it('rejects a gated hold when its source or gate already holds the same key', () => {
+    const make = (gate: Binding) =>
+      compileLayout(
+        board([
+          { id: 'base', bindings: { R1: gate } },
+          {
+            id: 'gate',
+            bindings: { R1: { kind: 'mo', layer: 'up', requiresLayer: 'gate' } },
+          },
+          { id: 'up', bindings: { '*': { kind: 'trans' } } },
+        ]),
+      );
+    const held = make({ kind: 'mo', layer: 'gate' });
+    expect(reachKeys(held, layerOf(held, 'up'))).toEqual([]);
+    const toggled = make({ kind: 'tog', layer: 'gate' });
+    expect(reachKeys(toggled, layerOf(toggled, 'up'))).not.toEqual([]);
+    const alternative = compileLayout(
+      board([
+        {
+          id: 'base',
+          bindings: { L1: { kind: 'mo', layer: 'gate' }, R1: { kind: 'mo', layer: 'gate' } },
+        },
+        { id: 'gate', bindings: { R1: { kind: 'mo', layer: 'up', requiresLayer: 'gate' } } },
+        { id: 'up', bindings: { '*': { kind: 'trans' } } },
+      ]),
+    );
+    const marked = reachKeys(alternative, layerOf(alternative, 'up'));
+    expect(marked.map((k) => keyId(alternative, k.pos))).toEqual(['L1', 'R1']);
+    expect(marked.find((k) => keyId(alternative, k.pos) === 'R1')?.routes).toHaveLength(1);
+    const oneShot = compileLayout(
+      board([
+        {
+          id: 'base',
+          bindings: {
+            L1: { kind: 'sl', layer: 'gate' },
+            R1: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
+          },
+        },
+        { id: 'gate', bindings: { '*': { kind: 'trans' } } },
+        { id: 'up', bindings: { '*': { kind: 'trans' } } },
+      ]),
+    );
+    // Hold first, then arm the one-shot gate.
+    expect(reachKeys(oneShot, layerOf(oneShot, 'up')).map((k) => keyId(oneShot, k.pos))).toEqual([
+      'L1',
+      'R1',
+    ]);
+  });
+
   it('marks the keys that bring a gated mo’s gate on, beside the gated key', () => {
     const c = compileLayout(
       board([

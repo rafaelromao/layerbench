@@ -526,6 +526,10 @@ function extraRoutes(
 }
 
 const sameRoute = (a: ReachRoute, b: ReachRoute) => JSON.stringify(a) === JSON.stringify(b);
+const routeKey = (pos: number, route: ReachRoute) => {
+  const { through: _through, ...direct } = route;
+  return JSON.stringify([pos, direct]);
+};
 
 /** Whether any part of a binding brings the layer on: a layer key, a macro step, a branch, a tap. */
 export function bindingReaches(c: CompiledLayout, b: Binding, layer: number, via: number): boolean {
@@ -663,8 +667,9 @@ export function reachKeys(
       const gate = route.gate!;
       // The base layer is always on, so it needs no activator of its own.
       if (gate === 0) continue;
+      const viable = layerPaths(c, layer, declared, { pos, route });
       const prerequisites = reachKeys(c, gate, declared, new Set([...seen, layer]));
-      if (!prerequisites.length) {
+      if (!viable.length || !prerequisites.length) {
         byPos.set(
           pos,
           (byPos.get(pos) ?? []).filter((r) => r !== route),
@@ -675,6 +680,7 @@ export function reachKeys(
       for (const key of prerequisites) {
         const list = byPos.get(key.pos) ?? [];
         for (const r of key.routes) {
+          if (!viable.some((path) => path.trace?.has(routeKey(key.pos, r)))) continue;
           const routed: ReachRoute = { ...r, through: { layer: gate, with: [layer] } };
           if (!list.some((existing) => sameRoute(existing, routed))) list.push(routed);
         }
@@ -750,30 +756,61 @@ function holdOf(
  */
 export function blockedThumbs(c: CompiledLayout, layer: number): number[] {
   if (layer <= 0 || layer >= c.layers.length) return [];
+  const paths = layerPaths(c, layer, c.layout.activators ?? {});
+  const holding = new Set(
+    ['L', 'R'].filter(
+      (hand) =>
+        paths.length > 0 &&
+        paths.every((p) =>
+          [...p.held.keys()].some((pos) => c.keys[pos]?.thumb && c.keys[pos].hand === hand),
+        ),
+    ),
+  );
+  return c.keys.flatMap((k, pos) => (k.thumb && holding.has(k.hand) ? [pos] : []));
+}
+
+type Held = { layer: number; gate?: number };
+type LayerPath = {
+  persistent: Set<number>;
+  shots: Set<number>;
+  held: Map<number, Held>;
+  trace?: Set<string>;
+};
+
+/** Complete paths to a layer, optionally requiring one particular final route. */
+function layerPaths(
+  c: CompiledLayout,
+  layer: number,
+  declared: Record<string, ActivatorDef[]>,
+  final?: { pos: number; route: ReachRoute },
+): LayerPath[] {
   // Display routes flatten prerequisites into `through`. Blocking instead needs whole paths:
   // each prerequisite must be reachable together, without pressing a key already held.
-  type Held = { layer: number; gate?: number };
-  type Path = { persistent: Set<number>; shots: Set<number>; held: Map<number, Held> };
-  const candidates = discoverActivators(c, c.layout.activators ?? {});
+  type Path = LayerPath;
+  const candidates = discoverActivators(c, declared);
   const routes = new Map<number, Map<number, ReachRoute[]>>();
   const direct = (target: number) => {
     let found = routes.get(target);
     if (!found) {
-      found = directRoutes(c, target, c.layout.activators ?? {});
+      found = directRoutes(c, target, declared);
       routes.set(target, found);
     }
     return found;
   };
   const unique = (paths: Path[]) => {
-    const seen = new Set<string>();
+    const seen = new Map<string, Path>();
     return paths.filter((p) => {
       const key = JSON.stringify([
         [...p.persistent].sort((a, b) => a - b),
         [...p.shots].sort((a, b) => a - b),
         [...p.held].sort(([a], [b]) => a - b),
       ]);
-      if (seen.has(key)) return false;
-      seen.add(key);
+      const existing = seen.get(key);
+      if (existing) {
+        for (const route of p.trace ?? []) existing.trace?.add(route);
+        return false;
+      }
+      seen.set(key, p);
       return true;
     });
   };
@@ -839,6 +876,34 @@ export function blockedThumbs(c: CompiledLayout, layer: number): number[] {
     const results: Path[] = [];
     for (const [pos, options] of direct(target)) {
       for (const route of options) {
+        if (final && target === layer && (pos !== final.pos || !sameRoute(route, final.route)))
+          continue;
+        // A gated hold can be pressed before its gate, then become active when the gate comes on.
+        // This matters when the gate would hide the key, or is a one-shot consumed by a later press.
+        if (
+          final &&
+          route.gate !== undefined &&
+          route.mode === 'hold' &&
+          !route.chord?.length &&
+          holdOf(c, c.layers[route.via].bindings[pos], target) === 'held'
+        ) {
+          const source = [
+            ...new Set([route.via, ...(route.from === undefined ? [] : [route.from])]),
+          ].filter((i) => i !== 0);
+          for (const p of requireAll(source, path)) {
+            if (p.held.has(pos) || !source.every((i) => active(p).has(i))) continue;
+            const held = new Map(p.held);
+            held.set(pos, { layer: target, gate: route.gate });
+            const trace = p.trace && new Set([...p.trace, routeKey(pos, route)]);
+            const pending = {
+              persistent: new Set(p.persistent),
+              shots: new Set<number>(),
+              held,
+              ...(trace ? { trace } : {}),
+            };
+            results.push(...reach(route.gate, pending, next).filter((q) => active(q).has(target)));
+          }
+        }
         const needs = [
           ...new Set([
             route.via,
@@ -881,7 +946,8 @@ export function blockedThumbs(c: CompiledLayout, layer: number): number[] {
           } else {
             persistent.add(target);
           }
-          const result = { persistent, shots, held };
+          const trace = p.trace && new Set([...p.trace, routeKey(pos, route)]);
+          const result = { persistent, shots, held, ...(trace ? { trace } : {}) };
           // A source hold may be released after a toggle or one-shot fires. Keep every subset that
           // still reaches the target, including holds needed by nested gates and conditions.
           const releases = [...held.keys()].reduce<Path[]>(
@@ -899,21 +965,16 @@ export function blockedThumbs(c: CompiledLayout, layer: number): number[] {
     }
     return unique(results);
   };
-  const paths = reach(
+  return reach(
     layer,
-    { persistent: new Set(), shots: new Set(), held: new Map() },
+    {
+      persistent: new Set(),
+      shots: new Set(),
+      held: new Map(),
+      ...(final ? { trace: new Set<string>() } : {}),
+    },
     new Set(),
   );
-  const holding = new Set(
-    ['L', 'R'].filter(
-      (hand) =>
-        paths.length > 0 &&
-        paths.every((p) =>
-          [...p.held.keys()].some((pos) => c.keys[pos]?.thumb && c.keys[pos].hand === hand),
-        ),
-    ),
-  );
-  return c.keys.flatMap((k, pos) => (k.thumb && holding.has(k.hand) ? [pos] : []));
 }
 
 /** The text a key's macro types, found on its Plain part: what a reader knows it by. */
