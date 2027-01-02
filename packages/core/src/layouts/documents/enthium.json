@@ -191,7 +191,7 @@
           },
           "hold": {
             "kind": "mod",
-            "mod": "LCTRL"
+            "mod": "LSHIFT"
           }
         },
         "LHM": {
@@ -202,7 +202,7 @@
           },
           "hold": {
             "kind": "mod",
-            "mod": "LSHIFT"
+            "mod": "LCTRL"
           }
         },
         "LTI": {

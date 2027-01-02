@@ -95,8 +95,8 @@ describe('Romak numbers and symbols', () => {
 
 /**
  * Enthium carries a Shift of its own, as its author's keymap does: the outer bottom pinkies press
- * it as a one-shot and hold it as a modifier, and the home row keys it is authored on hold it
- * while keeping the letter they tap.
+ * it as a one-shot and hold it as a modifier, both index fingers hold it while keeping the letter
+ * they tap, and the left middle key holds Control.
  */
 describe('Enthium authored Shift', () => {
   const base = enthium.layers.find((layer) => layer.id === 'base')!.bindings;
@@ -111,19 +111,35 @@ describe('Enthium authored Shift', () => {
     }
   });
 
-  it('holds Shift on the home row keys that carry it and keeps their letters', () => {
-    for (const [key, letter] of [
-      ['LHM', 'e'],
-      ['RHI', 'h'],
+  it('holds Shift on both index fingers and Control on the left middle, keeping their letters', () => {
+    for (const [key, letter, mod] of [
+      ['LHI', 'a', 'LSHIFT'],
+      ['LHM', 'e', 'LCTRL'],
+      ['RHI', 'h', 'LSHIFT'],
     ] as const) {
       const binding = base[key];
       expect(binding?.kind, key).toBe('hold_tap');
       expect(binding?.kind === 'hold_tap' ? binding.hold : undefined, key).toEqual({
         kind: 'mod',
-        mod: 'LSHIFT',
+        mod,
       });
       expect(tapOf(binding), key).toEqual({ kind: 'kp', symbol: letter });
     }
+  });
+
+  it('types Q on LTP with either index finger holding Shift, and q with none held', () => {
+    const compiled = compileLayout(enthium);
+    const keyOf = (key: string) => compiled.keyIndex.get(key)!;
+    const typedWith = (hold: string | null) => {
+      const machine = new Machine(compiled);
+      if (hold !== null) machine.perform({ type: 'hold_press', pos: keyOf(hold) });
+      const symbols = machine.perform({ type: 'tap', pos: keyOf('LTP') })[0].symbols;
+      if (hold !== null) machine.perform({ type: 'hold_release', pos: keyOf(hold) });
+      return symbols;
+    };
+    expect(typedWith('LHI')).toBe('Q');
+    expect(typedWith('RHI')).toBe('Q');
+    expect(typedWith(null)).toBe('q');
   });
 
   it('types a capital A with the model case', () => {
