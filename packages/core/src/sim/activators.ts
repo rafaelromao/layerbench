@@ -659,10 +659,18 @@ export function reachKeys(
     const gated = [...byPos.entries()].flatMap(([pos, routes]) =>
       routes.filter((route) => route.gate !== undefined).map((route) => ({ pos, route })),
     );
-    for (const { route } of gated) {
+    for (const { pos, route } of gated) {
       const gate = route.gate!;
+      // The base layer is always on, so it needs no activator of its own.
+      if (gate === 0) continue;
       const prerequisites = reachKeys(c, gate, declared, new Set([...seen, layer]));
-      if (!prerequisites.length) continue;
+      if (!prerequisites.length) {
+        byPos.set(
+          pos,
+          (byPos.get(pos) ?? []).filter((r) => r !== route),
+        );
+        continue;
+      }
       route.through = { layer, with: [gate] };
       for (const key of prerequisites) {
         const list = byPos.get(key.pos) ?? [];

@@ -112,6 +112,7 @@ describe('the keys that reach a layer', () => {
           bindings: {
             LHI: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
             LHP: { kind: 'mo', layer: 'other' },
+            RHI: { kind: 'mo', layer: 'gate' },
           },
         },
         { id: 'gate', bindings: { '*': { kind: 'trans' } } },
@@ -129,6 +130,47 @@ describe('the keys that reach a layer', () => {
       .flatMap((k) => k.routes)
       .find((r) => r.mode === 'hold' && r.via === 0);
     expect(plain).not.toHaveProperty('gate');
+  });
+
+  it('omits unreachable gated routes without losing other routes on the same key', () => {
+    const c = compileLayout(
+      board([
+        {
+          id: 'base',
+          bindings: {
+            LHI: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
+            LHM: {
+              kind: 'hold_tap',
+              tap: { kind: 'sl', layer: 'up' },
+              hold: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
+            },
+          },
+        },
+        { id: 'gate', bindings: { '*': { kind: 'trans' } } },
+        { id: 'up', bindings: { '*': { kind: 'trans' } } },
+      ]),
+    );
+    const marked = reachKeys(c, layerOf(c, 'up'));
+    expect(marked.map((k) => keyId(c, k.pos))).toEqual(['LHM']);
+    expect(marked[0]).toMatchObject({ how: 'tapped', routes: [{ mode: 'tap' }] });
+    expect(marked[0].routes).toHaveLength(1);
+  });
+
+  it('omits gated routes whose prerequisites form a cycle', () => {
+    const c = compileLayout(
+      board([
+        {
+          id: 'base',
+          bindings: {
+            LHI: { kind: 'mo', layer: 'up', requiresLayer: 'gate' },
+            LHM: { kind: 'mo', layer: 'gate', requiresLayer: 'up' },
+          },
+        },
+        { id: 'gate', bindings: { '*': { kind: 'trans' } } },
+        { id: 'up', bindings: { '*': { kind: 'trans' } } },
+      ]),
+    );
+    expect(reachKeys(c, layerOf(c, 'up'))).toEqual([]);
   });
 
   it('marks the keys that bring a gated mo’s gate on, beside the gated key', () => {
