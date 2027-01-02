@@ -63,7 +63,7 @@ describe("Bird's author keymap: its thumbs, its layers and its combos", () => {
     expect(bird.keys.shift).toEqual({ key: 'R0', kind: 'hold' });
     // The held Shift on R0 types capitals.
     const shift = explain(compileLayout(bird), 'A', {
-      caseMode: 'shift',
+      caseMode: 'model',
       crossWord: 'reset',
     });
     expect(shift.steps.map((s) => s.symbols).join('')).toBe('A');
