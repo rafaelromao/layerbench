@@ -74,10 +74,10 @@ export function useHoldPlace(): (card: HTMLElement | null) => void {
    * A scroll more than `SCROLLED_AWAY` from the last accepted one is the reader's, and releases —
    * unless it is a clamp: the page shrank between the two scrolls (the old range above the new,
    * and the window past where it can now reach), the window moved upward, and it ended within
-   * `clampSlack()` of the new bottom. An alert unmounting above the held card shrinks the page, and the
-   * browser clamps the window at the new bottom with no input from the reader: that scroll is the
-   * browser's, not the reader's, so the hold stays, and takes the clamp's place — however short of
-   * it the window ends — as the one it left the window at.
+   * `clampSlack()` of the new bottom. An alert unmounting above the held card shrinks the page,
+   * and the browser clamps the window at the new bottom with no input from the reader: that scroll
+   * is the browser's, not the reader's, so the hold stays, and takes the clamp's place — however
+   * far within that slack the window ends — as the one it left the window at.
    *
    * A scroll at the accepted one is no scroll of anyone's: the observed range is refreshed to what
    * the page can now reach, unless the window is beyond that — a shrink the browser has not clamped

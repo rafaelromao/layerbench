@@ -660,22 +660,44 @@ describe('a card held in place when an alert mounts and unmounts beside the main
     },
   );
 
-  it('lets go on input of the reader after a clamp', async () => {
-    const { card, place, alert } = bottomedOutCard();
+  it.each(['wheel', 'touchstart', 'pointerdown', 'keydown', 'resize'])(
+    'lets go on input of the reader after a clamp it held through: %s',
+    async (input) => {
+      const { card, place, alert } = bottomedOutCard();
+      const { result, rerender } = renderHook(() => useHoldPlace());
+      result.current(card);
+
+      place.at = 638;
+      pageHeight(438);
+      world.state.scrollY = 438;
+      alert.remove();
+      await Promise.resolve();
+      window.dispatchEvent(new Event('scroll'));
+      // Still held: a re-sort is corrected.
+      place.at = 538;
+      rerender();
+      expect(world.scrollTo).toHaveBeenCalledTimes(1);
+
+      window.dispatchEvent(new Event(input));
+      place.at = 338;
+      rerender();
+      expect(world.scrollTo).toHaveBeenCalledTimes(1);
+      expect(card.getBoundingClientRect().top).toBe(0);
+    },
+  );
+
+  it('lets go when the reader scrolls just short of the bottom of a range that has not changed', () => {
+    const { card, place } = bottomedOutCard();
     const { result, rerender } = renderHook(() => useHoldPlace());
     result.current(card);
 
-    place.at = 638;
-    pageHeight(438);
-    world.state.scrollY = 438;
-    alert.remove();
-    await Promise.resolve();
-    window.dispatchEvent(new Event('wheel'));
+    // 1.4px up: within the slack a clamp is allowed, but the page has not shrunk.
+    world.state.scrollY = 498.6;
+    window.dispatchEvent(new Event('scroll'));
 
-    place.at = 338;
+    place.at = 900;
     rerender();
     expect(world.scrollTo).not.toHaveBeenCalled();
-    expect(card.getBoundingClientRect().top).toBe(-100);
   });
 
   it('lets go when the window ends well short of a bound that shrank', () => {

@@ -31,7 +31,7 @@ function Fixture() {
   );
 }
 
-/** A list of cards that can be ranked again, `extra` pixels taller than its cards: the page's
+/** A list of cards that can be ranked again, under a spacer of 800 + `extra` pixels: the page's
  * height decides how the browser rounds the bottom of its scroll range. It is not zoomed: the test
  * scales the display instead. */
 function List({ extra }: { extra: number }) {

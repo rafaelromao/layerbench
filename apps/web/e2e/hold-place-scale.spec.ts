@@ -58,12 +58,16 @@ for (const scale of [0.5, 0.67, 0.75, 0.8, 0.9, 1.1, 1.25, 1.75]) {
         });
         await page.getByRole('button', { name: 'Hold card 9' }).click();
         const held = await top();
+        const bottomed = await page.evaluate(() => window.scrollY);
 
         await page.evaluate(() => document.getElementById('banner')!.remove());
         await frames();
-        const off = await page.evaluate(
-          () => window.scrollY - (document.documentElement.scrollHeight - window.innerHeight),
-        );
+        const { y, off } = await page.evaluate(() => ({
+          y: window.scrollY,
+          off: window.scrollY - (document.documentElement.scrollHeight - window.innerHeight),
+        }));
+        // The window was clamped, or this run says nothing about a clamp.
+        expect(y).toBeLessThan(bottomed);
         widest = Math.max(widest, Math.abs(off));
 
         await page.evaluate(() => window.resort());
